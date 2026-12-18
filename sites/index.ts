@@ -1,0 +1,134 @@
+/**
+ * Configuração dos sites servidos pela única aplicação Next (ADR-0004).
+ * Abrir um destino = um arquivo aqui + data/destinos/<slug>/ + content/<slug>/ + domínio.
+ */
+
+export interface SiteTheme {
+  /** Cor principal (botões, links). */
+  accent: string;
+  accentInk: string;
+  /** Fundo de destaques suaves (cards de fato). */
+  accentSoft: string;
+  surface: string;
+  paper: string;
+  ink: string;
+  muted: string;
+  border: string;
+  brand: string;
+}
+
+interface BaseSite {
+  slug: string;
+  name: string;
+  tagline: string;
+  /** Hosts por ambiente. Produção vazia = domínio ainda não registrado (não abre ao público). */
+  hosts: { production: string[]; staging: string[]; dev: string[] };
+  theme: SiteTheme;
+}
+
+export interface PortalSite extends BaseSite {
+  kind: "portal";
+}
+
+export interface GuideSite extends BaseSite {
+  kind: "guide";
+  /** Slug do destino em data/destinos e content/. */
+  destination: string;
+  /** Selo de endosso (ADR-0001). */
+  endorsement: string;
+  nav: { href: string; label: string }[];
+}
+
+export type Site = PortalSite | GuideSite;
+
+const baseTheme: SiteTheme = {
+  accent: "#1f4e5f",
+  accentInk: "#ffffff",
+  accentSoft: "#e1ebec",
+  surface: "#f6f1ea",
+  paper: "#ffffff",
+  ink: "#1c1b19",
+  muted: "#5f5a52",
+  border: "#e6ddd1",
+  brand: "#b3471d",
+};
+
+export const portal: PortalSite = {
+  kind: "portal",
+  slug: "portal",
+  name: "Qual Estadia",
+  tagline: "Guias locais para escolher onde ficar.",
+  hosts: {
+    production: ["qualestadia.com.br", "www.qualestadia.com.br"],
+    staging: ["staging.qualestadia.com.br"],
+    dev: ["localhost", "127.0.0.1"],
+  },
+  theme: baseTheme,
+};
+
+const guideNav = [
+  { href: "/hospedagens", label: "Hospedagens" },
+  { href: "/selecoes", label: "Seleções" },
+  { href: "/como-medimos", label: "Como medimos" },
+];
+
+export const tiradentes: GuideSite = {
+  kind: "guide",
+  slug: "tiradentes",
+  destination: "tiradentes",
+  // Marca local provisória: domínio ainda não registrado (ADR-0001).
+  name: "Pousadas de Tiradentes",
+  tagline: "Onde ficar em Tiradentes, com a caminhada até o Largo medida pelo trajeto.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["tiradentes.staging.qualestadia.com.br"],
+    dev: ["tiradentes.localhost"],
+  },
+  nav: guideNav,
+  theme: baseTheme,
+};
+
+export const saoMiguelDosMilagres: GuideSite = {
+  kind: "guide",
+  slug: "sao-miguel-dos-milagres",
+  destination: "sao-miguel-dos-milagres",
+  name: "Pousadas dos Milagres",
+  tagline: "Onde ficar em São Miguel dos Milagres e na Rota Ecológica.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["milagres.staging.qualestadia.com.br"],
+    dev: ["milagres.localhost"],
+  },
+  nav: guideNav,
+  theme: { ...baseTheme, accent: "#1d5c6e", accentSoft: "#dcecef", brand: "#c0602a" },
+};
+
+export const sites: Site[] = [portal, tiradentes, saoMiguelDosMilagres];
+export const guides: GuideSite[] = sites.filter((s): s is GuideSite => s.kind === "guide");
+
+export function getSite(slug: string): Site | undefined {
+  return sites.find((s) => s.slug === slug);
+}
+
+export function getGuideByDestination(destination: string): GuideSite | undefined {
+  return guides.find((g) => g.destination === destination);
+}
+
+export type QeEnv = "production" | "staging" | "development";
+
+/** Resolve o site pelo host (sem porta). Desconhecido → undefined. */
+export function siteForHost(host: string, env: QeEnv): Site | undefined {
+  const h = host.toLowerCase().replace(/:\d+$/, "");
+  const key = env === "production" ? "production" : env === "staging" ? "staging" : "dev";
+  return sites.find((s) => s.hosts[key].includes(h)) ?? sites.find((s) => s.hosts.dev.includes(h) && env !== "production");
+}
+
+/** URL pública do site no ambiente (para canonical, sitemap e links entre domínios). */
+export function siteOrigin(site: Site, env: QeEnv): string | undefined {
+  if (env === "production") return site.hosts.production[0] ? `https://${site.hosts.production[0]}` : undefined;
+  if (env === "staging") return site.hosts.staging[0] ? `https://${site.hosts.staging[0]}` : undefined;
+  const port = process.env.PORT ?? "3000";
+  return `http://${site.hosts.dev[0]}:${port}`;
+}

@@ -1,0 +1,195 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import matter from "gray-matter";
+import { parse as parseYaml } from "yaml";
+import type { AttributeDefinition, DestinationCatalog, DestinationConfig } from "@qe/domain";
+import {
+  articleFrontmatter,
+  attributesFileSchema,
+  catalogSchema,
+  ContentError,
+  destinationFileSchema,
+  guideHomeFrontmatter,
+  parseCriteria,
+  parseSort,
+  portalDestinationFrontmatter,
+  selectionFrontmatter,
+  toDestinationConfig,
+} from "./schemas";
+
+/** Raiz do monorepo: QE_REPO_ROOT ou o primeiro diretório acima que tenha pnpm-workspace.yaml. */
+export function repoRoot(): string {
+  if (process.env.QE_REPO_ROOT) return process.env.QE_REPO_ROOT;
+  let dir = process.cwd();
+  for (;;) {
+    if (existsSync(path.join(dir, "pnpm-workspace.yaml"))) return dir;
+    const up = path.dirname(dir);
+    if (up === dir) throw new Error("repoRoot: pnpm-workspace.yaml não encontrado; defina QE_REPO_ROOT");
+    dir = up;
+  }
+}
+
+const memo = new Map<string, unknown>();
+function cached<T>(key: string, load: () => T): T {
+  if (process.env.NODE_ENV === "development") return load(); // edição ao vivo no dev
+  if (!memo.has(key)) memo.set(key, load());
+  return memo.get(key) as T;
+}
+
+function readYaml(file: string): unknown {
+  return parseYaml(readFileSync(file, "utf8"));
+}
+
+function fail(file: string, err: unknown): never {
+  const msg =
+    err && typeof err === "object" && "issues" in err
+      ? (err as { issues: { path: PropertyKey[]; message: string }[] }).issues
+          .slice(0, 5)
+          .map((i) => `  - ${i.path.join(".")}: ${i.message}`)
+          .join("\n")
+      : String(err instanceof Error ? err.message : err);
+  throw new ContentError(`${path.relative(repoRoot(), file)}\n${msg}`);
+}
+
+/* ---------------------------- dados -------------------------------- */
+
+export function loadAttributeDefinitions(): AttributeDefinition[] {
+  return cached("attrs", () => {
+    const file = path.join(repoRoot(), "data/atributos.yaml");
+    const r = attributesFileSchema.safeParse(readYaml(file));
+    if (!r.success) fail(file, r.error);
+    return r.data.atributos.map((a) => ({
+      key: a.chave,
+      scope: a.escopo,
+      valueType: a.tipo,
+      label: a.rotulo,
+      unit: a.unidade,
+      enumValues: a.valores?.map((v) => ({ value: v.valor, label: v.rotulo })),
+      evidenceRequired: a.evidencia_obrigatoria,
+      reverifyMonths: a.reverificar_meses,
+    }));
+  });
+}
+
+export function listDestinationSlugs(): string[] {
+  const dir = path.join(repoRoot(), "data/destinos");
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+}
+
+export function loadDestinationConfig(slug: string): DestinationConfig {
+  return cached(`dest:${slug}`, () => {
+    const file = path.join(repoRoot(), "data/destinos", slug, "destino.yaml");
+    const r = destinationFileSchema.safeParse(readYaml(file));
+    if (!r.success) fail(file, r.error);
+    return toDestinationConfig(r.data);
+  });
+}
+
+export function demoCatalogPath(slug: string): string {
+  return path.join(repoRoot(), "data/demo", `${slug}.json`);
+}
+
+export function loadDemoCatalog(slug: string): DestinationCatalog {
+  return cached(`demo:${slug}:${process.env.DEMO_VOLUME ?? ""}`, () => {
+    const file = demoCatalogPath(slug);
+    const r = catalogSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+    if (!r.success) fail(file, r.error);
+    const catalog = r.data as DestinationCatalog;
+    // Volume extra gerado (opcional): pnpm qe demo:generate <slug>
+    const extra = path.join(repoRoot(), "data/demo", `${slug}.generated.json`);
+    if (process.env.DEMO_VOLUME === "1" && existsSync(extra)) {
+      const g = catalogSchema.shape.properties.safeParse(JSON.parse(readFileSync(extra, "utf8")));
+      if (!g.success) fail(extra, g.error);
+      catalog.properties = [...catalog.properties, ...(g.data as DestinationCatalog["properties"])];
+    }
+    return catalog;
+  });
+}
+
+/* ---------------------------- MDX ---------------------------------- */
+
+export interface MdxDoc<F> {
+  slug: string;
+  file: string;
+  frontmatter: F;
+  body: string;
+}
+
+function contentDir(site: string, ...parts: string[]) {
+  return path.join(repoRoot(), "content", site, ...parts);
+}
+
+function readMdx<F>(file: string, schema: { safeParse(x: unknown): { success: boolean; data?: F; error?: unknown } }): MdxDoc<F> {
+  const { data, content } = matter(readFileSync(file, "utf8"));
+  // gray-matter converte datas YAML em Date; normaliza para string ISO
+  for (const [k, v] of Object.entries(data)) if (v instanceof Date) data[k] = v.toISOString().slice(0, 10);
+  const r = schema.safeParse(data);
+  if (!r.success) fail(file, r.error);
+  return { slug: path.basename(file, ".mdx"), file, frontmatter: r.data as F, body: content };
+}
+
+function listMdx(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".mdx"))
+    .map((f) => path.join(dir, f))
+    .sort();
+}
+
+export function loadSelection(site: string, slug: string) {
+  const file = contentDir(site, "selecoes", `${slug}.mdx`);
+  if (!existsSync(file)) return null;
+  const doc = readMdx(file, selectionFrontmatter);
+  try {
+    return {
+      ...doc,
+      criteria: parseCriteria(doc.frontmatter.criteria),
+      sort: parseSort(doc.frontmatter.sort),
+    };
+  } catch (e) {
+    fail(file, e);
+  }
+}
+
+export function listSelections(site: string) {
+  return listMdx(contentDir(site, "selecoes")).map((f) => loadSelection(site, path.basename(f, ".mdx"))!);
+}
+
+export function loadArticle(site: string, slug: string) {
+  const file = contentDir(site, "guia", `${slug}.mdx`);
+  return existsSync(file) ? readMdx(file, articleFrontmatter) : null;
+}
+
+export function listArticles(site: string) {
+  return listMdx(contentDir(site, "guia")).map((f) => readMdx(f, articleFrontmatter));
+}
+
+export function loadGuideHome(site: string) {
+  const file = contentDir(site, "home.mdx");
+  return existsSync(file) ? readMdx(file, guideHomeFrontmatter) : null;
+}
+
+/** Visão geral do destino exibida no PORTAL (não no guia). */
+export function loadPortalDestination(site: string) {
+  const file = contentDir(site, "destino.mdx");
+  return existsSync(file) ? readMdx(file, portalDestinationFrontmatter) : null;
+}
+
+/** Todos os arquivos MDX do repo (para a validação de CI). */
+export function allMdxFiles(): string[] {
+  const root = path.join(repoRoot(), "content");
+  if (!existsSync(root)) return [];
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".mdx")) out.push(p);
+    }
+  };
+  walk(root);
+  return out.sort();
+}

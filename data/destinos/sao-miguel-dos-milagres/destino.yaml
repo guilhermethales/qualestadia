@@ -1,0 +1,44 @@
+# Conjunto pequeno para validar o modelo de lugares (praias, condições, regras "mais próximo").
+destino: sao-miguel-dos-milagres
+nome: São Miguel dos Milagres
+municipios:
+  - { uf: AL, nome: São Miguel dos Milagres }
+  - { uf: AL, nome: Porto de Pedras }
+  - { uf: AL, nome: Passo de Camaragibe }
+inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
+ancoras: [praia-do-toque]
+
+filtros:
+  - { chave: pe_na_areia, slug: pe-na-areia, rotulo: "Pé na areia", grupo: "Localização", escopo: location, tipo: toggle }
+  - { chave: estrutura_casamentos, slug: casamentos, rotulo: "Estrutura para casamentos", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: vista_mar, slug: vista-mar, rotulo: "Quarto com vista para o mar", grupo: "Quarto", escopo: room_type, tipo: toggle }
+  - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
+      opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
+
+filtros_tempo:
+  - { ancora: praia-do-toque, opcoes_min: [5, 10, 15] }
+
+regras:
+  - chave: praia_banho_mais_proxima
+    rotulo: "Praia de banho mais próxima"
+    tipo_lugar: praia
+    condicoes: [{ atributo: praia_de_banho, estado: yes }]
+    modo: walk
+  - chave: embarque_piscinas_mais_proximo
+    rotulo: "Embarque para as piscinas naturais mais próximo"
+    tipo_lugar: embarque
+    condicoes: [{ atributo: destino_passeio, estado: yes, valor: piscinas_naturais }]
+    modo: drive
+  - chave: supermercado_mais_proximo
+    rotulo: "Supermercado mais próximo"
+    tipo_lugar: supermercado
+    modo: drive
+
+landings:
+  - { slug: pe-na-areia, titulo: "Pousadas pé na areia em São Miguel dos Milagres", descricao: "Pousadas com acesso direto à praia em São Miguel dos Milagres, com a distância até o embarque para as piscinas naturais.", filtro: pe-na-areia }
+
+publicacao_minima:
+  fotos: 3
+  canais: 1
+  atributos_obrigatorios: [estacionamento]

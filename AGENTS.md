@@ -1,0 +1,48 @@
+# Qual Estadia — instruções para agentes (e humanos)
+
+Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs/adr/` (decisões). Não reabra uma decisão registrada em ADR sem propor um ADR novo.
+
+## Mapa do repositório
+
+| Pasta | O que é | Quem costuma mexer |
+|---|---|---|
+| `apps/web` | Next.js 16 multi-domínio (portal + guias). Só **lê** dados publicados. | Guilherme |
+| `apps/backend` | NestJS (API + worker BullMQ). Chega na F1. | Guilherme |
+| `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. | Guilherme |
+| `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. | Guilherme |
+| `packages/catalog` | `CatalogReader` (JSON na F0, banco na F1). | Guilherme |
+| `sites/` | Um registro por site: domínio, tema, navegação. | os dois |
+| `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
+| `content/<site>/` | MDX editorial: home, visão do destino, seleções, artigos. | Gabriel |
+| `templates/` | Modelos para copiar ao criar página/destino. | — |
+
+## Regras que não se negociam
+
+1. **Fato sem evidência não vira texto.** Ao escrever MDX, cite fatos só por componentes (`<ListaSelecao />`, `<Hospedagem slug="…" />`, `<Resposta />`). Não escreva à mão "tem hidro", "fica a 5 min" etc.
+2. **`unknown` nunca vira "não".** Ausente/desconhecido aparece como "a confirmar" e nunca satisfaz um filtro.
+3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
+4. **Dados fictícios não vão para produção.** `CATALOG_SOURCE=json` com `QE_ENV=production` derruba o build e o `pnpm validate`.
+5. **Booking/Airbnb:** só identidade, evidência e link de saída. Nada de coleta automática, nem checagem automática de link (revisão manual a cada 90 dias).
+6. **Scraping e APIs de terceiros** estão previstos no contrato de fontes, mas **desligados**. Não ative sem ADR.
+7. **Preço** está adiado. Não invente campos ou textos de preço.
+8. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
+
+## Como fazer as tarefas comuns
+
+- **Nova seleção editorial:** copie `templates/selecao.mdx` para `content/<site>/selecoes/<slug>.mdx`. Os critérios usam o formato de `packages/content/src/schemas.ts` (`parseCriteria`). Rode `pnpm validate`: ele confere atributos, lugares e o mínimo de resultados.
+- **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`.
+- **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
+- **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
+- **Novo destino:** `templates/destino.yaml` + `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
+- **Hospedagem fictícia:** edite `data/demo/<slug>.json` (modelo em `templates/hospedagem.yaml`); volume extra com `pnpm qe demo:generate <slug>` e `DEMO_VOLUME=1`.
+
+## Comandos
+
+```bash
+pnpm dev                      # http://localhost:3000 (portal) · http://tiradentes.localhost:3000 (guia)
+pnpm validate                 # schemas, referências, mínimos — roda na CI
+pnpm typecheck && pnpm test   # tipos e testes de domínio
+pnpm --filter web build       # build de produção (com CATALOG_SOURCE=json, só fora de produção)
+```
+
+Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.

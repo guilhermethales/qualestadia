@@ -1,0 +1,31 @@
+# ADRs — Qual Estadia
+
+| # | Decisão | Status |
+|---|---|---|
+| [0001](0001-guias-em-dominios-proprios.md) | Guias em domínios próprios | Aceita |
+| [0002](0002-portal-e-guia-sem-duplicacao.md) | Portal escolhe destino, guia escolhe hospedagem | Aceita |
+| [0003](0003-destino-e-area-turistica.md) | Destino é área turística com regiões internas | Aceita |
+| [0004](0004-uma-app-multi-dominio.md) | Uma aplicação Next multi-domínio | Aceita |
+| [0005](0005-next-le-views-publicadas.md) | O Next lê as views publicadas; o Nest escreve | Aceita |
+| [0006](0006-backend-nest-api-worker.md) | Backend de escrita em NestJS com duas entradas | Aceita |
+| [0007](0007-redis-bullmq.md) | Fila em Redis com BullMQ | Aceita |
+| [0008](0008-postgres-postgis-drizzle.md) | Postgres + PostGIS no Railway, com Drizzle | Aceita |
+| [0009](0009-midia-r2-next-image.md) | Mídia no R2 com next/image | Aceita |
+| [0010](0010-editorial-em-mdx.md) | Conteúdo editorial em MDX no repositório | Aceita |
+| [0011](0011-curadoria-yaml-robo-pr.md) | Fatos curados em YAML e robô de PR | Aceita |
+| [0012](0012-modelo-de-atributos.md) | Modelo de atributos em três camadas | Aceita |
+| [0013](0013-medicoes-geograficas.md) | Medições: linha reta, rota e manual | Aceita |
+| [0014](0014-lugares-caracteristicas-condicoes.md) | Lugares: características, sazonalidade e observações | Aceita |
+| [0015](0015-precedencia-e-ia.md) | Precedência por grupo de campo; a IA só sugere | Aceita |
+| [0016](0016-descoberta-cadastur-osm-google.md) | Descoberta: Cadastur, OSM e Google (só place_id) | Aceita (ODbL pendente de parecer) |
+| [0017](0017-booking-airbnb-sem-api.md) | Booking e Airbnb sem API: identidade, evidência e link | Aceita |
+| [0018](0018-politica-de-uso-por-fonte.md) | Política de uso por fonte; coleta própria ou de terceiros adiada | Aceita (coleta: adiada) |
+| [0019](0019-portoes-de-publicacao.md) | Três portões de publicação | Aceita |
+| [0020](0020-urls-e-indexacao.md) | Padrão de URLs e indexação de filtros | Aceita |
+| [0021](0021-renderizacao-isr-tags.md) | ISR com revalidação por tags | Aceita |
+| [0022](0022-clique-de-saida.md) | Clique de saída registrado no servidor | Aceita |
+| [0023](0023-analytics-posthog.md) | Analytics no PostHog | Aceita |
+| [0024](0024-observabilidade.md) | Observabilidade sem painel próprio | Aceita |
+| [0025](0025-ci-codeowners-ambientes.md) | CI por tipo de PR, CODEOWNERS e ambientes | Aceita |
+| [0026](0026-dados-ficticios-json.md) | Dados fictícios em JSON atrás do CatalogReader | Aceita |
+| [0027](0027-preco-adiado.md) | Preço: decisão adiada | Adiada |

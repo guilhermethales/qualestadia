@@ -1,0 +1,25 @@
+# Copie para data/destinos/<slug>/destino.yaml. Depois: content/<slug>/home.mdx, destino.mdx e sites/index.ts.
+destino: novo-destino
+nome: Novo Destino
+municipios:                       # filtro do Cadastur (UF + nome exatamente como no arquivo)
+  - { uf: XX, nome: Nome do Município }
+inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
+ancoras: [praca-principal]        # lugares de data/demo/<slug>.json (ou do banco) com isAnchor: true
+
+filtros:                          # só atributos que existem em data/atributos.yaml
+  - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
+      opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
+
+filtros_tempo:
+  - { ancora: praca-principal, opcoes_min: [5, 10, 15] }
+
+regras: []                        # "mais próximo": { chave, rotulo, tipo_lugar, condicoes, modo }
+
+landings:                         # facetas únicas indexáveis em /hospedagens/<slug>
+  - { slug: com-piscina, titulo: "Pousadas com piscina em Novo Destino", descricao: "Descrição de 30 a 170 caracteres.", filtro: piscina }
+
+publicacao_minima:
+  fotos: 3
+  canais: 1
+  atributos_obrigatorios: [estacionamento]

@@ -1,0 +1,28 @@
+---
+# Copie para content/<site>/selecoes/<slug>.mdx. O slug do arquivo vira a URL /selecoes/<slug>.
+title: Pousadas com <atributo> a até <N> minutos a pé do <ponto>
+description: Uma frase (30–170 caracteres) que responde à busca, com o critério verificável.
+updated: 2026-12-18
+# Critérios (ver packages/content/src/schemas.ts › parseCriteria):
+#   all / any: [ ... ]
+#   property_kind: pousada | hotel | chale | hostel | casa
+#   region: <slug-da-regiao>
+#   attribute: <chave> (opcional: state: yes|no, value: <valor-enum>)
+#   room_attribute: <chave>  — basta UMA categoria de quarto ter
+#   walk_time: { anchor: <slug-do-lugar>, max_min: 15 }
+#   nearest: { rule: <chave-da-regra>, max_min: 10 }
+criteria:
+  all:
+    - property_kind: pousada
+    - room_attribute: banheira_hidromassagem
+    - walk_time: { anchor: largo-das-forras, max_min: 15 }
+sort: { walk_time: largo-das-forras }   # ou { nearest: <regra> } ou name
+min_results: 3                          # abaixo disso: noindex e fora do sitemap
+---
+
+<Resposta />
+
+Dois ou três parágrafos curtos com contexto que só quem conhece o destino sabe
+(como é o caminho, quando lota, o que conferir antes de reservar). Sem fatos de hospedagem escritos à mão.
+
+<ListaSelecao />

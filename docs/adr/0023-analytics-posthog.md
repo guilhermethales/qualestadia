@@ -1,0 +1,22 @@
+# ADR-0023 — Analytics no PostHog
+
+- **Status:** Aceita
+- **Data:** 2026-12-18
+- **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
+
+## Contexto
+A equipe já usa PostHog.
+
+## Decisão
+Um projeto para todos os sites. Propriedades `site`, `destination`, `page_type`, `page_slug`. Eventos `destination_searched`, `portal_to_guide`, `filter_applied`, `collection_viewed`, `property_viewed`, `outbound_click` e `broken_link_reported`. Modo sem cookies até o consentimento. Search Console por domínio.
+
+## Alternativas consideradas
+GA4.
+
+## Consequências
+—
+
+## Revisitar quando
+—
+
+Ver também: [arquitetura.md](../arquitetura.md).

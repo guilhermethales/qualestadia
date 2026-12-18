@@ -1,0 +1,44 @@
+# Modelo de UMA hospedagem no formato publicado (o JSON de data/demo/<slug>.json usa os mesmos campos).
+# Em YAML para ficar legível; converta para JSON ao colar no catálogo demo.
+slug: pousada-exemplo
+name: Pousada Exemplo
+kind: pousada                      # pousada | hotel | chale | hostel | casa
+region: centro-historico
+status: draft                      # draft | published | hidden — o portão de publicação precisa passar
+isDemo: true                       # obrigatório em data/demo
+lat: -21.1105
+lng: -44.1740
+locationPrecision: entrance        # entrance | rooftop | approx | unknown (approx/unknown bloqueiam publicação)
+summary: Uma frase objetiva sobre a hospedagem.
+highlights:
+  - { label: "Casarão do século XVIII", detail: "fachada original" }
+attributes:                        # estado explícito; ausente = unknown
+  estacionamento: { state: yes, value: na_propriedade, evidence: "confirmado pela pousada", verifiedAt: 2026-12-18 }
+  piscina: { state: no }
+rooms:
+  - slug: luxo
+    name: Luxo
+    capacityAdults: 2
+    attributes:
+      banheira_hidromassagem: { state: yes, evidence: "foto do banheiro enviada pela pousada", verifiedAt: 2026-12-18 }
+  - slug: standard
+    name: Standard
+    capacityAdults: 2
+    attributes:
+      banheira_hidromassagem: { state: no }
+services: []                       # { service, providedBy: property|third_party, providerName?, place?, included }
+measurements:
+  - target: { place: largo-das-forras }
+    mode: walk
+    method: route_osm              # straight_line nunca é exibido como "X min"
+    state: yes
+    distanceM: 300
+    durationS: 240
+    maxGradePct: 6.5
+    slopeClass: gentle
+    computedAt: 2026-12-18
+links:
+  - { id: lnk_pousada_exemplo_booking, channel: booking, url: "https://example.com/demo/booking/pousada-exemplo", verifiedAt: 2026-12-18, status: ok }
+media:
+  - { src: /demo/casarao.svg, alt: "Fachada (imagem ilustrativa)", width: 1200, height: 800, license: demo }
+updatedAt: 2026-12-18

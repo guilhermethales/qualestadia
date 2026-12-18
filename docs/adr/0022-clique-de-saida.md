@@ -1,0 +1,22 @@
+# ADR-0022 — Clique de saída registrado no servidor
+
+- **Status:** Aceita
+- **Data:** 2026-12-18
+- **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
+
+## Contexto
+O clique é a métrica central e a base da atribuição futura.
+
+## Decisão
+Todo CTA passa por `/ir/{link}`. O clique é gravado em `outbound_click` (com `click_id`) e no PostHog pelo servidor, e o visitante recebe um 302. UTM quando o link permite. WhatsApp com mensagem pronta. Com afiliado, o `click_id` vai como label ou sub-id.
+
+## Alternativas consideradas
+Só eventos no cliente.
+
+## Consequências
+O banco é a fonte dos relatórios para as pousadas.
+
+## Revisitar quando
+—
+
+Ver também: [arquitetura.md](../arquitetura.md).

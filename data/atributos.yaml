@@ -1,0 +1,80 @@
+# Catálogo GLOBAL de atributos. Cada destino habilita os seus em data/destinos/<slug>/destino.yaml.
+# Escopos: property (da hospedagem) · room_type (do quarto) · location (do entorno)
+#          service (serviço reutilizável) · place (característica de um lugar).
+# Novo atributo = nova entrada aqui (PR). Novo TIPO de valor ou de filtro exige código (docs/arquitetura.md §3.5).
+atributos:
+  # --- Propriedade ---------------------------------------------------
+  - { chave: casarao_colonial_original, escopo: property, tipo: boolean, rotulo: "Casarão colonial original", reverificar_meses: 36 }
+  - { chave: imovel_tombado, escopo: property, tipo: boolean, rotulo: "Imóvel tombado", reverificar_meses: 36 }
+  - chave: vista_serra
+    escopo: property
+    tipo: enum
+    rotulo: "Vista para a serra"
+    valores: [{ valor: sao_jose, rotulo: "Serra de São José" }]
+  - { chave: cachoeira_na_propriedade, escopo: property, tipo: boolean, rotulo: "Cachoeira na propriedade" }
+  - { chave: estrutura_casamentos, escopo: property, tipo: boolean, rotulo: "Estrutura para casamentos" }
+  - { chave: piscina, escopo: property, tipo: boolean, rotulo: "Piscina" }
+  - { chave: piscina_aquecida, escopo: property, tipo: boolean, rotulo: "Piscina aquecida" }
+  - { chave: jardim, escopo: property, tipo: boolean, rotulo: "Jardim" }
+  - { chave: cafe_da_manha_incluso, escopo: property, tipo: boolean, rotulo: "Café da manhã incluso", reverificar_meses: 6 }
+  - { chave: pier_privativo, escopo: property, tipo: boolean, rotulo: "Píer privativo" }
+  - { chave: lareira_area_comum, escopo: property, tipo: boolean, rotulo: "Lareira na área comum" }
+
+  # --- Quarto --------------------------------------------------------
+  - { chave: banheira_hidromassagem, escopo: room_type, tipo: boolean, rotulo: "Banheira de hidromassagem" }
+  - { chave: banheira_imersao, escopo: room_type, tipo: boolean, rotulo: "Banheira de imersão" }
+  - { chave: quarto_sem_degraus, escopo: room_type, tipo: boolean, rotulo: "Sem degraus até o quarto" }
+  - { chave: lareira_no_quarto, escopo: room_type, tipo: boolean, rotulo: "Lareira no quarto" }
+  - { chave: vista_mar, escopo: room_type, tipo: boolean, rotulo: "Vista para o mar" }
+
+  # --- Entorno e localização -----------------------------------------
+  - { chave: no_centro_historico, escopo: location, tipo: boolean, rotulo: "No centro histórico", reverificar_meses: 60 }
+  - chave: estacionamento
+    escopo: location
+    tipo: enum
+    rotulo: "Estacionamento"
+    reverificar_meses: 12
+    valores:
+      - { valor: na_propriedade, rotulo: "Vaga na propriedade" }
+      - { valor: rua_facil, rotulo: "Fácil estacionar na rua" }
+      - { valor: rua_dificil, rotulo: "Difícil estacionar nas proximidades" }
+      - { valor: pago_proximo, rotulo: "Estacionamento pago a até 200 m" }
+  - { chave: rua_sem_carros, escopo: location, tipo: boolean, rotulo: "Rua sem carros" }
+  - { chave: acesso_so_por_barco, escopo: location, tipo: boolean, rotulo: "Acesso só por barco" }
+  - { chave: acesso_praia_isolada, escopo: location, tipo: boolean, rotulo: "Acesso a praia isolada" }
+  - { chave: pe_na_areia, escopo: location, tipo: boolean, rotulo: "Pé na areia" }
+  - { chave: em_mata_atlantica, escopo: location, tipo: boolean, rotulo: "Em área de Mata Atlântica" }
+
+  # --- Serviços (fornecedor ≠ fonte; ver service_offering) -----------
+  - { chave: espreguicadeiras, escopo: service, tipo: boolean, rotulo: "Espreguiçadeiras", reverificar_meses: 6 }
+  - { chave: guarda_sol, escopo: service, tipo: boolean, rotulo: "Guarda-sol", reverificar_meses: 6 }
+  - { chave: caiaque, escopo: service, tipo: boolean, rotulo: "Caiaque", reverificar_meses: 6 }
+  - { chave: servico_de_praia, escopo: service, tipo: boolean, rotulo: "Serviço de praia", reverificar_meses: 6 }
+
+  # --- Lugares -------------------------------------------------------
+  - { chave: praia_de_banho, escopo: place, tipo: boolean, rotulo: "Praia de banho" }
+  - { chave: adequada_criancas, escopo: place, tipo: boolean, rotulo: "Boa para crianças" }
+  - chave: tipo_de_mar
+    escopo: place
+    tipo: enum
+    rotulo: "Mar"
+    valores:
+      - { valor: piscinas_naturais, rotulo: "Piscinas naturais na maré baixa" }
+      - { valor: mar_calmo, rotulo: "Mar calmo" }
+      - { valor: ondas, rotulo: "Mar com ondas" }
+  - { chave: praia_isolada, escopo: place, tipo: boolean, rotulo: "Praia isolada" }
+  - chave: movimento
+    escopo: place
+    tipo: enum
+    rotulo: "Movimento"
+    valores: [{ valor: baixo, rotulo: "Tranquila" }, { valor: medio, rotulo: "Movimento médio" }, { valor: alto, rotulo: "Cheia" }]
+  - chave: algas
+    escopo: place
+    tipo: enum
+    rotulo: "Algas"
+    valores: [{ valor: ausentes, rotulo: "Sem algas" }, { valor: poucas, rotulo: "Poucas algas" }, { valor: muitas, rotulo: "Muitas algas" }]
+  - chave: destino_passeio
+    escopo: place
+    tipo: enum
+    rotulo: "Passeio"
+    valores: [{ valor: piscinas_naturais, rotulo: "Piscinas naturais" }]

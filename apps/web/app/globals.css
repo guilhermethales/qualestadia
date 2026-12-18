@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+/* Tokens por site: os valores vêm de sites/<slug>.ts e entram como CSS vars no <body>. */
+@theme inline {
+  --color-accent: var(--qe-accent);
+  --color-accent-ink: var(--qe-accent-ink);
+  --color-accent-soft: var(--qe-accent-soft);
+  --color-surface: var(--qe-surface);
+  --color-paper: var(--qe-paper);
+  --color-ink: var(--qe-ink);
+  --color-muted: var(--qe-muted);
+  --color-line: var(--qe-border);
+  --color-brand: var(--qe-brand);
+  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), Georgia, serif;
+}
+
+body {
+  background: var(--qe-surface);
+  color: var(--qe-ink);
+}
+
+/* Texto editorial (MDX). Em camada e com :where() para que utilitários do Tailwind e .not-prose sempre vençam. */
+@layer components {
+  .qe-prose { line-height: 1.7; color: var(--qe-ink); }
+  .qe-prose > :where(:not(.not-prose)) { max-width: 70ch; }
+  .qe-prose > * + * { margin-top: 1rem; }
+  :where(.qe-prose h2):not(:where(.not-prose, .not-prose *)) { font-family: var(--font-serif); font-size: 1.6rem; font-weight: 600; margin-top: 2rem; }
+  :where(.qe-prose h3):not(:where(.not-prose, .not-prose *)) { font-weight: 600; font-size: 1.15rem; margin-top: 1.5rem; }
+  :where(.qe-prose ul):not(:where(.not-prose, .not-prose *)) { list-style: disc; padding-left: 1.25rem; }
+  :where(.qe-prose ol):not(:where(.not-prose, .not-prose *)) { list-style: decimal; padding-left: 1.25rem; }
+  :where(.qe-prose a):not(:where(.not-prose, .not-prose *)) { text-decoration: underline; color: var(--qe-accent); }
+}

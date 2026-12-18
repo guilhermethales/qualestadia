@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+dist
+.turbo
+.vercel
+.env
+.env*.local
+*.tsbuildinfo
+.DS_Store
+coverage
+data/demo/*.generated.json

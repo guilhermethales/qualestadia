@@ -1,0 +1,35 @@
+# Configuração do destino Tiradentes. Abrir/ajustar um destino é PR neste arquivo (CODEOWNERS: Gabriel).
+destino: tiradentes
+nome: Tiradentes
+municipios:
+  - { uf: MG, nome: Tiradentes }
+inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }   # acima disso: ladeira forte
+ancoras: [largo-das-forras, matriz-de-santo-antonio, estacao-maria-fumaca]
+
+filtros:
+  - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
+      opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local },
+                { valor: rua_facil, rotulo: "Fácil estacionar na rua", slug: rua-facil } ] }
+  - { chave: banheira_hidromassagem, slug: hidro, rotulo: "Hidro no quarto", grupo: "Quarto", escopo: room_type, tipo: toggle }
+  - { chave: quarto_sem_degraus, slug: sem-degraus, rotulo: "Quarto sem degraus", grupo: "Quarto", escopo: room_type, tipo: toggle }
+  - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: cafe_da_manha_incluso, slug: cafe-da-manha, rotulo: "Café da manhã incluso", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: casarao_colonial_original, slug: casarao-colonial, rotulo: "Casarão colonial", grupo: "Estilo", escopo: property, tipo: toggle }
+  - { chave: imovel_tombado, slug: tombado, rotulo: "Imóvel tombado", grupo: "Estilo", escopo: property, tipo: toggle }
+  - { chave: vista_serra, slug: vista-serra, rotulo: "Vista para a Serra de São José", grupo: "Estilo", escopo: property, tipo: toggle, valor: sao_jose }
+  - { chave: cachoeira_na_propriedade, slug: cachoeira, rotulo: "Cachoeira na propriedade", grupo: "Estilo", escopo: property, tipo: toggle }
+  - { chave: no_centro_historico, slug: centro-historico, rotulo: "No centro histórico", grupo: "Localização", escopo: location, tipo: toggle }
+
+filtros_tempo:
+  - { ancora: largo-das-forras, opcoes_min: [5, 10, 15] }
+
+# Facetas únicas indexáveis (/hospedagens/<slug>). Abaixo de min_resultados → noindex automático.
+landings:
+  - { slug: com-estacionamento, titulo: "Hospedagens com estacionamento no local em Tiradentes", descricao: "Pousadas em Tiradentes com vaga dentro da propriedade, da mais perto para a mais longe do Largo das Forras.", filtro: vaga-no-local }
+  - { slug: com-piscina, titulo: "Hospedagens com piscina em Tiradentes", descricao: "Pousadas com piscina em Tiradentes, com o tempo a pé até o Largo das Forras medido pelo trajeto.", filtro: piscina }
+  - { slug: quarto-sem-degraus, titulo: "Hospedagens com quarto sem degraus em Tiradentes", descricao: "Pousadas em Tiradentes com ao menos uma categoria de quarto sem degraus desde a entrada.", filtro: sem-degraus, min_resultados: 2 }
+
+publicacao_minima:
+  fotos: 3
+  canais: 1
+  atributos_obrigatorios: [estacionamento]

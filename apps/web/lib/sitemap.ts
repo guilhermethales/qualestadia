@@ -1,0 +1,39 @@
+import { cacheLife, cacheTag } from "next/cache";
+import { getSite, guides, type Site } from "@qe/sites";
+import { getArticles, getBundle, getLanding, getSelectionsIndex, listProperties } from "./data";
+
+/** Só entram páginas indexáveis que passaram nos portões (ADR-0019/0020). */
+export async function sitemapPaths(siteSlug: string): Promise<{ path: string; lastmod?: string }[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`sitemap:${siteSlug}`);
+  const site = getSite(siteSlug) as Site;
+  if (site.kind === "portal") {
+    return [{ path: "/" }, ...guides.map((g) => ({ path: `/destinos/${g.destination}` }))];
+  }
+  const dest = site.destination;
+  tagDest(dest);
+  const [bundle, props, selections, articles] = await Promise.all([
+    getBundle(dest),
+    listProperties(dest),
+    getSelectionsIndex(dest),
+    getArticles(dest),
+  ]);
+  const landings = await Promise.all(bundle.config.landings.map((l) => getLanding(dest, l.slug)));
+  return [
+    { path: "/" },
+    { path: "/hospedagens" },
+    { path: "/selecoes" },
+    { path: "/como-medimos" },
+    ...landings.filter((l) => l?.indexable).map((l) => ({ path: `/hospedagens/${l!.landing.slug}` })),
+    ...bundle.regions.map((r) => ({ path: `/regioes/${r.slug}` })),
+    ...bundle.places.filter((p) => p.isAnchor).map((p) => ({ path: `/perto-de/${p.slug}` })),
+    ...props.map((p) => ({ path: `/hospedagem/${p.slug}`, lastmod: p.updatedAt })),
+    ...selections.filter((s) => s.indexable).map((s) => ({ path: `/selecoes/${s.slug}` })),
+    ...articles.map((a) => ({ path: `/guia/${a.slug}`, lastmod: a.updated })),
+  ];
+}
+
+function tagDest(dest: string) {
+  cacheTag(`destination:${dest}`);
+}

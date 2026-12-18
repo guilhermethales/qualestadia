@@ -1,0 +1,53 @@
+import type { MeasurementMode, PlaceKind, TriState } from "./types";
+
+/** Filtro habilitado num destino (vem de data/destinos/<slug>/destino.yaml). */
+export interface DestinationFilter {
+  /** Chave do atributo global. */
+  key: string;
+  /** Token usado na URL (?f=hidro,vaga-no-local). */
+  slug: string;
+  label: string;
+  group: string;
+  /** Onde o atributo é avaliado. */
+  scope: "property" | "room_type" | "location";
+  kind: "toggle" | "enum_multi";
+  /** Para toggle sobre atributo enum: valor exigido. */
+  value?: string;
+  options?: { value: string; label: string; slug: string }[];
+}
+
+export interface WalkFilter {
+  anchor: string;
+  optionsMin: number[];
+}
+
+export interface Landing {
+  slug: string;
+  title: string;
+  description: string;
+  /** Token de filtro (um só): facetas únicas são as indexáveis. */
+  filter: string;
+  minResults: number;
+}
+
+export interface PlaceRule {
+  key: string;
+  label: string;
+  placeKind: PlaceKind;
+  conditions: { attribute: string; state?: TriState; value?: string }[];
+  mode: MeasurementMode;
+}
+
+export interface DestinationConfig {
+  slug: string;
+  name: string;
+  /** Filtro do Cadastur: UF + nome (o arquivo não traz código IBGE). */
+  municipalities: { uf: string; name: string; ibge?: number }[];
+  slope: { flatMaxPct: number; gentleMaxPct: number };
+  anchors: string[];
+  filters: DestinationFilter[];
+  walkFilters: WalkFilter[];
+  landings: Landing[];
+  rules: PlaceRule[];
+  publishMinimum: { photos: number; channels: number; requiredAttributes: string[] };
+}

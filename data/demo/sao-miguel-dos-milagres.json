@@ -1,0 +1,691 @@
+{
+  "destination": "sao-miguel-dos-milagres",
+  "isDemo": true,
+  "generatedAt": "2026-12-18",
+  "regions": [
+    {
+      "slug": "toque",
+      "name": "Praia do Toque",
+      "kind": "praia"
+    },
+    {
+      "slug": "porto-da-rua",
+      "name": "Porto da Rua",
+      "kind": "praia"
+    }
+  ],
+  "places": [
+    {
+      "slug": "praia-do-toque",
+      "name": "Praia do Toque",
+      "kind": "praia",
+      "lat": -9.2831598,
+      "lng": -35.3833077,
+      "precision": "exact",
+      "osmRef": "way/296968683",
+      "isAnchor": true,
+      "article": "a",
+      "attributes": {
+        "praia_de_banho": {
+          "state": "yes"
+        },
+        "adequada_criancas": {
+          "state": "yes",
+          "evidence": "mar calmo na maré baixa (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "tipo_de_mar": {
+          "state": "yes",
+          "value": "piscinas_naturais"
+        },
+        "praia_isolada": {
+          "state": "no"
+        }
+      },
+      "seasonality": [
+        {
+          "attribute": "algas",
+          "months": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "value": "muitas",
+          "note": "costumam aparecer com mais frequência entre abril e julho"
+        },
+        {
+          "attribute": "movimento",
+          "months": [
+            1,
+            7
+          ],
+          "value": "alto",
+          "note": "férias escolares"
+        }
+      ],
+      "observations": [
+        {
+          "attribute": "algas",
+          "value": "poucas",
+          "observedAt": "2026-12-14",
+          "validUntil": "2026-12-21",
+          "source": "foto de parceiro local (fictício)"
+        },
+        {
+          "attribute": "movimento",
+          "value": "alto",
+          "observedAt": "2026-11-15",
+          "validUntil": "2026-11-17",
+          "source": "observação no feriado (fictício) — vencida, não deve aparecer"
+        }
+      ]
+    },
+    {
+      "slug": "praia-porto-da-rua",
+      "name": "Praia de Porto da Rua",
+      "kind": "praia",
+      "lat": -9.2407795,
+      "lng": -35.3447459,
+      "precision": "exact",
+      "osmRef": "way/1126592298",
+      "isAnchor": false,
+      "article": "a",
+      "attributes": {
+        "praia_de_banho": {
+          "state": "yes"
+        },
+        "adequada_criancas": {
+          "state": "yes"
+        },
+        "tipo_de_mar": {
+          "state": "yes",
+          "value": "mar_calmo"
+        },
+        "praia_isolada": {
+          "state": "no"
+        }
+      }
+    },
+    {
+      "slug": "praia-do-marceneiro",
+      "name": "Praia do Marceneiro",
+      "kind": "praia",
+      "lat": -9.2975477,
+      "lng": -35.3949364,
+      "precision": "exact",
+      "osmRef": "way/296968496",
+      "isAnchor": false,
+      "article": "a",
+      "attributes": {
+        "praia_de_banho": {
+          "state": "yes"
+        },
+        "adequada_criancas": {
+          "state": "unknown"
+        },
+        "tipo_de_mar": {
+          "state": "yes",
+          "value": "mar_calmo"
+        },
+        "praia_isolada": {
+          "state": "yes"
+        }
+      }
+    },
+    {
+      "slug": "praia-do-patacho",
+      "name": "Praia do Patacho",
+      "kind": "praia",
+      "lat": -9.1766261,
+      "lng": -35.2979475,
+      "precision": "exact",
+      "osmRef": "way/356991501",
+      "isAnchor": false,
+      "article": "a",
+      "attributes": {
+        "praia_de_banho": {
+          "state": "yes"
+        },
+        "adequada_criancas": {
+          "state": "yes"
+        },
+        "tipo_de_mar": {
+          "state": "yes",
+          "value": "piscinas_naturais"
+        },
+        "praia_isolada": {
+          "state": "yes"
+        }
+      }
+    },
+    {
+      "slug": "embarque-piscinas-do-toque",
+      "name": "Embarque para as piscinas naturais (Toque)",
+      "kind": "embarque",
+      "lat": -9.2836,
+      "lng": -35.3826,
+      "precision": "approx",
+      "isAnchor": false,
+      "article": "o",
+      "description": "Coordenada aproximada — confirmar no local antes de usar em rota exibida.",
+      "attributes": {
+        "destino_passeio": {
+          "state": "yes",
+          "value": "piscinas_naturais"
+        }
+      }
+    },
+    {
+      "slug": "capela-de-sao-miguel",
+      "name": "Capela de São Miguel (a confirmar)",
+      "kind": "igreja",
+      "lat": -9.265,
+      "lng": -35.3735,
+      "precision": "approx",
+      "isAnchor": false,
+      "article": "a",
+      "description": "Ponto não encontrado no OSM em 18/12/2026; coordenada aproximada.",
+      "attributes": {}
+    },
+    {
+      "slug": "supermercado-centro",
+      "name": "Supermercado no centro (a confirmar)",
+      "kind": "supermercado",
+      "lat": -9.2662,
+      "lng": -35.3745,
+      "precision": "approx",
+      "isAnchor": false,
+      "article": "o",
+      "description": "Ponto não encontrado no OSM em 18/12/2026; coordenada aproximada.",
+      "attributes": {}
+    }
+  ],
+  "properties": [
+    {
+      "slug": "pousada-coqueiral-do-toque",
+      "name": "Pousada Coqueiral do Toque",
+      "kind": "pousada",
+      "region": "toque",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.2822,
+      "lng": -35.3829,
+      "locationPrecision": "entrance",
+      "summary": "Pé na areia na Praia do Toque, com serviço de praia e estrutura para casamentos.",
+      "highlights": [
+        {
+          "label": "Pé na areia",
+          "detail": "Praia do Toque"
+        }
+      ],
+      "attributes": {
+        "pe_na_areia": {
+          "state": "yes"
+        },
+        "estrutura_casamentos": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "bangalo-mar",
+          "name": "Bangalô Mar",
+          "capacityAdults": 2,
+          "beds": "1 cama king",
+          "access": "térreo",
+          "attributes": {
+            "vista_mar": {
+              "state": "yes"
+            }
+          }
+        },
+        {
+          "slug": "jardim",
+          "name": "Suíte Jardim",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {
+            "vista_mar": {
+              "state": "no"
+            }
+          }
+        }
+      ],
+      "services": [
+        {
+          "service": "espreguicadeiras",
+          "providedBy": "property",
+          "included": "yes"
+        },
+        {
+          "service": "guarda_sol",
+          "providedBy": "property",
+          "included": "yes"
+        },
+        {
+          "service": "caiaque",
+          "providedBy": "third_party",
+          "providerName": "Passeios do Rio (fictício)",
+          "place": "praia-do-toque",
+          "included": "no"
+        }
+      ],
+      "measurements": [
+        {
+          "target": {
+            "place": "praia-do-toque"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 120,
+          "durationS": 120,
+          "ascentM": 1,
+          "maxGradePct": 1.0,
+          "slopeClass": "flat",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "praia-do-toque",
+            "rule": "praia_banho_mais_proxima"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 120,
+          "durationS": 120,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        },
+        {
+          "target": {
+            "place": "embarque-piscinas-do-toque",
+            "rule": "embarque_piscinas_mais_proximo"
+          },
+          "mode": "drive",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 900,
+          "durationS": 180,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        },
+        {
+          "target": {
+            "place": "supermercado-centro",
+            "rule": "supermercado_mais_proximo"
+          },
+          "mode": "drive",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 2400,
+          "durationS": 360,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_coqueiral_do_toque_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-coqueiral-do-toque",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_coqueiral_do_toque_airbnb",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/pousada-coqueiral-do-toque",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_coqueiral_do_toque_whatsapp",
+          "channel": "whatsapp",
+          "url": "https://wa.me/5582900000000",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "message": "Olá! Vi a Pousada Coqueiral do Toque no guia de São Miguel dos Milagres e queria saber sobre disponibilidade."
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/praia.svg",
+          "alt": "Pousada Coqueiral do Toque — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/praia.svg",
+          "alt": "Pousada Coqueiral do Toque — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Coqueiral do Toque — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10"
+    },
+    {
+      "slug": "pousada-brisa-de-porto-da-rua",
+      "name": "Pousada Brisa de Porto da Rua",
+      "kind": "pousada",
+      "region": "porto-da-rua",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.2395,
+      "lng": -35.3462,
+      "locationPrecision": "entrance",
+      "summary": "Pousada tranquila em Porto da Rua, a poucos minutos a pé da praia de mar calmo.",
+      "highlights": [
+        {
+          "label": "Mar calmo",
+          "detail": "Praia de Porto da Rua"
+        }
+      ],
+      "attributes": {
+        "pe_na_areia": {
+          "state": "no"
+        },
+        "estrutura_casamentos": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "superior",
+          "name": "Superior",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "térreo",
+          "attributes": {
+            "vista_mar": {
+              "state": "no"
+            }
+          }
+        }
+      ],
+      "services": [
+        {
+          "service": "servico_de_praia",
+          "providedBy": "third_party",
+          "providerName": "Barraca da praia (fictício)",
+          "place": "praia-porto-da-rua",
+          "included": "unknown"
+        }
+      ],
+      "measurements": [
+        {
+          "target": {
+            "place": "praia-do-toque"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 6200,
+          "durationS": 4960,
+          "ascentM": 25,
+          "maxGradePct": 1.0,
+          "slopeClass": "flat",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "praia-porto-da-rua",
+            "rule": "praia_banho_mais_proxima"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 300,
+          "durationS": 240,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        },
+        {
+          "target": {
+            "place": "embarque-piscinas-do-toque",
+            "rule": "embarque_piscinas_mais_proximo"
+          },
+          "mode": "drive",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 7800,
+          "durationS": 720,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        },
+        {
+          "target": {
+            "place": "supermercado-centro",
+            "rule": "supermercado_mais_proximo"
+          },
+          "mode": "drive",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 4300,
+          "durationS": 540,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_brisa_de_porto_da_rua_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-brisa-de-porto-da-rua",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_brisa_de_porto_da_rua_whatsapp",
+          "channel": "whatsapp",
+          "url": "https://wa.me/5582900000000",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "message": "Olá! Vi a Pousada Brisa de Porto da Rua no guia de São Miguel dos Milagres e queria saber sobre disponibilidade."
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/praia.svg",
+          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10"
+    },
+    {
+      "slug": "pousada-recife-das-ostras",
+      "name": "Pousada Recife das Ostras",
+      "kind": "pousada",
+      "region": "toque",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.286,
+      "lng": -35.385,
+      "locationPrecision": "entrance",
+      "summary": "Pequena pousada na beira-mar, com acesso à praia por uma trilha curta.",
+      "highlights": [
+        {
+          "label": "Trilha até a praia",
+          "detail": "3 min"
+        }
+      ],
+      "attributes": {
+        "pe_na_areia": {
+          "state": "no"
+        },
+        "estrutura_casamentos": {
+          "state": "unknown"
+        },
+        "piscina": {
+          "state": "no"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "duplo",
+          "name": "Duplo Vista Mar",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "escada",
+          "attributes": {
+            "vista_mar": {
+              "state": "yes"
+            }
+          }
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "praia-do-toque"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 450,
+          "durationS": 360,
+          "ascentM": 14,
+          "maxGradePct": 8.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "praia-do-toque",
+            "rule": "praia_banho_mais_proxima"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 250,
+          "durationS": 180,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        },
+        {
+          "target": {
+            "place": "embarque-piscinas-do-toque",
+            "rule": "embarque_piscinas_mais_proximo"
+          },
+          "mode": "drive",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1500,
+          "durationS": 240,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        },
+        {
+          "target": {
+            "place": "supermercado-centro",
+            "rule": "supermercado_mais_proximo"
+          },
+          "mode": "drive",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 2900,
+          "durationS": 420,
+          "computedAt": "2026-12-10",
+          "note": "fictício"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_recife_das_ostras_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-recife-das-ostras",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/praia.svg",
+          "alt": "Pousada Recife das Ostras — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Pousada Recife das Ostras — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Recife das Ostras — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10"
+    }
+  ]
+}

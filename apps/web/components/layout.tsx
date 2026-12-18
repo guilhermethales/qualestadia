@@ -1,0 +1,108 @@
+import Link from "next/link";
+import type { Site } from "@qe/sites";
+
+export function DemoBanner({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <div role="note" className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
+      Dados fictícios: hospedagens, fotos e medições desta versão são de demonstração.
+    </div>
+  );
+}
+
+export function SiteHeader({ site }: { site: Site }) {
+  return (
+    <header className="border-b border-line bg-surface">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 py-4">
+        <Link href="/" className="flex items-center gap-2 font-serif text-xl font-semibold text-ink">
+          <span aria-hidden className="grid size-7 place-items-center rounded-full bg-brand text-sm text-white">
+            {site.name.slice(0, 1)}
+          </span>
+          {site.name}
+        </Link>
+        <nav aria-label="Principal" className="flex flex-wrap gap-5 text-sm text-ink">
+          {site.kind === "guide" ? (
+            site.nav.map((n) => (
+              <Link key={n.href} href={n.href} className="hover:underline">
+                {n.label}
+              </Link>
+            ))
+          ) : (
+            <>
+              <Link href="/#destinos" className="hover:underline">Destinos</Link>
+              <Link href="/busca" className="hover:underline">Buscar</Link>
+            </>
+          )}
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+export function SiteFooter({ site, usesOsm }: { site: Site; usesOsm: boolean }) {
+  return (
+    <footer className="mt-16 bg-ink text-sm text-white/80">
+      <div className="mx-auto max-w-6xl space-y-4 px-5 py-10">
+        <p className="font-serif text-lg text-white">
+          {site.name}
+          {site.kind === "guide" && <span className="ml-2 text-sm font-normal text-white/60">· {site.endorsement}</span>}
+        </p>
+        <p className="max-w-3xl">
+          Guia independente. Quando você reserva a partir dos nossos links, podemos receber uma comissão, sem custo
+          extra para você. Destaques pagos aparecem sempre com o rótulo “Patrocinado” e não mudam a ordem das seleções.
+        </p>
+        <nav aria-label="Rodapé" className="flex flex-wrap gap-5 underline">
+          {site.kind === "guide" && <Link href="/como-medimos">Como medimos</Link>}
+          {site.kind === "guide" && <Link href="/outros-destinos">Outros destinos</Link>}
+          <Link href="/sobre">Sobre</Link>
+        </nav>
+        {usesOsm && (
+          <p className="text-xs text-white/50">
+            Mapas e rotas: © colaboradores do OpenStreetMap (ODbL) · © openrouteservice.org by HeiGIT.
+          </p>
+        )}
+      </div>
+    </footer>
+  );
+}
+
+export function Breadcrumbs({ items }: { items: { href?: string; label: string }[] }) {
+  return (
+    <nav aria-label="Trilha" className="text-xs text-muted">
+      <ol className="flex flex-wrap gap-1">
+        {items.map((it, i) => (
+          <li key={i} className="flex gap-1">
+            {i > 0 && <span aria-hidden>›</span>}
+            {it.href ? (
+              <Link href={it.href} className="underline">
+                {it.label}
+              </Link>
+            ) : (
+              <span aria-current="page">{it.label}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+export function JsonLd({ data }: { data: unknown }) {
+  return (
+    <script
+      type="application/ld+json"
+      // JSON.stringify não escapa "<"; evita fechar a tag script.
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
+    />
+  );
+}
+
+export function PageHeader({ title, intro, children }: { title: string; intro?: string; children?: React.ReactNode }) {
+  return (
+    <div className="space-y-3">
+      {children}
+      <h1 className="font-serif text-4xl leading-tight font-semibold text-ink md:text-5xl">{title}</h1>
+      {intro && <p className="max-w-3xl text-lg text-muted">{intro}</p>}
+    </div>
+  );
+}

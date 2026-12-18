@@ -1,0 +1,1906 @@
+{
+  "destination": "tiradentes",
+  "isDemo": true,
+  "generatedAt": "2026-12-18",
+  "regions": [
+    {
+      "slug": "largo-das-forras",
+      "name": "Perto do Largo das Forras",
+      "kind": "centro_historico",
+      "description": "Ruas a poucos minutos do Largo, com restaurantes e movimento à noite."
+    },
+    {
+      "slug": "centro-historico",
+      "name": "Outras partes do Centro Histórico",
+      "kind": "centro_historico",
+      "description": "Ruas mais tranquilas do Centro Histórico, algumas com ladeira."
+    },
+    {
+      "slug": "estrada-para-bichinho",
+      "name": "Arredores e estrada para Bichinho",
+      "kind": "arredores",
+      "description": "Fora do centro, com mais área verde; melhor para quem vai de carro."
+    }
+  ],
+  "places": [
+    {
+      "slug": "largo-das-forras",
+      "name": "Largo das Forras",
+      "kind": "praca",
+      "lat": -21.1103631,
+      "lng": -44.1738917,
+      "precision": "exact",
+      "osmRef": "way/234174331",
+      "isAnchor": true,
+      "article": "o",
+      "description": "Praça central de Tiradentes, cercada de restaurantes e casarões. Referência para medir a caminhada.",
+      "attributes": {}
+    },
+    {
+      "slug": "matriz-de-santo-antonio",
+      "name": "Matriz de Santo Antônio",
+      "kind": "igreja",
+      "lat": -21.1104361,
+      "lng": -44.1783406,
+      "precision": "exact",
+      "osmRef": "way/180610180",
+      "isAnchor": true,
+      "article": "a",
+      "description": "Igreja barroca no alto da cidade; o caminho a partir do Largo é de subida.",
+      "attributes": {}
+    },
+    {
+      "slug": "estacao-maria-fumaca",
+      "name": "Estação da Maria Fumaça",
+      "kind": "estacao",
+      "lat": -21.114791,
+      "lng": -44.1674914,
+      "precision": "exact",
+      "osmRef": "node/410707865",
+      "isAnchor": true,
+      "article": "a",
+      "description": "Estação de onde sai o trem turístico para São João del-Rei.",
+      "attributes": {}
+    },
+    {
+      "slug": "chafariz-de-sao-jose",
+      "name": "Chafariz de São José",
+      "kind": "chafariz",
+      "lat": -21.1074257,
+      "lng": -44.1765096,
+      "precision": "exact",
+      "osmRef": "way/234174451",
+      "isAnchor": false,
+      "article": "o",
+      "attributes": {}
+    }
+  ],
+  "properties": [
+    {
+      "slug": "pousada-sobrado-das-forras",
+      "name": "Pousada Sobrado das Forras",
+      "kind": "pousada",
+      "region": "largo-das-forras",
+      "status": "published",
+      "isDemo": true,
+      "lat": -21.1099,
+      "lng": -44.1744,
+      "locationPrecision": "entrance",
+      "summary": "Sobrado de frente para o Largo das Forras, com janelas para a praça. Quartos no 2º andar, acesso por escada.",
+      "highlights": [
+        {
+          "label": "De frente para o Largo",
+          "detail": "Janelas para a praça"
+        }
+      ],
+      "attributes": {
+        "casarao_colonial_original": {
+          "state": "yes",
+          "evidence": "site oficial da pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "imovel_tombado": {
+          "state": "yes",
+          "evidence": "site oficial da pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "no_centro_historico": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "rua_dificil",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina_aquecida": {
+          "state": "not_applicable"
+        },
+        "rua_sem_carros": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "standard",
+          "name": "Standard",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "escada · 2º andar",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "superior",
+          "name": "Superior",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "escada · 2º andar",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "luxo",
+          "name": "Luxo",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "escada · 2º andar",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "yes",
+              "evidence": "foto do quarto no site oficial + confirmação da pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 160,
+          "durationS": 120,
+          "ascentM": 1,
+          "maxGradePct": 2.0,
+          "slopeClass": "flat",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 558,
+          "durationS": 446,
+          "ascentM": 13,
+          "maxGradePct": 6.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1215,
+          "durationS": 972,
+          "ascentM": 10,
+          "maxGradePct": 2.0,
+          "slopeClass": "flat",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 74,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 413,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 900,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "chafariz-de-sao-jose"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 352,
+          "computedAt": "2026-12-10"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_sobrado_das_forras_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-sobrado-das-forras",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_sobrado_das_forras_official_site",
+          "channel": "official_site",
+          "url": "https://example.com/demo/site/pousada-sobrado-das-forras",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "utm": true
+        },
+        {
+          "id": "lnk_pousada_sobrado_das_forras_whatsapp",
+          "channel": "whatsapp",
+          "url": "https://wa.me/5532900000000",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "message": "Olá! Vi a Pousada Sobrado das Forras no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Pousada Sobrado das Forras — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/sacada.svg",
+          "alt": "Pousada Sobrado das Forras — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Sobrado das Forras — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "editorialNote": "Para quem quer sair do jantar e chegar em 2 minutos. Barulho de praça nos fins de semana."
+    },
+    {
+      "slug": "pousada-beco-do-ouro",
+      "name": "Pousada Beco do Ouro",
+      "kind": "pousada",
+      "region": "largo-das-forras",
+      "status": "published",
+      "isDemo": true,
+      "lat": -21.1112,
+      "lng": -44.1752,
+      "locationPrecision": "entrance",
+      "summary": "Numa rua de pedra sem carros, silenciosa à noite. Quartos térreos com um degrau na entrada.",
+      "highlights": [
+        {
+          "label": "Rua de pedra sem carros",
+          "detail": "Silenciosa à noite"
+        }
+      ],
+      "attributes": {
+        "casarao_colonial_original": {
+          "state": "unknown"
+        },
+        "no_centro_historico": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "rua_dificil",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "rua_sem_carros": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina_aquecida": {
+          "state": "not_applicable"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "duplo",
+          "name": "Duplo",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "térreo · 1 degrau",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo · 1 degrau",
+          "attributes": {
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 220,
+          "durationS": 180,
+          "ascentM": 4,
+          "maxGradePct": 4.0,
+          "slopeClass": "flat",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 455,
+          "durationS": 364,
+          "ascentM": 15,
+          "maxGradePct": 8.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1207,
+          "durationS": 966,
+          "ascentM": 19,
+          "maxGradePct": 4.0,
+          "slopeClass": "flat",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 165,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 337,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 894,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "chafariz-de-sao-jose"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 441,
+          "computedAt": "2026-12-10"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_beco_do_ouro_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-beco-do-ouro",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_beco_do_ouro_whatsapp",
+          "channel": "whatsapp",
+          "url": "https://wa.me/5532900000000",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "message": "Olá! Vi a Pousada Beco do Ouro no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/beco.svg",
+          "alt": "Pousada Beco do Ouro — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Beco do Ouro — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Beco do Ouro — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10"
+    },
+    {
+      "slug": "pousada-pedra-do-chafariz",
+      "name": "Pousada Pedra do Chafariz",
+      "kind": "pousada",
+      "region": "largo-das-forras",
+      "status": "published",
+      "isDemo": true,
+      "lat": -21.1088,
+      "lng": -44.1755,
+      "locationPrecision": "entrance",
+      "summary": "Casarão com sacada perto do Chafariz de São José. Vaga gratuita no local (4 vagas, com reserva).",
+      "highlights": [
+        {
+          "label": "Vaga gratuita no local",
+          "detail": "Requer reserva · 4 vagas"
+        }
+      ],
+      "attributes": {
+        "casarao_colonial_original": {
+          "state": "yes",
+          "evidence": "site oficial da pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "imovel_tombado": {
+          "state": "unknown"
+        },
+        "no_centro_historico": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina_aquecida": {
+          "state": "not_applicable"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "standard",
+          "name": "Standard",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "escada · 14 degraus",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "varanda",
+          "name": "Quarto com varanda",
+          "capacityAdults": 3,
+          "beds": "1 casal + 1 solteiro",
+          "access": "escada · 14 degraus",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 300,
+          "durationS": 240,
+          "ascentM": 7,
+          "maxGradePct": 6.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 468,
+          "durationS": 374,
+          "ascentM": 19,
+          "maxGradePct": 10.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1438,
+          "durationS": 1150,
+          "ascentM": 35,
+          "maxGradePct": 6.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 241,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 346,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 1065,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "chafariz-de-sao-jose"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 185,
+          "computedAt": "2026-12-10"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_pedra_do_chafariz_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-pedra-do-chafariz",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_pedra_do_chafariz_official_site",
+          "channel": "official_site",
+          "url": "https://example.com/demo/site/pousada-pedra-do-chafariz",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "utm": true
+        },
+        {
+          "id": "lnk_pousada_pedra_do_chafariz_whatsapp",
+          "channel": "whatsapp",
+          "url": "https://wa.me/5532900000000",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "message": "Olá! Vi a Pousada Pedra do Chafariz no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/sacada.svg",
+          "alt": "Pousada Pedra do Chafariz — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Pousada Pedra do Chafariz — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Pedra do Chafariz — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10"
+    },
+    {
+      "slug": "pousada-quintal-da-serra",
+      "name": "Pousada Quintal da Serra",
+      "kind": "pousada",
+      "region": "centro-historico",
+      "status": "published",
+      "isDemo": true,
+      "lat": -21.1128,
+      "lng": -44.1758,
+      "locationPrecision": "entrance",
+      "summary": "Rua tranquila do Centro Histórico, a 6 minutos a pé do Largo das Forras. Quartos térreos com rampa desde a vaga.",
+      "highlights": [
+        {
+          "label": "Sem escadas até o quarto",
+          "detail": "Quartos térreos · jardim"
+        },
+        {
+          "label": "Estacionamento gratuito",
+          "detail": "8 vagas para 9 quartos"
+        }
+      ],
+      "attributes": {
+        "vista_serra": {
+          "state": "yes",
+          "value": "sao_jose",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "jardim": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "no_centro_historico": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade",
+          "evidence": "8 vagas para 9 quartos, por ordem de chegada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina_aquecida": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "casarao_colonial_original": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "duplo",
+          "name": "Duplo",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "térreo · sem degraus",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "yes",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "twin",
+          "name": "Twin",
+          "capacityAdults": 2,
+          "beds": "2 camas de solteiro",
+          "access": "térreo · sem degraus",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "yes",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "suite-familia",
+          "name": "Suíte Família",
+          "capacityAdults": 4,
+          "beds": "1 casal + 1 beliche",
+          "access": "térreo · 1 degrau na entrada",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 450,
+          "durationS": 360,
+          "ascentM": 13,
+          "maxGradePct": 7.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 502,
+          "durationS": 402,
+          "ascentM": 22,
+          "maxGradePct": 11.0,
+          "slopeClass": "steep",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1201,
+          "durationS": 961,
+          "ascentM": 34,
+          "maxGradePct": 7.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 336,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 372,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 890,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "chafariz-de-sao-jose"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 602,
+          "computedAt": "2026-12-10"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_quintal_da_serra_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-quintal-da-serra",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_quintal_da_serra_airbnb",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/pousada-quintal-da-serra",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_quintal_da_serra_official_site",
+          "channel": "official_site",
+          "url": "https://example.com/demo/site/pousada-quintal-da-serra",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "utm": true
+        },
+        {
+          "id": "lnk_pousada_quintal_da_serra_whatsapp",
+          "channel": "whatsapp",
+          "url": "https://wa.me/5532900000000",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "message": "Olá! Vi a Pousada Quintal da Serra no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Pousada Quintal da Serra — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/serra.svg",
+          "alt": "Pousada Quintal da Serra — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Quintal da Serra — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Quintal da Serra — imagem ilustrativa 4",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "editorialNote": "Boa escolha para quem vai de carro e quer deixar o carro na pousada. Na volta do Largo há uma subida leve de cerca de 200 m."
+    },
+    {
+      "slug": "pousada-casarao-ouro-velho",
+      "name": "Pousada Casarão Ouro Velho",
+      "kind": "pousada",
+      "region": "centro-historico",
+      "status": "published",
+      "isDemo": true,
+      "lat": -21.1082,
+      "lng": -44.177,
+      "locationPrecision": "entrance",
+      "summary": "Casarão do século XVIII com piscina e jardim interno.",
+      "highlights": [
+        {
+          "label": "Piscina · jardim interno",
+          "detail": "Casarão do século XVIII"
+        }
+      ],
+      "attributes": {
+        "casarao_colonial_original": {
+          "state": "yes",
+          "evidence": "site oficial da pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "imovel_tombado": {
+          "state": "yes",
+          "evidence": "site oficial da pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "no_centro_historico": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina_aquecida": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "jardim": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "classico",
+          "name": "Clássico",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "escada · 1 lance",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "suite-master",
+          "name": "Suíte Master",
+          "capacityAdults": 2,
+          "beds": "1 cama king",
+          "access": "escada · 1 lance",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "yes",
+              "evidence": "site oficial da pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 520,
+          "durationS": 420,
+          "ascentM": 19,
+          "maxGradePct": 9.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 385,
+          "durationS": 308,
+          "ascentM": 20,
+          "maxGradePct": 13.0,
+          "slopeClass": "steep",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1659,
+          "durationS": 1327,
+          "ascentM": 60,
+          "maxGradePct": 9.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 402,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 285,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 1229,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "chafariz-de-sao-jose"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 100,
+          "computedAt": "2026-12-10"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_casarao_ouro_velho_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-casarao-ouro-velho",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_casarao_ouro_velho_booking_engine",
+          "channel": "booking_engine",
+          "url": "https://example.com/demo/reservas/pousada-casarao-ouro-velho",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "utm": true
+        },
+        {
+          "id": "lnk_pousada_casarao_ouro_velho_whatsapp",
+          "channel": "whatsapp",
+          "url": "https://wa.me/5532900000000",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "message": "Olá! Vi a Pousada Casarão Ouro Velho no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Pousada Casarão Ouro Velho — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Casarão Ouro Velho — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Casarão Ouro Velho — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "sponsored": true
+    },
+    {
+      "slug": "pousada-recanto-santo-antonio",
+      "name": "Pousada Recanto Santo Antônio",
+      "kind": "pousada",
+      "region": "centro-historico",
+      "status": "published",
+      "isDemo": true,
+      "lat": -21.1112,
+      "lng": -44.1795,
+      "locationPrecision": "entrance",
+      "summary": "Perto da Matriz de Santo Antônio, com piscina e jardim florido. O caminho até o Largo tem ladeira.",
+      "highlights": [
+        {
+          "label": "Piscina · jardim florido",
+          "detail": "Vaga no local, gratuita"
+        }
+      ],
+      "attributes": {
+        "jardim": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "no_centro_historico": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina_aquecida": {
+          "state": "unknown"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "terreo",
+          "name": "Térreo",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "térreo · 2 degraus",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "suite-hidro",
+          "name": "Suíte com hidro",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "1º andar · escada",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "yes",
+              "evidence": "site oficial da pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 700,
+          "durationS": 540,
+          "ascentM": 36,
+          "maxGradePct": 13.0,
+          "slopeClass": "steep",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 199,
+          "durationS": 159,
+          "ascentM": 14,
+          "maxGradePct": 17.0,
+          "slopeClass": "steep",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1766,
+          "durationS": 1413,
+          "ascentM": 92,
+          "maxGradePct": 13.0,
+          "slopeClass": "steep",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 589,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 147,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 1308,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "chafariz-de-sao-jose"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 522,
+          "computedAt": "2026-12-10"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_recanto_santo_antonio_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-recanto-santo-antonio",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_recanto_santo_antonio_official_site",
+          "channel": "official_site",
+          "url": "https://example.com/demo/site/pousada-recanto-santo-antonio",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "utm": true
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Recanto Santo Antônio — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Pousada Recanto Santo Antônio — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Recanto Santo Antônio — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10"
+    },
+    {
+      "slug": "pousada-varanda-do-rio",
+      "name": "Pousada Varanda do Rio",
+      "kind": "pousada",
+      "region": "estrada-para-bichinho",
+      "status": "published",
+      "isDemo": true,
+      "lat": -21.104,
+      "lng": -44.169,
+      "locationPrecision": "entrance",
+      "summary": "Nos arredores, na estrada para Bichinho, com piscina à beira-rio. A 4 minutos de carro do Largo.",
+      "highlights": [
+        {
+          "label": "Piscina à beira-rio",
+          "detail": "Vaga no local, gratuita"
+        }
+      ],
+      "attributes": {
+        "no_centro_historico": {
+          "state": "no"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "piscina_aquecida": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "cachoeira_na_propriedade": {
+          "state": "no",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        },
+        "jardim": {
+          "state": "yes",
+          "evidence": "confirmado pela pousada (fictício)",
+          "verifiedAt": "2026-12-04"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "chale-rio",
+          "name": "Chalé Rio",
+          "capacityAdults": 2,
+          "beds": "1 cama king",
+          "access": "térreo · deck",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "yes",
+              "evidence": "site oficial da pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        },
+        {
+          "slug": "apartamento",
+          "name": "Apartamento Varanda",
+          "capacityAdults": 3,
+          "beds": "1 casal + 1 solteiro",
+          "access": "escada · 2º andar",
+          "attributes": {
+            "banheira_hidromassagem": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            },
+            "quarto_sem_degraus": {
+              "state": "no",
+              "evidence": "confirmado pela pousada (fictício)",
+              "verifiedAt": "2026-12-04"
+            }
+          }
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 950,
+          "durationS": 720,
+          "ascentM": 11,
+          "maxGradePct": 3.0,
+          "slopeClass": "flat",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1626,
+          "durationS": 1301,
+          "ascentM": 46,
+          "maxGradePct": 7.0,
+          "slopeClass": "gentle",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1634,
+          "durationS": 1307,
+          "ascentM": 20,
+          "maxGradePct": 3.0,
+          "slopeClass": "flat",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 871,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 1205,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 1210,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "chafariz-de-sao-jose"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 867,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "drive",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1400,
+          "durationS": 240,
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        }
+      ],
+      "links": [
+        {
+          "id": "lnk_pousada_varanda_do_rio_booking",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-varanda-do-rio",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_varanda_do_rio_airbnb",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/pousada-varanda-do-rio",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "lnk_pousada_varanda_do_rio_whatsapp",
+          "channel": "whatsapp",
+          "url": "https://wa.me/5532900000000",
+          "verifiedAt": "2026-12-10",
+          "status": "ok",
+          "message": "Olá! Vi a Pousada Varanda do Rio no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
+        },
+        {
+          "id": "lnk_pousada_varanda_do_rio_airbnb_chale",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/pousada-varanda-do-rio/chale-rio",
+          "roomType": "chale-rio",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Pousada Varanda do Rio — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Varanda do Rio — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Varanda do Rio — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10"
+    },
+    {
+      "slug": "pousada-ladeira-do-sol",
+      "name": "Pousada Ladeira do Sol",
+      "kind": "pousada",
+      "region": "centro-historico",
+      "status": "draft",
+      "isDemo": true,
+      "lat": -21.1095,
+      "lng": -44.1805,
+      "locationPrecision": "approx",
+      "summary": "Rascunho de demonstração: barrado no portão de publicação (sem canal de reserva e coordenada aproximada).",
+      "highlights": [],
+      "attributes": {
+        "no_centro_historico": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "unknown"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "duplo",
+          "name": "Duplo",
+          "capacityAdults": 2,
+          "beds": "1 cama de casal",
+          "access": "escada",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 800,
+          "durationS": 660,
+          "ascentM": 48,
+          "maxGradePct": 15.0,
+          "slopeClass": "steep",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 333,
+          "durationS": 266,
+          "ascentM": 25,
+          "maxGradePct": 19.0,
+          "slopeClass": "steep",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "route_osm",
+          "state": "yes",
+          "distanceM": 1987,
+          "durationS": 1590,
+          "ascentM": 119,
+          "maxGradePct": 15.0,
+          "slopeClass": "steep",
+          "computedAt": "2026-12-10",
+          "note": "fictício (protótipo)"
+        },
+        {
+          "target": {
+            "place": "largo-das-forras"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 692,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "matriz-de-santo-antonio"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 247,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "estacao-maria-fumaca"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 1472,
+          "computedAt": "2026-12-10"
+        },
+        {
+          "target": {
+            "place": "chafariz-de-sao-jose"
+          },
+          "mode": "walk",
+          "method": "straight_line",
+          "state": "yes",
+          "distanceM": 474,
+          "computedAt": "2026-12-10"
+        }
+      ],
+      "links": [],
+      "media": [
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Pousada Ladeira do Sol — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10"
+    }
+  ]
+}
