@@ -17,7 +17,7 @@
 | [0013](0013-medicoes-geograficas.md) | Medições: linha reta, rota e manual | Aceita |
 | [0014](0014-lugares-caracteristicas-condicoes.md) | Lugares: características, sazonalidade e observações | Aceita |
 | [0015](0015-precedencia-e-ia.md) | Precedência por grupo de campo; a IA só sugere; coleta de OTA publica comodidades | Aceita |
-| [0016](0016-descoberta-cadastur-osm-google.md) | Descoberta: Cadastur, OSM e Google (só place_id) | Aceita (ODbL pendente de parecer) |
+| [0016](0016-fontes-de-hospedagens.md) | Fontes de hospedagens: Booking, Airbnb, Cadastur, Overture e site oficial; Google de reserva | Aceita (ODbL pendente de parecer) |
 | [0017](0017-booking-airbnb-coleta.md) | Booking e Airbnb: coleta para achar anúncio, verificar link e publicar quartos e comodidades | Aceita |
 | [0018](0018-politica-de-uso-por-fonte.md) | Política de uso por fonte; coleta ligada para Booking e Airbnb | Aceita |
 | [0019](0019-portoes-de-publicacao.md) | Três portões de publicação | Aceita |
