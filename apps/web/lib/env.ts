@@ -1,9 +1,8 @@
-import type { QeEnv } from "@qe/sites";
+import { resolveQeEnv, type QeEnv } from "@qe/sites";
 
-/** QE_ENV: production | staging | development. Previews da Vercel usam staging. */
+/** QE_ENV: production | staging | development. Previews da Vercel usam staging. Ver resolveQeEnv. */
 export function qeEnv(): QeEnv {
-  const e = process.env.QE_ENV;
-  return e === "production" || e === "staging" ? e : "development";
+  return resolveQeEnv();
 }
 
 export const isIndexableEnv = () => qeEnv() === "production";

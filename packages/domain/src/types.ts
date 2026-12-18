@@ -111,9 +111,7 @@ export type BookingChannel =
   | "booking"
   | "airbnb"
   | "official_site"
-  | "booking_engine"
-  | "whatsapp"
-  | "phone";
+  | "booking_engine";
 
 export interface BookingLink {
   /** Identificador estável usado em /ir/{id}. */
@@ -122,12 +120,12 @@ export interface BookingLink {
   url: string;
   /** Link específico de uma categoria (ex.: anúncio do Airbnb por quarto). */
   roomType?: string;
+  /** Data da última verificação bem-sucedida (ISO). */
   verifiedAt: string;
-  status: "ok" | "broken" | "unknown";
+  /** `expired` é calculado na leitura: `ok` com verificação fora da validade (ver withCurrentLinks). */
+  status: "ok" | "broken" | "unknown" | "expired";
   /** Acrescentar utm_* ao sair (só sites oficiais que aceitam). */
   utm?: boolean;
-  /** Mensagem pronta para WhatsApp. */
-  message?: string;
 }
 
 export interface MediaAsset {

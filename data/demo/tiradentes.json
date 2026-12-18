@@ -294,14 +294,6 @@
           "verifiedAt": "2026-12-10",
           "status": "ok",
           "utm": true
-        },
-        {
-          "id": "lnk_pousada_sobrado_das_forras_whatsapp",
-          "channel": "whatsapp",
-          "url": "https://wa.me/5532900000000",
-          "verifiedAt": "2026-12-10",
-          "status": "ok",
-          "message": "Olá! Vi a Pousada Sobrado das Forras no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
         }
       ],
       "media": [
@@ -512,14 +504,6 @@
           "url": "https://example.com/demo/booking/pousada-beco-do-ouro",
           "verifiedAt": "2026-12-10",
           "status": "ok"
-        },
-        {
-          "id": "lnk_pousada_beco_do_ouro_whatsapp",
-          "channel": "whatsapp",
-          "url": "https://wa.me/5532900000000",
-          "verifiedAt": "2026-12-10",
-          "status": "ok",
-          "message": "Olá! Vi a Pousada Beco do Ouro no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
         }
       ],
       "media": [
@@ -742,14 +726,6 @@
           "verifiedAt": "2026-12-10",
           "status": "ok",
           "utm": true
-        },
-        {
-          "id": "lnk_pousada_pedra_do_chafariz_whatsapp",
-          "channel": "whatsapp",
-          "url": "https://wa.me/5532900000000",
-          "verifiedAt": "2026-12-10",
-          "status": "ok",
-          "message": "Olá! Vi a Pousada Pedra do Chafariz no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
         }
       ],
       "media": [
@@ -1012,14 +988,6 @@
           "verifiedAt": "2026-12-10",
           "status": "ok",
           "utm": true
-        },
-        {
-          "id": "lnk_pousada_quintal_da_serra_whatsapp",
-          "channel": "whatsapp",
-          "url": "https://wa.me/5532900000000",
-          "verifiedAt": "2026-12-10",
-          "status": "ok",
-          "message": "Olá! Vi a Pousada Quintal da Serra no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
         }
       ],
       "media": [
@@ -1260,14 +1228,6 @@
           "verifiedAt": "2026-12-10",
           "status": "ok",
           "utm": true
-        },
-        {
-          "id": "lnk_pousada_casarao_ouro_velho_whatsapp",
-          "channel": "whatsapp",
-          "url": "https://wa.me/5532900000000",
-          "verifiedAt": "2026-12-10",
-          "status": "ok",
-          "message": "Olá! Vi a Pousada Casarão Ouro Velho no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
         }
       ],
       "media": [
@@ -1725,14 +1685,6 @@
           "url": "https://example.com/demo/airbnb/pousada-varanda-do-rio",
           "verifiedAt": "2026-12-10",
           "status": "ok"
-        },
-        {
-          "id": "lnk_pousada_varanda_do_rio_whatsapp",
-          "channel": "whatsapp",
-          "url": "https://wa.me/5532900000000",
-          "verifiedAt": "2026-12-10",
-          "status": "ok",
-          "message": "Olá! Vi a Pousada Varanda do Rio no guia de hospedagens de Tiradentes e queria saber sobre disponibilidade."
         },
         {
           "id": "lnk_pousada_varanda_do_rio_airbnb_chale",

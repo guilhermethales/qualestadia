@@ -351,14 +351,6 @@
           "url": "https://example.com/demo/airbnb/pousada-coqueiral-do-toque",
           "verifiedAt": "2026-12-10",
           "status": "ok"
-        },
-        {
-          "id": "lnk_pousada_coqueiral_do_toque_whatsapp",
-          "channel": "whatsapp",
-          "url": "https://wa.me/5582900000000",
-          "verifiedAt": "2026-12-10",
-          "status": "ok",
-          "message": "Olá! Vi a Pousada Coqueiral do Toque no guia de São Miguel dos Milagres e queria saber sobre disponibilidade."
         }
       ],
       "media": [
@@ -509,14 +501,6 @@
           "url": "https://example.com/demo/booking/pousada-brisa-de-porto-da-rua",
           "verifiedAt": "2026-12-10",
           "status": "ok"
-        },
-        {
-          "id": "lnk_pousada_brisa_de_porto_da_rua_whatsapp",
-          "channel": "whatsapp",
-          "url": "https://wa.me/5582900000000",
-          "verifiedAt": "2026-12-10",
-          "status": "ok",
-          "message": "Olá! Vi a Pousada Brisa de Porto da Rua no guia de São Miguel dos Milagres e queria saber sobre disponibilidade."
         }
       ],
       "media": [

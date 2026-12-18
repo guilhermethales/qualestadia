@@ -8,13 +8,13 @@
 Várias fontes podem discordar sobre o mesmo campo.
 
 ## Decisão
-Ordem por grupo de campo em `packages/sources/precedence.ts`, fácil de mudar. Fonte de nível maior substitui e registra. Mesmo nível em desacordo, ou fonte automática contradizendo uma curadoria recente, gera proposta e mantém o valor publicado. Extração por IA e fontes de coleta ficam em `suggested` e nunca publicam sozinhas.
+Ordem por grupo de campo em `packages/sources/precedence.ts`, fácil de mudar. Fonte de nível maior substitui e registra. Mesmo nível em desacordo, ou fonte automática contradizendo uma curadoria recente, gera proposta e mantém o valor publicado. Extração por IA fica em `suggested` e nunca publica sozinha. Fontes de coleta de OTAs publicam direto quartos e comodidades (ADR-0017); os demais campos dessas fontes ficam em `suggested`.
 
 ## Alternativas consideradas
-Ordem global única.
+Ordem global única; toda fonte automática só sugerir (exigia confirmação humana para cada comodidade).
 
 ## Consequências
-Revisão humana para tudo o que vier de IA.
+Revisão humana para tudo o que vier de IA. Comodidades de OTA aparecem no site sem confirmação humana, com o anúncio como evidência; curadoria e proprietário continuam acima na precedência.
 
 ## Revisitar quando
 Novas fontes entram editando a configuração e o adaptador.

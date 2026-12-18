@@ -1,7 +1,8 @@
 import { after } from "next/server";
 import { PostHog } from "posthog-node";
 import { getCatalogReader } from "@qe/catalog";
-import { requireSite } from "@/lib/site";
+import { isOutboundAllowed } from "@qe/domain";
+import { requireGuide } from "@/lib/site";
 import { buildTargetUrl, isBot, sha256 } from "@/lib/outbound";
 
 /**
@@ -10,10 +11,12 @@ import { buildTargetUrl, isBot, sha256 } from "@/lib/outbound";
  */
 export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) {
   const { site: siteSlug, link: linkId } = await ctx.params;
-  const site = requireSite(siteSlug);
-  const found = await getCatalogReader().findLink(linkId);
+  const site = requireGuide(siteSlug);
+  // Só links de hospedagens deste guia; a validade (14 dias) é avaliada agora, no momento do clique.
+  const found = await getCatalogReader().findLink(site.destination, linkId);
   const noStore = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
-  if (!found || found.link.status !== "ok") {
+  // Canal desabilitado (ADR-0028), link vencido ou quebrado se comportam como link inexistente.
+  if (!found || !isOutboundAllowed(found.link)) {
     return new Response("Link indisponível.", { status: 404, headers: noStore });
   }
 

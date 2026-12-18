@@ -6,38 +6,49 @@ const METHOD_PRIORITY: Record<Measurement["method"], number> = {
   straight_line: 99, // nunca vira "X min"
 };
 
+type Target = { place?: string; rule?: string };
+
 /**
- * Medição efetiva: manual > rota; linha reta nunca é exibida como tempo.
- * Espelha a view `measurement_effective` (docs/arquitetura.md §3.3).
+ * Resolve a medição de um alvo pela precedência (manual > rota) e SÓ DEPOIS olha o estado.
+ * - A primeira com `yes` vale.
+ * - Um `not_applicable` de precedência maior ou igual bloqueia: não há fallback para a rota
+ *   (ex.: acesso só por barco marcado à mão não pode exibir "5 min a pé" vindo do roteador).
+ * - `unknown`/`no` não decidem nada e são ignorados.
+ * Linha reta nunca entra. Espelha a view `measurement_effective` (docs/arquitetura.md §3.3).
  */
-export function effectiveMeasurement(
+function resolveMeasurement(
   property: Property,
-  target: { place?: string; rule?: string },
+  target: Target,
   mode?: MeasurementMode,
-): Measurement | undefined {
-  return property.measurements
+): { kind: "measured"; measurement: Measurement } | { kind: "not_applicable" } | { kind: "none" } {
+  const candidates = property.measurements
     .filter(
       (m) =>
-        m.state === "yes" &&
         m.method !== "straight_line" &&
         (mode === undefined || m.mode === mode) &&
         (target.rule ? m.target.rule === target.rule : m.target.place === target.place && !m.target.rule),
     )
-    .sort((a, b) => METHOD_PRIORITY[a.method] - METHOD_PRIORITY[b.method])[0];
+    .sort(
+      (a, b) =>
+        METHOD_PRIORITY[a.method] - METHOD_PRIORITY[b.method] ||
+        Number(b.state === "not_applicable") - Number(a.state === "not_applicable"),
+    );
+  for (const m of candidates) {
+    if (m.state === "not_applicable") return { kind: "not_applicable" };
+    if (m.state === "yes") return { kind: "measured", measurement: m };
+  }
+  return { kind: "none" };
 }
 
-/** Medição marcada como "não se aplica" (ex.: caminhada para acesso só por barco). */
-export function isNotApplicable(
-  property: Property,
-  target: { place?: string; rule?: string },
-  mode: MeasurementMode,
-): boolean {
-  return property.measurements.some(
-    (m) =>
-      m.mode === mode &&
-      m.state === "not_applicable" &&
-      (target.rule ? m.target.rule === target.rule : m.target.place === target.place),
-  );
+/** Medição efetiva exibível e usável em filtros; `undefined` se não medida ou se não se aplica. */
+export function effectiveMeasurement(property: Property, target: Target, mode?: MeasurementMode): Measurement | undefined {
+  const r = resolveMeasurement(property, target, mode);
+  return r.kind === "measured" ? r.measurement : undefined;
+}
+
+/** Medição que "não se aplica" (ex.: caminhada para acesso só por barco), pela mesma precedência. */
+export function isNotApplicable(property: Property, target: Target, mode: MeasurementMode): boolean {
+  return resolveMeasurement(property, target, mode).kind === "not_applicable";
 }
 
 export function slopeClass(

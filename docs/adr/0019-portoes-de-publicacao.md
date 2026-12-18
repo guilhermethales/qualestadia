@@ -10,6 +10,8 @@ Uma falha de coleta não pode sobrescrever dado válido nem publicar um lote inc
 ## Decisão
 Portão por hospedagem (mínimo configurável por destino), por lote (término completo, queda menor que 10%, sem esvaziamento em massa) e por lista (mínimo de resultados → `noindex` e alerta). Resposta vazia não gera claim; remoção só com evidência.
 
+A coordenada conta como verificada quando a curadoria confirma ou quando duas fontes independentes concordam a até 50 m (`corroborated`, arquitetura §4.7). Discordância vira proposta.
+
 ## Alternativas consideradas
 Publicação direta.
 

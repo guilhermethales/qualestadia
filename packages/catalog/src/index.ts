@@ -1,5 +1,4 @@
 import {
-  listDestinationSlugs,
   loadAttributeDefinitions,
   loadDemoCatalog,
   loadDestinationConfig,
@@ -14,6 +13,8 @@ import {
   type Property,
   type Region,
   type SortSpec,
+  catalogAsOf,
+  withCurrentLinks,
 } from "@qe/domain";
 
 /**
@@ -34,8 +35,12 @@ export interface CatalogReader {
   /** Somente hospedagens publicadas. */
   listProperties(dest: string, opts?: { criteria?: Criterion; sort?: SortSpec }): Promise<Property[]>;
   getProperty(dest: string, slug: string): Promise<Property | null>;
-  findLink(linkId: string): Promise<{ destination: string; property: Property; link: BookingLink } | null>;
-  /** Inclui rascunhos — só para validação e diagnóstico. */
+  /** Link de saída de uma hospedagem publicada DESTE destino (nunca de outro site). */
+  findLink(dest: string, linkId: string): Promise<{ destination: string; property: Property; link: BookingLink } | null>;
+  /**
+   * Inclui rascunhos — só para validação e diagnóstico.
+   * Todas as leituras devolvem links com a validade já aplicada (`expired`, ver withCurrentLinks).
+   */
   allProperties(dest: string): Promise<Property[]>;
 }
 
@@ -54,7 +59,10 @@ export class JsonCatalogReader implements CatalogReader {
   }
 
   async allProperties(dest: string) {
-    return loadDemoCatalog(dest).properties;
+    const catalog = loadDemoCatalog(dest);
+    // O leitor do banco (F1) aplica a mesma regra com o relógio da requisição.
+    const asOf = catalogAsOf(catalog);
+    return catalog.properties.map((p) => withCurrentLinks(p, asOf));
   }
 
   async listProperties(dest: string, opts: { criteria?: Criterion; sort?: SortSpec } = {}) {
@@ -66,12 +74,10 @@ export class JsonCatalogReader implements CatalogReader {
     return (await this.listProperties(dest)).find((p) => p.slug === slug) ?? null;
   }
 
-  async findLink(linkId: string) {
-    for (const destination of listDestinationSlugs()) {
-      for (const property of await this.listProperties(destination)) {
-        const link = property.links.find((l) => l.id === linkId);
-        if (link) return { destination, property, link };
-      }
+  async findLink(dest: string, linkId: string) {
+    for (const property of await this.listProperties(dest)) {
+      const link = property.links.find((l) => l.id === linkId);
+      if (link) return { destination: dest, property, link };
     }
     return null;
   }
@@ -85,10 +91,17 @@ export function catalogSource(): CatalogSource {
   return s;
 }
 
-/** Trava de produção: dados fictícios nunca vão ao ar (ADR-0026, Q32). */
+/**
+ * Trava de produção: dados fictícios nunca vão ao ar (ADR-0026, Q32).
+ * Conta como produção QE_ENV=production ou um deploy de produção da Vercel, mesmo com QE_ENV ausente.
+ */
+export function isProductionEnv(env: Record<string, string | undefined> = process.env): boolean {
+  return env.QE_ENV === "production" || env.VERCEL_ENV === "production";
+}
+
 export function assertSourceAllowed(source: CatalogSource = catalogSource()) {
-  if (process.env.QE_ENV === "production" && source === "json")
-    throw new Error("CATALOG_SOURCE=json não é permitido em produção (QE_ENV=production).");
+  if (isProductionEnv() && source === "json")
+    throw new Error("CATALOG_SOURCE=json não é permitido em produção (QE_ENV=production ou VERCEL_ENV=production).");
 }
 
 let reader: CatalogReader | undefined;

@@ -1,9 +1,8 @@
 import type { BookingLink, Property } from "@qe/domain";
 
-/** Monta a URL final da saída: UTM em sites oficiais que aceitam, mensagem pronta no WhatsApp. */
+/** Monta a URL final da saída: UTM em sites oficiais que aceitam (quando o canal for habilitado). */
 export function buildTargetUrl(link: BookingLink, property: Property, siteHost: string): string {
   const url = new URL(link.url);
-  if (link.channel === "whatsapp" && link.message) url.searchParams.set("text", link.message);
   if (link.utm) {
     url.searchParams.set("utm_source", siteHost);
     url.searchParams.set("utm_medium", "referral");

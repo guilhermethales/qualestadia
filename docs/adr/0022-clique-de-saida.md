@@ -1,6 +1,6 @@
 # ADR-0022 — Clique de saída registrado no servidor
 
-- **Status:** Aceita
+- **Status:** Aceita — WhatsApp removido pelo [ADR-0028](0028-saida-so-booking-e-airbnb.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 
@@ -8,7 +8,7 @@
 O clique é a métrica central e a base da atribuição futura.
 
 ## Decisão
-Todo CTA passa por `/ir/{link}`. O clique é gravado em `outbound_click` (com `click_id`) e no PostHog pelo servidor, e o visitante recebe um 302. UTM quando o link permite. WhatsApp com mensagem pronta. Com afiliado, o `click_id` vai como label ou sub-id.
+Todo CTA passa por `/ir/{link}`. O clique é gravado em `outbound_click` (com `click_id`) e no PostHog pelo servidor, e o visitante recebe um 302. UTM quando o link permite (site oficial, quando habilitado). Com afiliado, o `click_id` vai como label ou sub-id.
 
 ## Alternativas consideradas
 Só eventos no cliente.

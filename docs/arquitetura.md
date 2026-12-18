@@ -17,7 +17,7 @@
 
 ## 0. Contexto, premissas e decisões adiadas
 
-**Produto.** `qualestadia.com.br` é o portal: o visitante busca um destino, lê uma visão geral e segue para o guia da cidade. Cada guia tem domínio e marca próprios, catálogo, filtros locais, fichas de hospedagem, seleções editoriais e saída para reserva (Booking, Airbnb, site oficial/WhatsApp). Destinos iniciais: Tiradentes, São Miguel dos Milagres e Gramado; Paraty serve de teste do modelo.
+**Produto.** `qualestadia.com.br` é o portal: o visitante busca um destino, lê uma visão geral e segue para o guia da cidade. Cada guia tem domínio e marca próprios, catálogo, filtros locais, fichas de hospedagem, seleções editoriais e saída para reserva (Booking e Airbnb no lançamento; site oficial previsto e desligado — ADR-0028). Destinos iniciais: Tiradentes, São Miguel dos Milagres e Gramado; Paraty serve de teste do modelo.
 
 **Equipe.** Guilherme lidera tecnologia; Gabriel lidera produto e relacionamento com hospedagens e contribui tecnicamente. Ambos trabalham com IA. O Gabriel publica páginas e fatos curados por pull request.
 
@@ -31,7 +31,7 @@
 | Sem contas de usuário | Sem autenticação pública |
 | Receita futura: clique afiliado e slots "Patrocinado" (sinalizados, nunca alteram a ordem de uma seleção editorial) | O clique de saída é a métrica central desde o dia 1 |
 | Sem afiliado aprovado e sem API de Booking/Airbnb | Sem comissão nem preço ao vivo no lançamento |
-| Booking e Airbnb proíbem acesso automatizado (Booking A15.2; Airbnb 11.1) | Links das OTAs são verificados manualmente |
+| O sistema deve ser principalmente automatizado | Anúncios do Booking e do Airbnb são encontrados e verificados por coleta (API de terceiros ou scraping), apesar de os termos proibirem acesso automatizado (Booking A15.2; Airbnb 11.1) — risco aceito no [ADR-0017](adr/0017-booking-airbnb-coleta.md) |
 | Google Maps Platform só permite guardar `place_id` (lat/lng por até 30 dias; sem nomes, endereços, avaliações, fotos nem durações de rota) | Google serve para descoberta e identidade, não como conteúdo |
 
 **Decisões adiadas (não implementar sem nova decisão)**
@@ -39,7 +39,6 @@
 | Tema | Situação | Onde está a proposta |
 |---|---|---|
 | **Preço** | O Guilherme vai decidir depois. O schema reserva as tabelas; nada de preço aparece no MVP. | [§4.8](#48-preço-proposta-para-decisão-futura) e [ADR-0027](adr/0027-preco-adiado.md) |
-| **Coleta própria (scraping) e APIs de terceiros com dados de OTAs** | Prevista no contrato de fontes, desligada. Se ligada, só descobre e sugere. | [§4.3](#43-contrato-de-fontes) e [ADR-0018](adr/0018-politica-de-uso-por-fonte.md) |
 | Licença ODbL (Cadastur/OSM) | Exige atribuição e, possivelmente, compartilhar a parte derivada da base. **Validação jurídica antes do lançamento público.** | [ADR-0016](adr/0016-descoberta-cadastur-osm-google.md) |
 | Domínios e marcas dos guias | A registrar quando os nomes forem escolhidos (padrão: marca local descritiva + selo "um guia Qual Estadia") | [ADR-0001](adr/0001-guias-em-dominios-proprios.md) |
 | Programas de afiliados (Booking via CJ/Awin, Expedia, Decolar) | Ainda não aprovados | [§5.6](#56-atribuição-de-reservas-e-comissões) |
@@ -105,7 +104,8 @@ flowchart LR
     ORS[OpenRouteService<br/>rotas + elevação]
     YAML[data/curadoria/*.yaml<br/>fatos + evidências]
     MDX[content/**/*.mdx<br/>editorial + critérios]
-    FUT[Futuro: Booking Demand API,<br/>Expedia Rapid, coleta*]
+    OTA[Booking · Airbnb<br/>coleta*: anúncio, link, quartos]
+    FUT[Futuro: Booking Demand API,<br/>Expedia Rapid]
   end
 
   subgraph Worker[backend-worker · NestJS + BullMQ]
@@ -119,7 +119,7 @@ flowchart LR
   end
 
   CAD & OSM & GP --> DISC
-  SITE --> ENR
+  SITE & OTA --> ENR
   ORS --> MEAS
   PROP -->|robô abre PR| GH[GitHub PR<br/>Gabriel + IA revisam]
   GH -->|merge| YAML
@@ -131,10 +131,10 @@ flowchart LR
   CAT --> WEB[apps/web · Next ISR]
   REVAL -->|/api/revalidate| WEB
   WEB --> IR[/ir/:link → outbound_click + PostHog/]
-  IR --> OUT[Booking · Airbnb · site/WhatsApp]
+  IR --> OUT[Booking · Airbnb]
 ```
 
-`*` coleta própria/terceiros: prevista no contrato, desligada (ADR-0018).
+`*` coleta por API de terceiros ou scraping próprio; ligada para Booking e Airbnb (ADR-0017, ADR-0018).
 
 ### 2.2 Topologia dos sites
 
@@ -282,7 +282,7 @@ CREATE TABLE property (
   kind          text NOT NULL,            -- pousada | hotel | chale | hostel | casa
   cnpj          text,
   location      geography(Point,4326),
-  location_precision text NOT NULL DEFAULT 'unknown', -- entrance | rooftop | approx | unknown
+  location_precision text NOT NULL DEFAULT 'unknown', -- entrance | rooftop | corroborated | approx | unknown
   status        text NOT NULL DEFAULT 'draft',        -- draft | published | hidden | closed
   is_demo       boolean NOT NULL DEFAULT false,
   name_claim_id uuid, location_claim_id uuid,         -- proveniência dos campos núcleo
@@ -373,7 +373,9 @@ CREATE UNIQUE INDEX measurement_current ON measurement
 CREATE INDEX measurement_rank ON measurement (target_place_id, mode, duration_s) WHERE is_current;
 CREATE INDEX measurement_rule ON measurement (rule_key, mode, duration_s) WHERE is_current;
 
--- manual > route_osm; linha reta nunca vira "X min"
+-- manual > route_osm; linha reta nunca vira "X min".
+-- A precedência vem ANTES do estado: se a linha vencedora for state='not_applicable', não há fallback
+-- para a rota; leitores só exibem e filtram state='yes' (espelha effectiveMeasurement no domínio).
 CREATE VIEW measurement_effective AS
 SELECT DISTINCT ON (property_id, coalesce(rule_key, target_place_id::text), mode) *
 FROM measurement
@@ -607,6 +609,7 @@ flowchart TB
 | Site oficial | Agente de enriquecimento sugere; curadoria confirma no YAML | `suggested` → `accepted` via PR |
 | Cadastur / OSM | Automático (identidade, nome, endereço, coordenada inicial) | `accepted` para grupos de baixo risco; conflitos viram proposta |
 | Google Places | Só `place_id` e coordenada temporária para casar registros | Nunca vira conteúdo publicado |
+| Booking / Airbnb (coleta) | Automático: acha o anúncio de cada candidata, verifica o link toda semana, traz quartos e comodidades (ADR-0017) | Link: automático se o casamento for certo, senão proposta. Quartos e comodidades: `accepted` direto (ausente no anúncio = `unknown`, nunca `no`) |
 
 Exemplo de arquivo de curadoria (`templates/hospedagem.yaml`):
 
@@ -626,8 +629,7 @@ quartos:
   luxo:     { nome: Luxo,     atributos: { banheira_hidromassagem: { estado: yes, evidencia: [ev-site-luxo, ev-owner-0412] } } }
 links:
   booking:  { url: "https://www.booking.com/hotel/br/exemplo.html", verificado_em: 2026-12-10 }
-  site:     { url: "https://exemplo.com.br/reservas", verificado_em: 2026-12-10, utm: true }
-  whatsapp: { numero: "+5532900000000", verificado_em: 2026-12-10 }
+  site:     { url: "https://exemplo.com.br/reservas", verificado_em: 2026-12-10, utm: true }  # guardado; canal desligado (ADR-0028)
 evidencias:
   ev-site-luxo:     { tipo: url, url: "https://exemplo.com.br/quartos/luxo", print: r2://evidencias/…, em: 2026-12-10 }
   ev-site-historia: { tipo: url, url: "https://exemplo.com.br/historia", em: 2026-12-10 }
@@ -652,7 +654,7 @@ export interface SourcePolicy {
   license?: string;            // 'ODbL-1.0', 'contrato Booking', …
   attribution?: string;        // texto exibido no site quando aplicável
   storage: { content: 'allowed' | 'ids_only' | 'ttl'; ttlDays?: number };
-  decisionAdr?: string;        // obrigatório se access começar com 'coleta_'
+  decisionAdr?: string;        // ADR que registra a decisão (obrigatório para 'coleta_*')
 }
 
 export interface SourceAdapter {
@@ -692,18 +694,18 @@ A **precedência** fica em `packages/sources/precedence.ts`, por grupo de campo:
 ```ts
 export const precedence = {
   identidade:   ['curadoria', 'proprietario', 'cadastur', 'osm', 'google_places'],
-  atributos:    ['curadoria', 'proprietario', 'site_oficial', 'booking_demand'],
-  quartos:      ['curadoria', 'proprietario', 'booking_demand', 'site_oficial'],
-  midia:        ['proprietario', 'propria', 'booking_demand'],
+  atributos:    ['curadoria', 'proprietario', 'site_oficial', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
+  quartos:      ['curadoria', 'proprietario', 'booking_demand', 'booking_coleta', 'airbnb_coleta', 'site_oficial'],
+  midia:        ['proprietario', 'propria', 'site_oficial', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
   preco:        ['booking_demand', 'motor_oficial', 'proprietario'],   // adiado
-  links:        ['curadoria'],
+  links:        ['curadoria', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
 } as const;
 // Regras: fonte de nível maior substitui e registra; mesmo nível em desacordo, ou automática
 // contradizendo curadoria dentro do prazo de reverificação → proposta, valor publicado mantido.
-// 'sugerir' (IA, coleta_*) nunca publica; só gera proposta.
+// 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos e comodidades (ADR-0017).
 ```
 
-**Fontes com condições de acesso, armazenamento ou exibição.** A `policy` é verificada em tempo de execução. O resolvedor recusa um claim cujo uso não esteja em `uses`. O job `raw.purge` aplica `rawTtlDays`. O renderizador exibe `attribution` quando um campo publicado vem daquela fonte. Fontes `coleta_*` só ligam com ADR (ADR-0018).
+**Fontes com condições de acesso, armazenamento ou exibição.** A `policy` é verificada em tempo de execução. O resolvedor recusa um claim cujo uso não esteja em `uses`. O job `raw.purge` aplica `rawTtlDays`. O renderizador exibe `attribution` quando um campo publicado vem daquela fonte. Fontes `coleta_*` declaram o ADR da decisão; hoje estão ligadas para Booking e Airbnb (ADR-0017, ADR-0018).
 
 ### 4.4 Matriz de capacidades por fonte
 
@@ -713,7 +715,7 @@ export const precedence = {
 |---|---|---|---|---|---|---|---|---|---|
 | Curadoria (YAML) | curadoria | — | ✔ | ✔ | ✔ (com licença) | (adiado) | — | total | **ativo** |
 | Proprietário (via YAML) | curadoria | — | ✔ | ✔ | ✔ licença concedida | faixa (adiado) | — | total | **ativo** |
-| Site oficial (agente) | sugerir | — | sugestão | sugestão | — (não copiar fotos) | — | — | evidência privada | **ativo (só sugere)** |
+| Site oficial (agente) | sugerir | — | sugestão | sugestão | ✔ fotos (origem registrada) | — | — | evidência privada | **ativo (só sugere)** |
 | Cadastur | dado aberto, ODbL | documentado, lista completa trimestral | nome, CNPJ, endereço, tipo, UHs, contato | contagem | — | — | — | total + atribuição; **ODbL a validar** | **ativo** |
 | OSM (Overpass) | dado aberto, ODbL | documentado, lista completa | nome, coordenada, às vezes site | — | — | — | — | total + atribuição | **ativo** |
 | Google Places | oficial | documentado (Text Search) | só para casar | — | proibido guardar | — | — | **só `place_id`**; lat/lng ≤ 30 dias | **ativo (identidade)** |
@@ -722,8 +724,8 @@ export const precedence = {
 | Booking Demand API | licenciado | aprovação | aprovação | aprovação | aprovação (cache sem prazo publicado) | aprovação ("estimado/a partir de") | aprovação | conforme contrato | futuro |
 | Expedia Rapid | licenciado | aprovação | aprovação | aprovação | aprovação | aprovação | aprovação | refresh diário | futuro |
 | Expedia Group Affiliate | oficial | — | — | — | — | validar | — | — | futuro (links) |
-| Airbnb | — | — | — | — | — | — | — | — | links manuais; sem API nem programa aberto |
-| Coleta própria / de terceiros | coleta_* | — | — | — | — | — | — | raw 30 dias, schema isolado | **desligado** (ADR-0018) |
+| Booking (coleta) | coleta_* | ✔ acha o anúncio | verifica o link; publica comodidades | ✔ publica | ✔ fotos (origem registrada) | — | — | raw 30 dias, schema isolado | **ativo** (ADR-0017) até a Demand API |
+| Airbnb (coleta) | coleta_* | ✔ acha o anúncio (vínculo por proposta) | verifica o link; publica comodidades | ✔ publica | ✔ fotos (origem registrada) | — | — | raw 30 dias, schema isolado | **ativo** (ADR-0017); sem API nem programa aberto |
 
 ### 4.5 Atualização incremental, listas completas e reconciliação
 
@@ -757,9 +759,9 @@ export const precedence = {
 
 1. **Por hospedagem** (configurado em `destino.yaml`):
    - identidade confirmada, sem junção pendente;
-   - coordenada verificada;
+   - coordenada verificada: confirmada pela curadoria (`entrance`/`rooftop`) **ou** corroborada automaticamente (`corroborated`, ver abaixo);
    - pelo menos 1 canal de reserva válido;
-   - pelo menos 3 fotos com licença;
+   - pelo menos 3 fotos (com origem registrada);
    - atributos obrigatórios diferentes de `unknown`.
 
    Sem isso, a hospedagem fica em `draft`.
@@ -770,6 +772,14 @@ export const precedence = {
    - a taxa de erro está abaixo do limite.
 
    Se falhar, o lote fica retido e um alerta é enviado.
+**Localização corroborada (automática).** Duas fontes independentes com coordenada a **≤ 50 m** uma da outra tornam a localização `corroborated`, sem intervenção humana.
+- Contam como fontes de coordenada: OSM, Booking, Google (`place_id` consultado no momento; só o resultado da comparação é guardado) e o endereço do site oficial ou do Cadastur geocodificado.
+- **Independência:** a geocodificação de um endereço não pode usar como referência a coordenada da outra fonte que está sendo comparada. A coordenada do Airbnb é aproximada e não conta.
+- **Coordenada publicada:** a do OSM quando existir; senão a do Booking.
+- **Fontes a mais de 50 m** → proposta; a hospedagem fica em rascunho. **Uma única fonte** → `approx`; tenta de novo quando chegar outra fonte (ex.: vínculo novo com o Booking).
+- **Se uma fonte mudar depois** e a concordância deixar de existir → volta a `approx`, vira proposta e as medições daquela hospedagem são refeitas quando a coordenada mudar.
+- Curadoria sempre prevalece (`entrance`/`rooftop`).
+
 3. **Por lista**: seleção, faceta ou ponto-âncora com menos de `min_results` (3) → `noindex`, sai do sitemap e gera alerta.
 
 ### 4.8 Preço: proposta para decisão futura
@@ -822,9 +832,11 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | `measure.straight_line` | Coordenada nova ou alterada | Por evento | — | Retry |
 | `measure.route` | Coordenada, âncora nova; varredura | Por evento + mensal | Limite ORS (40/min) | Mantém medição anterior, marca `stale` |
 | `measure.rule` | Característica de lugar muda; rotas | Por evento | Por regra×destino | Idem |
-| `links.check_official` | Agendado | Semanal (só sites oficiais/WhatsApp) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
-| `links.reverify_ota` | Agendado | A cada 90 dias → PR com checklist manual | — | — |
-| `media.ingest` | Ativo novo no YAML | Por evento | 4 simultâneos | Ativo oculto até passar |
+| `links.check_official` | Agendado (só quando o site oficial for habilitado — ADR-0028) | Semanal (só sites oficiais) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
+| `ota.discover` | Candidata nova; hospedagem sem link de Booking ou Airbnb | Por evento + semanal para quem continua sem link | Fila própria; limite de taxa por fonte | Nada muda; tenta na próxima rodada |
+| `ota.verify` | Agendado | Semanal por link | Fila própria; limite de taxa por fonte | Falha da coleta não remove o link; sem verificação bem-sucedida há > 14 dias, o link sai do site |
+| `ota.rooms` | Vínculo novo; junto com `ota.verify` | Semanal | Idem | Valores publicados mantidos; nada muda |
+| `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 simultâneos | Ativo oculto até passar |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
 | `places.observation_expiry` | Agendado | Diário | — | Observação vencida some |
 | `publish.revalidate` | Toda publicação | Por evento | Agrupa tags por 30 s | Retry; teto ISR de 24 h garante convergência |
@@ -954,7 +966,7 @@ PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destin
 | `filter_applied` | `filters[]`, `result_count`, `zero_results` | Uso de filtros por cidade; filtros que zeram resultados |
 | `collection_viewed` | `collection_slug`, `result_count` | Desempenho das seleções |
 | `property_viewed` | `property_id`, `from_list_type`, `from_list_slug`, `position` | Visualizações por hospedagem e origem |
-| `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb/site/whatsapp), `page_type`, `position`, `click_id` | Cliques de saída por destino, página, hospedagem e parceiro |
+| `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb; site oficial quando habilitado), `page_type`, `position`, `click_id` | Cliques de saída por destino, página, hospedagem e parceiro |
 | `broken_link_reported` | `booking_link_id` | Qualidade dos links |
 
 - **Do portal para o guia**: o `distinct_id` vai como parâmetro no CTA, para a jornada continuar entre domínios.
@@ -968,14 +980,13 @@ PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destin
 |---|---|---|
 | Booking | Clique registrado; sem comissão; sem retorno | Afiliado (CJ/Awin): `aid` + sub-id/label = `click_id`; relatórios da rede por label. Demand API: `/orders/details` filtrado por label → reconciliação por `click_id` |
 | Airbnb | Clique registrado; sem programa aberto | Só se houver parceria |
-| Site oficial / motor de reservas | Clique + `utm_source=<guia>&utm_medium=referral` (quando `utm: true` no link) | Relatório da pousada ou integração com o motor |
-| WhatsApp | Clique + mensagem pronta "Vi no <guia>…" (atribuição aproximada, visível para a pousada) | Pousada informa os leads; vira argumento comercial |
+| Site oficial / motor de reservas (desligado — ADR-0028) | Quando habilitado: clique + `utm_source=<guia>&utm_medium=referral` (com `utm: true` no link) | Relatório da pousada ou integração com o motor |
 | Expedia / Decolar | — | Programas de afiliados (Expedia Group; Decolar via Awin) |
 
 ### 5.7 Métricas operacionais (views `ops_*` + resumo diário no Slack)
 
-- **Cobertura**: % de hospedagens do Cadastur que estão publicadas, por destino; % de atributos obrigatórios conhecidos; % com ≥ 1 canal; % com fotos licenciadas.
-- **Frescor**: idade de evidências e links (por `reverify_months`); links OTA vencendo em 15 dias; observações de lugar vencidas; (futuro) idade das cotações.
+- **Cobertura**: % de hospedagens do Cadastur que estão publicadas, por destino; % de atributos obrigatórios conhecidos; % com ≥ 1 canal; % com fotos suficientes.
+- **Frescor**: idade de evidências e links (por `reverify_months`); links OTA sem verificação bem-sucedida há mais de 7 dias; taxa de falha e de bloqueio da coleta; observações de lugar vencidas; (futuro) idade das cotações.
 - **Matching**: junções automáticas, junções propostas, aceitas, rejeitadas e revertidas.
 - **Importação**: lotes por status, falhas por fonte, lotes retidos por portão, duração.
 - **Publicação**: hospedagens bloqueadas por portão (por motivo); listas abaixo do mínimo; revalidações falhas; PRs de curadoria abertos e idade.
@@ -1022,9 +1033,8 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 - **`AGENTS.md` raiz**: mapa do repo, comandos `pnpm qe …`, regras invioláveis:
   - fato sem evidência não entra;
-  - não copiar texto ou foto de OTA;
-  - não citar hospedagem demo;
-  - Booking/Airbnb sem acesso automatizado.
+  - não copiar texto de OTA;
+  - não citar hospedagem demo.
 
   Cada pasta tem seu `AGENTS.md`:
   - `content/`: tom editorial, estrutura de seleção, componentes permitidos;
@@ -1076,10 +1086,10 @@ A pousada abaixo é **fictícia**; nomes e identificadores são ilustrativos.
 
 - **Normalização**: nomes viram `exemplo forras` e `exemplo`; domínios viram `exemplo.com.br`.
 - **Google Text Search** devolve um `place_id` com coordenada a 21 m do ponto do OSM. O worker guarda **só** o `place_id`.
-- **Casamento**: sem CNPJ no OSM, então vale a regra "nome + distância + domínio". A similaridade do nome é 0,86 (≥ 0,85) e o domínio é igual. A distância é avaliada depois de geocodificar o endereço do Cadastur pelo ponto OSM/Google: 21 m. Resultado: **junção automática**. `external_ref` × 3 → `property` em `draft`.
+- **Casamento**: sem CNPJ no OSM, então vale a regra "nome + distância + domínio". A similaridade do nome é 0,86 (≥ 0,85) e o domínio é igual. A distância é avaliada geocodificando o endereço do Cadastur de forma independente, sem usar o ponto do OSM como referência: 21 m. Resultado: **junção automática**. `external_ref` × 3 → `property` em `draft`.
 - **Claims**:
   - `core:name` ← Cadastur (nome fantasia), com precedência sobre o OSM;
-  - `core:location` ← OSM, com `precision=approx` até a curadoria confirmar;
+  - `core:location` ← OSM; o anúncio do Booking vinculado está a 18 m → `precision=corroborated` (§4.7);
   - `link:site` ← Cadastur, como `suggested`.
 - **Enriquecimento**: o agente lê `exemplo.com.br`. Sugere 3 categorias de quarto (Standard, Superior, Luxo) e a sugestão "Luxo: banheira de hidromassagem", com print guardado como evidência privada.
 - **Rotas**: o ORS calcula a pé até o Largo das Forras 9 min (650 m, subida de 18 m, inclinação máxima de 7% → "ladeira leve").
@@ -1093,7 +1103,7 @@ A pousada abaixo é **fictícia**; nomes e identificadores são ilustrativos.
   - prévia do sync: "+3 room_type, +3 attribute_value (banheira: 1 yes, 2 no), coordenada atualizada";
   - páginas afetadas: a ficha e `/perto-de/largo-das-forras`.
 - A regra de exibição "**só no quarto Luxo**" exige que **todas** as categorias tenham estado conhecido. Se Superior estivesse `unknown`, a ficha mostraria apenas "Hidro no quarto Luxo", sem "só".
-- No merge, o `curation.sync {sha}` grava os claims `accepted` e o resolvedor publica. O portão da hospedagem passa: coordenada verificada, 1 canal, 3 fotos licenciadas enviadas pela pousada e atributos obrigatórios conhecidos. Status vira `published`. Revalidação: `property:{id}`, `poi:largo-das-forras`, `destination:tiradentes`.
+- No merge, o `curation.sync {sha}` grava os claims `accepted` e o resolvedor publica. O portão da hospedagem passa: coordenada verificada, 1 canal, 3 fotos obtidas do site da pousada e atributos obrigatórios conhecidos. Status vira `published`. Revalidação: `property:{id}`, `poi:largo-das-forras`, `destination:tiradentes`.
 
 **3. Publicar a seleção "pousadas com hidro a até 15 minutos a pé do Largo das Forras"**
 
@@ -1132,7 +1142,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 2. O route handler busca o `booking_link` (status `ok`). Grava `outbound_click` com `click_id`, site, destino, hospedagem, canal `booking`, `page_type=property`, posição, `distinct_id`, hash do user agent e flag de bot.
 3. Dispara `outbound_click` no PostHog pelo servidor.
 4. Responde `302` para a URL do Booking. Hoje sem `aid`; com o afiliado aprovado, o link recebe `aid` e o `click_id` como label.
-5. Para WhatsApp, o destino é `https://wa.me/55…?text=Olá! Vi a Pousada Exemplo das Forras no guia <nome do guia>…`.
+5. Canais desligados (site oficial, motor de reservas) respondem 404 em `/ir/` (ADR-0028).
 6. Checagem semanal: os cliques no banco e no PostHog divergem menos de 5%.
 
 **5. Atualizar ou retirar o preço quando perder validade** (mecânica da proposta adiada, §4.8)

@@ -1,6 +1,6 @@
 # Qual Estadia — instruções para agentes (e humanos)
 
-Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs/adr/` (decisões). Não reabra uma decisão registrada em ADR sem propor um ADR novo.
+Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs/adr/` (decisões). Enquanto nada estiver em produção, uma decisão de ADR pode ser alterada editando o próprio ADR (e `docs/arquitetura.md`, se for o caso). Depois do primeiro deploy em produção, mudar uma decisão exige um ADR novo que substitua o anterior.
 
 ## Mapa do repositório
 
@@ -21,11 +21,10 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 1. **Fato sem evidência não vira texto.** Ao escrever MDX, cite fatos só por componentes (`<ListaSelecao />`, `<Hospedagem slug="…" />`, `<Resposta />`). Não escreva à mão "tem hidro", "fica a 5 min" etc.
 2. **`unknown` nunca vira "não".** Ausente/desconhecido aparece como "a confirmar" e nunca satisfaz um filtro.
 3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
-4. **Dados fictícios não vão para produção.** `CATALOG_SOURCE=json` com `QE_ENV=production` derruba o build e o `pnpm validate`.
-5. **Booking/Airbnb:** só identidade, evidência e link de saída. Nada de coleta automática, nem checagem automática de link (revisão manual a cada 90 dias).
-6. **Scraping e APIs de terceiros** estão previstos no contrato de fontes, mas **desligados**. Não ative sem ADR.
-7. **Preço** está adiado. Não invente campos ou textos de preço.
-8. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
+4. **Dados fictícios não vão para produção.** Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. Na Vercel, `QE_ENV` é obrigatório.
+5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino. Site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
+6. **Preço** está adiado. Não invente campos ou textos de preço.
+7. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
 
 ## Como fazer as tarefas comuns
 

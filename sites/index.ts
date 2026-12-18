@@ -118,6 +118,30 @@ export function getGuideByDestination(destination: string): GuideSite | undefine
 
 export type QeEnv = "production" | "staging" | "development";
 
+const QE_ENVS: readonly string[] = ["production", "staging", "development"];
+
+type EnvVars = Record<string, string | undefined>;
+
+/**
+ * Ambiente explícito (ADR-0025, ADR-0026). Configuração ambígua derruba o build/requisição em vez de cair em "development":
+ * - valor fora de production | staging | development → erro;
+ * - na Vercel (VERCEL definido), QE_ENV é obrigatório — sem ele, um deploy público ficaria sem senha e com dados fictícios;
+ * - deploy de produção da Vercel (VERCEL_ENV=production) exige QE_ENV=production.
+ * Fora da Vercel, sem QE_ENV = development (máquina local).
+ */
+export function resolveQeEnv(env: EnvVars = process.env): QeEnv {
+  const raw = env.QE_ENV || undefined;
+  if (raw !== undefined && !QE_ENVS.includes(raw))
+    throw new Error(`QE_ENV inválido: "${raw}". Use production, staging ou development.`);
+  if (raw === undefined) {
+    if (env.VERCEL) throw new Error("QE_ENV é obrigatório nos deploys da Vercel (production ou staging).");
+    return "development";
+  }
+  if (env.VERCEL_ENV === "production" && raw !== "production")
+    throw new Error(`Deploy de produção da Vercel com QE_ENV=${raw}. Use QE_ENV=production.`);
+  return raw as QeEnv;
+}
+
 /** Resolve o site pelo host (sem porta). Desconhecido → undefined. */
 export function siteForHost(host: string, env: QeEnv): Site | undefined {
   const h = host.toLowerCase().replace(/:\d+$/, "");

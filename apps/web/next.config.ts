@@ -3,9 +3,25 @@ import type { NextConfig } from "next";
 
 const repoRoot = path.resolve(__dirname, "../..");
 
-/* Travas de produção (ADR-0026): dados fictícios nunca vão ao ar. */
-if (process.env.QE_ENV === "production" && (process.env.CATALOG_SOURCE ?? "json") === "json") {
-  throw new Error("Build de produção recusado: CATALOG_SOURCE=json (dados fictícios). Use CATALOG_SOURCE=db.");
+/*
+ * Travas de ambiente (ADR-0025, ADR-0026). Mesma regra de resolveQeEnv (@qe/sites), repetida aqui
+ * porque o next.config não importa TypeScript dos pacotes do workspace.
+ * - QE_ENV inválido, ou ausente num deploy da Vercel → build recusado.
+ * - Deploy de produção da Vercel exige QE_ENV=production.
+ * - Produção exige CATALOG_SOURCE=db explícito: dados fictícios nunca vão ao ar.
+ */
+const QE_ENV = process.env.QE_ENV || undefined;
+if (QE_ENV !== undefined && !["production", "staging", "development"].includes(QE_ENV)) {
+  throw new Error(`Build recusado: QE_ENV inválido ("${QE_ENV}"). Use production, staging ou development.`);
+}
+if (QE_ENV === undefined && process.env.VERCEL) {
+  throw new Error("Build recusado: QE_ENV é obrigatório nos deploys da Vercel (production ou staging).");
+}
+if (process.env.VERCEL_ENV === "production" && QE_ENV !== "production") {
+  throw new Error(`Build recusado: deploy de produção da Vercel com QE_ENV=${QE_ENV}. Use QE_ENV=production.`);
+}
+if (QE_ENV === "production" && process.env.CATALOG_SOURCE !== "db") {
+  throw new Error("Build de produção recusado: CATALOG_SOURCE precisa ser db (dados fictícios não vão ao ar).");
 }
 
 const nextConfig: NextConfig = {

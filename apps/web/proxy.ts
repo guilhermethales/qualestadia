@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSite, siteForHost, type QeEnv } from "@qe/sites";
+import { getSite, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
 
 /**
  * Host → site (ADR-0004). Reescreve /x para /[site]/x.
@@ -11,8 +11,7 @@ import { getSite, siteForHost, type QeEnv } from "@qe/sites";
 const SITE_COOKIE = "qe_site";
 
 function env(): QeEnv {
-  const e = process.env.QE_ENV;
-  return e === "production" || e === "staging" ? e : "development";
+  return resolveQeEnv();
 }
 
 function unauthorized() {

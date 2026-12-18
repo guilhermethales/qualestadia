@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
   applyCriteria,
+  catalogAsOf,
   describeRoomAttribute,
+  effectiveMeasurement,
   evaluate,
   filterStateToCriteria,
+  isLinkCurrent,
+  isNotApplicable,
+  isOutboundAllowed,
+  orderedChannels,
+  roomChannels,
   parseFilterParams,
   publishGate,
   slopeClass,
+  withCurrentLinks,
+  type BookingLink,
+  type Measurement,
   type DestinationConfig,
   type Property,
   type RoomType,
@@ -141,5 +151,130 @@ describe("regras de exibição e publicação", () => {
     expect(slopeClass(3, config.slope)).toBe("flat");
     expect(slopeClass(8, config.slope)).toBe("gentle");
     expect(slopeClass(14, config.slope)).toBe("steep");
+  });
+});
+
+describe("canais de saída (ADR-0028)", () => {
+  const link = (channel: BookingLink["channel"], extra: Partial<BookingLink> = {}): BookingLink => ({
+    id: `lnk_${channel}`,
+    channel,
+    url: `https://example.com/${channel}`,
+    verifiedAt: "2026-12-18",
+    status: "ok",
+    ...extra,
+  });
+
+  it("só Booking e Airbnb aparecem, nessa ordem; site oficial fica guardado mas oculto", () => {
+    const p = mk({ links: [link("official_site"), link("airbnb"), link("booking_engine"), link("booking")] });
+    expect(orderedChannels(p).map((l) => l.channel)).toEqual(["booking", "airbnb"]);
+    expect(isOutboundAllowed(link("official_site"))).toBe(false);
+    expect(isOutboundAllowed(link("booking", { status: "broken" }))).toBe(false);
+  });
+
+  it("portão só conta canais habilitados", () => {
+    const media = [1, 2, 3].map(() => ({ src: "x", alt: "x", width: 1, height: 1, license: "demo" as const }));
+    const attributes = { estacionamento: { state: "yes" as const, value: "na_propriedade" } };
+    const soSite = mk({ media, attributes, links: [link("official_site")] });
+    expect(publishGate(soSite, config).map((f) => f.reason)).toEqual(["few_channels"]);
+    const comBooking = mk({ media, attributes, links: [link("official_site"), link("booking")] });
+    expect(publishGate(comBooking, config)).toEqual([]);
+  });
+});
+
+describe("validade dos links (ADR-0017)", () => {
+  const link = (verifiedAt: string, extra: Partial<BookingLink> = {}): BookingLink => ({
+    id: "lnk_b",
+    channel: "booking",
+    url: "https://example.com/b",
+    verifiedAt,
+    status: "ok",
+    ...extra,
+  });
+  const asOf = new Date("2026-12-18T12:00:00Z");
+
+  it("vale até 14 dias depois da última verificação bem-sucedida", () => {
+    expect(isLinkCurrent(link("2026-12-04"), asOf)).toBe(true);
+    expect(isLinkCurrent(link("2026-12-03"), asOf)).toBe(false);
+  });
+
+  it("link `ok` vencido vira `expired`: some dos botões e não conta no portão", () => {
+    const media = [1, 2, 3].map(() => ({ src: "x", alt: "x", width: 1, height: 1, license: "demo" as const }));
+    const attributes = { estacionamento: { state: "yes" as const, value: "na_propriedade" } };
+    const p = withCurrentLinks(mk({ media, attributes, links: [link("2026-11-01")] }), asOf);
+    expect(p.links[0]!.status).toBe("expired");
+    expect(isOutboundAllowed(p.links[0]!)).toBe(false);
+    expect(orderedChannels(p)).toEqual([]);
+    expect(publishGate(p, config).map((f) => f.reason)).toEqual(["few_channels"]);
+  });
+
+  it("não mexe em links quebrados nem nos que estão em dia", () => {
+    const p = mk({ links: [link("2026-11-01", { id: "lnk_x", status: "broken" }), link("2026-12-10")] });
+    expect(withCurrentLinks(p, asOf)).toBe(p);
+  });
+
+  it("dados fictícios usam a data de geração; dados reais, o relógio", () => {
+    const now = new Date("2027-03-01T00:00:00Z");
+    expect(catalogAsOf({ isDemo: true, generatedAt: "2026-12-18" }, now).toISOString()).toBe("2026-12-18T12:00:00.000Z");
+    expect(catalogAsOf({ isDemo: false, generatedAt: "2026-12-18" }, now)).toBe(now);
+  });
+});
+
+describe("link só por quarto", () => {
+  it("conta no portão e é exibível (vira o botão principal na ficha)", () => {
+    const media = [1, 2, 3].map(() => ({ src: "x", alt: "x", width: 1, height: 1, license: "demo" as const }));
+    const attributes = { estacionamento: { state: "yes" as const, value: "na_propriedade" } };
+    const roomLink: BookingLink = {
+      id: "lnk_luxo",
+      channel: "airbnb",
+      url: "https://example.com/luxo",
+      roomType: "luxo",
+      verifiedAt: "2026-12-18",
+      status: "ok",
+    };
+    const p = mk({ media, attributes, links: [roomLink] });
+    expect(publishGate(p, config)).toEqual([]);
+    expect(orderedChannels(p)).toEqual([]);
+    expect(roomChannels(p).map((l) => l.id)).toEqual(["lnk_luxo"]);
+  });
+});
+
+describe("medição: precedência antes do estado", () => {
+  const m = (method: Measurement["method"], state: Measurement["state"], durationS?: number): Measurement => ({
+    target: { place: "largo" },
+    mode: "walk",
+    method,
+    state,
+    durationS,
+    computedAt: "2026-12-18",
+  });
+  const largo = { place: "largo" };
+
+  it("'não se aplica' manual bloqueia a rota automática (acesso só por barco)", () => {
+    const p = mk({ measurements: [m("route_osm", "yes", 300), m("manual", "not_applicable")] });
+    expect(effectiveMeasurement(p, largo, "walk")).toBeUndefined();
+    expect(isNotApplicable(p, largo, "walk")).toBe(true);
+  });
+
+  it("e por isso não satisfaz filtro de tempo a pé nem entra na ordenação", () => {
+    const barco = mk({ slug: "barco", measurements: [m("route_osm", "yes", 300), m("manual", "not_applicable")] });
+    const perto = mk({ slug: "perto", measurements: [m("route_osm", "yes", 400)] });
+    const out = applyCriteria([barco, perto], { walkTime: { anchor: "largo", maxMin: 10 } }, { walkTime: "largo" });
+    expect(out.map((p) => p.slug)).toEqual(["perto"]);
+  });
+
+  it("medição manual 'yes' vence um 'não se aplica' de rota", () => {
+    const p = mk({ measurements: [m("route_osm", "not_applicable"), m("manual", "yes", 600)] });
+    expect(effectiveMeasurement(p, largo, "walk")?.method).toBe("manual");
+    expect(isNotApplicable(p, largo, "walk")).toBe(false);
+  });
+
+  it("manual 'unknown' não decide: a rota continua valendo", () => {
+    const p = mk({ measurements: [m("manual", "unknown"), m("route_osm", "yes", 300)] });
+    expect(effectiveMeasurement(p, largo, "walk")?.durationS).toBe(300);
+  });
+
+  it("linha reta nunca vira tempo", () => {
+    const p = mk({ measurements: [m("straight_line", "yes", 120)] });
+    expect(effectiveMeasurement(p, largo, "walk")).toBeUndefined();
   });
 });

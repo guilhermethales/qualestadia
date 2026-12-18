@@ -15,7 +15,7 @@ export function publishGate(property: Property, config: DestinationConfig): Gate
   const out: GateFailure[] = [];
   if (property.locationPrecision === "approx" || property.locationPrecision === "unknown")
     out.push({ reason: "location_unverified" });
-  const channels = property.links.filter((l) => l.status === "ok").length;
+  const channels = property.links.filter(isOutboundAllowed).length;
   if (channels < config.publishMinimum.channels)
     out.push({ reason: "few_channels", have: channels, need: config.publishMinimum.channels });
   const photos = property.media.length;
@@ -66,32 +66,80 @@ export function joinPt(items: string[]): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Ordem dos canais de reserva (ADR-0017): Booking > Airbnb > direto   */
+/* Canais de saída (ADR-0017, ADR-0028)                                */
 /* ------------------------------------------------------------------ */
 
-const CHANNEL_ORDER: BookingChannel[] = [
-  "booking",
-  "airbnb",
-  "booking_engine",
-  "official_site",
-  "whatsapp",
-  "phone",
-];
+/**
+ * Canais exibidos e aceitos em /ir/. No lançamento: só Booking e Airbnb.
+ * Site oficial e motor de reservas podem ser cadastrados (ficam guardados), mas só aparecem
+ * quando entrarem aqui — mudança registrada em ADR.
+ */
+export const ENABLED_CHANNELS: ReadonlySet<BookingChannel> = new Set<BookingChannel>(["booking", "airbnb"]);
+
+const CHANNEL_ORDER: BookingChannel[] = ["booking", "airbnb", "booking_engine", "official_site"];
 
 export const CHANNEL_LABEL: Record<BookingChannel, string> = {
   booking: "Ver no Booking",
   airbnb: "Ver no Airbnb",
   booking_engine: "Reservar direto com a pousada",
   official_site: "Site oficial da pousada",
-  whatsapp: "Conversar no WhatsApp",
-  phone: "Ligar para a pousada",
 };
 
-/** Só canais confirmados; links por quarto ficam fora da lista principal. */
+/**
+ * Um link só vale se a última verificação bem-sucedida tiver até 14 dias (ADR-0017).
+ * A verificação é automática e semanal; a folga cobre uma rodada perdida.
+ */
+export const LINK_MAX_AGE_DAYS = 14;
+
+const DAY_MS = 86_400_000;
+
+/** Verificação dentro da janela de validade, na data `asOf`. */
+export function isLinkCurrent(link: BookingLink, asOf: Date): boolean {
+  const verified = Date.parse(`${link.verifiedAt}T00:00:00Z`);
+  if (Number.isNaN(verified)) return false;
+  // Conta em dias de calendário (UTC): verificado dia 4 vale até o fim do dia 18.
+  const today = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate());
+  return today - verified <= LINK_MAX_AGE_DAYS * DAY_MS;
+}
+
+/**
+ * Marca como `expired` os links `ok` fora da janela de validade.
+ * Aplicado pelo leitor do catálogo ao montar o formato publicado; o resto do sistema só olha `status`.
+ */
+export function withCurrentLinks(property: Property, asOf: Date): Property {
+  if (property.links.every((l) => l.status !== "ok" || isLinkCurrent(l, asOf))) return property;
+  return {
+    ...property,
+    links: property.links.map((l) =>
+      l.status === "ok" && !isLinkCurrent(l, asOf) ? { ...l, status: "expired" as const } : l,
+    ),
+  };
+}
+
+/**
+ * Data de referência para avaliar validades num catálogo.
+ * Dados fictícios são uma foto fixa: usam a data em que foram gerados, para o demo não "vencer" sozinho.
+ * Dados reais usam o relógio atual.
+ */
+export function catalogAsOf(catalog: { isDemo: boolean; generatedAt: string }, now: Date = new Date()): Date {
+  return catalog.isDemo ? new Date(`${catalog.generatedAt}T12:00:00Z`) : now;
+}
+
+/** Link que pode ser exibido e seguido: verificado, dentro da validade e de canal habilitado. */
+export function isOutboundAllowed(link: BookingLink): boolean {
+  return link.status === "ok" && ENABLED_CHANNELS.has(link.channel);
+}
+
+/** Botões principais; links por quarto ficam fora (ver roomChannels). */
 export function orderedChannels(property: Property): BookingLink[] {
   return property.links
-    .filter((l) => l.status === "ok" && !l.roomType)
+    .filter((l) => isOutboundAllowed(l) && !l.roomType)
     .sort((a, b) => CHANNEL_ORDER.indexOf(a.channel) - CHANNEL_ORDER.indexOf(b.channel));
+}
+
+/** Links de uma categoria de quarto (ex.: anúncio do Airbnb por quarto). */
+export function roomChannels(property: Property): BookingLink[] {
+  return property.links.filter((l) => isOutboundAllowed(l) && !!l.roomType);
 }
 
 export function isKnown(v: AttributeValue | undefined): boolean {

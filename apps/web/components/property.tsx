@@ -4,8 +4,11 @@ import {
   CHANNEL_LABEL,
   effectiveMeasurement,
   formatWalk,
+  isNotApplicable,
   orderedChannels,
+  roomChannels,
   ateLugar,
+  type BookingLink,
   type PlaceName,
   type Property,
   type Region,
@@ -16,7 +19,7 @@ export function WalkFact({ property, anchor, anchorPlace }: { property: Property
   if (!anchor) return null;
   const walk = effectiveMeasurement(property, { place: anchor }, "walk");
   const drive = effectiveMeasurement(property, { place: anchor }, "drive");
-  const text = formatWalk(walk);
+  const text = isNotApplicable(property, { place: anchor }, "walk") ? "Não se aplica" : formatWalk(walk);
   return (
     <div className="rounded-lg bg-accent-soft px-3 py-2">
       <p className="text-xs text-muted">A pé {anchorPlace ? ateLugar(anchorPlace) : "até o ponto"}</p>
@@ -116,18 +119,24 @@ export function PropertyList({
   );
 }
 
-/** Bloco "Onde reservar": Booking > Airbnb > direto (ADR-0017). Todo clique passa por /ir/. */
+/**
+ * Bloco "Onde reservar": Booking > Airbnb (ADR-0028). Todo clique passa por /ir/.
+ * Se a hospedagem só tem anúncio por quarto, ele vira o botão principal, com o quarto no rótulo.
+ */
 export function ChannelButtons({ property, pageType }: { property: Property; pageType: string }) {
-  const channels = orderedChannels(property);
-  const perRoom = property.links.filter((l) => l.status === "ok" && l.roomType);
-  if (channels.length === 0) return null;
+  const general = orderedChannels(property);
+  const perRoom = roomChannels(property);
+  if (general.length === 0 && perRoom.length === 0) return null;
+  const roomName = (l: BookingLink) => property.rooms.find((r) => r.slug === l.roomType)?.name ?? l.roomType;
+  const primary = general.length > 0 ? general : perRoom;
+  const secondary = general.length > 0 ? perRoom : [];
   return (
     <div className="space-y-3">
       <ul className="space-y-2">
-        {channels.map((l, i) => (
+        {primary.map((l, i) => (
           <li key={l.id}>
             <OutboundLink
-              href={`/ir/${l.id}?p=${pageType}&pos=${i + 1}`}
+              href={`/ir/${l.id}?p=${pageType}&pos=${l.roomType ? "room" : i + 1}`}
               className={
                 i === 0
                   ? "block rounded-lg bg-accent px-4 py-3 text-center font-medium text-accent-ink"
@@ -135,22 +144,23 @@ export function ChannelButtons({ property, pageType }: { property: Property; pag
               }
             >
               {CHANNEL_LABEL[l.channel]}
+              {l.roomType && `: quarto ${roomName(l)}`}
             </OutboundLink>
           </li>
         ))}
       </ul>
-      {perRoom.length > 0 && (
+      {secondary.length > 0 && (
         <ul className="space-y-1 text-sm">
-          {perRoom.map((l) => (
+          {secondary.map((l) => (
             <li key={l.id}>
               <OutboundLink href={`/ir/${l.id}?p=${pageType}&pos=room`} className="underline">
-                {CHANNEL_LABEL[l.channel]}: {property.rooms.find((r) => r.slug === l.roomType)?.name}
+                {CHANNEL_LABEL[l.channel]}: {roomName(l)}
               </OutboundLink>
             </li>
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted">Preço e disponibilidade são consultados no parceiro ou com a pousada.</p>
+      <p className="text-xs text-muted">Preço e disponibilidade são consultados no Booking ou no Airbnb.</p>
     </div>
   );
 }

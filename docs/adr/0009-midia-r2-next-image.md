@@ -8,7 +8,7 @@
 Fotos servidas em todos os domínios, com licença controlada.
 
 ## Decisão
-Originais e evidências privadas no Cloudflare R2. Entrega pelo next/image na Vercel (AVIF/WebP). Cada ativo tem origem, licença, crédito e validade. Fotos do Google nunca são armazenadas.
+Fotos entram automaticamente, sem pedido manual às hospedagens: site oficial da hospedagem, APIs externas, anúncios das OTAs ou outras fontes que forem adicionadas. O job `media.ingest` baixa, deduplica e guarda os originais. Originais e evidências privadas no Cloudflare R2. Entrega pelo next/image na Vercel (AVIF/WebP). Cada ativo registra origem (fonte e URL), crédito e, quando houver, licença e validade, para poder ser retirado por origem. Fotos do Google nunca são armazenadas.
 
 ## Alternativas consideradas
 Vercel Blob; Cloudflare Images.

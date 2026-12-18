@@ -26,6 +26,8 @@ import {
   knownTokens,
   tokenToCriterion,
   publishGate,
+  catalogAsOf,
+  withCurrentLinks,
   type AttributeDefinition,
   type AttributeMap,
   type DestinationCatalog,
@@ -37,7 +39,7 @@ const errors: string[] = [];
 const warnings: string[] = [];
 const err = (where: string, msg: string) => errors.push(`✗ ${where}: ${msg}`);
 const warn = (where: string, msg: string) => warnings.push(`! ${where}: ${msg}`);
-const isProduction = process.env.QE_ENV === "production";
+const isProduction = process.env.QE_ENV === "production" || process.env.VERCEL_ENV === "production";
 
 function attempt<T>(where: string, fn: () => T): T | undefined {
   try {
@@ -128,7 +130,7 @@ function validateCatalog(slug: string, config: DestinationConfig, catalog: Desti
       linkIds.add(l.id);
       if (l.roomType && !p.rooms.some((r) => r.slug === l.roomType)) err(w, `link ${l.id} aponta para quarto inexistente`);
     }
-    const gate = publishGate(p, config);
+    const gate = publishGate(withCurrentLinks(p, catalogAsOf(catalog)), config);
     if (p.status === "published" && gate.length) err(w, `publicada mas reprovada no portão: ${gate.map((g) => g.reason).join(", ")}`);
     if (p.status === "draft") warn(w, `rascunho (portão: ${gate.map((g) => g.reason).join(", ") || "ok"})`);
   }

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, afterEach } from "vitest";
 import { loadSelection } from "@qe/content";
-import { describeRoomAttribute, effectiveMeasurement, formatWalk } from "@qe/domain";
+import { describeRoomAttribute, effectiveMeasurement, formatWalk, isOutboundAllowed, orderedChannels } from "@qe/domain";
 import { assertSourceAllowed, JsonCatalogReader } from "./index";
 
 const reader = new JsonCatalogReader();
@@ -50,18 +50,51 @@ describe("fatia Tiradentes", () => {
   it("link de saída é encontrado pelo id e conhece a hospedagem", async () => {
     const p = await reader.getProperty("tiradentes", "pousada-sobrado-das-forras");
     const link = p!.links[0]!;
-    const found = await reader.findLink(link.id);
+    const found = await reader.findLink("tiradentes", link.id);
     expect(found?.property.slug).toBe("pousada-sobrado-das-forras");
+  });
+
+  it("link de um destino não é encontrado pelo guia de outro destino", async () => {
+    const p = await reader.getProperty("tiradentes", "pousada-sobrado-das-forras");
+    expect(await reader.findLink("sao-miguel-dos-milagres", p!.links[0]!.id)).toBeNull();
+  });
+});
+
+describe("canais de saída no catálogo demo (ADR-0028)", () => {
+  it("toda hospedagem publicada tem Booking ou Airbnb, e só eles viram botão", async () => {
+    for (const dest of ["tiradentes", "sao-miguel-dos-milagres"]) {
+      for (const p of await reader.listProperties(dest)) {
+        const shown = orderedChannels(p).map((l) => l.channel);
+        expect(shown.length, p.slug).toBeGreaterThan(0);
+        expect(shown.every((c) => c === "booking" || c === "airbnb"), p.slug).toBe(true);
+      }
+    }
+  });
+
+  it("link de site oficial existe no dado, mas /ir/ não o aceita", async () => {
+    const p = await reader.getProperty("tiradentes", "pousada-sobrado-das-forras");
+    const site = p!.links.find((l) => l.channel === "official_site")!;
+    expect((await reader.findLink("tiradentes", site.id))?.link.id).toBe(site.id);
+    expect(isOutboundAllowed(site)).toBe(false);
   });
 });
 
 describe("trava de produção", () => {
-  const prev = process.env.QE_ENV;
+  const keys = ["QE_ENV", "VERCEL_ENV"] as const;
+  const prev = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   afterEach(() => {
-    process.env.QE_ENV = prev;
+    for (const k of keys) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
   });
   it("produção recusa o catálogo JSON", () => {
     process.env.QE_ENV = "production";
+    expect(() => assertSourceAllowed("json")).toThrow();
+  });
+  it("deploy de produção da Vercel recusa o JSON mesmo sem QE_ENV", () => {
+    delete process.env.QE_ENV;
+    process.env.VERCEL_ENV = "production";
     expect(() => assertSourceAllowed("json")).toThrow();
   });
 });

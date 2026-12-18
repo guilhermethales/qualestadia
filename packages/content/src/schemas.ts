@@ -44,13 +44,12 @@ const measurement = z
 const bookingLink = z
   .object({
     id: z.string().regex(/^lnk_[a-z0-9_]+$/, "id no formato lnk_…"),
-    channel: z.enum(["booking", "airbnb", "official_site", "booking_engine", "whatsapp", "phone"]),
+    channel: z.enum(["booking", "airbnb", "official_site", "booking_engine"]),
     url: z.url(),
     roomType: slug.optional(),
     verifiedAt: isoDate,
     status: z.enum(["ok", "broken", "unknown"]),
     utm: z.boolean().optional(),
-    message: z.string().optional(),
   })
   .strict();
 

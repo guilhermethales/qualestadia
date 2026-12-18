@@ -1,22 +1,31 @@
-# ADR-0018 — Política de uso por fonte; coleta própria ou de terceiros adiada
+# ADR-0018 — Política de uso por fonte
 
-- **Status:** Aceita (coleta: adiada)
+- **Status:** Aceita
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 
 ## Contexto
-A equipe quer manter a opção de usar scraping ou APIs de terceiros com dados de OTAs, sem ter decidido.
+O sistema combina fontes com condições diferentes de acesso, armazenamento e exibição: dados abertos (Cadastur, OSM), APIs oficiais (Google, ORS, futura Booking Demand API) e coleta por scraping ou APIs de terceiros com dados de OTAs.
 
 ## Decisão
-Cada fonte declara `access`, `uses` (`descobrir`, `sugerir`, `publicar_*`), `raw_ttl`, `storage` e `enabled`. Fontes `coleta_*` ficam previstas e desligadas. Se forem ligadas, o padrão é só `descobrir` e `sugerir`, nunca mídia, descrições ou avaliações, com o bruto em schema separado por 30 dias, fila própria com limite de taxa e `purge-source`. Ligar exige ADR com quem decidiu e o parecer; usos `publicar_*` exigem ADR novo. Não haverá mecanismos para contornar bloqueios.
+Cada fonte declara `access`, `uses` (`descobrir`, `verificar`, `sugerir`, `publicar_*`), `raw_ttl`, `storage` e `enabled`. O resolvedor recusa qualquer claim cujo uso não esteja declarado.
+
+Fontes `coleta_*` (scraping próprio ou API de terceiros) estão **ligadas** para Booking e Airbnb, com usos `descobrir`, `verificar`, `sugerir` e `publicar_fato` (só quartos e comodidades — ADR-0017). Regras para fontes de coleta:
+- bruto em schema separado, TTL de 30 dias;
+- fila própria com limite de taxa;
+- `purge-source` disponível;
+- sem publicação de textos copiados;
+- `publicar_midia` permitido, com origem registrada por foto (ADR-0009).
+
+Ligar uma fonte nova ou um uso novo é feito editando a política da fonte e registrando a decisão no ADR da fonte.
 
 ## Alternativas consideradas
-Ligar a coleta já no MVP.
+Manter a coleta desligada até haver API oficial.
 
 ## Consequências
-Risco contratual (Booking A15.2, Airbnb 11.1), de direito autoral e de prejudicar o afiliado futuro, documentado.
+Risco contratual (Booking A15.2, Airbnb 11.1) e de prejudicar o afiliado futuro, aceito em troca de automação (ADR-0017). Direito autoral: textos de anúncios não são publicados; o risco de publicar fotos de terceiros é aceito e rastreável pela origem de cada foto.
 
 ## Revisitar quando
-Decisão de negócio com parecer jurídico.
+Parecer jurídico desfavorável; API oficial disponível para a fonte.
 
 Ver também: [arquitetura.md](../arquitetura.md).
