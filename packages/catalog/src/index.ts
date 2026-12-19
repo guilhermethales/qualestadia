@@ -1,8 +1,4 @@
-import {
-  loadAttributeDefinitions,
-  loadDemoCatalog,
-  loadDestinationConfig,
-} from "@qe/content";
+import { loadAttributeDefinitions, loadDemoCatalog, loadDestinationConfig } from "@qe/content";
 import {
   applyCriteria,
   type AttributeDefinition,
@@ -13,13 +9,14 @@ import {
   type Property,
   type Region,
   type SortSpec,
-  catalogAsOf,
-  withCurrentLinks,
+  isBookable,
 } from "@qe/domain";
+import { loadDemoProperties } from "./demo";
 
 /**
- * Único ponto de troca entre dados fictícios (JSON) e banco (views pub.*).
- * As páginas só conhecem esta interface. Ver ADR-0026.
+ * Único ponto de troca entre dados fictícios (JSON) e banco (versão publicada, pub.*).
+ * As páginas só conhecem esta interface. Ver ADR-0005 e ADR-0026.
+ * Rascunhos NÃO passam por aqui: ficam em `@qe/catalog/diagnostics`, que o web não importa.
  */
 export interface DestinationBundle {
   config: DestinationConfig;
@@ -32,16 +29,12 @@ export interface DestinationBundle {
 export interface CatalogReader {
   readonly source: "json" | "db";
   destination(slug: string): Promise<DestinationBundle>;
-  /** Somente hospedagens publicadas. */
+  /** Listas: publicadas e reserváveis agora (ao menos um link válido). */
   listProperties(dest: string, opts?: { criteria?: Criterion; sort?: SortSpec }): Promise<Property[]>;
+  /** Ficha: qualquer publicada, inclusive sem link válido no momento. */
   getProperty(dest: string, slug: string): Promise<Property | null>;
   /** Link de saída de uma hospedagem publicada DESTE destino (nunca de outro site). */
   findLink(dest: string, linkId: string): Promise<{ destination: string; property: Property; link: BookingLink } | null>;
-  /**
-   * Inclui rascunhos — só para validação e diagnóstico.
-   * Todas as leituras devolvem links com a validade já aplicada (`expired`, ver withCurrentLinks).
-   */
-  allProperties(dest: string): Promise<Property[]>;
 }
 
 export class JsonCatalogReader implements CatalogReader {
@@ -58,24 +51,22 @@ export class JsonCatalogReader implements CatalogReader {
     };
   }
 
-  async allProperties(dest: string) {
-    const catalog = loadDemoCatalog(dest);
-    // O leitor do banco (F1) aplica a mesma regra com o relógio da requisição.
-    const asOf = catalogAsOf(catalog);
-    return catalog.properties.map((p) => withCurrentLinks(p, asOf));
+  private published(dest: string) {
+    return loadDemoProperties(dest).filter((p) => p.status === "published");
   }
 
+  /** Listas, contagens e sitemap: só hospedagens publicadas e reserváveis agora (ADR-0020). */
   async listProperties(dest: string, opts: { criteria?: Criterion; sort?: SortSpec } = {}) {
-    const published = (await this.allProperties(dest)).filter((p) => p.status === "published");
-    return applyCriteria(published, opts.criteria, opts.sort ?? "name");
+    return applyCriteria(this.published(dest).filter(isBookable), opts.criteria, opts.sort ?? "name");
   }
 
+  /** Ficha: qualquer publicada, mesmo sem link válido no momento (a página mostra "reserva indisponível"). */
   async getProperty(dest: string, slug: string) {
-    return (await this.listProperties(dest)).find((p) => p.slug === slug) ?? null;
+    return this.published(dest).find((p) => p.slug === slug) ?? null;
   }
 
   async findLink(dest: string, linkId: string) {
-    for (const property of await this.listProperties(dest)) {
+    for (const property of this.published(dest)) {
       const link = property.links.find((l) => l.id === linkId);
       if (link) return { destination: dest, property, link };
     }

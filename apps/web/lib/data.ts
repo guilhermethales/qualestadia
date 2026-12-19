@@ -10,7 +10,9 @@ import {
 } from "@qe/content";
 import {
   applyCriteria,
+  defaultSort,
   effectiveMeasurement,
+  mainAnchor,
   tokenToCriterion,
   type AttributeDefinition,
   type Criterion,
@@ -73,11 +75,7 @@ export async function getLanding(dest: string, slug: string) {
   const landing = config.landings.find((l) => l.slug === slug);
   if (!landing) return null;
   const criterion = tokenToCriterion(config, landing.filter);
-  const anchor = config.walkFilters[0]?.anchor;
-  const properties = await getCatalogReader().listProperties(dest, {
-    criteria: criterion,
-    sort: anchor ? { walkTime: anchor } : "name",
-  });
+  const properties = await getCatalogReader().listProperties(dest, { criteria: criterion, sort: defaultSort(config) });
   return { landing, properties, indexable: properties.length >= landing.minResults };
 }
 
@@ -87,14 +85,16 @@ export async function getSelection(dest: string, slug: string) {
   cacheTag(`destination:${dest}`, `collection:${dest}/${slug}`);
   const doc = loadSelection(dest, slug);
   if (!doc) return null;
+  const { config } = await getBundle(dest);
+  const sort = doc.sort ?? defaultSort(config);
   const all = await getCatalogReader().listProperties(dest);
-  const properties = applyCriteria(all, doc.criteria, doc.sort);
+  const properties = applyCriteria(all, doc.criteria, sort);
   return {
     slug: doc.slug,
     frontmatter: doc.frontmatter,
     body: doc.body,
     criteria: doc.criteria,
-    sort: doc.sort,
+    sort,
     properties,
     indexable: properties.length >= doc.frontmatter.min_results,
   };
@@ -152,7 +152,7 @@ export async function getRaioX(dest: string) {
   cacheTag(`destination:${dest}`);
   const { config } = await getBundle(dest);
   const props = await getCatalogReader().listProperties(dest);
-  const anchor = config.walkFilters[0]?.anchor;
+  const anchor = mainAnchor(config);
   const near = anchor
     ? props.filter((p) => (effectiveMeasurement(p, { place: anchor }, "walk")?.durationS ?? Infinity) <= 600)
     : [];

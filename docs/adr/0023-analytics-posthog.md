@@ -10,6 +10,8 @@ A equipe já usa PostHog.
 ## Decisão
 Um projeto para todos os sites. Propriedades `site`, `destination`, `page_type`, `page_slug`. Eventos `destination_searched`, `portal_to_guide`, `filter_applied`, `collection_viewed`, `property_viewed`, `outbound_click` e `broken_link_reported`. Modo sem cookies até o consentimento. Search Console por domínio.
 
+Métrica central: **saídas humanas válidas por 100 visitas** (sem robô, sem fictício, link válido, o mesmo visitante no mesmo link conta uma vez a cada 30 min). Definição e view em `arquitetura.md §5.5`.
+
 ## Alternativas consideradas
 GA4.
 

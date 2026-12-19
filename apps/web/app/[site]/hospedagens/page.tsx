@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { filterStateToCriteria, parseFilterParams } from "@qe/domain";
+import { defaultSort, filterStateToCriteria, mainAnchor, parseFilterParams } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { FilterPanel } from "@/components/filters";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
@@ -51,9 +51,9 @@ async function FilteredCatalog({
   const bundle = await getBundle(dest);
   const state = parseFilterParams(bundle.config, { f: sp.f, ate: sp.ate });
   const criteria = filterStateToCriteria(bundle.config, state);
-  const anchor = bundle.config.walkFilters[0]?.anchor;
+  const anchor = mainAnchor(bundle.config);
   const anchorPlace = bundle.places.find((p) => p.slug === anchor);
-  const properties = await listProperties(dest, criteria, anchor ? { walkTime: anchor } : "name");
+  const properties = await listProperties(dest, criteria, defaultSort(bundle.config));
   const active = state.tokens.length > 0 || state.walkMax;
   return (
     <div className="grid gap-6 md:grid-cols-[260px_1fr]">
@@ -66,7 +66,7 @@ async function FilteredCatalog({
             props={{ page_type: "catalog", filters: state.tokens, walk_max: state.walkMax ?? null, result_count: properties.length, zero_results: properties.length === 0 }}
           />
         )}
-        <PropertyList properties={properties} regions={bundle.regions} anchor={anchor} anchorPlace={anchorPlace} />
+        <PropertyList properties={properties} regions={bundle.regions} anchor={anchor} anchorPlace={anchorPlace} pageType="catalog" />
         {properties.length === 0 && <Link href="/hospedagens" className="underline">Ver todas</Link>}
       </section>
     </div>

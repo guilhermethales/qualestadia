@@ -10,8 +10,15 @@ Várias fontes podem discordar sobre o mesmo campo.
 ## Decisão
 Ordem por grupo de campo em `packages/sources/precedence.ts`, fácil de mudar. Fonte de nível maior substitui e registra. Mesmo nível em desacordo, ou fonte automática contradizendo uma curadoria recente, gera proposta e mantém o valor publicado. Extração por IA fica em `suggested` e nunca publica sozinha. Fontes de coleta de OTAs publicam direto quartos e comodidades (ADR-0017); os demais campos dessas fontes ficam em `suggested`.
 
+**Fatos como observações datadas.** Cada execução de uma fonte gera observações (`claim`) com a revisão da fonte: checksum do arquivo do Cadastur, release do Overture, id da coleta ou SHA do YAML.
+- **Idempotência:** a chave é fonte + item + campo + revisão. Reaplicar a mesma revisão não faz nada; uma revisão nova sempre registra, mesmo com valor igual.
+- **Valor atual de cada fonte:** a última observação vigente dela. O histórico fica completo, e A → B → A funciona.
+- **Decisão e vigência são separadas:** decisão = `suggested | accepted | rejected`; vigência = `valid_from`/`valid_to`.
+- **Campo que some da fonte:** encerra a observação daquela fonte e vale a próxima na precedência. Comodidade fora do anúncio volta a `unknown`; fato apagado do YAML devolve o campo à próxima fonte (ex.: Booking). Ausência nunca vira `no`.
+- **Voltar atrás na curadoria:** desfazer o commit no git gera um SHA novo, que segue o mesmo caminho.
+
 ## Alternativas consideradas
-Ordem global única; toda fonte automática só sugerir (exigia confirmação humana para cada comodidade).
+Ordem global única; toda fonte automática só sugerir (exigia confirmação humana para cada comodidade). Deduplicar afirmações pelo valor (perde histórico e não distingue repetição de reconfirmação).
 
 ## Consequências
 Revisão humana para tudo o que vier de IA. Comodidades de OTA aparecem no site sem confirmação humana, com o anúncio como evidência; curadoria e proprietário continuam acima na precedência.

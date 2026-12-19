@@ -16,6 +16,8 @@ Subdiretórios em `qualestadia.com.br/<destino>`; subdomínios.
 ## Consequências
 Autoridade dividida entre os domínios; uma propriedade do Search Console por domínio; `distinct_id` propagado entre domínios. A aplicação resolve o site por host, então a migração continua possível (arquitetura §5.9).
 
+Revisão de 2026-12-19: a alternativa de subdiretório (autoridade somada num domínio só) foi reavaliada e **mantida a decisão de domínio próprio**, pela marca local de cada guia.
+
 ## Revisitar quando
 Guias sem tração orgânica após 6–9 meses enquanto o portal cresce.
 

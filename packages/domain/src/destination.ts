@@ -1,3 +1,4 @@
+import type { SortSpec } from "./criteria";
 import type { MeasurementMode, PlaceKind, TriState } from "./types";
 
 /** Filtro habilitado num destino (vem de data/destinos/<slug>/destino.yaml). */
@@ -50,4 +51,18 @@ export interface DestinationConfig {
   landings: Landing[];
   rules: PlaceRule[];
   publishMinimum: { photos: number; channels: number; requiredAttributes: string[] };
+}
+
+/** Âncora principal do destino: a do primeiro filtro de tempo a pé, senão a primeira âncora. */
+export function mainAnchor(config: Pick<DestinationConfig, "walkFilters" | "anchors">): string | undefined {
+  return config.walkFilters[0]?.anchor ?? config.anchors[0];
+}
+
+/**
+ * Ordem padrão de qualquer lista (catálogo, região, landing, seleção sem `sort`): tempo a pé até a
+ * âncora principal; o nome só desempata. "Por nome" só quando declarado. Patrocínio nunca muda a ordem.
+ */
+export function defaultSort(config: Pick<DestinationConfig, "walkFilters" | "anchors">): SortSpec {
+  const anchor = mainAnchor(config);
+  return anchor ? { walkTime: anchor } : "name";
 }

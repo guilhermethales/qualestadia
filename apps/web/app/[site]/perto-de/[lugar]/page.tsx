@@ -65,7 +65,7 @@ async function Near({ params }: { params: Promise<{ lugar: string }> }) {
           {minutes(Math.min(...times))} min.
         </p>
       )}
-      <PropertyList properties={ranked} regions={b.regions} anchor={lugar} anchorPlace={place} />
+      <PropertyList properties={ranked} regions={b.regions} anchor={lugar} anchorPlace={place} pageType="poi" />
       <Track event="collection_viewed" props={{ page_type: "poi", page_slug: lugar, result_count: ranked.length }} />
       <JsonLd
         data={[

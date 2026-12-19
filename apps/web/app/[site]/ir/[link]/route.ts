@@ -47,7 +47,8 @@ export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) 
     const key = process.env.POSTHOG_API_KEY ?? process.env.NEXT_PUBLIC_POSTHOG_KEY;
     if (!key || event.is_bot) return;
     const ph = new PostHog(key, { host: process.env.NEXT_PUBLIC_POSTHOG_HOST, flushAt: 1, flushInterval: 0 });
-    ph.capture({ distinctId: event.distinct_id ?? clickId, event: "outbound_click", properties: event });
+    // O click_id é o próprio id do evento: reenvio não duplica e banco × PostHog casam clique a clique.
+    ph.capture({ uuid: clickId, distinctId: event.distinct_id ?? clickId, event: "outbound_click", properties: event });
     await ph.shutdown();
   });
 

@@ -47,12 +47,15 @@ async function Selection({ params }: { params: Promise<{ slug: string }> }) {
     listProperties(site.destination),
   ]);
   if (!s) notFound();
-  const anchor = criteriaReferences(s.criteria).places[0];
+  // Âncora exibida no cartão: a do critério; senão, a da ordenação (padrão: âncora principal do destino).
+  const anchor =
+    criteriaReferences(s.criteria).places[0] ?? (typeof s.sort === "object" && "walkTime" in s.sort ? s.sort.walkTime : undefined);
   const components = selectionComponents({
     properties: s.properties,
     published,
     regions: bundle.regions,
     criteria: s.criteria,
+    anchor,
     anchorPlace: bundle.places.find((p) => p.slug === anchor),
     attributes: bundle.attributes,
   });

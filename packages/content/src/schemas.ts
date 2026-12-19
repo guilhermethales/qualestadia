@@ -26,7 +26,8 @@ const measurement = z
     target: z.object({ place: slug, rule: z.string().optional() }).strict(),
     mode: z.enum(["walk", "drive", "boat"]),
     method: z.enum(["straight_line", "route_osm", "manual"]),
-    state: triState,
+    // Sem medição = sem registro; "unknown"/"no" não existem para medição (ADR-0013).
+    state: z.enum(["yes", "not_applicable"]),
     distanceM: z.number().int().nonnegative().optional(),
     durationS: z.number().int().nonnegative().optional(),
     ascentM: z.number().int().nonnegative().optional(),
@@ -359,8 +360,10 @@ export function parseCriteria(raw: unknown, path = "criteria"): Criterion {
   throw new ContentError(`${path}: critério desconhecido (${keys.join(", ")})`);
 }
 
-export function parseSort(raw: unknown): SortSpec {
-  if (raw === undefined || raw === "name") return "name";
+/** `undefined` = sem ordem declarada: quem lê usa `defaultSort(config)` (âncora principal). */
+export function parseSort(raw: unknown): SortSpec | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === "name") return "name";
   const s = z.union([z.object({ walk_time: slug }).strict(), z.object({ nearest: z.string() }).strict()]).parse(raw);
   return "walk_time" in s ? { walkTime: s.walk_time } : { nearest: s.nearest };
 }

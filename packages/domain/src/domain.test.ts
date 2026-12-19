@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   applyCriteria,
   catalogAsOf,
+  defaultSort,
+  mainAnchor,
   describeRoomAttribute,
   effectiveMeasurement,
   evaluate,
   filterStateToCriteria,
+  isBookable,
+  formatDrive,
+  formatWalk,
   isLinkCurrent,
   isNotApplicable,
   isOutboundAllowed,
@@ -268,13 +273,68 @@ describe("medição: precedência antes do estado", () => {
     expect(isNotApplicable(p, largo, "walk")).toBe(false);
   });
 
-  it("manual 'unknown' não decide: a rota continua valendo", () => {
-    const p = mk({ measurements: [m("manual", "unknown"), m("route_osm", "yes", 300)] });
+  it("sem manual, a rota vale", () => {
+    const p = mk({ measurements: [m("route_osm", "yes", 300)] });
     expect(effectiveMeasurement(p, largo, "walk")?.durationS).toBe(300);
   });
 
   it("linha reta nunca vira tempo", () => {
     const p = mk({ measurements: [m("straight_line", "yes", 120)] });
     expect(effectiveMeasurement(p, largo, "walk")).toBeUndefined();
+  });
+
+  it("duração 0 (hospedagem no próprio ponto) é medida, não 'não medida'", () => {
+    const p = mk({ measurements: [m("route_osm", "yes", 0)] });
+    expect(formatWalk(effectiveMeasurement(p, largo, "walk"))).toBe("1 min a pé");
+    expect(formatDrive({ ...m("route_osm", "yes", 0), mode: "drive" })).toBe("1 min de carro");
+    const out = applyCriteria([p], { walkTime: { anchor: "largo", maxMin: 5 } });
+    expect(out).toHaveLength(1);
+  });
+
+  it("sem duração não vira texto", () => {
+    expect(formatWalk(undefined)).toBeUndefined();
+    expect(formatDrive(m("route_osm", "yes"))).toBeUndefined();
+  });
+});
+
+describe("ordem padrão das listas", () => {
+  const walk = (durationS: number): Measurement => ({
+    target: { place: "largo" },
+    mode: "walk",
+    method: "route_osm",
+    state: "yes",
+    durationS,
+    computedAt: "2026-12-18",
+  });
+
+  it("sem ordem declarada, ordena pelo tempo a pé até a âncora principal, não pelo nome", () => {
+    const longe = mk({ slug: "a", name: "Alfa", measurements: [walk(900)] });
+    const perto = mk({ slug: "z", name: "Zeta", measurements: [walk(120)] });
+    const sem = mk({ slug: "b", name: "Beta" });
+    expect(defaultSort(config)).toEqual({ walkTime: "largo" });
+    expect(applyCriteria([longe, sem, perto], undefined, defaultSort(config)).map((p) => p.slug)).toEqual(["z", "a", "b"]);
+  });
+
+  it("âncora principal: a do primeiro filtro de tempo; senão a primeira âncora; sem nenhuma, por nome", () => {
+    expect(mainAnchor({ walkFilters: [], anchors: ["matriz"] })).toBe("matriz");
+    expect(defaultSort({ walkFilters: [], anchors: [] })).toBe("name");
+  });
+});
+
+describe("hospedagem sem link válido (ADR-0020)", () => {
+  const link = (status: BookingLink["status"], extra: Partial<BookingLink> = {}): BookingLink => ({
+    id: "l",
+    channel: "booking",
+    url: "https://example.com",
+    status,
+    verifiedAt: "2026-12-10",
+    ...extra,
+  });
+
+  it("só é reservável com ao menos um link que pode ser seguido agora", () => {
+    expect(isBookable(mk({ links: [link("ok")] }))).toBe(true);
+    expect(isBookable(mk({ links: [link("ok", { roomType: "luxo" })] }))).toBe(true);
+    expect(isBookable(mk({ links: [link("expired"), link("broken")] }))).toBe(false);
+    expect(isBookable(mk({ links: [] }))).toBe(false);
   });
 });

@@ -21,7 +21,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 1. **Fato sem evidência não vira texto.** Ao escrever MDX, cite fatos só por componentes (`<ListaSelecao />`, `<Hospedagem slug="…" />`, `<Resposta />`). Não escreva à mão "tem hidro", "fica a 5 min" etc.
 2. **`unknown` nunca vira "não".** Ausente/desconhecido aparece como "a confirmar" e nunca satisfaz um filtro.
 3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
-4. **Dados fictícios não vão para produção.** Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. Na Vercel, `QE_ENV` é obrigatório.
+4. **Dados fictícios não vão para produção.** O web lê só o publicado; rascunhos só via `@qe/catalog/diagnostics`, proibido no `apps/web`. Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. Na Vercel, `QE_ENV` é obrigatório.
 5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino. Site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
 6. **Preço** está adiado. Não invente campos ou textos de preço.
 7. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.

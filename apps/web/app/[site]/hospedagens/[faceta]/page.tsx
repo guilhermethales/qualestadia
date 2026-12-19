@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { mainAnchor } from "@qe/domain";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
@@ -42,7 +43,7 @@ async function Facet({ params }: { params: Promise<{ faceta: string }> }) {
   const { faceta } = await params;
   const [data, bundle] = await Promise.all([getLanding(site.destination, faceta), getBundle(site.destination)]);
   if (!data) notFound();
-  const anchor = bundle.config.walkFilters[0]?.anchor;
+  const anchor = mainAnchor(bundle.config);
   const anchorPlace = bundle.places.find((p) => p.slug === anchor);
   return (
     <div className="space-y-6">
@@ -50,7 +51,7 @@ async function Facet({ params }: { params: Promise<{ faceta: string }> }) {
         <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { href: "/hospedagens", label: "Hospedagens" }, { label: data.landing.title }]} />
       </PageHeader>
       <p className="font-medium">{plural(data.properties.length, "hospedagem", "hospedagens")}</p>
-      <PropertyList properties={data.properties} regions={bundle.regions} anchor={anchor} anchorPlace={anchorPlace} />
+      <PropertyList properties={data.properties} regions={bundle.regions} anchor={anchor} anchorPlace={anchorPlace} pageType="facet" />
       <Track event="collection_viewed" props={{ page_type: "facet", page_slug: faceta, result_count: data.properties.length }} />
       <JsonLd
         data={{

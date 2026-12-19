@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   CHANNEL_LABEL,
   effectiveMeasurement,
+  formatDrive,
   formatWalk,
   isNotApplicable,
   orderedChannels,
@@ -20,13 +21,46 @@ export function WalkFact({ property, anchor, anchorPlace }: { property: Property
   const walk = effectiveMeasurement(property, { place: anchor }, "walk");
   const drive = effectiveMeasurement(property, { place: anchor }, "drive");
   const text = isNotApplicable(property, { place: anchor }, "walk") ? "Não se aplica" : formatWalk(walk);
+  const driveText = formatDrive(drive);
   return (
     <div className="rounded-lg bg-accent-soft px-3 py-2">
       <p className="text-xs text-muted">A pé {anchorPlace ? ateLugar(anchorPlace) : "até o ponto"}</p>
       <p className="font-medium text-ink">{text ?? "Caminhada não medida"}</p>
-      {drive?.durationS && <p className="text-xs text-muted">{Math.ceil(drive.durationS / 60)} min de carro</p>}
+      {driveText && <p className="text-xs text-muted">{driveText}</p>}
     </div>
   );
+}
+
+/** Tipo de página da lista, enviado ao /ir/ e ao PostHog (`page_type`). */
+export type ListPageType = "catalog" | "facet" | "poi" | "collection" | "region";
+
+/** Links de saída de uma hospedagem: gerais (Booking > Airbnb); só por quarto quando não há geral. */
+function outboundLinks(property: Property) {
+  const general = orderedChannels(property);
+  const perRoom = roomChannels(property);
+  return general.length > 0 ? { primary: general, secondary: perRoom } : { primary: perRoom, secondary: [] };
+}
+
+function roomLabel(property: Property, l: BookingLink) {
+  return property.rooms.find((r) => r.slug === l.roomType)?.name ?? l.roomType;
+}
+
+/**
+ * Saída direto do cartão (item 9 da revisão): quem já decidiu não precisa passar pela ficha.
+ * Mesmo /ir/ da ficha; `pos` é a posição do cartão na lista.
+ */
+function CardChannels({ property, pageType, position }: { property: Property; pageType: ListPageType; position: number }) {
+  const { primary } = outboundLinks(property);
+  return primary.map((l) => (
+    <OutboundLink
+      key={l.id}
+      href={`/ir/${l.id}?p=${pageType}&pos=${position}`}
+      className="rounded-lg border border-line bg-paper px-4 py-2 text-sm font-medium text-ink"
+    >
+      {CHANNEL_LABEL[l.channel]}
+      {l.roomType && `: quarto ${roomLabel(property, l)}`}
+    </OutboundLink>
+  ));
 }
 
 export function PropertyCard({
@@ -35,6 +69,7 @@ export function PropertyCard({
   anchor,
   anchorPlace,
   position,
+  pageType,
   extra,
 }: {
   property: Property;
@@ -42,6 +77,7 @@ export function PropertyCard({
   anchor?: string;
   anchorPlace?: PlaceName;
   position: number;
+  pageType: ListPageType;
   extra?: React.ReactNode;
 }) {
   const region = regions.find((r) => r.slug === property.region);
@@ -80,7 +116,8 @@ export function PropertyCard({
         </div>
         {extra}
         {access && <p className="text-xs text-muted">Acesso ao quarto: {access}</p>}
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          <CardChannels property={property} pageType={pageType} position={position} />
           <Link
             href={`/hospedagem/${property.slug}`}
             className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
@@ -98,12 +135,14 @@ export function PropertyList({
   regions,
   anchor,
   anchorPlace,
+  pageType,
   extra,
 }: {
   properties: Property[];
   regions: Region[];
   anchor?: string;
   anchorPlace?: PlaceName;
+  pageType: ListPageType;
   extra?: (p: Property) => React.ReactNode;
 }) {
   if (properties.length === 0)
@@ -112,7 +151,7 @@ export function PropertyList({
     <ol className="space-y-4">
       {properties.map((p, i) => (
         <li key={p.slug}>
-          <PropertyCard property={p} regions={regions} anchor={anchor} anchorPlace={anchorPlace} position={i + 1} extra={extra?.(p)} />
+          <PropertyCard property={p} regions={regions} anchor={anchor} anchorPlace={anchorPlace} position={i + 1} pageType={pageType} extra={extra?.(p)} />
         </li>
       ))}
     </ol>
@@ -124,12 +163,9 @@ export function PropertyList({
  * Se a hospedagem só tem anúncio por quarto, ele vira o botão principal, com o quarto no rótulo.
  */
 export function ChannelButtons({ property, pageType }: { property: Property; pageType: string }) {
-  const general = orderedChannels(property);
-  const perRoom = roomChannels(property);
-  if (general.length === 0 && perRoom.length === 0) return null;
-  const roomName = (l: BookingLink) => property.rooms.find((r) => r.slug === l.roomType)?.name ?? l.roomType;
-  const primary = general.length > 0 ? general : perRoom;
-  const secondary = general.length > 0 ? perRoom : [];
+  const { primary, secondary } = outboundLinks(property);
+  if (primary.length === 0) return null;
+  const roomName = (l: BookingLink) => roomLabel(property, l);
   return (
     <div className="space-y-3">
       <ul className="space-y-2">

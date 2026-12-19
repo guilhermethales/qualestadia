@@ -1,0 +1,30 @@
+# ADR-0029 — Identidade da hospedagem e junção automática com desfazer
+
+- **Status:** Aceita
+- **Data:** 2026-12-18
+- **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
+
+## Contexto
+As fontes do ADR-0016 descrevem coisas diferentes: empresa (Cadastur/CNPJ), ponto no mapa (Overture), anúncio da hospedagem inteira ou de um quarto (Booking, Airbnb). Um CNPJ pode cobrir várias hospedagens, e uma hospedagem pode não ter CNPJ. No Airbnb, uma pousada pode ter um anúncio por quarto. O slug muda quando a hospedagem troca de nome. O sistema é automatizado: junção não pode depender de revisão humana em cada caso.
+
+## Decisão
+1. **ID interno imutável** (uuid) para hospedagem, quarto, link de reserva e foto. Analytics, `/ir/`, cache e vínculos usam o ID. O **slug é só URL**: gerado automaticamente a partir do nome, com sufixo em caso de colisão (`pousada-do-largo-2`); se mudar, a URL antiga redireciona com 301.
+2. **Uma hospedagem, vários vínculos externos** (`external_ref`): registro do Cadastur, ponto do Overture, anúncio do Booking, anúncios do Airbnb. Cada anúncio indica se é da hospedagem inteira ou de um quarto. Anúncios por quarto viram links do quarto na mesma ficha, nunca fichas separadas.
+3. **Junção automática com dois sinais independentes**:
+   - nome normalizado com similaridade ≥ 0,85 **e** distância ≤ 150 m;
+   - **ou** mesmo domínio de site **e** distância ≤ 150 m;
+   - **ou** mesmo CNPJ **e** mesmo endereço normalizado.
+
+   CNPJ sozinho não junta. A distância usa coordenadas independentes: a do Airbnb, aproximada, não conta. Par com score ≥ 0,6 que não atende a nenhuma regra → proposta.
+4. **Histórico de junções com desfazer** (`property_merge`): cada junção registra o que foi unido, por qual regra e com qual score. Desfazer devolve a cada lado seus vínculos externos, fatos, quartos, links e fotos. Cliques continuam válidos, porque apontam para o ID do link.
+
+## Alternativas consideradas
+Revisão humana sempre que faltar identificador inequívoco (proposta da revisão de arquitetura; não escala); CNPJ como chave de junção (rede e mesmo dono juntariam hospedagens diferentes); cada anúncio do Airbnb como ficha própria (duplica a pousada no catálogo).
+
+## Consequências
+Junções erradas vão ao ar até serem desfeitas. A taxa de junções desfeitas é a métrica de qualidade do casamento e calibra os limites (0,85, 150 m). Desfazer precisa de testes próprios. Os IDs dos links do demo (`lnk_<slug>_…`) são só formato de exemplo; na F1, IDs são gerados.
+
+## Revisitar quando
+Taxa de junções desfeitas alta; destino com outro perfil (ex.: muitas casas de temporada sem nome comercial).
+
+Ver também: [arquitetura.md](../arquitetura.md) §4.5, [ADR-0016](0016-fontes-de-hospedagens.md).

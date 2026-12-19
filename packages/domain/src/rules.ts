@@ -130,6 +130,15 @@ export function isOutboundAllowed(link: BookingLink): boolean {
   return link.status === "ok" && ENABLED_CHANNELS.has(link.channel);
 }
 
+/**
+ * Hospedagem publicada com ao menos um link que pode ser seguido agora (geral ou de quarto).
+ * Sem nenhum (coleta falhou, anúncio pausado, link vencido): a ficha continua no ar, sem botão e com
+ * `noindex`, e sai das listas até o link voltar (ADR-0020).
+ */
+export function isBookable(property: Property): boolean {
+  return property.links.some(isOutboundAllowed);
+}
+
 /** Botões principais; links por quarto ficam fora (ver roomChannels). */
 export function orderedChannels(property: Property): BookingLink[] {
   return property.links

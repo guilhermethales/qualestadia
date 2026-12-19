@@ -10,6 +10,7 @@ import {
   describeRoomAttribute,
   effectiveMeasurement,
   formatWalk,
+  isBookable,
   isNotApplicable,
   type AttributeDefinition,
   type AttributeValue,
@@ -35,7 +36,13 @@ export async function generateMetadata(props: PageProps<"/[site]/hospedagem/[slu
   const { slug } = await props.params;
   const p = await getProperty(site.destination, slug);
   if (!p) return {};
-  return { title: p.name, description: p.summary.slice(0, 160), alternates: { canonical: `/hospedagem/${slug}` } };
+  return {
+    title: p.name,
+    description: p.summary.slice(0, 160),
+    alternates: { canonical: `/hospedagem/${slug}` },
+    // Sem link válido agora: a ficha fica no ar, mas fora do índice até o link voltar (ADR-0020).
+    ...(isBookable(p) ? {} : { robots: { index: false, follow: true } }),
+  };
 }
 
 export default function PropertyPage(props: PageProps<"/[site]/hospedagem/[slug]">) {
@@ -178,7 +185,11 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
         <aside className="space-y-4 md:sticky md:top-6 md:self-start">
           <div className="rounded-xl border border-line bg-paper p-4">
             <h2 className="mb-3 font-semibold">Onde reservar</h2>
-            <ChannelButtons property={p} pageType="property" />
+            {isBookable(p) ? (
+              <ChannelButtons property={p} pageType="property" />
+            ) : (
+              <p className="text-sm text-muted">Reserva indisponível no momento.</p>
+            )}
           </div>
           <p className="text-xs text-muted">Atualizado em {formatDate(p.updatedAt)}.</p>
         </aside>

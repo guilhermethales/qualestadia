@@ -81,13 +81,15 @@ export interface Region {
 export type MeasurementMode = "walk" | "drive" | "boat";
 export type MeasurementMethod = "straight_line" | "route_osm" | "manual";
 export type SlopeClass = "flat" | "gentle" | "steep";
+/** Sem medição = sem registro. "Desconhecido" nunca é gravado como medição (ADR-0013). */
+export type MeasurementState = "yes" | "not_applicable";
 
 export interface Measurement {
   /** Ponto fixo (âncora) OU regra "mais próximo elegível" resolvida para um lugar. */
   target: { place: string; rule?: string };
   mode: MeasurementMode;
   method: MeasurementMethod;
-  state: TriState;
+  state: MeasurementState;
   distanceM?: number;
   durationS?: number;
   ascentM?: number;

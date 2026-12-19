@@ -24,17 +24,38 @@ if (QE_ENV === "production" && process.env.CATALOG_SOURCE !== "db") {
   throw new Error("Build de produção recusado: CATALOG_SOURCE precisa ser db (dados fictícios não vão ao ar).");
 }
 
+/*
+ * Build enxuto (ADR-0005, ADR-0026). As funções levam só o que o site lê em runtime:
+ * MDX, catálogo de atributos e configuração dos destinos. Dados fictícios só entram quando
+ * o catálogo é o JSON demo; curadoria, evidências e o resto de data/ nunca entram.
+ */
+const usesDemoCatalog = (process.env.CATALOG_SOURCE ?? "json") === "json";
+const runtimeFiles = [
+  "../../content/**/*.mdx",
+  "../../data/atributos.yaml",
+  "../../data/destinos/**/destino.yaml",
+  // pnpm-workspace.yaml marca a raiz para repoRoot() em runtime.
+  "../../pnpm-workspace.yaml",
+  ...(usesDemoCatalog ? ["../../data/demo/*.json"] : []),
+];
+const neverShip = [
+  "../../data/curadoria/**/*",
+  "../../data/**/AGENTS.md",
+  "../../reports/**/*",
+  "../../docs/**/*",
+  ...(usesDemoCatalog ? [] : ["../../data/demo/**/*"]),
+];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   // Pacotes do monorepo exportam TypeScript direto.
   transpilePackages: ["@qe/catalog", "@qe/content", "@qe/domain", "@qe/sites"],
-  // Conteúdo (MDX/YAML/JSON) fica na raiz do repo e é lido com fs: precisa entrar no bundle das funções.
+  // Conteúdo fica na raiz do repo e é lido com fs: precisa entrar no bundle das funções.
   outputFileTracingRoot: repoRoot,
-  outputFileTracingIncludes: {
-    // pnpm-workspace.yaml marca a raiz para repoRoot() em runtime.
-    "/**": ["../../content/**/*", "../../data/**/*", "../../pnpm-workspace.yaml"],
-  },
+  outputFileTracingIncludes: { "/**": runtimeFiles },
+  // Exclusão explícita também cobre o que o rastreamento automático pegar por caminho dinâmico.
+  outputFileTracingExcludes: { "/**": neverShip },
   cacheLife: {
     // Teto de 24 h para páginas de catálogo; correções chegam antes via revalidateTag (ADR-0021).
     catalog: { stale: 300, revalidate: 86_400, expire: 604_800 },

@@ -10,11 +10,12 @@ type Target = { place?: string; rule?: string };
 
 /**
  * Resolve a medição de um alvo pela precedência (manual > rota) e SÓ DEPOIS olha o estado.
- * - A primeira com `yes` vale.
+ * - A vencedora decide: `yes` vale; `not_applicable` bloqueia.
  * - Um `not_applicable` de precedência maior ou igual bloqueia: não há fallback para a rota
  *   (ex.: acesso só por barco marcado à mão não pode exibir "5 min a pé" vindo do roteador).
- * - `unknown`/`no` não decidem nada e são ignorados.
+ * - Não existe medição "desconhecida": sem medição, não há registro (ADR-0013).
  * Linha reta nunca entra. Espelha a view `measurement_effective` (docs/arquitetura.md §3.3).
+ * Invalidação por coordenada (> 25 m) fica no banco (F1): o JSON fictício não tem histórico de coordenadas.
  */
 function resolveMeasurement(
   property: Property,
@@ -33,11 +34,9 @@ function resolveMeasurement(
         METHOD_PRIORITY[a.method] - METHOD_PRIORITY[b.method] ||
         Number(b.state === "not_applicable") - Number(a.state === "not_applicable"),
     );
-  for (const m of candidates) {
-    if (m.state === "not_applicable") return { kind: "not_applicable" };
-    if (m.state === "yes") return { kind: "measured", measurement: m };
-  }
-  return { kind: "none" };
+  const winner = candidates[0];
+  if (!winner) return { kind: "none" };
+  return winner.state === "not_applicable" ? { kind: "not_applicable" } : { kind: "measured", measurement: winner };
 }
 
 /** Medição efetiva exibível e usável em filtros; `undefined` se não medida ou se não se aplica. */
@@ -67,15 +66,22 @@ export const SLOPE_LABEL: Record<SlopeClass, string> = {
   steep: "ladeira forte",
 };
 
-/** Minutos exibidos: arredonda para cima, mínimo 1. */
+/** Minutos exibidos: arredonda para cima, mínimo 1 (0 s, hospedagem no próprio ponto, vira "1 min"). */
 export function minutes(durationS: number): number {
   return Math.max(1, Math.ceil(durationS / 60));
 }
 
+/** "X min a pé · Y m · ladeira". Duração 0 é medição válida; só a ausência de duração não vira texto. */
 export function formatWalk(m: Measurement | undefined): string | undefined {
-  if (!m?.durationS) return undefined;
+  if (m?.durationS === undefined) return undefined;
   const parts = [`${minutes(m.durationS)} min a pé`];
   if (m.distanceM) parts.push(`${m.distanceM.toLocaleString("pt-BR")} m`);
   if (m.slopeClass) parts.push(SLOPE_LABEL[m.slopeClass]);
   return parts.join(" · ");
+}
+
+/** "X min de carro", ou `undefined` sem duração. Duração 0 é válida. */
+export function formatDrive(m: Measurement | undefined): string | undefined {
+  if (m?.durationS === undefined) return undefined;
+  return `${minutes(m.durationS)} min de carro`;
 }

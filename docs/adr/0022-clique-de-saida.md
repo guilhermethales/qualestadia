@@ -8,7 +8,7 @@
 O clique é a métrica central e a base da atribuição futura.
 
 ## Decisão
-Todo CTA passa por `/ir/{link}`. O clique é gravado em `outbound_click` (com `click_id`) e no PostHog pelo servidor, e o visitante recebe um 302. UTM quando o link permite (site oficial, quando habilitado). Com afiliado, o `click_id` vai como label ou sub-id.
+Todo CTA passa por `/ir/{link}`, tanto na ficha quanto nos cartões das listas (com `page_type` e `position`). O clique é gravado em `outbound_click` (com `click_id`) e no PostHog pelo servidor, com o `click_id` como id do evento, e o visitante recebe um 302. UTM quando o link permite (site oficial, quando habilitado). Com afiliado, o `click_id` vai como label ou sub-id.
 
 ## Alternativas consideradas
 Só eventos no cliente.

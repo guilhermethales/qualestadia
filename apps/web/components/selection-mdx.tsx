@@ -22,11 +22,13 @@ export function selectionComponents(opts: {
   published: Property[];
   regions: Region[];
   criteria?: Criterion;
+  /** Âncora exibida nos cartões; padrão: a primeira do critério. */
+  anchor?: string;
   anchorPlace?: PlaceName;
   attributes: AttributeDefinition[];
 }) {
   const refs = opts.criteria ? criteriaReferences(opts.criteria) : { places: [], attributes: [], rules: [], regions: [] };
-  const anchor = refs.places[0];
+  const anchor = opts.anchor ?? refs.places[0];
   const roomAttr = refs.attributes.find((a) => opts.attributes.find((d) => d.key === a)?.scope === "room_type");
   const label = (k: string) => opts.attributes.find((d) => d.key === k)?.label ?? k;
 
@@ -34,7 +36,7 @@ export function selectionComponents(opts: {
     const n = opts.properties.length;
     if (n === 0) return <p className="text-lg font-medium">Nenhuma hospedagem atende a esta seleção agora.</p>;
     const times = anchor
-      ? opts.properties.map((p) => effectiveMeasurement(p, { place: anchor }, "walk")?.durationS).filter((x): x is number => !!x)
+      ? opts.properties.map((p) => effectiveMeasurement(p, { place: anchor }, "walk")?.durationS).filter((x): x is number => x !== undefined)
       : [];
     return (
       <p className="not-prose text-lg font-medium">
@@ -55,6 +57,7 @@ export function selectionComponents(opts: {
           regions={opts.regions}
           anchor={anchor}
           anchorPlace={opts.anchorPlace}
+          pageType="collection"
           extra={(p) => {
             const t = roomAttr ? describeRoomAttribute(p, roomAttr, label(roomAttr)) : undefined;
             return t ? <p className="text-sm font-medium text-ink">{t}</p> : null;

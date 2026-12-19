@@ -6,6 +6,7 @@ import { describe, expect, it, afterEach } from "vitest";
 import { loadSelection } from "@qe/content";
 import { describeRoomAttribute, effectiveMeasurement, formatWalk, isOutboundAllowed, orderedChannels } from "@qe/domain";
 import { assertSourceAllowed, JsonCatalogReader } from "./index";
+import { JsonCatalogDiagnostics } from "./diagnostics";
 
 const reader = new JsonCatalogReader();
 
@@ -38,6 +39,12 @@ describe("fatia Tiradentes", () => {
     const all = await reader.listProperties("tiradentes");
     expect(all.some((p) => p.slug === "pousada-ladeira-do-sol")).toBe(false);
     expect(await reader.getProperty("tiradentes", "pousada-ladeira-do-sol")).toBeNull();
+  });
+
+  it("o leitor do site não expõe rascunhos; só o de diagnóstico vê", async () => {
+    expect("allProperties" in reader).toBe(false);
+    const diag = await new JsonCatalogDiagnostics().allProperties("tiradentes");
+    expect(diag.some((p) => p.slug === "pousada-ladeira-do-sol" && p.status === "draft")).toBe(true);
   });
 
   it("tempo exibido vem da rota, com ladeira", async () => {
