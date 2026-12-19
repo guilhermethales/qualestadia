@@ -10,6 +10,7 @@ import {
   describeRoomAttribute,
   effectiveMeasurement,
   formatWalk,
+  hasExactLocation,
   isBookable,
   isNotApplicable,
   type AttributeDefinition,
@@ -70,6 +71,7 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
   const region = bundle.regions.find((r) => r.slug === p.region);
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
   const enabled = new Set(bundle.config.filters.map((f) => f.key));
+  const exact = hasExactLocation(p);
   const roomAttrKeys = [...new Set(p.rooms.flatMap((r) => Object.keys(r.attributes)))];
   // Fatos exibidos: atributos de propriedade/entorno; "não informado" só para os habilitados no destino.
   const facts = Object.entries(p.attributes).filter(([k, v]) => v.state !== "unknown" || enabled.has(k));
@@ -88,6 +90,7 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
         <h1 className="font-serif text-4xl font-semibold">{p.name}</h1>
         <p className="text-muted">
           {region?.name} · {bundle.config.name}
+          {!hasExactLocation(p) && " · localização aproximada"}
           {p.sponsored && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Patrocinado</span>}
         </p>
       </div>
@@ -119,11 +122,16 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
                 return (
                   <li key={a.slug} className="flex flex-wrap justify-between gap-2 border-b border-line pb-2">
                     <Link href={`/perto-de/${a.slug}`} className="underline">{a.name}</Link>
-                    <span>{na ? "Não se aplica" : (formatWalk(m) ?? "Não medido")}</span>
+                    <span>{na ? "Não se aplica" : (formatWalk(m) ?? (exact ? "Não medido" : "A confirmar"))}</span>
                   </li>
                 );
               })}
             </ul>
+            {!exact && (
+              <p className="text-sm text-muted">
+                Esta hospedagem só está no Airbnb, que mostra o endereço exato apenas depois da reserva. Por isso o tempo a pé fica a confirmar.
+              </p>
+            )}
             <p className="text-xs text-muted">
               Tempo pelo trajeto a pé nas ruas, não em linha reta, a 4,5 km/h. <Link href="/como-medimos" className="underline">Como medimos</Link>
             </p>
@@ -209,7 +217,8 @@ function lodgingJsonLd(p: Property, url: string, defs: Map<string, AttributeDefi
     name: p.name,
     url,
     description: p.summary,
-    geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng },
+    // Coordenada aproximada (só Airbnb) não vai para o JSON-LD (ADR-0019).
+    ...(hasExactLocation(p) ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } } : {}),
     image: p.media.map((m) => m.src),
     amenityFeature: Object.entries(p.attributes)
       .filter(([, v]) => v.state === "yes")

@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   CHANNEL_LABEL,
   effectiveMeasurement,
+  hasExactLocation,
   formatDrive,
   formatWalk,
   isNotApplicable,
@@ -25,7 +26,9 @@ export function WalkFact({ property, anchor, anchorPlace }: { property: Property
   return (
     <div className="rounded-lg bg-accent-soft px-3 py-2">
       <p className="text-xs text-muted">A pé {anchorPlace ? ateLugar(anchorPlace) : "até o ponto"}</p>
-      <p className="font-medium text-ink">{text ?? "Caminhada não medida"}</p>
+      <p className="font-medium text-ink">
+        {text ?? (hasExactLocation(property) ? "Caminhada não medida" : "A confirmar (localização aproximada)")}
+      </p>
       {driveText && <p className="text-xs text-muted">{driveText}</p>}
     </div>
   );

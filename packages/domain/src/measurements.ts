@@ -1,4 +1,11 @@
-import type { Measurement, MeasurementMode, Property, SlopeClass } from "./types";
+import type { LocationPrecision, Measurement, MeasurementMode, Property, SlopeClass } from "./types";
+
+const EXACT_PRECISIONS: ReadonlySet<LocationPrecision> = new Set<LocationPrecision>(["entrance", "rooftop", "listing"]);
+
+/** Coordenada boa para medir rota e mostrar no mapa (ADR-0019). `approx` e `unknown` não medem (ADR-0013). */
+export function hasExactLocation(property: Pick<Property, "locationPrecision">): boolean {
+  return EXACT_PRECISIONS.has(property.locationPrecision);
+}
 
 const METHOD_PRIORITY: Record<Measurement["method"], number> = {
   manual: 0,
@@ -14,7 +21,8 @@ type Target = { place?: string; rule?: string };
  * - Um `not_applicable` de precedência maior ou igual bloqueia: não há fallback para a rota
  *   (ex.: acesso só por barco marcado à mão não pode exibir "5 min a pé" vindo do roteador).
  * - Não existe medição "desconhecida": sem medição, não há registro (ADR-0013).
- * Linha reta nunca entra. Espelha a view `measurement_effective` (docs/arquitetura.md §3.3).
+ * Linha reta nunca entra. Sem localização exata, nenhuma medição vale (ADR-0013).
+ * Espelha a view `measurement_effective` (docs/arquitetura.md §3.3).
  * Invalidação por coordenada (> 25 m) fica no banco (F1): o JSON fictício não tem histórico de coordenadas.
  */
 function resolveMeasurement(
@@ -22,6 +30,7 @@ function resolveMeasurement(
   target: Target,
   mode?: MeasurementMode,
 ): { kind: "measured"; measurement: Measurement } | { kind: "not_applicable" } | { kind: "none" } {
+  if (!hasExactLocation(property)) return { kind: "none" };
   const candidates = property.measurements
     .filter(
       (m) =>

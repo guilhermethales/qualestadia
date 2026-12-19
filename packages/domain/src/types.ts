@@ -150,6 +150,8 @@ export interface ServiceOffering {
 
 export type PropertyKind = "pousada" | "hotel" | "chale" | "hostel" | "casa";
 
+export type LocationPrecision = "entrance" | "rooftop" | "listing" | "approx" | "unknown";
+
 export interface Property {
   slug: string;
   name: string;
@@ -159,7 +161,11 @@ export interface Property {
   isDemo: boolean;
   lat: number;
   lng: number;
-  locationPrecision: "entrance" | "rooftop" | "approx" | "unknown";
+  /**
+   * ADR-0019: `entrance`/`rooftop` = curadoria; `listing` = pino do anúncio do Booking;
+   * `approx` = só no Airbnb (publica com a região, sem tempo a pé); `unknown` = não publica.
+   */
+  locationPrecision: LocationPrecision;
   summary: string;
   editorialNote?: string;
   highlights: { label: string; detail?: string }[];

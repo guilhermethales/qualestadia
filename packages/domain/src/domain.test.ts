@@ -152,6 +152,17 @@ describe("regras de exibição e publicação", () => {
     expect(fails.map((f) => f.reason)).toEqual(["few_channels", "required_attribute_unknown"]);
   });
 
+  it("localização aproximada publica sem tempo a pé; sem coordenada não publica (ADR-0019)", () => {
+    const media = [1, 2, 3].map(() => ({ src: "x", alt: "", width: 1, height: 1, license: "demo" as const }));
+    const links = [{ id: "l", channel: "booking" as const, url: "https://www.booking.com/x", status: "ok" as const, verifiedAt: "2026-12-18" }];
+    const ok = { media, links, attributes: { estacionamento: { state: "yes" as const } } as AttributeMap };
+    const approx = mk({ ...ok, locationPrecision: "approx", measurements: [walk("largo", 5, "manual")] });
+    expect(publishGate(approx, config).map((f) => f.reason)).not.toContain("location_unknown");
+    expect(effectiveMeasurement(approx, { place: "largo" }, "walk")).toBeUndefined();
+    expect(publishGate(mk({ ...ok, locationPrecision: "unknown" }), config).map((f) => f.reason)).toContain("location_unknown");
+    expect(effectiveMeasurement(mk({ locationPrecision: "listing", measurements: [walk("largo", 5)] }), { place: "largo" }, "walk")?.durationS).toBe(300);
+  });
+
   it("faixas de inclinação", () => {
     expect(slopeClass(3, config.slope)).toBe("flat");
     expect(slopeClass(8, config.slope)).toBe("gentle");

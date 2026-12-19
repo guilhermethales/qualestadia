@@ -16,6 +16,8 @@ As fontes do ADR-0016 descrevem coisas diferentes: empresa (Cadastur/CNPJ), pont
    - **ou** mesmo CNPJ **e** mesmo endereço normalizado.
 
    CNPJ sozinho não junta. A distância usa coordenadas independentes: a do Airbnb, aproximada, não conta. Par com score ≥ 0,6 que não atende a nenhuma regra → proposta.
+
+   **Proposta pendente segura só o lado sem coordenada exata.** A hospedagem com pino do Booking (ou coordenada da curadoria) publica enquanto a proposta espera; o outro lado (em geral, o anúncio do Airbnb de mesmo nome) fica retido. Aceita, o anúncio vira link da ficha; recusada, publica à parte. Assim a ficha duplicada nunca vai ao ar, e a proposta não esconde a hospedagem que já tem localização. No piloto de Tiradentes, segurar os dois lados retinha 41 das 136 hospedagens do Booking sem conflito.
 4. **Histórico de junções com desfazer** (`property_merge`): cada junção registra o que foi unido, por qual regra e com qual score. Desfazer devolve a cada lado seus vínculos externos, fatos, quartos, links e fotos. Cliques continuam válidos, porque apontam para o ID do link.
 
 ## Alternativas consideradas

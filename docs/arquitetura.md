@@ -32,7 +32,7 @@
 | Receita futura: clique afiliado e slots "Patrocinado" (sinalizados, nunca alteram a ordem de uma seleção editorial) | O clique de saída é a métrica central desde o dia 1 |
 | Sem afiliado aprovado e sem API de Booking/Airbnb | Sem comissão nem preço ao vivo no lançamento |
 | O sistema deve ser principalmente automatizado | Anúncios do Booking e do Airbnb são encontrados e verificados por coleta (API de terceiros ou scraping), apesar de os termos proibirem acesso automatizado (Booking A15.2; Airbnb 11.1) — risco aceito no [ADR-0017](adr/0017-booking-airbnb-coleta.md) |
-| Google Maps Platform só permite guardar `place_id` (lat/lng por até 30 dias; sem nomes, endereços, avaliações, fotos nem durações de rota) | Google Places fica de **reserva** (ADR-0016): só entra para corroborar localização se o Overture não bastar |
+| Google Maps Platform só permite guardar `place_id` (lat/lng por até 30 dias; sem nomes, endereços, avaliações, fotos nem durações de rota) | Google Places entra **sob demanda** (ADR-0016): só desempata conflito de localização (ADR-0019) |
 
 **Decisões adiadas (não implementar sem nova decisão)**
 
@@ -281,7 +281,7 @@ CREATE TABLE property (
   kind          text NOT NULL,            -- pousada | hotel | chale | hostel | casa
   cnpj          text,
   location      geography(Point,4326),
-  location_precision text NOT NULL DEFAULT 'unknown', -- entrance | rooftop | corroborated | approx | unknown
+  location_precision text NOT NULL DEFAULT 'unknown', -- entrance | rooftop | listing | approx | unknown
   status        text NOT NULL DEFAULT 'draft',        -- draft | published | hidden | closed (410, encerramento por dois sinais)
   is_demo       boolean NOT NULL DEFAULT false,
   name_claim_id uuid, location_claim_id uuid,         -- proveniência dos campos núcleo
@@ -694,8 +694,8 @@ flowchart TB
 | Curadoria (Gabriel, IA assistida) | `data/curadoria/<destino>/<hospedagem>.yaml` via PR | `accepted` no sync |
 | Proprietário | O Gabriel registra no YAML com evidência `owner_message` (WhatsApp, e-mail, formulário) | `accepted` quando a curadoria confirma |
 | Site oficial | Agente de enriquecimento sugere; curadoria confirma no YAML | `suggested` → `accepted` via PR |
-| Cadastur / Overture | Automático (identidade, CNPJ, nome, endereço, site; coordenada do Overture) | `accepted` para grupos de baixo risco; conflitos viram proposta |
-| Google Places (**reserva**, ADR-0016) | Só se ativado: `place_id` e coordenada temporária para corroborar localização | Nunca vira conteúdo publicado |
+| Cadastur / Overture | Automático (identidade, CNPJ, nome, endereço, site; a coordenada do Overture só serve para detectar conflito de localização) | `accepted` para grupos de baixo risco; conflitos viram proposta |
+| Google Places (**sob demanda**, ADR-0016) | `place_id` e coordenada temporária para desempatar conflito de localização | Nunca vira conteúdo publicado |
 | Booking / Airbnb (coleta) | Automático: descobre as hospedagens da cidade, acha o anúncio de cada candidata, verifica o link toda semana, traz quartos e comodidades (ADR-0017) | Link: automático se o casamento for certo, senão proposta. Quartos e comodidades: `accepted` direto (ausente no anúncio = `unknown`, nunca `no`) |
 
 Exemplo de arquivo de curadoria (`templates/hospedagem.yaml`):
@@ -806,7 +806,7 @@ export const precedence = {
 | Cadastur | dado aberto, ODbL | documentado, lista completa trimestral | nome, CNPJ, endereço, tipo, UHs, contato | contagem | — | — | — | total + atribuição; **ODbL a validar** | **ativo** |
 | Overture Places | dado aberto (CDLA Permissive 2.0 / Apache 2.0) | documentado, lista completa por release | nome, coordenada, site, telefone, status | — | — | — | — | total + avisos de licença | **ativo** (ADR-0016) |
 | OSM (Overpass/Geofabrik) | dado aberto, ODbL | — (não é fonte de hospedagens) | lugares e pontos de referência; rede de vias para rotas | — | — | — | — | total + atribuição | **ativo** (rotas e lugares) |
-| Google Places | oficial | documentado (Text Search) | só para corroborar localização | — | proibido guardar | — | — | **só `place_id`**; lat/lng ≤ 30 dias | **reserva** (ADR-0016) |
+| Google Places | oficial | documentado (Text Search) | só para desempatar conflito de localização | — | proibido guardar | — | — | **só `place_id`**; lat/lng ≤ 30 dias | **sob demanda** (ADR-0016) |
 | OpenRouteService | oficial | — | medições | — | — | — | — | resultados CC-BY 4.0 + OSM; **validar** cotas e termos | **ativo** |
 | Booking afiliado (CJ/Awin) | oficial | — | — | — | — | — | — | — | aprovação (links com `aid`) |
 | Booking Demand API | licenciado | aprovação | aprovação | aprovação | aprovação (cache sem prazo publicado) | aprovação ("estimado/a partir de") | aprovação | conforme contrato | futuro |
@@ -852,8 +852,8 @@ export const precedence = {
 ### 4.7 Portões de publicação
 
 1. **Por hospedagem** (configurado em `destino.yaml`):
-   - identidade confirmada, sem junção pendente;
-   - coordenada verificada: confirmada pela curadoria (`entrance`/`rooftop`) **ou** corroborada automaticamente (`corroborated`, ver abaixo);
+   - identidade sem junção pendente. Exceção: com pino do Booking (`listing`) ou coordenada da curadoria, publica enquanto a proposta espera; a proposta segura só o outro lado (ex.: o anúncio do Airbnb de mesmo nome). Aceita, o anúncio vira link da ficha; recusada, publica à parte (ADR-0029);
+   - localização sem conflito: `entrance`/`rooftop` (curadoria), `listing` (pino do Booking) ou `approx` (só Airbnb, sem tempo a pé), ver abaixo;
    - pelo menos 1 canal de reserva válido;
    - pelo menos 3 fotos (com origem registrada);
    - atributos obrigatórios diferentes de `unknown`.
@@ -866,13 +866,18 @@ export const precedence = {
    - a taxa de erro está abaixo do limite.
 
    Se falhar, o lote fica retido e um alerta é enviado.
-**Localização corroborada (automática).** Duas fontes independentes com coordenada a **≤ 50 m** uma da outra tornam a localização `corroborated`, sem intervenção humana.
-- Contam como fontes de coordenada: Overture, Booking, OSM (quando a hospedagem estiver mapeada), o endereço do site oficial ou do Cadastur geocodificado e, se ativado, o Google Places (reserva, ADR-0016; só o resultado da comparação é guardado).
-- **Independência:** a geocodificação de um endereço não pode usar como referência a coordenada da outra fonte que está sendo comparada. A coordenada do Airbnb é aproximada e não conta.
-- **Coordenada publicada:** a do Overture quando existir; senão a do Booking.
-- **Fontes a mais de 50 m** → proposta; a hospedagem fica em rascunho. **Uma única fonte** → `approx`; tenta de novo quando chegar outra fonte (ex.: vínculo novo com o Booking).
-- **Se uma fonte mudar depois** e a concordância deixar de existir → volta a `approx`, vira proposta e as medições daquela hospedagem são refeitas quando a coordenada mudar.
-- Curadoria sempre prevalece (`entrance`/`rooftop`).
+**Localização (automática, ADR-0019).** O pino do anúncio do Booking basta: é a coordenada que a própria hospedagem marca. O piloto de Tiradentes mostrou que exigir uma segunda fonte a ≤ 50 m aprovava 28 de 848 hospedagens, porque o Overture não tem muitas delas e põe outras a centenas de metros.
+
+| Precisão | Quando | Tempo a pé |
+|---|---|---|
+| `entrance` / `rooftop` | Curadoria confirmou (sempre prevalece) | Medido |
+| `listing` | Pino do anúncio do Booking, sem conflito | Medido |
+| `approx` | Só no Airbnb (a coordenada exata só aparece depois da reserva) | "A confirmar"; fora dos filtros de tempo a pé e no fim da ordenação |
+| `unknown` | Sem coordenada | Não publica |
+
+- **Conflito:** outra fonte com coordenada (Overture, OSM, endereço do site oficial ou do Cadastur geocodificado) traz o mesmo nome (similaridade ≥ 0,85) a mais de 150 m do pino. A hospedagem fica em rascunho e o Google Places desempata: concorda com o pino (≤ 50 m) → publica com `listing`; concorda com a outra fonte → proposta para a curadoria. Só o resultado da comparação é guardado (ADR-0016). No piloto, foram 15 conflitos em 151 hospedagens do Booking.
+- **Coordenada publicada:** a do Booking, ou a da curadoria. Em `approx`, a ficha mostra a região, sem ponto exato no mapa nem coordenada no JSON-LD.
+- **Mudança de precisão:** quem estava só no Airbnb e ganha anúncio no Booking passa a `listing` e é medida. Pino que muda mais de 25 m invalida as medições (ADR-0013).
 
 3. **Por lista**: seleção, faceta ou ponto-âncora com menos de `min_results` (3) → `noindex`, sai do sitemap e gera alerta.
 
@@ -1213,7 +1218,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 |---|---|---|
 | **F0 · Fundação com dados fictícios** | Monorepo, `sites/tiradentes.ts`, templates de páginas (home, catálogo, faceta, ponto-âncora, ficha, seleção, artigo, portal/destino), `CatalogReader` em modo **JSON** com `data/demo/tiradentes.json` (pontos reais via OSM, as 7 pousadas do protótipo, casos-limite, gerador opcional de ~80), MDX, `/ir/` + PostHog, staging fechado | Páginas navegáveis no staging; build de produção recusa `CATALOG_SOURCE=json` |
 | **F1 · Banco e pipeline** | **Teste das fontes em Tiradentes antes do banco** (§6.3); schema Drizzle + publicação versionada (`pub.*`); `DbCatalogReader` + testes de equivalência carregando o mesmo JSON no banco; `curation.sync`; fontes do ADR-0016 (coleta Booking/Airbnb, Cadastur, Overture, site oficial); casamento de registros; ORS; robô de PR; portões; observabilidade | Tiradentes real importado no staging; PR de curadoria gerado; testes de equivalência verdes |
-| **F2 · Lançamento de Tiradentes** | Pelo menos 40 hospedagens publicadas e ≥ 60% das com anúncio ativo no Booking/Airbnb; 3–5 seleções; links verificados; domínio registrado; parecer ODbL; `purge:demo` | Critérios §6.4 (subconjunto Tiradentes) |
+| **F2 · Lançamento de Tiradentes** | Pelo menos 40 hospedagens publicadas, ≥ 60% das com anúncio ativo no Booking/Airbnb e ≥ 80% das com anúncio no Booking com tempo a pé medido; 3–5 seleções; links verificados; domínio registrado; parecer ODbL; `purge:demo` | Critérios §6.4 (subconjunto Tiradentes) |
 | **F3 · São Miguel dos Milagres** | Regras de "mais próximo" (embarque, supermercado), lugares com características, sazonalidade e observações; serviços de praia de terceiros | Critérios §6.4 |
 | **F4 · Gramado (+ Canela como região)** | Escala (~200 hospedagens, maioria hotéis), atributos de inverno (lareira, aquecimento), desempenho do catálogo | Critérios §6.4 |
 
@@ -1243,13 +1248,13 @@ A pousada abaixo é **fictícia**; nomes e identificadores são ilustrativos.
   - `external_ref` × 3 → `property` em `draft`.
 - **Claims**:
   - `core:name` ← Cadastur (nome fantasia);
-  - `core:location` ← Overture; o Booking está a 14 m → `precision=corroborated` (§4.7);
+  - `core:location` ← pino do Booking → `precision=listing` (§4.7); o Overture, de mesmo nome, está a 14 m, então não há conflito;
   - `link:booking` ← coleta, verificado hoje;
   - quartos e comodidades ← Booking: 3 categorias (Standard, Superior, Luxo); "Luxo: banheira de hidromassagem" e "estacionamento" → `yes`, publicados direto (ADR-0017). Standard e Superior ficam com hidro `unknown`, porque o anúncio não lista;
   - fotos ← anúncio e site oficial, via `media.ingest`, com origem registrada.
 - **Enriquecimento**: a IA lê `exemplo.com.br` e confirma as 3 categorias (sugestão).
 - **Rotas**: o ORS calcula a pé até o Largo das Forras 9 min (650 m, subida de 18 m, inclinação máxima de 7% → "ladeira leve").
-- **Portão**: localização corroborada, 1 canal, ≥ 3 fotos e estacionamento conhecido → `published`, **sem intervenção humana**. A ficha mostra "Hidro no quarto Luxo", sem "só", porque as outras categorias são `unknown`.
+- **Portão**: localização sem conflito, 1 canal, ≥ 3 fotos e estacionamento conhecido → `published`, **sem intervenção humana**. A ficha mostra "Hidro no quarto Luxo", sem "só", porque as outras categorias são `unknown`.
 
 **2. Provar que só uma categoria de quarto tem banheira**
 
@@ -1317,7 +1322,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
 1. Monorepo, `packages/domain` (critérios, estados, validade), `packages/content` (schemas), `CatalogReader` em JSON e as páginas de Tiradentes com o JSON demo.
 2. `/ir/` e PostHog; staging fechado na Vercel.
-3. **Teste das fontes em Tiradentes, sem banco.** Um script roda as cinco fontes do ADR-0016 para a cidade e grava os resultados em arquivos. Mede:
+3. **Teste das fontes em Tiradentes, sem banco** (`tools/source-pilot`: `pnpm --filter @qe/source-pilot pilot all tiradentes`). Um script roda as cinco fontes do ADR-0016 para a cidade e grava os resultados em `.pilot/` (fora do git); o relatório vai para `reports/`. Mede:
    - quantas hospedagens o Booking e o Airbnb trazem e quantas casam com Cadastur e Overture;
    - custo da coleta por hospedagem e taxa de falha ou bloqueio (escolhe o fornecedor da coleta);
    - quantas passariam no portão e por que as outras não passam;
@@ -1339,6 +1344,8 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 - [ ] ≥ 40 hospedagens publicadas **e** ≥ 60% das hospedagens com anúncio ativo no Booking ou no Airbnb na cidade, todas com evidência por fato e ≥ 1 canal válido.
   - Denominador: união das últimas 4 rodadas semanais do `ota.discover`, contando cada hospedagem uma vez (anúncio por quarto não conta à parte). É o mercado que pode gerar saída; o Cadastur tem cadastros vencidos e não tem quem só anuncia no Airbnb.
   - O mínimo de 40 impede que um mercado pequeno pareça coberto; a porcentagem impede que 40 pareça bom numa cidade com muitas opções.
+- [ ] ≥ 80% das hospedagens com anúncio ativo no Booking publicadas com tempo a pé medido até a âncora principal.
+  - Quem só está no Airbnb publica sem tempo a pé (ADR-0019) e, em Tiradentes, é ~80% das fichas. Esta meta garante o diferencial do produto onde a coordenada existe. No piloto: 63% com a regra de junção antiga e 90% com a atual, antes do desempate pelo Google Places.
 - [ ] ≥ 90% dos atributos obrigatórios conhecidos; 0 itens `is_demo` em produção.
 - [ ] ≥ 3 seleções editoriais publicadas, todas com ≥ `min_results`; páginas `/perto-de/` para as 3 âncoras.
 - [ ] Links: ≥ 95% `ok`; nenhum link OTA com verificação vencida.

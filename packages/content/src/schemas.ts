@@ -76,7 +76,7 @@ export const propertySchema = z
     isDemo: z.boolean(),
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
-    locationPrecision: z.enum(["entrance", "rooftop", "approx", "unknown"]),
+    locationPrecision: z.enum(["entrance", "rooftop", "listing", "approx", "unknown"]),
     summary: z.string().min(1),
     editorialNote: z.string().optional(),
     highlights: z.array(z.object({ label: z.string(), detail: z.string().optional() }).strict()),

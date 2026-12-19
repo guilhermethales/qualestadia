@@ -6,15 +6,15 @@ import type { AttributeValue, BookingChannel, BookingLink, Property } from "./ty
 /* ------------------------------------------------------------------ */
 
 export type GateFailure =
-  | { reason: "location_unverified" }
+  | { reason: "location_unknown" }
   | { reason: "few_channels"; have: number; need: number }
   | { reason: "few_photos"; have: number; need: number }
   | { reason: "required_attribute_unknown"; attribute: string };
 
 export function publishGate(property: Property, config: DestinationConfig): GateFailure[] {
   const out: GateFailure[] = [];
-  if (property.locationPrecision === "approx" || property.locationPrecision === "unknown")
-    out.push({ reason: "location_unverified" });
+  // `approx` (só no Airbnb) publica, sem tempo a pé; conflito de localização fica no pipeline (ADR-0019).
+  if (property.locationPrecision === "unknown") out.push({ reason: "location_unknown" });
   const channels = property.links.filter(isOutboundAllowed).length;
   if (channels < config.publishMinimum.channels)
     out.push({ reason: "few_channels", have: channels, need: config.publishMinimum.channels });

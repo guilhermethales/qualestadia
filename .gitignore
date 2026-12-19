@@ -10,3 +10,6 @@ dist
 .DS_Store
 coverage
 data/demo/*.generated.json
+
+# Saída do piloto de fontes (dados brutos de terceiros; não versionar)
+.pilot/

@@ -15,6 +15,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
 | `content/<site>/` | MDX editorial: home, visão do destino, seleções, artigos. | Gabriel |
 | `templates/` | Modelos para copiar ao criar página/destino. | — |
+| `tools/source-pilot` | Piloto das fontes (F1, passo 1): coleta as cinco fontes de um destino em `.pilot/` (fora do git) e gera o relatório em `reports/`. | Guilherme |
 
 ## Regras que não se negociam
 
@@ -45,3 +46,5 @@ pnpm --filter web build       # build de produção (com CATALOG_SOURCE=json, s�
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.
+
+**Idioma:** código em inglês (identificadores, nomes de arquivos e pastas, tipos, campos de dados internos, mensagens de log e de erro técnico). Português só em documentação (`docs/`, `reports/`, comentários), texto exibido no site e arquivos editados pela curadoria (`content/`, `data/*.yaml`).

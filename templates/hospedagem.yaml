@@ -8,7 +8,7 @@ status: draft                      # draft | published | hidden — o portão de
 isDemo: true                       # obrigatório em data/demo
 lat: -21.1105
 lng: -44.1740
-locationPrecision: entrance        # entrance | rooftop | approx | unknown (approx/unknown bloqueiam publicação)
+locationPrecision: entrance        # entrance | rooftop (curadoria) | listing (pino do Booking) | approx (só Airbnb: sem tempo a pé) | unknown (não publica)
 summary: Uma frase objetiva sobre a hospedagem.
 highlights:
   - { label: "Casarão do século XVIII", detail: "fachada original" }
