@@ -1,4 +1,4 @@
-import { Meter, fetchText, politePause, readOutput, writeOutput } from "./common";
+import { Meter, fetchText, isDetailFresh, politePause, readOutput, today, writeOutput } from "./common";
 import { destinationArea, inArea, type DestinationArea } from "./area";
 import type { Parking, SourceOutput, SourceRecord } from "./types";
 
@@ -79,7 +79,7 @@ async function searchBbox(b: Bbox, meter: Meter, found: Map<string, SearchHit>, 
       total += r.hits.length;
       if (r.hits.length < PAGE_SIZE) break;
     } catch (e) {
-      meter.fail(`search: ${(e as Error).message}`);
+      meter.extractionFailed("search", e);
       break;
     }
     await politePause(1200);
@@ -108,6 +108,8 @@ function parkingFrom(available: string[], notOffered: string[]): Parking {
 }
 
 interface ListingDetail {
+  /** Dia em que a página foi lida (ausente em caches antigos = não verificado). */
+  fetchedAt?: string;
   available: string[];
   notOffered: string[];
   photoCount: number;
@@ -131,6 +133,7 @@ async function listingDetail(id: string, meter: Meter): Promise<ListingDetail> {
   const stops = (dig(pdp, "mediaTour", "stops") as Json[] | undefined) ?? [];
   const host = dig(pdp, "hostInfo", "passportData") as Json | undefined;
   return {
+    fetchedAt: today(),
     available,
     notOffered,
     photoCount: stops.reduce((n, s) => n + ((s.items as unknown[]) ?? []).length, 0),
@@ -150,17 +153,17 @@ export async function collectAirbnb(destination: string, opts: { detailLimit?: n
   await searchBbox(area.bbox, meter, found);
   const searchRequests = meter.requests;
 
-  // Detalhes: retoma de onde parou se a etapa for interrompida.
+  // Detalhes: retoma de onde parou se a etapa for interrompida; detalhe fora da janela de validade é lido de novo.
   const details = readOutput<Record<string, ListingDetail>>(destination, "airbnb.details.json") ?? {};
   const inside = [...found.values()].filter((h) => inArea(area, h));
   let done = 0;
   for (const hit of inside) {
-    if (details[hit.id]) continue;
+    if (isDetailFresh(details[hit.id])) continue;
     if (opts.detailLimit !== undefined && done >= opts.detailLimit) break;
     try {
       details[hit.id] = await listingDetail(hit.id, meter);
     } catch (e) {
-      meter.fail(`listing ${hit.id}: ${(e as Error).message}`);
+      meter.extractionFailed(`listing ${hit.id}`, e);
     }
     done++;
     if (done % 20 === 0) {
@@ -179,6 +182,7 @@ export async function collectAirbnb(destination: string, opts: { detailLimit?: n
       id: hit.id,
       name: hit.name,
       url: `${BASE}/rooms/${hit.id}`,
+      verifiedAt: d?.fetchedAt,
       kind: d?.propertyTypeLabel || hit.title,
       // A coordenada do Airbnb é aproximada e não conta para localização (ADR-0019).
       location: { ...point, precision: "approximate" },
@@ -200,7 +204,7 @@ export async function collectAirbnb(destination: string, opts: { detailLimit?: n
     records,
     notes: [
       `Search: ${searchRequests} pages; ${found.size} unique listings in the bounding box, ${inside.length} inside the municipality polygon.`,
-      `Details: ${Object.keys(details).length} listing pages parsed (embedded JSON).`,
+      `Details: ${inside.filter((h) => isDetailFresh(details[h.id])).length}/${inside.length} listing pages inside the municipality read within the validity window (embedded JSON).`,
     ],
   };
   writeOutput(destination, "airbnb.json", output);

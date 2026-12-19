@@ -869,17 +869,17 @@ export const precedence = {
    - a taxa de erro está abaixo do limite.
 
    Se falhar, o lote fica retido e um alerta é enviado.
-**Localização (automática, ADR-0019).** O pino do anúncio do Booking basta: é a coordenada que a própria hospedagem marca. O piloto de Tiradentes mostrou que exigir uma segunda fonte a ≤ 50 m aprovava 28 de 848 hospedagens, porque o Overture não tem muitas delas e põe outras a centenas de metros.
+**Localização (automática, ADR-0019).** O pino do anúncio do Booking basta: é a coordenada que a própria hospedagem marca. O piloto de Tiradentes mostrou que exigir uma segunda fonte a ≤ 50 m aprovava 28 de 870 hospedagens, porque o Overture não tem muitas delas e põe outras a centenas de metros.
 
 | Precisão | Quando | Tempo a pé |
 |---|---|---|
 | `entrance` / `rooftop` | Curadoria confirmou (sempre prevalece) | Medido |
 | `listing` | Pino do anúncio do Booking, sem conflito | Medido |
-| `approx` | Só no Airbnb (a coordenada exata só aparece depois da reserva) | "A confirmar"; fora dos filtros de tempo a pé e no fim da ordenação |
+| `approx` | Só coordenada aproximada: em geral, só no Airbnb (a coordenada exata só aparece depois da reserva); também anúncio do Booking sem pino junto com um do Airbnb | "A confirmar"; fora dos filtros de tempo a pé e no fim da ordenação |
 | `unknown` | Sem coordenada | Não publica |
 
 - **Conflito:** outra fonte com coordenada (Overture, OSM, endereço do site oficial ou do Cadastur geocodificado) traz o mesmo nome (similaridade ≥ 0,85) a mais de 150 m do pino. A hospedagem fica em rascunho e o Google Places desempata: concorda com o pino (≤ 50 m) → publica com `listing`; concorda com a outra fonte → proposta para a curadoria. Só o resultado da comparação é guardado (ADR-0016). No piloto, foram 15 conflitos em 151 hospedagens do Booking.
-- **Coordenada publicada:** a do Booking, ou a da curadoria. Em `approx`, a ficha mostra a região, sem ponto exato no mapa nem coordenada no JSON-LD.
+- **Coordenada publicada:** a do Booking, ou a da curadoria. Em `approx`, a ficha mostra a região, sem ponto exato no mapa nem coordenada no JSON-LD. A frase "só está no Airbnb" só aparece quando todos os links válidos são do Airbnb; nos outros casos, a ficha diz apenas que a localização é aproximada.
 - **Mudança de precisão:** quem estava só no Airbnb e ganha anúncio no Booking passa a `listing` e é medida. Pino que muda mais de 25 m invalida as medições (ADR-0013).
 
 3. **Por lista**: seleção, faceta ou ponto-âncora com menos de `min_results` (3) → `noindex`, sai do sitemap e gera alerta.
@@ -1138,7 +1138,7 @@ WHERE prev_at IS NULL OR created_at - prev_at > interval '30 minutes';
 
 ### 5.7 Métricas operacionais (views `ops_*` + resumo diário no Slack)
 
-- **Cobertura**: % das hospedagens com anúncio ativo no Booking ou no Airbnb que estão publicadas, por destino (denominador: união das últimas 4 rodadas do `ota.discover`, uma por hospedagem; anúncio por quarto não conta à parte) — é a meta da §6.4; % do Cadastur publicada (só acompanhamento); % de atributos obrigatórios conhecidos; % com ≥ 1 canal; % com fotos suficientes.
+- **Cobertura**: % das hospedagens com anúncio ativo no Booking ou no Airbnb que estão publicadas, por destino (denominador: união das últimas 4 rodadas do `ota.discover`, uma por hospedagem, só com página do anúncio lida nos últimos 14 dias; anúncio por quarto não conta à parte) — é a meta da §6.4; % do Cadastur publicada (só acompanhamento); % de atributos obrigatórios conhecidos; % com ≥ 1 canal; % com fotos suficientes.
 - **Frescor**: idade de evidências e links (por `reverify_months`); links OTA sem verificação bem-sucedida há mais de 7 dias; taxa de falha e de bloqueio da coleta; observações de lugar vencidas; (futuro) idade das cotações.
 - **Matching**: junções automáticas, junções propostas, aceitas, rejeitadas e revertidas.
 - **Importação**: lotes por status, falhas por fonte, lotes retidos por portão, duração.
@@ -1345,7 +1345,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
 **Produto e dados (Tiradentes no ar há pelo menos 4 semanas)**
 - [ ] ≥ 40 hospedagens publicadas **e** ≥ 60% das hospedagens com anúncio ativo no Booking ou no Airbnb na cidade, todas com evidência por fato e ≥ 1 canal válido.
-  - Denominador: união das últimas 4 rodadas semanais do `ota.discover`, contando cada hospedagem uma vez (anúncio por quarto não conta à parte). É o mercado que pode gerar saída; o Cadastur tem cadastros vencidos e não tem quem só anuncia no Airbnb.
+  - Denominador: união das últimas 4 rodadas semanais do `ota.discover`, contando cada hospedagem uma vez (anúncio por quarto não conta à parte) e só quando a página do anúncio foi lida com sucesso dentro da validade dos links (14 dias, ADR-0017). Anúncio só descoberto, ou que sumiu e não abre mais, não conta. É o mercado que pode gerar saída; o Cadastur tem cadastros vencidos e não tem quem só anuncia no Airbnb.
   - O mínimo de 40 impede que um mercado pequeno pareça coberto; a porcentagem impede que 40 pareça bom numa cidade com muitas opções.
 - [ ] ≥ 80% das hospedagens com anúncio ativo no Booking publicadas com tempo a pé medido até a âncora principal.
   - Quem só está no Airbnb publica sem tempo a pé (ADR-0019) e, em Tiradentes, é ~80% das fichas. Esta meta garante o diferencial do produto onde a coordenada existe. No piloto: 63% com a regra de junção antiga e 90% com a atual, antes do desempate pelo Google Places.

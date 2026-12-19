@@ -11,6 +11,7 @@ import {
   effectiveMeasurement,
   formatWalk,
   hasExactLocation,
+  isAirbnbOnly,
   isBookable,
   isNotApplicable,
   type AttributeDefinition,
@@ -129,7 +130,9 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
             </ul>
             {!exact && (
               <p className="text-sm text-muted">
-                Esta hospedagem só está no Airbnb, que mostra o endereço exato apenas depois da reserva. Por isso o tempo a pé fica a confirmar.
+                {isAirbnbOnly(p)
+                  ? "Esta hospedagem só está no Airbnb, que mostra o endereço exato apenas depois da reserva. Por isso o tempo a pé fica a confirmar."
+                  : "A localização desta hospedagem é aproximada. Por isso o tempo a pé fica a confirmar."}
               </p>
             )}
             <p className="text-xs text-muted">

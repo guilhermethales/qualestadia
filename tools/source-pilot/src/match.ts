@@ -1,4 +1,5 @@
-import { digitsOnly, distanceM, nameSimilarity, readOutput, siteDomain, writeOutput } from "./common";
+import { LINK_MAX_AGE_DAYS, isVerificationCurrent } from "@qe/domain";
+import { digitsOnly, distanceM, listingPropertyNames, nameSimilarity, readOutput, siteDomain, writeOutput } from "./common";
 import type { SourceKey, SourceOutput, SourceRecord } from "./types";
 
 /**
@@ -10,7 +11,15 @@ import type { SourceKey, SourceOutput, SourceRecord } from "./types";
  *   - Cadastur (sem coordenada): nome ≥ 0,85 e (mesmo domínio ou mesmo telefone);
  *   - site oficial que aponta para o anúncio do Booking + mesmo domínio.
  * Airbnb tem coordenada aproximada: casa só por proposta (nome ≥ 0,85 e ≤ 500 m).
- * Anúncios por quarto do mesmo anfitrião viram uma hospedagem só.
+ * Anúncios por quarto do mesmo anfitrião viram uma hospedagem só quando o título dos dois traz o mesmo
+ * nome de hospedagem (≥ 0,85) e os pinos estão a até 1 km. Só o anfitrião não basta: ele pode ter imóveis
+ * diferentes. O pino do Airbnb é deslocado de propósito (até ~500 m), então 1 km ainda é o mesmo imóvel;
+ * acima disso, mesmo com nome igual ("Recanto das Águas 1, 2, 3"), são imóveis diferentes. Sem os dois
+ * sinais, os anúncios ficam separados (erro mais seguro do que juntar fotos e fatos de imóveis diferentes).
+ *
+ * Canal (denominador da meta da F2 e critério do portão): anúncio do Booking ou do Airbnb cuja página foi
+ * lida com sucesso dentro da janela de validade dos links (LINK_MAX_AGE_DAYS). Só descoberto na busca ou
+ * em rodada anterior não conta. Pino, fotos e estacionamento vêm só desses anúncios verificados.
  *
  * Localização (ADR-0019): o pino do anúncio do Booking basta (`listing`). Conflito quando outra fonte
  * com coordenada (Overture) tem o mesmo nome a mais de 150 m: a ficha fica retida e o Google Places
@@ -21,6 +30,8 @@ const NAME_AUTO = 0.85;
 const NAME_PROPOSAL = 0.6;
 const AUTO_DISTANCE_M = 150;
 const AIRBNB_PROPOSAL_M = 500;
+/** Distância máxima entre pinos aproximados de quartos do mesmo anfitrião para juntar. */
+const ROOM_GROUP_MAX_M = 1000;
 const MIN_PHOTOS = 3;
 
 type Node = SourceRecord & { key: string };
@@ -48,7 +59,9 @@ export interface Candidate {
   name: string;
   sources: SourceKey[];
   records: { source: SourceKey; id: string; name: string; url?: string }[];
-  /** Hospedagem com anúncio ativo no Booking ou no Airbnb (denominador da meta da F2). */
+  /** Anúncio no Booking ou no Airbnb descoberto (busca, página temática ou rodada anterior). */
+  hasListing: boolean;
+  /** Anúncio no Booking ou no Airbnb com página lida dentro da validade (denominador da meta da F2). */
   hasChannel: boolean;
   /** Precisão que a ficha teria: `listing` (pino do Booking), `approx` (só Airbnb), `conflict` (retida), `unknown`. */
   location: "listing" | "approx" | "conflict" | "unknown";
@@ -66,14 +79,19 @@ export interface Candidate {
 
 export interface MatchOutput {
   generatedAt: string;
+  /** Data de referência para a validade das verificações. */
+  asOf: string;
   rules: Record<string, number>;
   links: { a: string; b: string; rule: string; score?: number; distanceM?: number }[];
   proposals: { a: string; b: string; rule: string; score: number; distanceM?: number }[];
+  /** Grupos de anúncios por quarto juntados (mesmo anfitrião + mesmo nome). */
   airbnbRoomGroups: number;
+  /** Anúncios por quarto de anfitriões com vários quartos que ficaram separados (sem nome em comum). */
+  airbnbRoomsApart: number;
   candidates: Candidate[];
 }
 
-export function matchSources(destination: string): MatchOutput {
+export function matchSources(destination: string, asOf = new Date()): MatchOutput {
   const load = (s: SourceKey) => readOutput<SourceOutput>(destination, `${s}.json`)?.records ?? [];
   const nodes: Node[] = [];
   const add = (records: SourceRecord[], keep: (r: SourceRecord) => boolean) =>
@@ -93,18 +111,29 @@ export function matchSources(destination: string): MatchOutput {
     links.push({ a: a.key, b: b.key, rule, score, distanceM: distance && Math.round(distance) });
   };
 
-  // 1. Anúncios por quarto do mesmo anfitrião = uma hospedagem (ADR-0029).
+  // 1. Quartos do mesmo anfitrião, com o mesmo nome de hospedagem e a até 1 km = uma hospedagem (ADR-0029).
   const roomsByHost = new Map<string, Node[]>();
   for (const n of nodes.filter((n) => n.source === "airbnb" && n.isRoomListing)) {
     const host = (n.extra?.host as { id?: string } | undefined)?.id;
     if (host) roomsByHost.set(host, [...(roomsByHost.get(host) ?? []), n]);
   }
-  let airbnbRoomGroups = 0;
-  for (const group of roomsByHost.values()) {
-    if (group.length < 2) continue;
-    airbnbRoomGroups++;
-    for (const n of group.slice(1)) link(group[0]!, n, "airbnb_same_host_rooms");
+  const multiRoom = [...roomsByHost.values()].filter((g) => g.length >= 2);
+  for (const group of multiRoom) {
+    const names = group.map((n) => listingPropertyNames(n.name));
+    for (let i = 0; i < group.length; i++)
+      for (let j = i + 1; j < group.length; j++) {
+        const sim = Math.max(0, ...names[i]!.flatMap((x) => names[j]!.map((y) => nameSimilarity(x, y))));
+        const a = group[i]!;
+        const b = group[j]!;
+        const dist = a.location && b.location ? distanceM(a.location, b.location) : undefined;
+        if (sim >= NAME_AUTO && dist !== undefined && dist <= ROOM_GROUP_MAX_M)
+          link(a, b, "airbnb_same_host_rooms+name", +sim.toFixed(2), dist);
+      }
   }
+  const roomClusters = new Map<string, number>();
+  for (const n of multiRoom.flat()) roomClusters.set(uf.find(n.key), (roomClusters.get(uf.find(n.key)) ?? 0) + 1);
+  const airbnbRoomGroups = [...roomClusters.values()].filter((size) => size >= 2).length;
+  const airbnbRoomsApart = [...roomClusters.values()].filter((size) => size === 1).length;
 
   // 2. Pares entre fontes.
   const exact = (n: Node) => n.location?.precision === "exact";
@@ -151,8 +180,11 @@ export function matchSources(destination: string): MatchOutput {
 
   const candidates: Candidate[] = [...clusters.values()].map((members) => {
     const by = (s: SourceKey) => members.filter((m) => m.source === s);
-    const booking = by("booking");
-    const airbnb = by("airbnb");
+    const verified = (m: Node) => isVerificationCurrent(m.verifiedAt, asOf);
+    const hasListing = by("booking").length > 0 || by("airbnb").length > 0;
+    // Daqui em diante, só anúncios verificados: descoberto sem página lida não sustenta canal, pino nem fatos.
+    const booking = by("booking").filter(verified);
+    const airbnb = by("airbnb").filter(verified);
     const overture = by("overture");
     const hasChannel = booking.length > 0 || airbnb.length > 0;
     const pins = booking.filter((b) => b.location);
@@ -182,12 +214,13 @@ export function matchSources(destination: string): MatchOutput {
     if (pendingProposal && location !== "listing") failures.push("pending_proposal");
     if (photos < MIN_PHOTOS) failures.push("few_photos");
     if (parking === "unknown") failures.push("parking_unknown");
-    const preferred = [...booking, ...overture, ...by("cadastur"), ...airbnb][0]!;
+    const preferred = [...booking, ...by("booking"), ...overture, ...by("cadastur"), ...airbnb, ...members][0]!;
     return {
       id: preferred.key,
       name: preferred.name,
       sources: [...new Set(members.map((m) => m.source))].sort() as SourceKey[],
       records: members.map((m) => ({ source: m.source, id: m.id, name: m.name, url: m.url })),
+      hasListing,
       hasChannel,
       location,
       conflictM: conflicts.length ? Math.round(Math.max(...conflicts)) : undefined,
@@ -198,10 +231,12 @@ export function matchSources(destination: string): MatchOutput {
 
   const output: MatchOutput = {
     generatedAt: new Date().toISOString(),
-    rules: { NAME_AUTO, NAME_PROPOSAL, AUTO_DISTANCE_M, AIRBNB_PROPOSAL_M, MIN_PHOTOS },
+    asOf: asOf.toISOString().slice(0, 10),
+    rules: { NAME_AUTO, NAME_PROPOSAL, AUTO_DISTANCE_M, AIRBNB_PROPOSAL_M, ROOM_GROUP_MAX_M, MIN_PHOTOS, LINK_MAX_AGE_DAYS },
     links,
     proposals,
     airbnbRoomGroups,
+    airbnbRoomsApart,
     candidates,
   };
   writeOutput(destination, "match.json", output);

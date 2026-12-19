@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isVerificationCurrent } from "@qe/domain";
 
 /** Raiz do repositório (tools/source-pilot/src → ../../..). */
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -23,6 +24,16 @@ export function readOutput<T>(destination: string, name: string): T | undefined 
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : undefined;
 }
 
+/** Dia de hoje (AAAA-MM-DD, UTC), para marcar quando a página de um anúncio foi lida. */
+export const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Detalhe de anúncio guardado de uma rodada anterior que ainda vale como verificação
+ * (mesma janela dos links publicados, LINK_MAX_AGE_DAYS). Fora dela, a página é lida de novo.
+ */
+export const isDetailFresh = (detail: { fetchedAt?: string } | undefined, asOf = new Date()) =>
+  !!detail && isVerificationCurrent(detail.fetchedAt, asOf);
+
 export const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -31,11 +42,17 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Pausa educada entre requisições à mesma fonte, com variação. */
 export const politePause = (baseMs: number) => sleep(baseMs + Math.random() * baseMs);
 
-/** Contabilidade de cada fonte: é o que o piloto mede (custo e taxa de falha ou bloqueio). */
+/**
+ * Contabilidade de cada fonte: é o que o piloto mede (custo e taxa de falha ou bloqueio).
+ * Cada requisição conta uma vez: `ok` ou `fail` (transporte: rede, HTTP, bloqueio).
+ * Resposta que chegou mas não deu para ler (JSON ausente, página mudou) é `parseFailures`, à parte:
+ * a requisição já contou como sucesso de transporte.
+ */
 export class Meter {
   requests = 0;
   failures = 0;
   blocks = 0;
+  parseFailures = 0;
   bytes = 0;
   private readonly startedAt = Date.now();
   readonly errors: string[] = [];
@@ -54,6 +71,16 @@ export class Meter {
     if (this.errors.length < 30) this.errors.push(reason);
   }
 
+  /**
+   * Erro no `catch` de um coletor. Falha de transporte já foi registrada por `fetchChecked`/`fetchText`
+   * (FetchError) e não conta de novo; o resto é erro de leitura da resposta.
+   */
+  extractionFailed(context: string, e: unknown) {
+    if (e instanceof FetchError) return;
+    this.parseFailures++;
+    if (this.errors.length < 30) this.errors.push(`${context}: ${(e as Error).message}`);
+  }
+
   summary() {
     return {
       source: this.source,
@@ -61,6 +88,7 @@ export class Meter {
       failures: this.failures,
       blocks: this.blocks,
       failureRate: this.requests ? +(this.failures / this.requests).toFixed(3) : 0,
+      parseFailures: this.parseFailures,
       megabytes: +(this.bytes / 1e6).toFixed(2),
       minutes: +((Date.now() - this.startedAt) / 60000).toFixed(1),
       errors: this.errors,
@@ -70,7 +98,10 @@ export class Meter {
 
 export type MeterSummary = ReturnType<Meter["summary"]>;
 
-/** GET com timeout e registro no medidor. Lança erro em status ≥ 400. */
+/** Falha de transporte já registrada no medidor (o `catch` do coletor não deve contar de novo). */
+export class FetchError extends Error {}
+
+/** GET com timeout e registro da falha no medidor. Lança FetchError em erro de rede ou status ≥ 400. */
 export async function fetchChecked(url: string, meter: Meter, init: RequestInit = {}, timeoutMs = 60000): Promise<Response> {
   let res: Response;
   try {
@@ -81,18 +112,25 @@ export async function fetchChecked(url: string, meter: Meter, init: RequestInit 
     });
   } catch (e) {
     meter.fail(`${(e as Error).message} ${url}`);
-    throw e;
+    throw new FetchError((e as Error).message, { cause: e });
   }
   if (!res.ok) {
     meter.fail(`${res.status} ${url}`, [202, 403, 429].includes(res.status));
-    throw new Error(`HTTP ${res.status} at ${url}`);
+    throw new FetchError(`HTTP ${res.status} at ${url}`);
   }
   return res;
 }
 
+/** GET de texto: registra a requisição uma vez (sucesso, ou falha se o corpo não chegar inteiro). */
 export async function fetchText(url: string, meter: Meter, init: RequestInit = {}): Promise<string> {
   const res = await fetchChecked(url, meter, init);
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (e) {
+    meter.fail(`body: ${(e as Error).message} ${url}`);
+    throw new FetchError((e as Error).message, { cause: e });
+  }
   meter.ok(text.length);
   return text;
 }
@@ -121,6 +159,32 @@ export function normalizeName(name: string): string {
     .filter((t) => t && !GENERIC_WORDS.has(t))
     .join(" ")
     .trim();
+}
+
+/** Palavras que descrevem o quarto, não a hospedagem, em títulos de anúncio por quarto (dados em português). */
+const ROOM_WORDS = new Set([
+  "quarto", "quartos", "room", "studio", "estudio", "loft", "casal", "duplo", "dupla", "triplo", "tripla",
+  "quadruplo", "quadrupla", "familia", "familiar", "standard", "superior", "luxo", "premium", "master",
+  "economico", "individual", "solteiro", "privativo", "privativa", "banheiro", "exclusivo", "externo", "anexo",
+  "ampla", "amplo", "cama", "camas", "pessoa", "pessoas", "valor", "referente", "ate", "com", "para", "no", "na",
+  "nos", "nas", "em", "um", "uma", "seu", "sua",
+]);
+
+/**
+ * Nomes de hospedagem contidos no título de um anúncio por quarto: o título é cortado nos separadores
+ * ("Pousada X, Quarto 2", "Suíte 20 - Pousada X", "Pouso Y (Suíte verde)") e cada trecho perde as palavras
+ * genéricas, as de quarto e os números. "Quarto 2", "Suíte Standard" e "Tiradentes - MG" não sobram.
+ */
+export function listingPropertyNames(title: string): string[] {
+  return title
+    .split(/[,()|]|\.\s|\s[-–—]|[-–—]\s/)
+    .map((seg) =>
+      normalizeName(seg)
+        .split(" ")
+        .filter((t) => t.length >= 2 && !ROOM_WORDS.has(t) && !/^q?\d+$/.test(t))
+        .join(" "),
+    )
+    .filter(Boolean);
 }
 
 /** Similaridade de nomes (0–1): Dice sobre bigramas do nome normalizado. */

@@ -13,7 +13,8 @@ As fontes do ADR-0016 descrevem coisas diferentes: empresa (Cadastur/CNPJ), pont
 3. **Junção automática com dois sinais independentes**:
    - nome normalizado com similaridade ≥ 0,85 **e** distância ≤ 150 m;
    - **ou** mesmo domínio de site **e** distância ≤ 150 m;
-   - **ou** mesmo CNPJ **e** mesmo endereço normalizado.
+   - **ou** mesmo CNPJ **e** mesmo endereço normalizado;
+   - **ou**, entre anúncios por quarto do Airbnb, mesmo anfitrião **e** mesmo nome de hospedagem no título (similaridade ≥ 0,85 depois de tirar palavras de quarto e números: "Pousada X, Quarto 2" e "Suíte 20 - Pousada X") **e** pinos a até 1 km. O anfitrião sozinho não junta: no piloto de Tiradentes, juntava imóveis diferentes, com pinos a até 2,1 km. O limite de 1 km cobre o deslocamento proposital do pino do Airbnb (o mesmo imóvel chegou a 875 m) e separa casas de mesmo nome em lugares diferentes ("Recanto das Águas 1, 2, 3"). Título sem nome de hospedagem ("Suíte Standard", "Quarto 3") fica separado: duplicar é mais seguro do que misturar fotos e fatos de imóveis diferentes.
 
    CNPJ sozinho não junta. A distância usa coordenadas independentes: a do Airbnb, aproximada, não conta. Par com score ≥ 0,6 que não atende a nenhuma regra → proposta.
 

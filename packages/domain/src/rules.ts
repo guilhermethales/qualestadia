@@ -95,7 +95,15 @@ const DAY_MS = 86_400_000;
 
 /** Verificação dentro da janela de validade, na data `asOf`. */
 export function isLinkCurrent(link: BookingLink, asOf: Date): boolean {
-  const verified = Date.parse(`${link.verifiedAt}T00:00:00Z`);
+  return isVerificationCurrent(link.verifiedAt, asOf);
+}
+
+/**
+ * Data de verificação (`AAAA-MM-DD`) dentro da janela de LINK_MAX_AGE_DAYS, na data `asOf`.
+ * Também usada pela coleta para decidir se um anúncio conta como ativo.
+ */
+export function isVerificationCurrent(verifiedAt: string | undefined, asOf: Date): boolean {
+  const verified = Date.parse(`${verifiedAt}T00:00:00Z`);
   if (Number.isNaN(verified)) return false;
   // Conta em dias de calendário (UTC): verificado dia 4 vale até o fim do dia 18.
   const today = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate());
@@ -137,6 +145,16 @@ export function isOutboundAllowed(link: BookingLink): boolean {
  */
 export function isBookable(property: Property): boolean {
   return property.links.some(isOutboundAllowed);
+}
+
+/**
+ * Todos os links que podem ser seguidos são do Airbnb (e há pelo menos um).
+ * É o que sustenta dizer na ficha que a hospedagem "só está no Airbnb": a precisão `approx`
+ * sozinha não basta, porque um anúncio do Booking sem pino também pode deixá-la aproximada.
+ */
+export function isAirbnbOnly(property: Property): boolean {
+  const channels = property.links.filter(isOutboundAllowed).map((l) => l.channel);
+  return channels.length > 0 && channels.every((c) => c === "airbnb");
 }
 
 /** Botões principais; links por quarto ficam fora (ver roomChannels). */

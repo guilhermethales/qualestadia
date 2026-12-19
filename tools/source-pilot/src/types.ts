@@ -26,6 +26,11 @@ export interface SourceRecord {
   photoCount?: number;
   parking?: Parking;
   amenities?: string[];
+  /**
+   * Booking e Airbnb: dia (AAAA-MM-DD) da última leitura bem-sucedida da página do anúncio.
+   * Ausente = só descoberto (busca ou página temática), sem detalhe lido.
+   */
+  verifiedAt?: string;
   /** Airbnb: anúncio de um quarto (privativo, compartilhado, de hotel), não da hospedagem inteira. */
   isRoomListing?: boolean;
   extra?: Record<string, unknown>;

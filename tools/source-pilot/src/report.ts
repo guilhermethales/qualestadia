@@ -18,7 +18,7 @@ const SOURCE_LABEL: Record<SourceKey, string> = {
 };
 
 const FAILURE_LABEL: Record<string, string> = {
-  no_channel: "sem anúncio no Booking/Airbnb",
+  no_channel: "sem anúncio verificado no Booking/Airbnb",
   location_conflict: "conflito de localização (mesmo nome a mais de 150 m do pino)",
   location_unknown: "sem coordenada",
   pending_proposal: "junção pendente (proposta)",
@@ -66,17 +66,17 @@ export function writeReport(destination: string): string {
   // 1. Por fonte
   L.push("## 1. O que cada fonte trouxe e quanto custou");
   L.push("");
-  L.push("| Fonte | Revisão | Registros | No município | Requisições | Falhas | Bloqueios | MB | Minutos |");
-  L.push("|---|---|---:|---:|---:|---:|---:|---:|---:|");
+  L.push("| Fonte | Revisão | Registros | No município | Requisições | Falhas | Bloqueios | Erros de leitura | MB | Minutos |");
+  L.push("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|");
   for (const [s, o] of sources) {
     if (!o) {
-      L.push(`| ${SOURCE_LABEL[s]} | — | não rodou | | | | | | |`);
+      L.push(`| ${SOURCE_LABEL[s]} | — | não rodou | | | | | | | |`);
       continue;
     }
     const inside = o.records.filter((r) => r.inMunicipality !== false).length;
     const m = o.meter;
     L.push(
-      `| ${SOURCE_LABEL[s]} | ${o.revision ?? o.collectedAt.slice(0, 10)} | ${fmt(o.records.length)} | ${fmt(inside)} | ${fmt(m.requests)} | ${fmt(m.failures)} (${Math.round(m.failureRate * 100)}%) | ${fmt(m.blocks)} | ${m.megabytes} | ${m.minutes} |`,
+      `| ${SOURCE_LABEL[s]} | ${o.revision ?? o.collectedAt.slice(0, 10)} | ${fmt(o.records.length)} | ${fmt(inside)} | ${fmt(m.requests)} | ${fmt(m.failures)} (${Math.round(m.failureRate * 100)}%) | ${fmt(m.blocks)} | ${fmt(m.parseFailures ?? 0)} | ${m.megabytes} | ${m.minutes} |`,
     );
   }
   L.push("");
@@ -86,12 +86,21 @@ export function writeReport(destination: string): string {
   // 2. Universo
   const C = match.candidates;
   const withChannel = C.filter((c) => c.hasChannel);
+  const withListing = C.filter((c) => c.hasListing);
+  const maxAge = match.rules.LINK_MAX_AGE_DAYS;
   const passing = C.filter((c) => c.gate.passes);
   L.push("## 2. Universo de hospedagens depois do casamento");
   L.push("");
   L.push(`- **${fmt(C.length)} candidatas** depois de juntar as fontes (${fmt(match.links.length)} junções automáticas; ${fmt(match.proposals.length)} pares ficariam como proposta).`);
-  L.push(`- **${fmt(withChannel.length)} com anúncio ativo no Booking ou no Airbnb.** É o denominador da meta da F2 (§6.4): 60% = **${fmt(Math.ceil(withChannel.length * 0.6))} fichas**.`);
-  L.push(`- ${fmt(match.airbnbRoomGroups)} grupos de anúncios por quarto do mesmo anfitrião no Airbnb viraram uma hospedagem só.`);
+  L.push(`- ${fmt(withListing.length)} com anúncio descoberto no Booking ou no Airbnb (busca, página temática ou rodada anterior).`);
+  L.push(
+    `- **${fmt(withChannel.length)} com anúncio verificado** (página do anúncio lida até ${maxAge} dias antes de ${match.asOf}). ` +
+      `É o denominador da meta da F2 (§6.4): 60% = **${fmt(Math.ceil(withChannel.length * 0.6))} fichas**.`,
+  );
+  L.push(
+    `- ${fmt(match.airbnbRoomGroups)} grupos de anúncios por quarto do mesmo anfitrião, com o mesmo nome de hospedagem e a até ${fmt(match.rules.ROOM_GROUP_MAX_M ?? 0)} m, viraram uma hospedagem só no Airbnb` +
+      `; ${fmt(match.airbnbRoomsApart)} anúncios de quarto de anfitriões com vários quartos ficaram separados (sem nome em comum ou longe demais).`,
+  );
   L.push("");
   L.push("| Combinação de fontes | Candidatas |");
   L.push("|---|---:|");
@@ -113,7 +122,7 @@ export function writeReport(destination: string): string {
   L.push("## 3. Portão de publicação");
   L.push("");
   L.push(
-    `Passariam no portão **${fmt(passing.length)} de ${fmt(withChannel.length)}** hospedagens com anúncio (${pct(passing.length, withChannel.length)}), sem nenhuma intervenção humana. ` +
+    `Passariam no portão **${fmt(passing.length)} de ${fmt(withChannel.length)}** hospedagens com anúncio verificado (${pct(passing.length, withChannel.length)}), sem nenhuma intervenção humana. ` +
       "Critérios (ADR-0019): localização sem conflito (pino do Booking, ou aproximada para quem só está no Airbnb), " +
       "sem junção pendente (só para quem não tem pino do Booking, ADR-0029), ≥ 1 canal, ≥ 3 fotos e estacionamento conhecido.",
   );
