@@ -8,18 +8,6 @@ importers:
 
   .:
     devDependencies:
-      '@qe/content':
-        specifier: workspace:*
-        version: link:packages/content
-      '@qe/domain':
-        specifier: workspace:*
-        version: link:packages/domain
-      '@types/node':
-        specifier: ^22
-        version: 22.20.8
-      gray-matter:
-        specifier: ^4
-        version: 4.0.3
       tsx:
         specifier: ^4
         version: 4.23.16
@@ -150,6 +138,34 @@ importers:
 
   sites:
     devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.8
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  tools/cli:
+    dependencies:
+      '@qe/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      '@qe/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      gray-matter:
+        specifier: ^4.0.3
+        version: 4.0.3
+      yaml:
+        specifier: ^2
+        version: 2.9.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.8
+      tsx:
+        specifier: ^4
+        version: 4.23.16
       typescript:
         specifier: ^5
         version: 5.9.3

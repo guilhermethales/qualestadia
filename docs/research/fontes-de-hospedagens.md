@@ -1,6 +1,6 @@
 # Fontes de dados para hospedagens
 
-Resumo das fontes em uso, 18 de dezembro de 2026. A decisão está no [ADR-0016](../docs/adr/0016-fontes-de-hospedagens.md). O levantamento completo, com cerca de 40 fontes, licenças, ranking e contagens, está em [levantamento completo](Fontes%20de%20dados%20para%20hospedagens%20—%20levantamento%20completo.md).
+Resumo das fontes em uso, 18 de dezembro de 2026. A decisão está no [ADR-0016](../adr/0016-fontes-de-hospedagens.md). O levantamento completo, com cerca de 40 fontes, licenças, ranking e contagens, está em [levantamento completo](fontes-de-hospedagens-levantamento-completo.md).
 
 Foco inicial: **Tiradentes**, depois três destinos. Critério de escolha: poucas fontes, coleta automática, e cobertura de tudo o que o portão de publicação exige (hospedagem identificada, localização confirmada, link de reserva válido, 3 fotos e atributos obrigatórios).
 
@@ -10,13 +10,13 @@ O portão exige link do Booking ou do Airbnb (ADR-0028). Por isso, a coleta dess
 
 | # | Fonte | Acesso | Papel | Tiradentes |
 |---|---|---|---|---|
-| 1 | **Booking** | Coleta por serviço de terceiros (ex.: atores do Apify) ou scraper próprio; Demand API se aprovada ([ADR-0017](../docs/adr/0017-booking-airbnb-coleta.md)) | Hospedagens da cidade, link, quartos, comodidades, fotos, coordenada | Medir no piloto |
+| 1 | **Booking** | Coleta por serviço de terceiros (ex.: atores do Apify) ou scraper próprio; Demand API se aprovada ([ADR-0017](../adr/0017-booking-airbnb-coleta.md)) | Hospedagens da cidade, link, quartos, comodidades, fotos, coordenada | Medir no piloto |
 | 2 | **Airbnb** | Coleta por serviço de terceiros ou scraper próprio (ADR-0017) | Casas, chalés e pousadas só no Airbnb; quartos, comodidades, fotos, link. Coordenada aproximada | Medir no piloto |
 | 3 | **Cadastur** | Arquivo oficial trimestral ([dados.turismo.gov.br](https://dados.turismo.gov.br/pt_BR/dataset/meios-de-hospedagem)), licença ODbL | Identidade formal: CNPJ, nome, endereço, site | 92 registros, 91 regulares, 56 com site |
 | 4 | **Overture Places** | Arquivo aberto GeoParquet ([docs](https://docs.overturemaps.org/guides/places/)), CDLA Permissive 2.0 / Apache 2.0 | Coordenada independente para corroborar a localização; candidatas que faltam | 313 pontos nomeados de hospedagem, com duplicatas e ruído; 61 com nome igual ao do Cadastur |
 | 5 | **Site oficial** | Scraping próprio + IA (JSON-LD `Hotel`/`LodgingBusiness`, páginas de quartos) | Detalhes por quarto e de estrutura, fotos, confirmação de identidade | 56 sites no Cadastur |
 
-**Rotas e tempos a pé** vêm do OpenRouteService sobre o OpenStreetMap ([ADR-0013](../docs/adr/0013-medicoes-geograficas.md)). O OSM também dá os pontos de referência (Largo das Forras etc.), mas não é fonte de hospedagens: tem só 40 pontos nomeados em Tiradentes.
+**Rotas e tempos a pé** vêm do OpenRouteService sobre o OpenStreetMap ([ADR-0013](../adr/0013-medicoes-geograficas.md)). O OSM também dá os pontos de referência (Largo das Forras etc.), mas não é fonte de hospedagens: tem só 40 pontos nomeados em Tiradentes.
 
 ## De onde vem cada dado da ficha
 
@@ -24,7 +24,7 @@ O portão exige link do Booking ou do Airbnb (ADR-0028). Por isso, a coleta dess
 |---|---|---|
 | Quais hospedagens existem | Booking + Airbnb | Cadastur e Overture acham quem falta |
 | Identidade formal (CNPJ, nome) | Cadastur | Site oficial |
-| Localização confirmada | Overture | Booking, a até 50 m ([ADR-0019](../docs/adr/0019-portoes-de-publicacao.md)) |
+| Localização confirmada | Overture | Booking, a até 50 m ([ADR-0019](../adr/0019-portoes-de-publicacao.md)) |
 | Link de reserva | Booking / Airbnb | Verificação semanal; vale 14 dias |
 | Quartos e comodidades | Booking / Airbnb (publicam direto) | Site oficial (sugestão) |
 | Estacionamento (obrigatório em Tiradentes) | Booking | Site oficial |

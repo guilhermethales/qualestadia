@@ -1,11 +1,12 @@
 /**
  * CLI do monorepo.
- *   pnpm qe validate                 valida data/ e content/ (rodado na CI)
+ *   pnpm qe validate                 valida data/, content/ e templates/ (rodado na CI)
  *   pnpm qe demo:generate <destino>  gera volume extra fictício (data/demo/<destino>.generated.json)
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
+import { parse as parseYaml } from "yaml";
 import {
   allMdxFiles,
   ContentError,
@@ -18,7 +19,14 @@ import {
   loadDestinationConfig,
   loadGuideHome,
   loadPortalDestination,
+  articleFrontmatter,
+  destinationFileSchema,
+  parseCriteria,
+  parseSort,
+  propertySchema,
+  readMdx,
   repoRoot,
+  selectionFrontmatter,
 } from "@qe/content";
 import {
   applyCriteria,
@@ -185,10 +193,28 @@ function validateMdxCitations() {
   }
 }
 
+/**
+ * Os modelos de templates/ seguem os mesmos schemas do conteúdo real; um modelo desatualizado quebra a CI.
+ * Só o formato é conferido: slugs e lugares dos modelos são exemplos.
+ */
+function validateTemplates() {
+  const dir = path.join(repoRoot(), "templates");
+  const read = (name: string) => readFileSync(path.join(dir, name), "utf8");
+  attempt("templates/hospedagem.yaml", () => propertySchema.parse(parseYaml(read("hospedagem.yaml"))));
+  attempt("templates/destino.yaml", () => destinationFileSchema.parse(parseYaml(read("destino.yaml"))));
+  attempt("templates/selecao.mdx", () => {
+    const { frontmatter } = readMdx(path.join(dir, "selecao.mdx"), selectionFrontmatter);
+    parseCriteria(frontmatter.criteria);
+    parseSort(frontmatter.sort);
+  });
+  attempt("templates/artigo.mdx", () => readMdx(path.join(dir, "artigo.mdx"), articleFrontmatter));
+}
+
 function validate() {
   const defs = attempt("data/atributos.yaml", () => new Map(loadAttributeDefinitions().map((a) => [a.key, a])));
   if (defs) for (const d of listDestinationSlugs()) validateDestination(d, defs);
   validateMdxCitations();
+  validateTemplates();
   for (const w of warnings) console.log(w);
   for (const e of errors) console.error(e);
   console.log(`\n${errors.length} erro(s), ${warnings.length} aviso(s).`);

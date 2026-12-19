@@ -1,0 +1,21 @@
+{
+  "name": "@qe/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Monorepo CLI (pnpm qe): validate data/, content/ and templates/; generate demo volume",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@qe/content": "workspace:*",
+    "@qe/domain": "workspace:*",
+    "gray-matter": "^4.0.3",
+    "yaml": "^2"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4",
+    "typescript": "^5"
+  }
+}

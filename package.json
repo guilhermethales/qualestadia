@@ -11,15 +11,11 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "qe": "tsx scripts/qe.ts",
-    "validate": "tsx scripts/qe.ts validate",
+    "qe": "tsx tools/cli/src/qe.ts",
+    "validate": "tsx tools/cli/src/qe.ts validate",
     "check": "pnpm typecheck && pnpm test && pnpm validate && pnpm lint"
   },
   "devDependencies": {
-    "@qe/content": "workspace:*",
-    "@qe/domain": "workspace:*",
-    "@types/node": "^22",
-    "gray-matter": "^4",
     "tsx": "^4",
     "turbo": "^2.11.17",
     "typescript": "^5"

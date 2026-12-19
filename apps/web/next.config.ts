@@ -41,7 +41,6 @@ const runtimeFiles = [
 const neverShip = [
   "../../data/curadoria/**/*",
   "../../data/**/AGENTS.md",
-  "../../reports/**/*",
   "../../docs/**/*",
   ...(usesDemoCatalog ? [] : ["../../data/demo/**/*"]),
 ];

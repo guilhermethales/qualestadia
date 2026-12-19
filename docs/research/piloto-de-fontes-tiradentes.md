@@ -1,6 +1,6 @@
 # Piloto de fontes — Tiradentes/MG
 
-Gerado em 2026-12-19 por `pnpm --filter @qe/source-pilot pilot report tiradentes`. Passo 1 da F1 (`docs/arquitetura.md §6.3`): as cinco fontes do ADR-0016 rodadas para a cidade, sem banco. Os dados brutos ficam em `.pilot/` (fora do git).
+Gerado em 2026-12-19 por `pnpm --filter @qe/source-pilot pilot report tiradentes`. Passo 1 da F1 (`docs/arquitetura.md §6.3`): as cinco fontes do ADR-0016 rodadas para a cidade, sem banco. Os dados brutos ficam em `tools/source-pilot/.data/` (fora do git).
 
 ## 1. O que cada fonte trouxe e quanto custou
 

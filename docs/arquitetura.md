@@ -203,11 +203,14 @@ qualestadia/
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
 ├─ content/<slug>/            MDX: home, destino (portal), guia/, selecoes/
 ├─ data/
-│  ├─ destinos/<slug>/        destino.yaml (filtros, âncoras, regras), lugares.yaml
+│  ├─ destinos/<slug>/        destino.yaml (filtros, âncoras, regras)
 │  ├─ curadoria/<slug>/       <hospedagem>.yaml (fatos + evidências)
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
-├─ templates/                 hospedagem.yaml, selecao.mdx, artigo.mdx, destino.yaml
-├─ docs/                      arquitetura.md, adr/, runbooks/
+├─ templates/                 hospedagem.yaml, selecao.mdx, artigo.mdx, destino.yaml (validados pelo `pnpm validate`)
+├─ tools/
+│  ├─ cli/                    `pnpm qe`: validate, demo:generate
+│  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
+├─ docs/                      arquitetura.md, adr/, research/ (pesquisas e pilotos), runbooks/
 ├─ AGENTS.md                  (+ AGENTS.md por pasta)
 └─ .github/                   workflows, CODEOWNERS, templates de PR
 ```
@@ -1161,7 +1164,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 - **Ambientes**: Railway `staging` (Postgres e Redis próprios; importações reais de Tiradentes) e `production`. Preview da Vercel por PR → staging. Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate`.
 - **Usuários do banco** (ADR-0005): `qe_web` lê só `pub.*` e insere cliques; `qe_worker` escreve e publica; `qe_migrate` altera o schema; `qe_readonly` serve ao diagnóstico e ao validador.
-- **Build do web**: leva só MDX, `atributos.yaml` e `destino.yaml` (mais os JSON demo com `CATALOG_SOURCE=json`). Curadoria, evidências, `docs/` e `reports/` nunca entram. Rascunhos só pelo `@qe/catalog/diagnostics`, que o lint do web proíbe.
+- **Build do web**: leva só MDX, `atributos.yaml` e `destino.yaml` (mais os JSON demo com `CATALOG_SOURCE=json`). Curadoria, evidências e `docs/` nunca entram. Rascunhos só pelo `@qe/catalog/diagnostics`, que o lint do web proíbe.
 - **Rede Vercel → Railway**: TLS, pool em modo transação, timeouts curtos, funções Node na região mais próxima do banco. Testar conexão fria e queda do banco no `/ir/`.
 - **Backup**: restauração testada em staging antes do lançamento.
 - **Redis** (ADR-0007): `maxmemory-policy noeviction` e persistência AOF. O worker confere as duas na subida e não sobe se estiverem erradas (Redis que descarta chaves perde jobs em silêncio). Se o Redis for perdido, os agendamentos são recriados na subida e o `sweeper.reconcile` reenfileira o pendente a partir do banco.
@@ -1197,7 +1200,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
   - `content/`: tom editorial, estrutura de seleção, componentes permitidos;
   - `data/curadoria/`: como registrar evidência e estados;
   - `packages/sources/`: como criar um adaptador e declarar a política.
-- **Templates** (`templates/`): `hospedagem.yaml`, `selecao.mdx`, `artigo.mdx`, `destino.yaml`, `lugares.yaml`.
+- **Templates** (`templates/`): `hospedagem.yaml`, `selecao.mdx`, `artigo.mdx`, `destino.yaml`. O `pnpm validate` confere cada um contra o schema, então um modelo desatualizado quebra a CI.
 - **Exemplos de referência** (Tiradentes): uma hospedagem completa, a seleção "hidro a 15 min do Largo" e o ponto-âncora "Largo das Forras". Os agentes copiam o padrão.
 - **Fluxos típicos com IA**:
   - "transforme esta conversa de WhatsApp com a pousada em YAML com evidência";
@@ -1322,7 +1325,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
 1. Monorepo, `packages/domain` (critérios, estados, validade), `packages/content` (schemas), `CatalogReader` em JSON e as páginas de Tiradentes com o JSON demo.
 2. `/ir/` e PostHog; staging fechado na Vercel.
-3. **Teste das fontes em Tiradentes, sem banco** (`tools/source-pilot`: `pnpm --filter @qe/source-pilot pilot all tiradentes`). Um script roda as cinco fontes do ADR-0016 para a cidade e grava os resultados em `.pilot/` (fora do git); o relatório vai para `reports/`. Mede:
+3. **Teste das fontes em Tiradentes, sem banco** (`tools/source-pilot`: `pnpm --filter @qe/source-pilot pilot all tiradentes`; resultado em `docs/research/piloto-de-fontes-tiradentes.md`). Quando `packages/sources` existir (passo 6), os coletores migram para lá e o piloto passa a só chamá-los, sem duas cópias. Um script roda as cinco fontes do ADR-0016 para a cidade e grava os resultados em `.pilot/` (fora do git); o relatório vai para `reports/`. Mede:
    - quantas hospedagens o Booking e o Airbnb trazem e quantas casam com Cadastur e Overture;
    - custo da coleta por hospedagem e taxa de falha ou bloqueio (escolhe o fornecedor da coleta);
    - quantas passariam no portão e por que as outras não passam;

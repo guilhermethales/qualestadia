@@ -4,7 +4,7 @@
  *   pnpm --filter @qe/source-pilot pilot <step> [destination]
  *
  * Etapas: area | cadastur | overture | airbnb | booking | sites | match | report | all
- * Saída em .pilot/<destination>/ (fora do git). O relatório vai para reports/.
+ * Saída em tools/source-pilot/.data/<destination>/ (fora do git). O relatório vai para docs/research/.
  * DETAIL_LIMIT=n detalha só n anúncios/hotéis (teste rápido).
  */
 import { collectAirbnb } from "./airbnb";

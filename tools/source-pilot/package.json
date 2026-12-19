@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Source pilot (F1 step 1, docs/arquitetura.md §6.3): runs the five ADR-0016 sources for one destination and writes to .pilot/",
+  "description": "Source pilot (F1 step 1, docs/arquitetura.md §6.3): runs the five ADR-0016 sources for one destination and writes to .data/",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "pilot": "tsx src/cli.ts"

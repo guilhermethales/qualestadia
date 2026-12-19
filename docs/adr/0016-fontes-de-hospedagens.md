@@ -5,7 +5,7 @@
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 
 ## Contexto
-O foco inicial é uma cidade (Tiradentes), depois três. O sistema deve ser automatizado, com poucas fontes que cubram tudo o que o portão de publicação exige: hospedagem identificada, localização confirmada, link de reserva válido, fotos e atributos obrigatórios. O portão exige link do Booking ou do Airbnb (ADR-0028), então as hospedagens publicáveis são, na prática, as que estão nessas plataformas. O levantamento completo de fontes está em `reports/`.
+O foco inicial é uma cidade (Tiradentes), depois três. O sistema deve ser automatizado, com poucas fontes que cubram tudo o que o portão de publicação exige: hospedagem identificada, localização confirmada, link de reserva válido, fotos e atributos obrigatórios. O portão exige link do Booking ou do Airbnb (ADR-0028), então as hospedagens publicáveis são, na prática, as que estão nessas plataformas. O levantamento completo de fontes está em `docs/research/`.
 
 ## Decisão
 Cinco fontes de hospedagens:
@@ -37,4 +37,4 @@ Atribuição ODbL do Cadastur e avisos de licença do Overture; a obrigação de
 ## Revisitar quando
 O piloto mostrar baixa cobertura de alguma fonte, muitos conflitos de localização ou parecer jurídico desfavorável. Ao abrir um destino com perfil diferente (ex.: Milagres, com mais aluguel de temporada), reavaliar o peso do Airbnb e de fontes locais.
 
-Ver também: [arquitetura.md](../arquitetura.md), [ADR-0017](0017-booking-airbnb-coleta.md), [ADR-0019](0019-portoes-de-publicacao.md), [levantamento de fontes](../../reports/Fontes%20de%20dados%20para%20hospedagens.md).
+Ver também: [arquitetura.md](../arquitetura.md), [ADR-0017](0017-booking-airbnb-coleta.md), [ADR-0019](0019-portoes-de-publicacao.md), [levantamento de fontes](../research/fontes-de-hospedagens.md), [piloto em Tiradentes](../research/piloto-de-fontes-tiradentes.md).

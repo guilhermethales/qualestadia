@@ -7,7 +7,7 @@ export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 
 /** Saída do piloto: dados brutos de terceiros ficam fora do git (.gitignore). */
 export function outputDir(destination: string): string {
-  const dir = path.join(REPO_ROOT, ".pilot", destination);
+  const dir = path.join(REPO_ROOT, "tools/source-pilot/.data", destination);
   mkdirSync(dir, { recursive: true });
   return dir;
 }

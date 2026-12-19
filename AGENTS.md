@@ -14,8 +14,10 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `sites/` | Um registro por site: domínio, tema, navegação. | os dois |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
 | `content/<site>/` | MDX editorial: home, visão do destino, seleções, artigos. | Gabriel |
-| `templates/` | Modelos para copiar ao criar página/destino. | — |
-| `tools/source-pilot` | Piloto das fontes (F1, passo 1): coleta as cinco fontes de um destino em `.pilot/` (fora do git) e gera o relatório em `reports/`. | Guilherme |
+| `templates/` | Modelos para copiar ao criar página/destino. O `pnpm validate` confere cada um contra o schema. | — |
+| `docs/` | `arquitetura.md`, `adr/` (decisões) e `research/` (pesquisas de fontes e relatórios dos pilotos). | os dois |
+| `tools/cli` | `pnpm qe`: `validate` (roda na CI) e `demo:generate`. | Guilherme |
+| `tools/source-pilot` | Piloto das fontes: coleta as cinco fontes de um destino em `tools/source-pilot/.data/` (fora do git) e gera o relatório em `docs/research/`. Quando `packages/sources` existir, os coletores vão para lá. | Guilherme |
 
 ## Regras que não se negociam
 
@@ -47,4 +49,4 @@ pnpm --filter web build       # build de produção (com CATALOG_SOURCE=json, s�
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.
 
-**Idioma:** código em inglês (identificadores, nomes de arquivos e pastas, tipos, campos de dados internos, mensagens de log e de erro técnico). Português só em documentação (`docs/`, `reports/`, comentários), texto exibido no site e arquivos editados pela curadoria (`content/`, `data/*.yaml`).
+**Idioma:** código em inglês (identificadores, nomes de arquivos e pastas, tipos, campos de dados internos, mensagens de log e de erro técnico). Português só em documentação (`docs/`, comentários), texto exibido no site e arquivos editados pela curadoria (`content/`, `data/*.yaml`).

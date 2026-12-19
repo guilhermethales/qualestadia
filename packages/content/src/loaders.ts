@@ -122,7 +122,7 @@ function contentDir(site: string, ...parts: string[]) {
   return path.join(repoRoot(), "content", site, ...parts);
 }
 
-function readMdx<F>(file: string, schema: { safeParse(x: unknown): { success: boolean; data?: F; error?: unknown } }): MdxDoc<F> {
+export function readMdx<F>(file: string, schema: { safeParse(x: unknown): { success: boolean; data?: F; error?: unknown } }): MdxDoc<F> {
   const { data, content } = matter(readFileSync(file, "utf8"));
   // gray-matter converte datas YAML em Date; normaliza para string ISO
   for (const [k, v] of Object.entries(data)) if (v instanceof Date) data[k] = v.toISOString().slice(0, 10);

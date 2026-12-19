@@ -5,7 +5,7 @@ import type { MatchOutput } from "./match";
 import type { SourceKey, SourceOutput } from "./types";
 
 /**
- * Relatório do piloto em reports/ (documentação: em português).
+ * Relatório do piloto em docs/research/ (documentação: em português).
  * A seção "## Conclusões" é escrita à mão e preservada quando o relatório é gerado de novo.
  */
 
@@ -59,7 +59,7 @@ export function writeReport(destination: string): string {
   L.push(
     `Gerado em ${new Date().toISOString().slice(0, 10)} por \`pnpm --filter @qe/source-pilot pilot report ${destination}\`. ` +
       "Passo 1 da F1 (`docs/arquitetura.md §6.3`): as cinco fontes do ADR-0016 rodadas para a cidade, sem banco. " +
-      "Os dados brutos ficam em `.pilot/` (fora do git).",
+      "Os dados brutos ficam em `tools/source-pilot/.data/` (fora do git).",
   );
   L.push("");
 
@@ -189,7 +189,7 @@ export function writeReport(destination: string): string {
   L.push("");
 
   // Conclusões preservadas
-  const file = path.join(REPO_ROOT, "reports", `Piloto de fontes — ${area?.municipalities[0]?.name ?? destination}.md`);
+  const file = path.join(REPO_ROOT, "docs/research", `piloto-de-fontes-${destination}.md`);
   let conclusions = "## Conclusões\n\n_(a escrever)_\n";
   if (existsSync(file)) {
     const prev = readFileSync(file, "utf8");
