@@ -4,13 +4,13 @@ Gerado em 2026-12-19 por `pnpm --filter @qe/source-pilot pilot report tiradentes
 
 ## 1. O que cada fonte trouxe e quanto custou
 
-| Fonte | Revisão | Registros | No município | Requisições | Falhas | Bloqueios | MB | Minutos |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Booking | 2026-12-19 | 176 | 152 | 16 | 4 (25%) | 1 | 8.89 | 1.4 |
-| Airbnb | 2026-12-19 | 895 | 753 | 873 | 0 (0%) | 0 | 507.96 | 42.7 |
-| Cadastur | Terceiro Trimestre 2026 | 92 | 92 | 2 | 0 (0%) | 0 | 3.56 | 0 |
-| Overture | 2026-12-16.0 | 247 | 220 | 2 | 0 (0%) | 0 | 0 | 0.2 |
-| Site oficial | 2026-12-19 | 118 | 118 | 118 | 44 (37%) | 0 | 14.59 | 2.8 |
+| Fonte | Revisão | Registros | No município | Requisições | Falhas | Bloqueios | Erros de leitura | MB | Minutos |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Booking | 2026-12-19 | 176 | 152 | 16 | 4 (25%) | 1 | 0 | 8.89 | 1.4 |
+| Airbnb | 2026-12-19 | 895 | 753 | 873 | 0 (0%) | 0 | 0 | 507.96 | 42.7 |
+| Cadastur | Terceiro Trimestre 2026 | 92 | 92 | 2 | 0 (0%) | 0 | 0 | 3.56 | 0 |
+| Overture | 2026-12-16.0 | 247 | 220 | 2 | 0 (0%) | 0 | 0 | 0 | 0.2 |
+| Site oficial | 2026-12-19 | 118 | 118 | 118 | 44 (37%) | 0 | 0 | 14.59 | 2.8 |
 
 - **Booking:** Discovery: 176 properties across 15 city landing pages.
 - **Booking:** Dated search silently blocked ("0 propriedade tem disponibilidade neste destino e arredores").
@@ -24,13 +24,14 @@ Gerado em 2026-12-19 por `pnpm --filter @qe/source-pilot pilot report tiradentes
 
 ## 2. Universo de hospedagens depois do casamento
 
-- **1.086 candidatas** depois de juntar as fontes (132 junções automáticas; 132 pares ficariam como proposta).
-- **848 com anúncio ativo no Booking ou no Airbnb.** É o denominador da meta da F2 (§6.4): 60% = **509 fichas**.
-- 35 grupos de anúncios por quarto do mesmo anfitrião no Airbnb viraram uma hospedagem só.
+- **1.108 candidatas** depois de juntar as fontes (132 junções automáticas; 132 pares ficariam como proposta).
+- 870 com anúncio descoberto no Booking ou no Airbnb (busca, página temática ou rodada anterior).
+- **870 com anúncio verificado** (página do anúncio lida até 14 dias antes de 2026-12-19). É o denominador da meta da F2 (§6.4): 60% = **522 fichas**.
+- 20 grupos de anúncios por quarto do mesmo anfitrião, com o mesmo nome de hospedagem e a até 1.000 m, viraram uma hospedagem só no Airbnb; 37 anúncios de quarto de anfitriões com vários quartos ficaram separados (sem nome em comum ou longe demais).
 
 | Combinação de fontes | Candidatas |
 |---|---:|
-| Airbnb | 697 |
+| Airbnb | 719 |
 | Overture | 158 |
 | Booking | 114 |
 | Cadastur | 57 |
@@ -44,7 +45,7 @@ Regras de junção usadas:
 
 | Regra | Junções |
 |---|---:|
-| `airbnb_same_host_rooms` | 56 |
+| `airbnb_same_host_rooms+name` | 56 |
 | `name+distance` | 38 |
 | `cadastur:name+phone` | 18 |
 | `cadastur:name+domain` | 18 |
@@ -52,29 +53,29 @@ Regras de junção usadas:
 
 ## 3. Portão de publicação
 
-Passariam no portão **693 de 848** hospedagens com anúncio (82%), sem nenhuma intervenção humana. Critérios (ADR-0019): localização sem conflito (pino do Booking, ou aproximada para quem só está no Airbnb), sem junção pendente (só para quem não tem pino do Booking, ADR-0029), ≥ 1 canal, ≥ 3 fotos e estacionamento conhecido.
+Passariam no portão **709 de 870** hospedagens com anúncio verificado (81%), sem nenhuma intervenção humana. Critérios (ADR-0019): localização sem conflito (pino do Booking, ou aproximada para quem só está no Airbnb), sem junção pendente (só para quem não tem pino do Booking, ADR-0029), ≥ 1 canal, ≥ 3 fotos e estacionamento conhecido.
 
 Motivos de quem tem anúncio e não passa (uma hospedagem pode ter mais de um):
 
 | Motivo | Hospedagens |
 |---|---:|
-| estacionamento desconhecido | 89 (10%) |
+| estacionamento desconhecido | 95 (11%) |
 | junção pendente (proposta) | 71 (8%) |
 | conflito de localização (mesmo nome a mais de 150 m do pino) | 15 (2%) |
 | menos de 3 fotos | 2 (0%) |
 
 | Estacionamento (hospedagens com anúncio) | Hospedagens |
 |---|---:|
-| `on_site` | 652 |
-| `unknown` | 89 |
-| `street_or_nearby` | 77 |
+| `on_site` | 665 |
+| `unknown` | 95 |
+| `street_or_nearby` | 80 |
 | `none` | 30 |
 
 ## 4. Localização
 
 | Localização (hospedagens com anúncio) | Hospedagens | Passam no portão |
 |---|---:|---:|
-| só Airbnb (`approx`): região, tempo a pé "a confirmar" | 697 | 557 |
+| só Airbnb (`approx`): região, tempo a pé "a confirmar" | 719 | 573 |
 | pino do Booking (`listing`): mede tempo a pé | 136 | 136 |
 | conflito: retida, Google Places desempata | 15 | 0 |
 
@@ -129,23 +130,25 @@ Escritas à mão em 19/12/2026 (preservadas quando o relatório é gerado de nov
 
 ### Portão
 
-**Com a regra antiga, só 28 de 848 passariam.** O gargalo era a localização corroborada (Booking + Overture a ≤ 50 m), que barrava 820 de 848:
+**Com a regra antiga, só 28 de 870 passariam.** O gargalo era a localização corroborada (Booking + Overture a ≤ 50 m), que barrava 842 de 870:
 
-1. **697 hospedagens só existem no Airbnb**, quase todas casas e apartamentos inteiros. O Airbnb nunca dá a coordenada exata antes da reserva (`isExactLocation: false`).
+1. **719 hospedagens só existem no Airbnb**, quase todas casas e apartamentos inteiros. O Airbnb nunca dá a coordenada exata antes da reserva (`isExactLocation: false`).
 2. **123 hotéis do Booking não têm ponto do Overture a ≤ 50 m.** O Overture não tem 82 deles com nome parecido, e em 39 o mesmo nome aparece a mais de 50 m (até 1,8 km). A coordenada do Overture vem quase toda do Meta/Facebook e diverge da do Booking, que é o pino colocado pela própria hospedagem.
 
-**Regras novas (decididas em 19/12/2026, ADR-0019 e ADR-0029):** o pino do Booking basta; quem só está no Airbnb publica com localização aproximada, sem tempo a pé; proposta pendente segura só o lado sem pino do Booking. Com elas, **693 de 848 passam** (seções 3 e 4):
+**Regras novas (decididas em 19/12/2026, ADR-0019 e ADR-0029):** o pino do Booking basta; quem só está no Airbnb publica com localização aproximada, sem tempo a pé; proposta pendente segura só o lado sem pino do Booking. Com elas, **709 de 870 passam** (seções 3 e 4):
 
 - as 136 com pino do Booking sem conflito;
 - 15 conflitos de localização, que o Google Places desempata;
-- 557 das 697 só no Airbnb; as outras 140 esbarram em proposta pendente (61), estacionamento desconhecido (89) ou poucas fotos (2), às vezes em mais de um.
+- 573 das 719 só no Airbnb; as outras 146 esbarram em proposta pendente (61), estacionamento desconhecido (95) ou poucas fotos (2), às vezes em mais de um.
 
 Fora isso, o portão vai bem: **estacionamento conhecido em 89%** (Booking escreve por extenso; Airbnb lista inclusive o que não oferece) e **fotos suficientes em quase todas** (medianas de 50 no Booking e 28 no Airbnb).
 
 ### Casamento
 
 - **Cadastur casa mal com as plataformas** (12 de 92) porque o Booking e o Airbnb não trazem telefone nem site; só nome e coordenada, e o Cadastur não tem coordenada. O Cadastur serve para identidade formal, não para descoberta.
-- **Airbnb × Booking** só casam por proposta (coordenada aproximada): 57 pares. O denominador de 848 conta parte das pousadas duas vezes; o número real está entre ~790 e 848.
+- **Airbnb × Booking** só casam por proposta (coordenada aproximada): 42 pares (e 15 Airbnb × Overture). O denominador de 870 conta parte das pousadas duas vezes; o número real está entre ~830 e 870.
+- **Anúncios por quarto do mesmo anfitrião** só viram uma hospedagem quando o título traz o mesmo nome de hospedagem e os pinos estão a até 1 km: o anfitrião sozinho juntava imóveis diferentes (pinos a até 2,1 km, com nomes como "Recanto das Águas 1, 2, 3"). O limite de 1 km cobre o deslocamento proposital do pino do Airbnb (a Candonga da Serra, um imóvel só, tem pinos a 875 m). Com as duas condições, 20 grupos se formam e 37 anúncios ficam separados; parte deles é do mesmo imóvel com título genérico ("Suíte Standard", "Quarto 3"), então o total de hospedagens pode estar um pouco inflado.
+- **Canal conta só com verificação recente:** o denominador usa anúncios cuja página foi lida nos últimos 14 dias (mesma janela dos links publicados), não os só descobertos. Nesta rodada, todas as páginas foram lidas, então descobertos e verificados coincidem (870).
 - **158 candidatas só do Overture** não têm anúncio no Booking nem no Airbnb: não são publicáveis (ADR-0028) e servem para detectar conflito de localização.
 
 ### O que muda no schema da F1
@@ -160,4 +163,4 @@ Fora isso, o portão vai bem: **estacionamento conhecido em 89%** (Booking escre
 1. **Regra de localização** (ADR-0019): o pino do Booking basta; conflito de mesmo nome a mais de 150 m → Google Places desempata.
 2. **Hospedagens só no Airbnb** (ADR-0019): publicam com a região e o tempo a pé "a confirmar", fora dos filtros e no fim da ordenação por tempo a pé.
 3. **Proposta pendente** (ADR-0029): segura só o lado sem pino do Booking.
-4. **Meta da F2** (§6.4): mantém ≥ 40 publicadas e ≥ 60% das hospedagens com anúncio (no piloto, 82%) e acrescenta ≥ 80% das hospedagens do Booking com tempo a pé medido (no piloto, 136 de 151 = 90%, antes do desempate pelo Google).
+4. **Meta da F2** (§6.4): mantém ≥ 40 publicadas e ≥ 60% das hospedagens com anúncio (no piloto, 81%) e acrescenta ≥ 80% das hospedagens do Booking com tempo a pé medido (no piloto, 136 de 151 = 90%, antes do desempate pelo Google).

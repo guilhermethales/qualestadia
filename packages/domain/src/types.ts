@@ -163,7 +163,9 @@ export interface Property {
   lng: number;
   /**
    * ADR-0019: `entrance`/`rooftop` = curadoria; `listing` = pino do anúncio do Booking;
-   * `approx` = só no Airbnb (publica com a região, sem tempo a pé); `unknown` = não publica.
+   * `approx` = só coordenada aproximada, em geral porque só há anúncio no Airbnb (publica com a região,
+   * sem tempo a pé; a ficha só diz "só está no Airbnb" quando os links confirmam, ver `isAirbnbOnly`);
+   * `unknown` = não publica.
    */
   locationPrecision: LocationPrecision;
   summary: string;

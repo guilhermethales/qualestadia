@@ -13,3 +13,5 @@ data/demo/*.generated.json
 
 # Saída do piloto de fontes (dados brutos de terceiros; não versionar)
 tools/source-pilot/.data/
+# Local antigo da saída (antes de 1ba74f2): pode continuar em checkouts antigos
+.pilot/

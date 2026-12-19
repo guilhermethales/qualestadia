@@ -1,5 +1,5 @@
 import { chromium, type Browser, type Page } from "playwright";
-import { Meter, politePause, readOutput, stripAccents, writeOutput } from "./common";
+import { Meter, isDetailFresh, politePause, readOutput, stripAccents, today, writeOutput } from "./common";
 import { destinationArea, inArea } from "./area";
 import type { Parking, SourceOutput, SourceRecord } from "./types";
 
@@ -84,6 +84,8 @@ function parkingFrom(text: string | undefined): Parking {
 }
 
 interface HotelDetail {
+  /** Dia em que a página foi lida (ausente em caches antigos = não verificado). */
+  fetchedAt?: string;
   name: string;
   hotelId?: string;
   lat?: number;
@@ -120,6 +122,7 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
       .catch(() => null)
   )?.trim();
   return {
+    fetchedAt: today(),
     name,
     hotelId: html.match(/b_hotel_id[^0-9]{1,6}(\d+)/)?.[1],
     lat: Number.isFinite(lat) ? lat : undefined,
@@ -147,12 +150,14 @@ export async function collectBooking(destination: string, opts: { detailLimit?: 
 
     const details = readOutput<Record<string, HotelDetail>>(destination, "booking.details.json") ?? {};
     // As páginas temáticas variam entre execuções: o universo é a união das rodadas (como na meta da F2).
+    // Quem veio de rodada anterior só conta como ativo se a página do hotel for lida de novo dentro da
+    // janela de validade: detalhe vencido é lido outra vez abaixo; se falhar, fica sem verificação.
     const before = slugs.size;
     for (const slug of Object.keys(details)) if (!slugs.has(slug)) slugs.set(slug, ["previous_run"]);
     if (slugs.size > before) notes.push(`${slugs.size - before} properties seen only in previous runs (kept: union of runs).`);
     let done = 0;
     for (const slug of slugs.keys()) {
-      if (details[slug]) continue;
+      if (isDetailFresh(details[slug])) continue;
       if (opts.detailLimit !== undefined && done >= opts.detailLimit) break;
       try {
         details[slug] = await hotelDetail(page, slug, meter);
@@ -168,6 +173,7 @@ export async function collectBooking(destination: string, opts: { detailLimit?: 
       await politePause(2000);
     }
     writeOutput(destination, "booking.details.json", details);
+    notes.push(`Details: ${[...slugs.keys()].filter((s) => isDetailFresh(details[s])).length}/${slugs.size} hotel pages read within the validity window.`);
 
     // Por último, uma busca por data em sessão nova, só para medir o bloqueio.
     const searchPage = await newPage(browser);
@@ -184,6 +190,7 @@ export async function collectBooking(destination: string, opts: { detailLimit?: 
       return {
         source: "booking",
         id: d?.hotelId ?? slug,
+        verifiedAt: d?.fetchedAt,
         name: d?.name ?? slug,
         url: `${BASE}/hotel/br/${slug}.html`,
         address: d?.address,

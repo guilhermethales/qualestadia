@@ -11,6 +11,7 @@ import {
   isBookable,
   formatDrive,
   formatWalk,
+  isAirbnbOnly,
   isLinkCurrent,
   isNotApplicable,
   isOutboundAllowed,
@@ -194,6 +195,16 @@ describe("canais de saída (ADR-0028)", () => {
     expect(publishGate(soSite, config).map((f) => f.reason)).toEqual(["few_channels"]);
     const comBooking = mk({ media, attributes, links: [link("official_site"), link("booking")] });
     expect(publishGate(comBooking, config)).toEqual([]);
+  });
+
+  it("'só no Airbnb' vem dos links, não da precisão da localização", () => {
+    // Anúncio do Booking sem pino: a ficha fica aproximada, mas não está só no Airbnb.
+    expect(isAirbnbOnly(mk({ locationPrecision: "approx", links: [link("booking")] }))).toBe(false);
+    expect(isAirbnbOnly(mk({ locationPrecision: "approx", links: [link("airbnb"), link("booking")] }))).toBe(false);
+    expect(isAirbnbOnly(mk({ locationPrecision: "approx", links: [link("airbnb")] }))).toBe(true);
+    // Link do Booking quebrado não conta; sem nenhum link válido, não dá para afirmar.
+    expect(isAirbnbOnly(mk({ links: [link("airbnb"), link("booking", { status: "broken" })] }))).toBe(true);
+    expect(isAirbnbOnly(mk({ links: [link("airbnb", { status: "broken" })] }))).toBe(false);
   });
 });
 

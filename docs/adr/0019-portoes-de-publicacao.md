@@ -20,8 +20,8 @@ Portão por hospedagem (mínimo configurável por destino), por lote (término c
 
 ## Alternativas consideradas
 - Publicação direta.
-- Exigir duas fontes concordando a ≤ 50 m (Booking + Overture): no piloto de Tiradentes, passavam 28 de 848 hospedagens com anúncio. O Overture não tem 82 dos hotéis do Booking e põe outros 39 a mais de 50 m (até 1,8 km); a coordenada dele vem quase toda do Facebook.
-- Não publicar quem só está no Airbnb: deixaria de fora 697 das 848 hospedagens com anúncio, a maior parte das casas da cidade.
+- Exigir duas fontes concordando a ≤ 50 m (Booking + Overture): no piloto de Tiradentes, passavam 28 de 870 hospedagens com anúncio. O Overture não tem 82 dos hotéis do Booking e põe outros 39 a mais de 50 m (até 1,8 km); a coordenada dele vem quase toda do Facebook.
+- Não publicar quem só está no Airbnb: deixaria de fora 719 das 870 hospedagens com anúncio, a maior parte das casas da cidade.
 
 ## Consequências
 Lotes retidos geram alertas. Um pino errado no Booking vira tempo a pé errado até a curadoria corrigir. Fichas `approx` não aparecem em filtros nem seleções por tempo a pé. O Google Places passa a ser usado sob demanda (15 consultas por rodada completa em Tiradentes).
