@@ -1,0 +1,125 @@
+import { sql } from "drizzle-orm";
+import {
+  type AnyPgColumn,
+  bigint,
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgSchema,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { createdAt, id } from "./columns";
+import { bookingChannel, pageType, runStatus } from "./enums";
+import { destination } from "./geography";
+import { source } from "./provenance";
+
+/**
+ * Execução de uma fonte num destino (§4.6). Única por revisão da fonte: reaplicar a mesma
+ * revisão (arquivo, release, coleta ou SHA) é no-op. Tudo grava em staging; a promoção exige
+ * término completo e os portões de lote (§4.7).
+ */
+export const importRun = pgTable(
+  "import_run",
+  {
+    id: id(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references((): AnyPgColumn => source.id),
+    destinationId: uuid("destination_id")
+      .notNull()
+      .references(() => destination.id),
+    sourceRevision: text("source_revision").notNull(),
+    status: runStatus("status").notNull().default("running"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** Vistos, novos, alterados, ausentes, falhas. */
+    counts: jsonb("counts").$type<Record<string, number>>().notNull().default({}),
+    error: text("error"),
+  },
+  (t) => [
+    unique("import_run_revision").on(t.sourceId, t.destinationId, t.sourceRevision),
+    index("import_run_destination").on(t.destinationId, t.startedAt),
+  ],
+);
+
+/** Eventos de job: rota absurda descartada, valor negativo rejeitado, lote retido etc. */
+export const jobEvent = pgTable(
+  "job_event",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    runId: uuid("run_id").references(() => importRun.id),
+    job: text("job").notNull(),
+    level: text("level").notNull(),
+    subjectType: text("subject_type"),
+    subjectId: uuid("subject_id"),
+    message: text("message").notNull(),
+    data: jsonb("data"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("job_event_created").on(t.createdAt),
+    index("job_event_run").on(t.runId),
+    check("job_event_level", sql`${t.level} IN ('info', 'warn', 'error')`),
+  ],
+);
+
+/**
+ * Clique de saída (ADR-0022). Única escrita do web (`qe_web` insere, não lê). O `click_id` é
+ * também o `uuid` do evento no PostHog, para casar banco × PostHog clique a clique.
+ */
+export const outboundClick = pgTable(
+  "outbound_click",
+  {
+    clickId: uuid("click_id").primaryKey(),
+    /**
+     * Sem chave estrangeira de propósito: o `/ir/` redireciona mesmo se a gravação falhar, e o
+     * clique continua valendo se o link for apagado ou movido numa junção depois.
+     */
+    bookingLinkId: uuid("booking_link_id").notNull(),
+    propertyId: uuid("property_id").notNull(),
+    destinationId: uuid("destination_id").notNull(),
+    channel: bookingChannel("channel").notNull(),
+    pageType: pageType("page_type").notNull(),
+    pageSlug: text("page_slug"),
+    position: smallint("position"),
+    distinctId: text("distinct_id"),
+    uaHash: text("ua_hash"),
+    isBot: boolean("is_bot").notNull(),
+    isDemo: boolean("is_demo").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("outbound_click_link").on(t.bookingLinkId, t.createdAt),
+    index("outbound_click_destination").on(t.destinationId, t.createdAt),
+  ],
+);
+
+/** Bruto das fontes, em schema separado e com TTL (ADR-0018: coleta 30 dias; `raw.purge`). */
+export const raw = pgSchema("raw");
+
+export const rawRecord = raw.table(
+  "record",
+  {
+    id: id(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => source.id),
+    runId: uuid("run_id").references(() => importRun.id),
+    externalId: text("external_id").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    contentHash: text("content_hash").notNull(),
+    payload: jsonb("payload").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    unique("raw_record_content").on(t.sourceId, t.externalId, t.contentHash),
+    index("raw_record_expires").on(t.expiresAt),
+    index("raw_record_run").on(t.runId),
+  ],
+);

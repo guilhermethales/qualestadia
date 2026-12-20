@@ -20,6 +20,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      # O schema em TypeScript e as migrações SQL não podem divergir.
+      - name: migrações em dia com o schema
+        run: |
+          pnpm --filter @qe/db db:generate
+          git status --porcelain packages/db/migrations
+          test -z "$(git status --porcelain packages/db/migrations)"
       - run: pnpm validate
       - run: pnpm lint
       - run: pnpm --filter web build

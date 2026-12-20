@@ -86,8 +86,10 @@ export interface MatchOutput {
   proposals: { a: string; b: string; rule: string; score: number; distanceM?: number }[];
   /** Grupos de anúncios por quarto juntados (mesmo anfitrião + mesmo nome). */
   airbnbRoomGroups: number;
-  /** Anúncios por quarto de anfitriões com vários quartos que ficaram separados (sem nome em comum). */
+  /** Anúncios por quarto de anfitriões com vários quartos que ficaram separados (sem nome em comum ou longe demais). */
   airbnbRoomsApart: number;
+  /** Grupos com nome em comum mas mais largos que ROOM_GROUP_MAX_M: não juntados, viram proposta. */
+  airbnbRoomGroupsTooWide: number;
   candidates: Candidate[];
 }
 
@@ -112,23 +114,47 @@ export function matchSources(destination: string, asOf = new Date()): MatchOutpu
   };
 
   // 1. Quartos do mesmo anfitrião, com o mesmo nome de hospedagem e a até 1 km = uma hospedagem (ADR-0029).
+  //    O limite vale para o grupo inteiro, não para cada par: par a par, A–B e B–C a 830 m
+  //    encadeariam um grupo com A e C a 1.661 m. Grupo mais largo que o limite não é juntado;
+  //    os pares viram proposta para a curadoria.
   const roomsByHost = new Map<string, Node[]>();
   for (const n of nodes.filter((n) => n.source === "airbnb" && n.isRoomListing)) {
     const host = (n.extra?.host as { id?: string } | undefined)?.id;
     if (host) roomsByHost.set(host, [...(roomsByHost.get(host) ?? []), n]);
   }
   const multiRoom = [...roomsByHost.values()].filter((g) => g.length >= 2);
+  let airbnbRoomGroupsTooWide = 0;
   for (const group of multiRoom) {
     const names = group.map((n) => listingPropertyNames(n.name));
+    const local = new UnionFind();
+    const edges: { a: Node; b: Node; sim: number; dist: number }[] = [];
     for (let i = 0; i < group.length; i++)
       for (let j = i + 1; j < group.length; j++) {
         const sim = Math.max(0, ...names[i]!.flatMap((x) => names[j]!.map((y) => nameSimilarity(x, y))));
         const a = group[i]!;
         const b = group[j]!;
         const dist = a.location && b.location ? distanceM(a.location, b.location) : undefined;
-        if (sim >= NAME_AUTO && dist !== undefined && dist <= ROOM_GROUP_MAX_M)
-          link(a, b, "airbnb_same_host_rooms+name", +sim.toFixed(2), dist);
+        if (sim >= NAME_AUTO && dist !== undefined && dist <= ROOM_GROUP_MAX_M) {
+          edges.push({ a, b, sim, dist });
+          local.union(a.key, b.key);
+        }
       }
+    const components = new Map<string, Node[]>();
+    for (const n of group) components.set(local.find(n.key), [...(components.get(local.find(n.key)) ?? []), n]);
+    for (const members of components.values()) {
+      if (members.length < 2) continue;
+      const keys = new Set(members.map((m) => m.key));
+      const own = edges.filter((e) => keys.has(e.a.key));
+      // Todo membro tem coordenada: só entra no componente por um par com distância medida.
+      const span = Math.max(...members.flatMap((m, i) => members.slice(i + 1).map((o) => distanceM(m.location!, o.location!))));
+      if (span <= ROOM_GROUP_MAX_M) {
+        for (const e of own) link(e.a, e.b, "airbnb_same_host_rooms+name", +e.sim.toFixed(2), e.dist);
+      } else {
+        airbnbRoomGroupsTooWide++;
+        for (const e of own)
+          proposals.push({ a: e.a.key, b: e.b.key, rule: "airbnb_same_host_rooms+name:group_over_max", score: +e.sim.toFixed(2), distanceM: Math.round(e.dist) });
+      }
+    }
   }
   const roomClusters = new Map<string, number>();
   for (const n of multiRoom.flat()) roomClusters.set(uf.find(n.key), (roomClusters.get(uf.find(n.key)) ?? 0) + 1);
@@ -237,6 +263,7 @@ export function matchSources(destination: string, asOf = new Date()): MatchOutpu
     proposals,
     airbnbRoomGroups,
     airbnbRoomsApart,
+    airbnbRoomGroupsTooWide,
     candidates,
   };
   writeOutput(destination, "match.json", output);

@@ -1,6 +1,6 @@
 # Piloto de fontes — Tiradentes/MG
 
-Gerado em 2026-12-19 por `pnpm --filter @qe/source-pilot pilot report tiradentes`. Passo 1 da F1 (`docs/arquitetura.md §6.3`): as cinco fontes do ADR-0016 rodadas para a cidade, sem banco. Os dados brutos ficam em `tools/source-pilot/.data/` (fora do git).
+Gerado em 2026-12-20 por `pnpm --filter @qe/source-pilot pilot report tiradentes`. Passo 1 da F1 (`docs/arquitetura.md §6.3`): as cinco fontes do ADR-0016 rodadas para a cidade, sem banco. Os dados brutos ficam em `tools/source-pilot/.data/` (fora do git).
 
 ## 1. O que cada fonte trouxe e quanto custou
 
@@ -26,8 +26,8 @@ Gerado em 2026-12-19 por `pnpm --filter @qe/source-pilot pilot report tiradentes
 
 - **1.108 candidatas** depois de juntar as fontes (132 junções automáticas; 132 pares ficariam como proposta).
 - 870 com anúncio descoberto no Booking ou no Airbnb (busca, página temática ou rodada anterior).
-- **870 com anúncio verificado** (página do anúncio lida até 14 dias antes de 2026-12-19). É o denominador da meta da F2 (§6.4): 60% = **522 fichas**.
-- 20 grupos de anúncios por quarto do mesmo anfitrião, com o mesmo nome de hospedagem e a até 1.000 m, viraram uma hospedagem só no Airbnb; 37 anúncios de quarto de anfitriões com vários quartos ficaram separados (sem nome em comum ou longe demais).
+- **870 com anúncio verificado** (página do anúncio lida até 14 dias antes de 2026-12-20). É o denominador da meta da F2 (§6.4): 60% = **522 fichas**.
+- 20 grupos de anúncios por quarto do mesmo anfitrião, com o mesmo nome de hospedagem e a até 1.000 m, viraram uma hospedagem só no Airbnb; 37 anúncios de quarto de anfitriões com vários quartos ficaram separados (sem nome em comum ou longe demais); 0 grupos com nome em comum passavam de 1.000 m entre os anúncios mais distantes e ficaram como proposta.
 
 | Combinação de fontes | Candidatas |
 |---|---:|
