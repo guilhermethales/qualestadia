@@ -1,0 +1,21 @@
+# Postgres + PostGIS local para desenvolvimento (ADR-0008). Os testes não precisam dele (PGlite).
+# Alinhar a versão com a do Railway quando o banco de staging for criado. Porta 5433 para não
+# colidir com um Postgres instalado na máquina.
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: qe
+      POSTGRES_PASSWORD: qe
+      POSTGRES_DB: qe
+    ports:
+      - "5433:5432"
+    volumes:
+      - qe-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qe -d qe"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  qe-pg:

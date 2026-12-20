@@ -99,7 +99,8 @@ export function writeReport(destination: string): string {
   );
   L.push(
     `- ${fmt(match.airbnbRoomGroups)} grupos de anúncios por quarto do mesmo anfitrião, com o mesmo nome de hospedagem e a até ${fmt(match.rules.ROOM_GROUP_MAX_M ?? 0)} m, viraram uma hospedagem só no Airbnb` +
-      `; ${fmt(match.airbnbRoomsApart)} anúncios de quarto de anfitriões com vários quartos ficaram separados (sem nome em comum ou longe demais).`,
+      `; ${fmt(match.airbnbRoomsApart)} anúncios de quarto de anfitriões com vários quartos ficaram separados (sem nome em comum ou longe demais)` +
+      `; ${fmt(match.airbnbRoomGroupsTooWide ?? 0)} grupos com nome em comum passavam de ${fmt(match.rules.ROOM_GROUP_MAX_M ?? 0)} m entre os anúncios mais distantes e ficaram como proposta.`,
   );
   L.push("");
   L.push("| Combinação de fontes | Candidatas |");

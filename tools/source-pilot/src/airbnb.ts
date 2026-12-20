@@ -121,10 +121,27 @@ interface ListingDetail {
   capacity?: number;
 }
 
+/**
+ * Detalhe que conta como leitura: tem o tipo de espaço, que toda página de anúncio traz. Um
+ * detalhe sem ele (página vazia guardada por uma versão anterior do piloto) não verifica nada e
+ * é lido de novo.
+ */
+const isComplete = (d: ListingDetail | undefined): d is ListingDetail => !!d?.spaceType;
+
 async function listingDetail(id: string, meter: Meter): Promise<ListingDetail> {
-  const html = await fetchText(`${BASE}/rooms/${id}`, meter);
-  const node = dig(embeddedState(html), "niobeClientData", 0, 1, "data", "node") as Json;
-  const pdp = dig(node, "pdpPresentation") as Json;
+  return parseListingDetail(id, await fetchText(`${BASE}/rooms/${id}`, meter));
+}
+
+/** Lê o detalhe do HTML da página do anúncio `id`; lança erro se a página não for dele ou vier sem dados. */
+export function parseListingDetail(id: string, html: string): ListingDetail {
+  const node = dig(embeddedState(html), "niobeClientData", 0, 1, "data", "node") as Json | undefined;
+  // Página 200 sem os dados (anúncio removido, bloqueio, layout novo) ou de outro anúncio
+  // (redirecionamento) é falha de leitura: nunca renova a verificação.
+  if (!node) throw new Error(`listing ${id}: page without listing data`);
+  const pageId = typeof node.id === "string" ? listingIdFrom(node.id) : undefined;
+  if (pageId !== id) throw new Error(`listing ${id}: page belongs to listing ${pageId ?? "unknown"}`);
+  const pdp = dig(node, "pdpPresentation") as Json | undefined;
+  if (!pdp || !dig(node, "spaceType")) throw new Error(`listing ${id}: listing data incomplete`);
   const groups = (dig(pdp, "amenities", "seeAllAmenitiesGroups") as Json[] | undefined) ?? [];
   const available: string[] = [];
   const notOffered: string[] = [];
@@ -158,7 +175,7 @@ export async function collectAirbnb(destination: string, opts: { detailLimit?: n
   const inside = [...found.values()].filter((h) => inArea(area, h));
   let done = 0;
   for (const hit of inside) {
-    if (isDetailFresh(details[hit.id])) continue;
+    if (isComplete(details[hit.id]) && isDetailFresh(details[hit.id])) continue;
     if (opts.detailLimit !== undefined && done >= opts.detailLimit) break;
     try {
       details[hit.id] = await listingDetail(hit.id, meter);
@@ -175,7 +192,8 @@ export async function collectAirbnb(destination: string, opts: { detailLimit?: n
   writeOutput(destination, "airbnb.details.json", details);
 
   const records: SourceRecord[] = [...found.values()].map((hit) => {
-    const d = details[hit.id];
+    const cached = details[hit.id];
+    const d = isComplete(cached) ? cached : undefined;
     const point = { lat: hit.lat, lng: hit.lng };
     return {
       source: "airbnb",
@@ -204,7 +222,7 @@ export async function collectAirbnb(destination: string, opts: { detailLimit?: n
     records,
     notes: [
       `Search: ${searchRequests} pages; ${found.size} unique listings in the bounding box, ${inside.length} inside the municipality polygon.`,
-      `Details: ${inside.filter((h) => isDetailFresh(details[h.id])).length}/${inside.length} listing pages inside the municipality read within the validity window (embedded JSON).`,
+      `Details: ${inside.filter((h) => isComplete(details[h.id]) && isDetailFresh(details[h.id])).length}/${inside.length} listing pages inside the municipality read within the validity window (embedded JSON).`,
     ],
   };
   writeOutput(destination, "airbnb.json", output);

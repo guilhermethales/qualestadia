@@ -1,0 +1,171 @@
+import { sql } from "drizzle-orm";
+import {
+  type AnyPgColumn,
+  check,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { createdAt, id } from "./columns";
+import { claimDecision, claimSubject, evidenceKind, proposalStatus } from "./enums";
+import { destination } from "./geography";
+import { property, roomType } from "./property";
+import { importRun } from "./ops";
+import type { MatchRule, ProposalKind, SourceKey } from "./vocab";
+
+/**
+ * Fonte de dados. A política (acesso, usos, TTL do bruto) fica no código, em `packages/sources`
+ * (§4.3); aqui só a identidade, para chaves estrangeiras e `purge-source`.
+ */
+export const source = pgTable("source", {
+  id: id(),
+  key: text("key").$type<SourceKey>().notNull().unique(),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
+/** Como uma fonte identifica uma hospedagem (ADR-0029): CNPJ, id Overture, anúncio do Booking/Airbnb. */
+export const externalRef = pgTable(
+  "external_ref",
+  {
+    id: id(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => source.id),
+    externalId: text("external_id").notNull(),
+    /** null enquanto é só candidata ou proposta de vínculo. */
+    propertyId: uuid("property_id").references((): AnyPgColumn => property.id),
+    /** Anúncio de um quarto (ex.: Airbnb por quarto). null = hospedagem inteira. */
+    roomTypeId: uuid("room_type_id").references((): AnyPgColumn => roomType.id),
+    url: text("url"),
+    contentHash: text("content_hash"),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    /** Ausência contada por revisão distinta da fonte, nunca por execução (§4.5). */
+    missingRevisions: integer("missing_revisions").notNull().default(0),
+    lastMissingRevision: text("last_missing_revision"),
+    /** Regra que fez o vínculo (ADR-0029). */
+    matchMethod: text("match_method").$type<MatchRule>(),
+    matchScore: numeric("match_score", { precision: 4, scale: 3 }),
+  },
+  (t) => [
+    unique().on(t.sourceId, t.externalId),
+    index("external_ref_property").on(t.propertyId),
+    check("external_ref_room_needs_property", sql`${t.roomTypeId} IS NULL OR ${t.propertyId} IS NOT NULL`),
+  ],
+);
+
+/** Evidência de um fato. O conteúdo privado (print, mensagem) fica no bucket `qe-evidence`. */
+export const evidence = pgTable("evidence", {
+  id: id(),
+  kind: evidenceKind("kind").notNull(),
+  url: text("url"),
+  /** Descrição curta e pública ("confirmado pela pousada em 04/12"). */
+  summary: text("summary"),
+  /** Chave no bucket privado `qe-evidence`. */
+  storageKey: text("storage_key"),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  /** Quem registrou (curadoria) ou id da coleta. */
+  recordedBy: text("recorded_by"),
+  createdAt: createdAt(),
+});
+
+/**
+ * Afirmação datada de uma fonte sobre um campo (ADR-0015). Decisão e vigência são separadas.
+ * Idempotência: mesma fonte + sujeito + campo + revisão = no-op.
+ */
+export const claim = pgTable(
+  "claim",
+  {
+    id: id(),
+    subjectType: claimSubject("subject_type").notNull(),
+    subjectId: uuid("subject_id").notNull(),
+    /** core:name | core:location | attr:banheira_hidromassagem | link:booking | room:standard */
+    fieldKey: text("field_key").notNull(),
+    value: jsonb("value").notNull(),
+    valueHash: text("value_hash").notNull(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => source.id),
+    externalRefId: uuid("external_ref_id").references(() => externalRef.id),
+    evidenceId: uuid("evidence_id").references(() => evidence.id),
+    /** Checksum do Cadastur | release do Overture | id da coleta | SHA do YAML. */
+    sourceRevision: text("source_revision").notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    decision: claimDecision("decision").notNull(),
+    validFrom: timestamp("valid_from", { withTimezone: true }).notNull(),
+    /** null = vigente; preenchido quando a fonte deixa de afirmar ou muda o valor. */
+    validTo: timestamp("valid_to", { withTimezone: true }),
+    verifiedBy: text("verified_by"),
+    runId: uuid("run_id").references((): AnyPgColumn => importRun.id),
+  },
+  (t) => [
+    unique("claim_revision").on(t.subjectType, t.subjectId, t.fieldKey, t.sourceId, t.sourceRevision),
+    // Valor atual de cada fonte por campo: a observação vigente mais recente.
+    uniqueIndex("claim_current")
+      .on(t.subjectType, t.subjectId, t.fieldKey, t.sourceId)
+      .where(sql`${t.validTo} IS NULL`),
+    index("claim_source").on(t.sourceId),
+    index("claim_run").on(t.runId),
+    check("claim_validity", sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
+  ],
+);
+
+/** Histórico de junções com desfazer (ADR-0029). */
+export const propertyMerge = pgTable(
+  "property_merge",
+  {
+    id: id(),
+    survivorId: uuid("survivor_id")
+      .notNull()
+      .references(() => property.id),
+    absorbedId: uuid("absorbed_id")
+      .notNull()
+      .references(() => property.id),
+    rule: text("rule").$type<MatchRule>().notNull(),
+    score: numeric("score", { precision: 4, scale: 3 }),
+    /** Ids de external_ref, claim, room_type, booking_link e media_asset movidos. */
+    moved: jsonb("moved").$type<Record<string, string[]>>().notNull(),
+    mergedAt: timestamp("merged_at", { withTimezone: true }).notNull().defaultNow(),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("merge_distinct", sql`${t.survivorId} <> ${t.absorbedId}`),
+    index("merge_survivor").on(t.survivorId),
+    index("merge_absorbed").on(t.absorbedId),
+  ],
+);
+
+/**
+ * Proposta para a curadoria (vira PR, §4.1): junção provável, vínculo do Airbnb, conflito de
+ * localização ou de valores, sugestão do site oficial, link quebrado.
+ */
+export const proposal = pgTable(
+  "proposal",
+  {
+    id: id(),
+    destinationId: uuid("destination_id")
+      .notNull()
+      .references(() => destination.id),
+    kind: text("kind").$type<ProposalKind>().notNull(),
+    /** Chave estável para não abrir a mesma proposta duas vezes (ex.: `merge:<id>:<id>`). */
+    dedupeKey: text("dedupe_key").notNull(),
+    propertyId: uuid("property_id").references(() => property.id),
+    payload: jsonb("payload").notNull(),
+    status: proposalStatus("status").notNull().default("open"),
+    prUrl: text("pr_url"),
+    createdAt: createdAt(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("proposal_open").on(t.destinationId, t.dedupeKey).where(sql`${t.status} = 'open'`),
+    index("proposal_status").on(t.destinationId, t.status),
+  ],
+);

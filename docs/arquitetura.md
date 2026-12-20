@@ -253,7 +253,7 @@ erDiagram
   source ||--o{ claim : afirma
   claim }o--o| evidence : comprova
   property ||--o{ price_quote : "(adiado)"
-  booking_link ||--o{ outbound_click : registra
+  booking_link ||..o{ outbound_click : "registra (sem FK)"
 ```
 
 | Grupo | Tabelas |
@@ -264,7 +264,7 @@ erDiagram
 | Medições | `measurement`, `place_rule` (regras como "praia de banho mais próxima"), view `measurement_effective` |
 | Lugares variáveis | `place_observation`, `place_seasonality` |
 | Proveniência | `source`, `external_ref`, `property_merge` (histórico de junções, ADR-0029), `raw.record` (schema separado, com TTL), `claim`, `evidence`, `proposal` |
-| Publicação | `publication` (versões por destino), `pending_revalidation`, tabelas `pub.*` com `publication_id`, `collection_def` (critérios sincronizados do MDX), `redirect` |
+| Publicação | `publication` (versões por destino), `pending_revalidation`, tabelas `pub.*` com `publication_id`, `collection_def` (critérios sincronizados do MDX), `pub.redirect` |
 | Operação | `import_run`, `job_event`, `outbound_click`, views `ops_*` |
 | Adiado | `price_quote`, `availability_snapshot` |
 
@@ -444,7 +444,7 @@ CREATE TABLE property_merge (
   id            uuid PRIMARY KEY,
   survivor_id   uuid NOT NULL REFERENCES property(id),
   absorbed_id   uuid NOT NULL REFERENCES property(id),  -- fica inativa, nunca apagada
-  rule          text NOT NULL,            -- name_distance | domain_distance | cnpj_address | manual
+  rule          text NOT NULL,            -- name_distance | domain_distance | cnpj_address | airbnb_same_host_rooms+name | manual
   score         numeric(4,3),
   moved         jsonb NOT NULL,           -- ids de external_ref, claim, room_type, booking_link, media_asset movidos
   merged_at     timestamptz NOT NULL DEFAULT now(),
@@ -464,16 +464,21 @@ CREATE TABLE publication (
 );
 ALTER TABLE destination ADD COLUMN current_publication_id bigint REFERENCES publication(id);
 
--- Tabelas de leitura: uma linha por (publicação, entidade). Ex.:
+-- Tabelas de leitura: uma linha por (publicação, entidade), apagadas junto com a publicação.
 CREATE TABLE pub.property (
-  publication_id bigint NOT NULL REFERENCES publication(id),
+  publication_id bigint NOT NULL REFERENCES publication(id) ON DELETE CASCADE,
   id             uuid NOT NULL,           -- ID interno (ADR-0029)
   slug           text NOT NULL,
-  card           jsonb NOT NULL,          -- o que listas e cartões exibem
-  page           jsonb NOT NULL,          -- o que a ficha exibe
-  filter_facts   jsonb NOT NULL,          -- atributos e medições usados pelos critérios
-  PRIMARY KEY (publication_id, id)
+  name           text NOT NULL,
+  region_slug    text NOT NULL,
+  location       geography(Point,4326),
+  data           jsonb NOT NULL,          -- a hospedagem no formato publicado (`Property` de @qe/domain)
+  PRIMARY KEY (publication_id, id),
+  UNIQUE (publication_id, slug)
 );
+-- Também por versão: pub.destination (regiões e lugares), pub.booking_link (id do link → hospedagem,
+-- para o /ir/), pub.closed_property (410) e pub.redirect (301 de slugs trocados). Os redirects também
+-- são versionados: desfazer uma publicação desfaz os que ela criou, e nunca sobra 301 para slug inexistente.
 
 -- Revalidação registrada na mesma transação da publicação; reenviada até confirmar
 CREATE TABLE pending_revalidation (
@@ -487,6 +492,13 @@ CREATE TABLE pending_revalidation (
 Ficam guardadas as **últimas 10 publicações** por destino; as mais antigas são apagadas. Desfazer = apontar `current_publication_id` para uma anterior e registrar nova revalidação.
 
 Os nomes das tabelas e colunas acima são a referência inicial; o schema real fica em `packages/db` e evolui por migração revisada em PR.
+
+**`pub.property.data` é o mesmo formato dos JSON fictícios** (ADR-0026). Cada hospedagem publicada é um documento pronto; o banco não tem uma segunda cópia relacional para o site.
+
+- **Leitura:** o `DbCatalogReader` lê as hospedagens publicadas do destino, aplica a validade dos links com o relógio da requisição e filtra com o mesmo código do modo JSON (`applyCriteria`). Os filtros têm uma implementação só, e a equivalência JSON × banco depende apenas de a publicação gravar o mesmo formato.
+- **Formato conferido na publicação:** antes de gravar, o worker valida cada `data` com o mesmo schema zod dos JSON fictícios (`propertySchema` em `packages/content`). Documento inválido derruba a transação inteira e a versão atual continua no ar.
+- **Cache no site:** a lista publicada de cada destino fica no cache do Next com a tag `destination:{slug}`, a mesma que a publicação revalida. Filtros combinados (dinâmicos) não vão ao banco a cada requisição.
+- **Quando mudar:** p95 de uma lista filtrada acima de 300 ms (§6.4) ou destino com mais de ~1.000 hospedagens publicadas. Aí os critérios passam a ser traduzidos para SQL sobre tabelas `pub.*` relacionais. As tabelas internas não mudam, e a suíte de equivalência garante o mesmo resultado.
 
 ### 3.4 Separação pedida no briefing, com exemplos
 
@@ -567,6 +579,7 @@ regras:
 - **Não se aplica** (`not_applicable`) também não satisfaz filtros. Exemplos: "caminhada até o centro" para uma hospedagem com acesso só por barco; "banheira" para uma unidade de camping.
 - **Negativo** só existe onde tem sentido físico. Distância, duração, desnível e contagens têm `CHECK >= 0`. A inclinação é guardada como `max_grade_pct >= 0` mais `ascent_m`/`descent_m` separados, no sentido hospedagem → ponto. Um valor negativo vindo de uma fonte é rejeitado na normalização e registrado em `job_event`.
 - Validação em três pontos: zod na normalização e no CI (YAML/MDX); `CHECK`/`FK` no banco; regras de domínio no resolvedor (ex.: `value_enum` precisa existir em `attribute_enum_value`).
+- **Enum do Postgres × texto tipado.** Listas estáveis que o banco precisa conferir (status, canal, precisão, estado de medição) são `ENUM`, alinhados em tempo de compilação com os tipos de `@qe/domain`. Listas que crescem com o código (`source.key`, regra de junção, tipo de proposta, motivo da publicação) ficam como `text` no banco e tipadas só no código (`packages/db/src/schema/vocab.ts`): acrescentar um valor não exige migração.
 
 ### 3.8 Medições: linha reta × rota, quando calcular, guardar e atualizar
 
@@ -987,7 +1000,7 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
   - `lastmod` = última mudança publicada que afeta o conteúdo visível;
   - só entram páginas indexáveis que passaram nos portões.
 - **robots.txt** por host. Não bloqueia `?f=`, para o `noindex` ser lido. Staging: `Disallow: /` + senha.
-- **Redirecionamentos**: tabela `redirect(host, from_path, to_path, code)`. Troca de slug gera 301 automático. Lido pelo middleware com cache.
+- **Redirecionamentos**: tabela `pub.redirect(publication_id, from_path, to_path, code)`, versionada como o resto de `pub.*` (caminhos relativos ao host do guia). Troca de slug gera 301 automático: a cada publicação o worker copia os redirects da versão anterior, acrescenta os das trocas de slug, encurta cadeias (a → b → c vira a → c) e descarta os que voltaram a ser página viva. Lido pelo middleware com cache.
 - **Hospedagem encerrada** (`status = closed`) → **410** com conteúdo útil: "Esta hospedagem encerrou as atividades" e as 5 publicadas mais próximas, com botão de reserva. Sem 301 para a região (o visitante não vê aviso nenhum e o Google trata como página inexistente). Fora do sitemap. O `proxy.ts` responde 410 para slugs encerrados, a partir da versão publicada.
 - **Encerramento automático com dois sinais independentes**:
   - anúncios **removidos** no Booking e no Airbnb (o anúncio deixou de existir, não falha de coleta);
@@ -1102,7 +1115,7 @@ PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destin
 - **Do portal para o guia**: o `distinct_id` vai como parâmetro no CTA, para a jornada continuar entre domínios.
 - **LGPD**: modo sem cookies até haver consentimento.
 - **Search Console**: uma propriedade por domínio.
-- `outbound_click` também é gravado em `outbound_click` no banco, com `click_id` UUID, hash do user agent e flag de bot. É a fonte dos relatórios para pousadas.
+- `outbound_click` também é gravado em `outbound_click` no banco, com `click_id` UUID, hash do user agent e flag de bot. É a fonte dos relatórios para pousadas. A tabela não tem chave estrangeira para `booking_link`: o clique continua valendo se o link for apagado ou movido numa junção.
 - **Mesmo id nos dois lados**: o evento no PostHog usa o `click_id` como `uuid`. Reenvio não duplica, e banco × PostHog casam clique a clique.
 
 **Métrica central: saídas humanas válidas por 100 visitas**, por destino, página e canal. Uma saída conta se:
@@ -1163,7 +1176,14 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 ### 5.10 Ambientes, CI e responsabilidades
 
 - **Ambientes**: Railway `staging` (Postgres e Redis próprios; importações reais de Tiradentes) e `production`. Preview da Vercel por PR → staging. Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate`.
-- **Usuários do banco** (ADR-0005): `qe_web` lê só `pub.*` e insere cliques; `qe_worker` escreve e publica; `qe_migrate` altera o schema; `qe_readonly` serve ao diagnóstico e ao validador.
+- **Usuários do banco** (ADR-0005): `qe_web` lê só `pub.*` e insere cliques; `qe_worker` escreve e publica; `qe_migrate` altera o schema; `qe_readonly` serve ao diagnóstico e ao validador. O `qe_migrate` é o dono do banco e não é superusuário. A migração cria `qe_web`, `qe_worker` e `qe_readonly` como papéis sem login, com as permissões.
+- **Provisionamento do banco**, uma vez por ambiente, antes da primeira migração:
+  1. Um superusuário (no Railway, o `postgres`) roda `packages/db/scripts/provision.sql`. O script instala o PostGIS, que só superusuário instala, e cria o `qe_migrate` como dono do banco, com permissão de criar papéis.
+  2. Define a senha do `qe_migrate` (`ALTER ROLE qe_migrate PASSWORD '…'`).
+  3. Roda as migrações como `qe_migrate`.
+  4. Como `qe_migrate`, libera o login dos demais: `ALTER ROLE <papel> LOGIN PASSWORD '…'`.
+
+  Os testes repetem esse caminho: rodam o mesmo script como superusuário e aplicam as migrações como `qe_migrate`. Uma migração que só funcione como superusuário quebra na CI.
 - **Build do web**: leva só MDX, `atributos.yaml` e `destino.yaml` (mais os JSON demo com `CATALOG_SOURCE=json`). Curadoria, evidências e `docs/` nunca entram. Rascunhos só pelo `@qe/catalog/diagnostics`, que o lint do web proíbe.
 - **Rede Vercel → Railway**: TLS, pool em modo transação, timeouts curtos, funções Node na região mais próxima do banco. Testar conexão fria e queda do banco no `/ir/`.
 - **Backup**: restauração testada em staging antes do lançamento.
@@ -1174,7 +1194,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 | PR | Checks |
 |---|---|
-| Código | typecheck, lint, testes unitários, testes de equivalência `CatalogReader` json × db, migração aplicada em banco efêmero |
+| Código | typecheck, lint, testes unitários, testes de equivalência `CatalogReader` json × db, migração aplicada em banco efêmero (PGlite: Postgres + PostGIS em memória), schema TypeScript sem diferença para as migrações |
 | Página (MDX) | schema zod do frontmatter; atributos, pontos e slugs citados existem; critérios avaliados contra a versão publicada do staging (`qe_readonly`) com `min_results`; links; axe + Lighthouse no preview; comentário com as URLs afetadas |
 | Curadoria (YAML) | schema zod; **evidência obrigatória** por fato; `verificado_em` presente; prévia do diff do sync (o que muda no banco); páginas que seriam revalidadas; listas que cairiam abaixo do mínimo |
 | Destino (`data/destinos`, `sites`) | schema; referências a atributos globais existentes; regras de tipos conhecidos; domínio declarado |
@@ -1303,7 +1323,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 **4. Registrar o clique de reserva**
 
 1. Na ficha, o botão "Ver no Booking" aponta para `/ir/lnk_7f3a…?p=ficha&pos=1`.
-2. O route handler busca o `booking_link` (status `ok`). Grava `outbound_click` com `click_id`, site, destino, hospedagem, canal `booking`, `page_type=property`, posição, `distinct_id`, hash do user agent e flag de bot.
+2. O route handler busca o `booking_link` (status `ok`). Grava `outbound_click` com `click_id`, site, destino, hospedagem, canal `booking`, `page_type=property`, posição, `distinct_id`, hash do user agent e flag de bot. Se a gravação falhar, o erro vai para o log e o visitante segue para a reserva do mesmo jeito.
 3. Dispara `outbound_click` no PostHog pelo servidor.
 4. Responde `302` para a URL do Booking. Hoje sem `aid`; com o afiliado aprovado, o link recebe `aid` e o `click_id` como label.
 5. Canais desligados (site oficial, motor de reservas) respondem 404 em `/ir/` (ADR-0028).

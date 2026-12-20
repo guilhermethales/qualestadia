@@ -10,6 +10,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `apps/backend` | NestJS (API + worker BullMQ). Chega na F1. | Guilherme |
 | `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. | Guilherme |
 | `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. | Guilherme |
+| `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. | Guilherme |
 | `packages/catalog` | `CatalogReader` (JSON na F0, banco na F1). | Guilherme |
 | `sites/` | Um registro por site: domínio, tema, navegação. | os dois |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
@@ -45,6 +46,8 @@ pnpm dev                      # http://localhost:3000 (portal) · http://tiraden
 pnpm validate                 # schemas, referências, mínimos — roda na CI
 pnpm typecheck && pnpm test   # tipos e testes de domínio
 pnpm --filter web build       # build de produção (com CATALOG_SOURCE=json, só fora de produção)
+pnpm --filter @qe/db db:generate  # nova migração a partir do schema (nunca edite uma migração já aplicada)
+pnpm --filter @qe/db db:up        # Postgres + PostGIS local em Docker (porta 5433)
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.
