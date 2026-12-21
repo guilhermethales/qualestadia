@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import type { AmenityMap } from "@qe/content";
-import { ensureDestination, resolveProperty, schema, type AnyDatabase } from "@qe/db";
+import { randomUUID } from "node:crypto";
+import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase } from "@qe/db";
 import { siteDomain, stripAccents, type PropertyKind } from "@qe/domain";
 import { POLICIES, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 import { recordFacts, recordSignals, listingRoomSlug } from "./facts";
@@ -166,7 +167,7 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
       }
 
       // 4. Registros.
-      const ctx: Ctx = { tx, destinationId, sourceId, runId, batch, now, log, bump, amenities: input.amenities, touched: new Set() };
+      const ctx: Ctx = { tx, destinationId, sourceId, runId, batch, now, log, bump, amenities: input.amenities, touched: new Set(), shared: {} };
       ctx.slugs = new Set(
         (await tx.select({ slug: schema.property.slug }).from(schema.property).where(eq(schema.property.destinationId, destinationId))).map((r) => r.slug),
       );
@@ -178,7 +179,13 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
             .where(and(eq(schema.externalRef.sourceId, sourceId), inArray(schema.externalRef.externalId, batch.records.map((r) => r.externalId))))
         ).map((r) => [r.externalId, r]),
       );
-      for (const rec of batch.records) await importRecord(ctx, rec, existing.get(rec.externalId));
+      // Registros em paralelo (são independentes); o relatório sai na ordem do lote.
+      const lines = await inWaves(batch.records, async (rec) => {
+        const own: string[] = [];
+        await importRecord({ ...ctx, log: (l) => own.push(l) }, rec, existing.get(rec.externalId));
+        return own;
+      });
+      for (const l of lines.flat()) log(l);
 
       // 5. Lista completa: ausência contada uma vez por revisão distinta da fonte.
       if (batch.mode === "full_list") {
@@ -205,7 +212,7 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
         .select({ id: schema.property.id })
         .from(schema.property)
         .where(and(inArray(schema.property.id, [...new Set([...ctx.touched, ...merged])].concat("00000000-0000-0000-0000-000000000000")), ne(schema.property.status, "merged")));
-      for (const p of active) await resolveProperty(tx, p.id, { now, bump });
+      await inWaves(active, (p) => resolveProperty(tx, p.id, { now, bump }));
       bump("properties_resolved", active.length);
 
       await tx
@@ -234,7 +241,8 @@ interface Ctx {
   amenities: AmenityMap;
   touched: Set<string>;
   slugs?: Set<string>;
-  domains?: Map<string, string>;
+  /** Compartilhado entre os registros do lote (cada um recebe uma cópia do contexto). */
+  shared: { domains?: Promise<Map<string, string>> };
 }
 
 function uniqueSlug(ctx: Ctx, name: string): string {
@@ -302,20 +310,23 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
 }
 
 /** Domínio do site → hospedagem ativa do destino que o cita (a primeira criada). */
-async function domainOwners(ctx: Ctx): Promise<Map<string, string>> {
-  if (ctx.domains) return ctx.domains;
-  const rows = await ctx.tx
-    .select({ propertyId: schema.externalRef.propertyId, website: sql<string | null>`${schema.externalRef.signals}->>'website'` })
-    .from(schema.externalRef)
-    .innerJoin(schema.property, eq(schema.property.id, schema.externalRef.propertyId))
-    .where(and(eq(schema.property.destinationId, ctx.destinationId), ne(schema.property.status, "merged")))
-    .orderBy(schema.property.createdAt);
-  ctx.domains = new Map();
-  for (const r of rows) {
-    const d = siteDomain(r.website);
-    if (d && !ctx.domains.has(d)) ctx.domains.set(d, r.propertyId!);
-  }
-  return ctx.domains;
+function domainOwners(ctx: Ctx): Promise<Map<string, string>> {
+  // Uma consulta por lote, mesmo com os registros em paralelo.
+  ctx.shared.domains ??= (async () => {
+    const rows = await ctx.tx
+      .select({ propertyId: schema.externalRef.propertyId, website: sql<string | null>`${schema.externalRef.signals}->>'website'` })
+      .from(schema.externalRef)
+      .innerJoin(schema.property, eq(schema.property.id, schema.externalRef.propertyId))
+      .where(and(eq(schema.property.destinationId, ctx.destinationId), ne(schema.property.status, "merged")))
+      .orderBy(schema.property.createdAt);
+    const domains = new Map<string, string>();
+    for (const r of rows) {
+      const d = siteDomain(r.website);
+      if (d && !domains.has(d)) domains.set(d, r.propertyId!);
+    }
+    return domains;
+  })();
+  return ctx.shared.domains;
 }
 
 const stripUndefined = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
@@ -336,8 +347,11 @@ async function writeClaims(ctx: Ctx, rec: ExternalRecord, refId: string, propert
     .where(and(eq(c.sourceId, ctx.sourceId), eq(c.externalRefId, refId), isNull(c.validTo)));
   const byKey = new Map(current.map((x) => [`${x.subjectType}/${x.fieldKey}`, x]));
   let changed = false;
-  let evidenceId: string | null = null;
-  const close = (id: string) => tx.update(c).set({ validTo: now }).where(eq(c.id, id));
+  // Duas fases, cada uma numa ida só: encerra as vigentes que mudam e cria a evidência; depois
+  // grava as novas (a vigente precisa estar encerrada antes: uma por sujeito, campo e vínculo).
+  const closes: string[] = [];
+  const inserts: (typeof c.$inferInsert)[] = [];
+  const evidenceId = randomUUID();
 
   for (const f of facts) {
     const subjectType = f.subject === "room" ? "room_type" : "property";
@@ -350,19 +364,8 @@ async function writeClaims(ctx: Ctx, rec: ExternalRecord, refId: string, propert
     // Parcial só acrescenta o que não se sabia (a leitura é antiga ou faltou).
     if (rec.partial && cur) continue;
     // Cada revisão nova registra a observação, mesmo com valor igual (§4.5): a anterior é encerrada.
-    if (cur) await close(cur.id);
-    if (!evidenceId)
-      [{ id: evidenceId }] = (await tx
-        .insert(schema.evidence)
-        .values({
-          kind: EVIDENCE_KIND[batch.source],
-          url: rec.url ?? null,
-          observedAt: new Date(rec.fetchedAt),
-          recordedBy: `${batch.source}:${batch.revision}`,
-          createdAt: now,
-        })
-        .returning({ id: schema.evidence.id })) as [{ id: string }];
-    await tx.insert(c).values({
+    if (cur) closes.push(cur.id);
+    inserts.push({
       subjectType,
       subjectId,
       fieldKey: f.fieldKey,
@@ -385,9 +388,23 @@ async function writeClaims(ctx: Ctx, rec: ExternalRecord, refId: string, propert
   // Campo que sumiu do registro: a observação daquela fonte se encerra (nunca vira "não").
   if (!rec.partial)
     for (const r of byKey.values()) {
-      await close(r.id);
+      closes.push(r.id);
       changed = true;
       ctx.bump("claims_closed");
     }
+  await Promise.all([
+    closes.length ? tx.update(c).set({ validTo: now }).where(inArray(c.id, closes)) : null,
+    inserts.length
+      ? tx.insert(schema.evidence).values({
+          id: evidenceId,
+          kind: EVIDENCE_KIND[batch.source],
+          url: rec.url ?? null,
+          observedAt: new Date(rec.fetchedAt),
+          recordedBy: `${batch.source}:${batch.revision}`,
+          createdAt: now,
+        })
+      : null,
+  ]);
+  if (inserts.length) await tx.insert(c).values(inserts);
   return changed;
 }

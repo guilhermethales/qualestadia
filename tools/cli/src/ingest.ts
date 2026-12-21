@@ -19,7 +19,8 @@ const cacheDir = (destination: string) => process.env.QE_SOURCE_CACHE ?? path.jo
 function database() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("import exige DATABASE_URL (usuário qe_worker).");
-  return createDb(url, { max: 1 });
+  // Conexão direta, sem PgBouncer: prepared statements ligados (pipelining; ver createDb).
+  return createDb(url, { max: 1, prepare: true });
 }
 
 function printReport(label: string, r: ImportReport, dryRun = false) {
@@ -114,7 +115,7 @@ export async function promoteCommand(args: string[]) {
       mode: adapter === "cadastur" || adapter === "overture" ? "full_list" : "discovery",
       collectedAt: run.revision,
       complete: true,
-      meter: { source: adapter, requests: 0, failures: 0, blocks: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
+      meter: { source: adapter, requests: 0, failures: 0, blocks: 0, gone: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
       records: raw.map((r) => r.payload as unknown as ExternalRecord),
       notes: [],
     };

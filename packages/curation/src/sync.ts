@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
-import { ensureDestination, resolveProperty, schema, type AnyDatabase } from "@qe/db";
+import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase } from "@qe/db";
 import type { CurationRecord } from "@qe/content";
 import type { AttributeDefinition, Criterion, SortSpec } from "@qe/domain";
 import { pruneEnumValues, syncAttributeCatalog } from "./attributes";
@@ -134,8 +134,8 @@ export async function syncCuration(db: AnyDatabase, input: CurationSyncInput): P
       const subjects = await ensureSubjects(ctx, input.records);
       const desired = buildDesired(input.records, subjects, now);
       const touched = await writeClaims(ctx, desired);
-      for (const propertyId of new Set([...subjects.values()].map((s) => s.propertyId).concat(touched)))
-        await resolveProperty(tx, propertyId, { now, bump });
+      const toResolve = [...new Set([...subjects.values()].map((s) => s.propertyId).concat(touched))];
+      await inWaves(toResolve, (propertyId) => resolveProperty(tx, propertyId, { now, bump }));
       // Depois da resolução: um valor de enum só sai do catálogo quando nada mais o usa.
       await pruneEnumValues(tx, input.attributes, attrIds, log);
 

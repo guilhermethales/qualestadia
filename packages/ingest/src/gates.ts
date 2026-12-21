@@ -27,6 +27,8 @@ export function batchCounts(batch: SourceBatch): Record<string, number> {
   for (const [k, has] of Object.entries(TRACKED)) counts[`filled_${k}`] = batch.records.filter(has).length;
   counts.requests = batch.meter.requests;
   counts.failures = batch.meter.failures;
+  // Alvo que não existe mais (ex.: site oficial fora do ar) não é falha: fica só registrado.
+  if (batch.meter.gone) counts.gone = batch.meter.gone;
   return counts;
 }
 

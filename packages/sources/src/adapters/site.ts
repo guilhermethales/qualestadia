@@ -17,6 +17,8 @@ export interface SiteProbe {
   status?: number;
   finalUrl?: string;
   error?: string;
+  /** O site não existe mais (sem DNS, endereço inválido): não adianta tentar por http. */
+  gone?: boolean;
   jsonLdTypes: string[];
   hasLodgingJsonLd: boolean;
   imageCount: number;
@@ -72,8 +74,19 @@ export function readSite(html: string) {
 async function probe(url: string, meter: Meter): Promise<SiteProbe> {
   const bare = url.replace(/^https?:\/\//i, "");
   const first = await probeOnce(`https://${bare}`, meter, false);
-  if (first.ok || first.status) return first;
+  if (first.ok || first.status || first.gone) return first;
   return probeOnce(`http://${bare}`, meter, true);
+}
+
+/**
+ * Site que não existe mais (domínio sem DNS, 404/410, endereço inválido no cadastro) é resultado
+ * sobre o site, não falha da coleta: não conta no portão de taxa de erro. Timeout, bloqueio e erro
+ * do servidor contam.
+ */
+export function siteGone(p: { status?: number; errorCode?: string; error?: string }): boolean {
+  if (p.status === 404 || p.status === 410) return true;
+  if (p.errorCode === "ENOTFOUND") return true;
+  return /cannot be constructed from a URL|Invalid URL/i.test(p.error ?? "");
 }
 
 async function probeOnce(target: string, meter: Meter, lastTry: boolean): Promise<SiteProbe> {
@@ -84,13 +97,22 @@ async function probeOnce(target: string, meter: Meter, lastTry: boolean): Promis
       signal: AbortSignal.timeout(20000),
     });
     const html = await res.text();
-    if (!res.ok) meter.fail(`${res.status} ${target}`);
-    else meter.ok(html.length);
+    if (res.ok) meter.ok(html.length);
+    else if (siteGone({ status: res.status })) meter.targetGone(`${res.status} ${target}`);
+    else meter.fail(`${res.status} ${target}`);
     return { url: target, ok: res.ok, status: res.status, finalUrl: res.url, ...readSite(html) };
   } catch (e) {
-    if (lastTry) meter.fail(`${(e as Error).message} ${target}`);
+    const err = e as Error & { cause?: { code?: string } };
+    const failure = { errorCode: err.cause?.code, error: err.message };
+    // Domínio sem DNS não muda com http: não tenta de novo.
+    const gone = siteGone(failure);
+    if (lastTry || gone) {
+      const reason = `${err.cause?.code ?? err.message} ${target}`;
+      if (gone) meter.targetGone(reason);
+      else meter.fail(reason);
+    }
     return {
-      url: target, ok: false, error: (e as Error).message, jsonLdTypes: [], hasLodgingJsonLd: false,
+      url: target, ok: false, error: err.cause?.code ?? err.message, gone, jsonLdTypes: [], hasLodgingJsonLd: false,
       imageCount: 0, bookingLinks: [], airbnbLinks: [], hasWhatsapp: false, bytes: 0,
     };
   }

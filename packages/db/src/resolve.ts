@@ -21,32 +21,36 @@ export async function resolveProperty(
 ): Promise<void> {
   const { now } = opts;
   const bump = opts.bump ?? (() => {});
-  const rooms = await tx.select().from(schema.roomType).where(eq(schema.roomType.propertyId, propertyId));
-  const roomIds = rooms.map((r) => r.id);
   const c = schema.claim;
-  const claims = await tx
-    .select({
-      id: c.id,
-      subjectType: c.subjectType,
-      subjectId: c.subjectId,
-      fieldKey: c.fieldKey,
-      value: c.value,
-      observedAt: c.observedAt,
-      externalRefId: c.externalRefId,
-      sourceKey: schema.source.key,
-    })
-    .from(c)
-    .innerJoin(schema.source, eq(schema.source.id, c.sourceId))
-    .where(
-      and(
-        isNull(c.validTo),
-        eq(c.decision, "accepted"),
-        or(
-          and(eq(c.subjectType, "property"), eq(c.subjectId, propertyId)),
-          roomIds.length ? and(eq(c.subjectType, "room_type"), inArray(c.subjectId, roomIds)) : undefined,
+  // Quartos e observações vigentes numa ida só (as consultas concorrentes vão juntas pela conexão).
+  const roomsOfProperty = tx.select({ id: schema.roomType.id }).from(schema.roomType).where(eq(schema.roomType.propertyId, propertyId));
+  const [rooms, claims] = await Promise.all([
+    tx.select().from(schema.roomType).where(eq(schema.roomType.propertyId, propertyId)),
+    tx
+      .select({
+        id: c.id,
+        subjectType: c.subjectType,
+        subjectId: c.subjectId,
+        fieldKey: c.fieldKey,
+        value: c.value,
+        observedAt: c.observedAt,
+        externalRefId: c.externalRefId,
+        sourceKey: schema.source.key,
+      })
+      .from(c)
+      .innerJoin(schema.source, eq(schema.source.id, c.sourceId))
+      .where(
+        and(
+          isNull(c.validTo),
+          eq(c.decision, "accepted"),
+          or(
+            and(eq(c.subjectType, "property"), eq(c.subjectId, propertyId)),
+            and(eq(c.subjectType, "room_type"), inArray(c.subjectId, roomsOfProperty)),
+          ),
         ),
       ),
-    );
+  ]);
+  const roomIds = rooms.map((r) => r.id);
   const groups = new Map<string, typeof claims>();
   for (const cl of claims) {
     const k = `${cl.subjectId}/${cl.fieldKey}`;
@@ -62,44 +66,53 @@ export async function resolveProperty(
   const summary = winner(propertyId, "core:summary");
   const cnpj = winner(propertyId, "core:cnpj");
   const l = val<{ lat: number; lng: number; precision: "entrance" | "rooftop" | "listing" | "approx" }>(loc);
-  await tx
-    .update(schema.property)
-    .set({
-      ...(name ? { name: val<{ name: string }>(name)!.name, nameClaimId: name.id } : {}),
-      ...(kind ? { kind: val<{ kind: "pousada" }>(kind)!.kind } : {}),
-      location: l ? { lat: l.lat, lng: l.lng } : null,
-      locationPrecision: l?.precision ?? "unknown",
-      locationClaimId: loc?.id ?? null,
-      summary: val<{ text: string }>(summary)?.text ?? null,
-      cnpj: val<{ cnpj: string }>(cnpj)?.cnpj ?? null,
-      updatedAt: now,
-    })
-    .where(eq(schema.property.id, propertyId));
-
-  // Quartos: sem vencedora, a categoria sai (fica guardada com removed_at).
-  for (const r of rooms) {
-    const w = val<{ name: string; capacityAdults?: number; beds?: string; access?: string }>(winner(r.id, "room"));
-    await tx
-      .update(schema.roomType)
-      .set(
-        w
-          ? { name: w.name, capacityAdults: w.capacityAdults ?? null, beds: w.beds ?? null, access: w.access ?? null, removedAt: null, updatedAt: now }
-          : { removedAt: r.removedAt ?? now, updatedAt: now },
-      )
-      .where(eq(schema.roomType.id, r.id));
-  }
+  const av = schema.attributeValue;
+  const bl = schema.bookingLink;
+  const attrKeys = [...new Set(claims.filter((x) => x.fieldKey.startsWith("attr:")).map((x) => x.fieldKey.slice(5)))];
+  const [defs, existing, links] = await Promise.all([
+    attrKeys.length
+      ? tx
+          .select({ id: schema.attributeDefinition.id, key: schema.attributeDefinition.key, valueType: schema.attributeDefinition.valueType })
+          .from(schema.attributeDefinition)
+          .where(inArray(schema.attributeDefinition.key, attrKeys))
+      : Promise.resolve([]),
+    tx
+      .select({ id: av.id, attributeId: av.attributeId, propertyId: av.propertyId, roomTypeId: av.roomTypeId, key: schema.attributeDefinition.key })
+      .from(av)
+      .innerJoin(schema.attributeDefinition, eq(schema.attributeDefinition.id, av.attributeId))
+      .where(or(eq(av.propertyId, propertyId), roomIds.length ? inArray(av.roomTypeId, roomIds) : undefined)),
+    tx.select().from(bl).where(eq(bl.propertyId, propertyId)),
+    tx
+      .update(schema.property)
+      .set({
+        ...(name ? { name: val<{ name: string }>(name)!.name, nameClaimId: name.id } : {}),
+        ...(kind ? { kind: val<{ kind: "pousada" }>(kind)!.kind } : {}),
+        location: l ? { lat: l.lat, lng: l.lng } : null,
+        locationPrecision: l?.precision ?? "unknown",
+        locationClaimId: loc?.id ?? null,
+        summary: val<{ text: string }>(summary)?.text ?? null,
+        cnpj: val<{ cnpj: string }>(cnpj)?.cnpj ?? null,
+        updatedAt: now,
+      })
+      .where(eq(schema.property.id, propertyId)),
+    // Quartos: sem vencedora, a categoria sai (fica guardada com removed_at).
+    ...rooms.map((r) => {
+      const w = val<{ name: string; capacityAdults?: number; beds?: string; access?: string }>(winner(r.id, "room"));
+      return tx
+        .update(schema.roomType)
+        .set(
+          w
+            ? { name: w.name, capacityAdults: w.capacityAdults ?? null, beds: w.beds ?? null, access: w.access ?? null, removedAt: null, updatedAt: now }
+            : { removedAt: r.removedAt ?? now, updatedAt: now },
+        )
+        .where(eq(schema.roomType.id, r.id));
+    }),
+  ]);
 
   // Atributos da hospedagem e dos quartos: uma linha por (atributo, sujeito) com vencedora.
-  const attrKeys = [...new Set(claims.filter((x) => x.fieldKey.startsWith("attr:")).map((x) => x.fieldKey.slice(5)))];
-  const defs = attrKeys.length
-    ? await tx
-        .select({ id: schema.attributeDefinition.id, key: schema.attributeDefinition.key, valueType: schema.attributeDefinition.valueType })
-        .from(schema.attributeDefinition)
-        .where(inArray(schema.attributeDefinition.key, attrKeys))
-    : [];
   const defsByKey = new Map(defs.map((d) => [d.key, d]));
-  const av = schema.attributeValue;
   const kept = new Set<string>();
+  const writes: Promise<unknown>[] = [];
   for (const [k, list] of groups) {
     const fieldKey = list[0]!.fieldKey;
     if (!fieldKey.startsWith("attr:")) continue;
@@ -117,27 +130,19 @@ export async function resolveProperty(
       claimId: w.id,
       updatedAt: now,
     };
-    const where = and(eq(av.attributeId, def.id), w.subjectType === "property" ? eq(av.propertyId, propertyId) : eq(av.roomTypeId, w.subjectId));
-    const [cur] = await tx.select({ id: av.id }).from(av).where(where);
-    if (cur) await tx.update(av).set(row).where(eq(av.id, cur.id));
-    else await tx.insert(av).values({ attributeId: def.id, ...subject, ...row });
+    const cur = existing.find((e) => e.attributeId === def.id && (w.subjectType === "property" ? e.propertyId === propertyId : e.roomTypeId === w.subjectId));
+    writes.push(cur ? tx.update(av).set(row).where(eq(av.id, cur.id)) : tx.insert(av).values({ attributeId: def.id, ...subject, ...row }));
     kept.add(k);
   }
-  const existing = await tx
-    .select({ id: av.id, propertyId: av.propertyId, roomTypeId: av.roomTypeId, key: schema.attributeDefinition.key })
-    .from(av)
-    .innerJoin(schema.attributeDefinition, eq(schema.attributeDefinition.id, av.attributeId))
-    .where(or(eq(av.propertyId, propertyId), roomIds.length ? inArray(av.roomTypeId, roomIds) : undefined));
   for (const e of existing) {
     if (!kept.has(`${e.propertyId ?? e.roomTypeId!}/attr:${e.key}`)) {
-      await tx.delete(av).where(eq(av.id, e.id));
+      writes.push(tx.delete(av).where(eq(av.id, e.id)));
       bump("attribute_values_removed");
     }
   }
+  await Promise.all(writes);
 
   // Links: um por (canal, quarto). Mantém o id quando só a URL muda (analytics e /ir/ usam o id).
-  const bl = schema.bookingLink;
-  const links = await tx.select().from(bl).where(eq(bl.propertyId, propertyId));
   const roomBySlug = new Map(rooms.map((r) => [r.slug, r.id]));
   const linkFields = [...groups.values()].filter((g) => g[0]!.fieldKey.startsWith("link:") && g[0]!.subjectType === "property");
   const keptLinks = new Set<string>();

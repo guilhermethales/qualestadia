@@ -27,50 +27,48 @@ type Moved = Record<"external_ref" | "claim" | "room_type" | "booking_link" | "m
 export async function mergeProperties(ctx: MatchContext, survivorId: string, absorbedId: string, rule: MatchRule, score: number | null): Promise<string> {
   const { tx, now } = ctx;
   const ids = <T extends { id: string }>(rows: T[]) => rows.map((r) => r.id);
+  // Tudo independente: vai junto numa ida só (consultas concorrentes na mesma conexão).
+  const [refs, claims, links, media, services, redirects, taken, absorbedRooms] = await Promise.all([
+    tx.update(schema.externalRef).set({ propertyId: survivorId }).where(eq(schema.externalRef.propertyId, absorbedId)).returning({ id: schema.externalRef.id }),
+    tx
+      .update(schema.claim)
+      .set({ subjectId: survivorId })
+      .where(and(eq(schema.claim.subjectType, "property"), eq(schema.claim.subjectId, absorbedId)))
+      .returning({ id: schema.claim.id }),
+    tx.update(schema.bookingLink).set({ propertyId: survivorId, updatedAt: now }).where(eq(schema.bookingLink.propertyId, absorbedId)).returning({ id: schema.bookingLink.id }),
+    tx.update(schema.mediaAsset).set({ propertyId: survivorId, updatedAt: now }).where(eq(schema.mediaAsset.propertyId, absorbedId)).returning({ id: schema.mediaAsset.id }),
+    tx
+      .update(schema.serviceOffering)
+      .set({ propertyId: survivorId, updatedAt: now })
+      .where(eq(schema.serviceOffering.propertyId, absorbedId))
+      .returning({ id: schema.serviceOffering.id }),
+    // Absorvidas antes pela que agora é absorvida passam a apontar para a sobrevivente.
+    tx.update(schema.property).set({ mergedIntoId: survivorId }).where(eq(schema.property.mergedIntoId, absorbedId)).returning({ id: schema.property.id }),
+    tx.select({ slug: schema.roomType.slug }).from(schema.roomType).where(eq(schema.roomType.propertyId, survivorId)),
+    tx.select().from(schema.roomType).where(eq(schema.roomType.propertyId, absorbedId)),
+    // Valores resolvidos da absorvida saem; a sobrevivente é resolvida de novo com tudo junto.
+    tx.delete(schema.attributeValue).where(eq(schema.attributeValue.propertyId, absorbedId)),
+    tx.update(schema.property).set({ status: "merged", mergedIntoId: survivorId, updatedAt: now }).where(eq(schema.property.id, absorbedId)),
+  ]);
   const moved: Moved = {
-    external_ref: ids(
-      await tx.update(schema.externalRef).set({ propertyId: survivorId }).where(eq(schema.externalRef.propertyId, absorbedId)).returning({ id: schema.externalRef.id }),
-    ),
-    claim: ids(
-      await tx
-        .update(schema.claim)
-        .set({ subjectId: survivorId })
-        .where(and(eq(schema.claim.subjectType, "property"), eq(schema.claim.subjectId, absorbedId)))
-        .returning({ id: schema.claim.id }),
-    ),
+    external_ref: ids(refs),
+    claim: ids(claims),
     room_type: [],
-    booking_link: [],
-    media_asset: [],
-    service_offering: [],
-    redirect: [],
+    booking_link: ids(links),
+    media_asset: ids(media),
+    service_offering: ids(services),
+    redirect: ids(redirects),
   };
   // Quartos: slug único por hospedagem; em colisão, o quarto que chega ganha sufixo.
-  const taken = new Set(
-    (await tx.select({ slug: schema.roomType.slug }).from(schema.roomType).where(eq(schema.roomType.propertyId, survivorId))).map((r) => r.slug),
-  );
-  for (const r of await tx.select().from(schema.roomType).where(eq(schema.roomType.propertyId, absorbedId))) {
+  const slugs = new Set(taken.map((r) => r.slug));
+  const roomMoves = absorbedRooms.map((r) => {
     let slug = r.slug;
-    for (let i = 2; taken.has(slug); i++) slug = `${r.slug}-${i}`;
-    taken.add(slug);
-    await tx.update(schema.roomType).set({ propertyId: survivorId, slug, updatedAt: now }).where(eq(schema.roomType.id, r.id));
+    for (let i = 2; slugs.has(slug); i++) slug = `${r.slug}-${i}`;
+    slugs.add(slug);
     moved.room_type.push(r.id);
-  }
-  moved.booking_link = ids(
-    await tx.update(schema.bookingLink).set({ propertyId: survivorId, updatedAt: now }).where(eq(schema.bookingLink.propertyId, absorbedId)).returning({ id: schema.bookingLink.id }),
-  );
-  moved.media_asset = ids(
-    await tx.update(schema.mediaAsset).set({ propertyId: survivorId, updatedAt: now }).where(eq(schema.mediaAsset.propertyId, absorbedId)).returning({ id: schema.mediaAsset.id }),
-  );
-  moved.service_offering = ids(
-    await tx.update(schema.serviceOffering).set({ propertyId: survivorId, updatedAt: now }).where(eq(schema.serviceOffering.propertyId, absorbedId)).returning({ id: schema.serviceOffering.id }),
-  );
-  // Absorvidas antes pela que agora é absorvida passam a apontar para a sobrevivente.
-  moved.redirect = ids(
-    await tx.update(schema.property).set({ mergedIntoId: survivorId }).where(eq(schema.property.mergedIntoId, absorbedId)).returning({ id: schema.property.id }),
-  );
-  // Valores resolvidos da absorvida saem; a sobrevivente é resolvida de novo com tudo junto.
-  await tx.delete(schema.attributeValue).where(eq(schema.attributeValue.propertyId, absorbedId));
-  await tx.update(schema.property).set({ status: "merged", mergedIntoId: survivorId, updatedAt: now }).where(eq(schema.property.id, absorbedId));
+    return tx.update(schema.roomType).set({ propertyId: survivorId, slug, updatedAt: now }).where(eq(schema.roomType.id, r.id));
+  });
+  await Promise.all(roomMoves);
   const [m] = await tx
     .insert(schema.propertyMerge)
     .values({ survivorId, absorbedId, rule, score: score === null ? null : String(score), moved, mergedAt: now })
@@ -265,31 +263,36 @@ export async function matchDestination(ctx: MatchContext): Promise<Set<string>> 
     ).map((r) => r.key),
   );
   const openKeys = new Set<string>();
+  const inserts: Promise<unknown[]>[] = [];
   for (const p of propose) {
     const pa = propOf.get(p.a)!;
     const pb = propOf.get(p.b)!;
     if (pa === pb) continue;
     const key = `merge:${pairKey(p.a, p.b)}`;
+    if (openKeys.has(key)) continue;
     openKeys.add(key);
     if (decided.has(key)) continue;
     const side = (ref: string) => {
       const r = info.get(ref)!;
       return { externalRefId: ref, source: r.source, externalId: r.externalId, name: r.signals?.name ?? null, propertyId: propOf.get(ref)! };
     };
-    const inserted = await tx
-      .insert(schema.proposal)
-      .values({
-        destinationId,
-        kind: "merge",
-        dedupeKey: key,
-        propertyId: pa,
-        payload: { rule: p.rule, score: p.score, distanceM: p.distanceM ?? null, a: side(p.a), b: side(p.b) },
-        createdAt: ctx.now,
-      })
-      .onConflictDoNothing()
-      .returning({ id: schema.proposal.id });
-    if (inserted.length) ctx.bump("proposals_opened");
+    inserts.push(
+      tx
+        .insert(schema.proposal)
+        .values({
+          destinationId,
+          kind: "merge",
+          dedupeKey: key,
+          propertyId: pa,
+          payload: { rule: p.rule, score: p.score, distanceM: p.distanceM ?? null, a: side(p.a), b: side(p.b) },
+          createdAt: ctx.now,
+        })
+        .onConflictDoNothing()
+        .returning({ id: schema.proposal.id }),
+    );
   }
+  const opened = (await Promise.all(inserts)).filter((r) => r.length).length;
+  if (opened) ctx.bump("proposals_opened", opened);
   // Proposta aberta cujo par já está na mesma hospedagem (ou deixou de parecer igual) é superada.
   const stale = await tx
     .update(schema.proposal)

@@ -511,7 +511,8 @@ async function curationSync(sha: string, only: string | undefined, dryRun: boole
   const { root, fullSha } = extractCommit(sha);
   const prevRoot = process.env.QE_REPO_ROOT;
   process.env.QE_REPO_ROOT = root;
-  const { db, client } = createDb(url, { max: 1 });
+  // Conexão direta, sem PgBouncer: prepared statements ligados (pipelining; ver createDb).
+  const { db, client } = createDb(url, { max: 1, prepare: true });
   try {
     const destinations = only ? [only] : listDestinationSlugs();
     const attributes = loadAttributeDefinitions();

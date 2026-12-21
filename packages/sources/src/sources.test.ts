@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { airbnbRecord, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
 import { bookingRecord, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
-import { readSite, siteRecord } from "./adapters/site";
+import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
 import { contentHash, isFresh, kindFrom, tidyName } from "./common";
 import { POLICIES, allowsField } from "./policies";
@@ -98,6 +98,17 @@ describe("Airbnb", () => {
 });
 
 describe("site oficial", () => {
+  it("site que não existe mais é resultado, não falha da coleta", () => {
+    expect(siteGone({ errorCode: "ENOTFOUND" })).toBe(true);
+    expect(siteGone({ status: 404 })).toBe(true);
+    expect(siteGone({ status: 410 })).toBe(true);
+    expect(siteGone({ error: "Request cannot be constructed from a URL that includes credentials: https://a:b@x" })).toBe(true);
+    expect(siteGone({ status: 503 })).toBe(false);
+    expect(siteGone({ status: 403 })).toBe(false);
+    expect(siteGone({ errorCode: "UND_ERR_CONNECT_TIMEOUT" })).toBe(false);
+    expect(siteGone({ errorCode: "ECONNREFUSED" })).toBe(false);
+  });
+
   it("lê JSON-LD e links para anúncios; o registro não carrega nome emprestado", () => {
     const html = `<script type="application/ld+json">{"@type":"Hotel"}</script><a href="https://www.booking.com/hotel/br/pousada-x.pt-br.html">B</a><a href="https://www.airbnb.com.br/rooms/987">A</a>`;
     const p = readSite(html);

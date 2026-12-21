@@ -19,6 +19,8 @@ export class Meter {
   requests = 0;
   failures = 0;
   blocks = 0;
+  /** Respostas sobre o alvo, não falhas da coleta (ex.: site oficial cujo domínio não existe mais). */
+  gone = 0;
   parseFailures = 0;
   bytes = 0;
   private readonly startedAt = Date.now();
@@ -38,6 +40,13 @@ export class Meter {
     if (this.errors.length < 30) this.errors.push(reason);
   }
 
+  /** O alvo não existe mais (domínio sem DNS, 404/410, endereço inválido). É resultado, não falha: não conta na taxa de erro. */
+  targetGone(reason: string) {
+    this.requests++;
+    this.gone++;
+    if (this.errors.length < 30) this.errors.push(`gone: ${reason}`);
+  }
+
   /** Erro no `catch` de um coletor. Falha de transporte (FetchError) já foi contada. */
   extractionFailed(context: string, e: unknown) {
     if (e instanceof FetchError) return;
@@ -51,6 +60,7 @@ export class Meter {
       requests: this.requests,
       failures: this.failures,
       blocks: this.blocks,
+      gone: this.gone,
       failureRate: this.requests ? +(this.failures / this.requests).toFixed(3) : 0,
       parseFailures: this.parseFailures,
       megabytes: +(this.bytes / 1e6).toFixed(2),

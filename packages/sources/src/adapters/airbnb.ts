@@ -224,7 +224,9 @@ export const airbnb: SourceAdapter = {
       done++;
       if (done % 20 === 0) {
         writeCache(ctx.cacheDir, "airbnb.details.json", details);
-        ctx.log?.(`  airbnb: ${Object.keys(details).length}/${inside.length} listings detailed`);
+        // O cache guarda também anúncios de coletas antigas: conta só os desta busca.
+        const ready = inside.filter((h) => isComplete(details[h.id]) && isFresh(details[h.id]!.fetchedAt, asOf)).length;
+        ctx.log?.(`  airbnb: ${ready}/${inside.length} listings detailed`);
       }
       await politePause(1500);
     }

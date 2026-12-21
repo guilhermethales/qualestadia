@@ -34,7 +34,7 @@ function batch(source: AdapterKey, records: ExternalRecord[], over: Partial<Sour
     mode: source === "cadastur" || source === "overture" ? "full_list" : "discovery",
     collectedAt: t.toISOString(),
     complete: true,
-    meter: { source, requests: 10, failures: 0, blocks: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
+    meter: { source, requests: 10, failures: 0, blocks: 0, gone: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
     records,
     notes: [],
     ...over,

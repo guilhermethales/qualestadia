@@ -3,7 +3,8 @@ import { getSite, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
 
 /**
  * Host → site (ADR-0004). Reescreve /x para /[site]/x.
- * - Staging/preview: senha (SITE_PASSWORD) e X-Robots-Tag: noindex em tudo.
+ * - Staging/preview: senha (SITE_PASSWORD) e X-Robots-Tag: noindex em tudo. No `next dev`, localhost
+ *   dispensa a senha (o túnel do ngrok não).
  * - Previews da Vercel (*.vercel.app) não têm host próprio por guia: use ?__site=<slug> (fica em cookie).
  * - Combinações de filtro (?f= / ?ate=) recebem noindex,follow (ADR-0020).
  */
@@ -21,9 +22,20 @@ function unauthorized() {
   });
 }
 
-function checkPassword(req: NextRequest): boolean {
+/**
+ * Acesso local no `next dev` (localhost, *.localhost, 127.0.0.1) dispensa a senha. Pelo túnel
+ * (ngrok) o host visto é o do túnel (no Host ou, com reescrita, no x-forwarded-host): a senha
+ * continua valendo.
+ */
+function isLocalDev(req: NextRequest, e: QeEnv): boolean {
+  if (e !== "development") return false;
+  const hostname = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").toLowerCase().replace(/:\d+$/, "");
+  return hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1";
+}
+
+function checkPassword(req: NextRequest, e: QeEnv): boolean {
   const password = process.env.SITE_PASSWORD;
-  if (!password) return true;
+  if (!password || isLocalDev(req, e)) return true;
   const auth = req.headers.get("authorization");
   if (!auth?.startsWith("Basic ")) return false;
   const [, pass] = atob(auth.slice(6)).split(":");
@@ -34,7 +46,7 @@ export function proxy(req: NextRequest) {
   const e = env();
   const url = req.nextUrl;
 
-  if (e !== "production" && !checkPassword(req)) return unauthorized();
+  if (e !== "production" && !checkPassword(req, e)) return unauthorized();
 
   // Override de site para previews e desenvolvimento.
   const override = url.searchParams.get("__site");
