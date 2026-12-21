@@ -77,6 +77,7 @@
   ],
   "properties": [
     {
+      "id": "8cd227ea-99f1-51ed-8840-46dcc74fa5f6",
       "slug": "pousada-sobrado-das-forras",
       "name": "Pousada Sobrado das Forras",
       "kind": "pousada",
@@ -281,14 +282,14 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_sobrado_das_forras_booking",
+          "id": "fa0941be-6fd3-56d7-ae22-65033354103e",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-sobrado-das-forras",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_sobrado_das_forras_official_site",
+          "id": "732d888c-fb7a-5279-a98d-b30c62cb48bc",
           "channel": "official_site",
           "url": "https://example.com/demo/site/pousada-sobrado-das-forras",
           "verifiedAt": "2026-12-10",
@@ -326,6 +327,7 @@
       "editorialNote": "Para quem quer sair do jantar e chegar em 2 minutos. Barulho de praça nos fins de semana."
     },
     {
+      "id": "fcb2db4a-48b0-50a6-b16d-52ee17c94662",
       "slug": "pousada-beco-do-ouro",
       "name": "Pousada Beco do Ouro",
       "kind": "pousada",
@@ -499,7 +501,7 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_beco_do_ouro_booking",
+          "id": "ee78921d-8925-5a13-816a-e107ad3e4aba",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-beco-do-ouro",
           "verifiedAt": "2026-12-10",
@@ -535,6 +537,7 @@
       "updatedAt": "2026-12-10"
     },
     {
+      "id": "b17b20fc-5a98-521f-af22-b8f80fd67276",
       "slug": "pousada-pedra-do-chafariz",
       "name": "Pousada Pedra do Chafariz",
       "kind": "pousada",
@@ -713,14 +716,14 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_pedra_do_chafariz_booking",
+          "id": "d9fb53fe-fec6-5cd7-a4bd-f983e7fe536a",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-pedra-do-chafariz",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_pedra_do_chafariz_official_site",
+          "id": "c1415db4-a602-5d6b-b1ca-fdc9eb9c5aee",
           "channel": "official_site",
           "url": "https://example.com/demo/site/pousada-pedra-do-chafariz",
           "verifiedAt": "2026-12-10",
@@ -757,6 +760,7 @@
       "updatedAt": "2026-12-10"
     },
     {
+      "id": "7864334b-2151-56ff-bf3c-8006c18a89c1",
       "slug": "pousada-quintal-da-serra",
       "name": "Pousada Quintal da Serra",
       "kind": "pousada",
@@ -968,21 +972,21 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_quintal_da_serra_booking",
+          "id": "a6cb8707-1b68-5e08-a113-4967c1e0705f",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-quintal-da-serra",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_quintal_da_serra_airbnb",
+          "id": "2607106c-7855-5779-ac3a-df8d60ce959c",
           "channel": "airbnb",
           "url": "https://example.com/demo/airbnb/pousada-quintal-da-serra",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_quintal_da_serra_official_site",
+          "id": "2066de45-87de-53f8-bed3-08f44b723bc8",
           "channel": "official_site",
           "url": "https://example.com/demo/site/pousada-quintal-da-serra",
           "verifiedAt": "2026-12-10",
@@ -1028,6 +1032,7 @@
       "editorialNote": "Boa escolha para quem vai de carro e quer deixar o carro na pousada. Na volta do Largo há uma subida leve de cerca de 200 m."
     },
     {
+      "id": "afad601d-f5b7-535f-8aec-b6fdcf1e9543",
       "slug": "pousada-casarao-ouro-velho",
       "name": "Pousada Casarão Ouro Velho",
       "kind": "pousada",
@@ -1215,14 +1220,14 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_casarao_ouro_velho_booking",
+          "id": "6c579e89-1aa7-5dd4-82ba-a4acc3547659",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-casarao-ouro-velho",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_casarao_ouro_velho_booking_engine",
+          "id": "e4a8db52-272c-5619-a774-31b6bac41b9a",
           "channel": "booking_engine",
           "url": "https://example.com/demo/reservas/pousada-casarao-ouro-velho",
           "verifiedAt": "2026-12-10",
@@ -1260,6 +1265,7 @@
       "sponsored": true
     },
     {
+      "id": "f522ec98-a3a8-54a2-be8e-6562e08864f7",
       "slug": "pousada-recanto-santo-antonio",
       "name": "Pousada Recanto Santo Antônio",
       "kind": "pousada",
@@ -1435,14 +1441,14 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_recanto_santo_antonio_booking",
+          "id": "ff9f1575-bb40-52cf-a57e-53f4d1048f5c",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-recanto-santo-antonio",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_recanto_santo_antonio_official_site",
+          "id": "2c3d3077-1fa1-588b-a454-ecf76dd2c989",
           "channel": "official_site",
           "url": "https://example.com/demo/site/pousada-recanto-santo-antonio",
           "verifiedAt": "2026-12-10",
@@ -1479,6 +1485,7 @@
       "updatedAt": "2026-12-10"
     },
     {
+      "id": "b95bbd18-75d4-5a0f-9108-259b1fe7a83d",
       "slug": "pousada-varanda-do-rio",
       "name": "Pousada Varanda do Rio",
       "kind": "pousada",
@@ -1673,21 +1680,21 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_varanda_do_rio_booking",
+          "id": "6c1c7c3e-c9a3-5cb4-9e38-8df14db54e4e",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-varanda-do-rio",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_varanda_do_rio_airbnb",
+          "id": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
           "channel": "airbnb",
           "url": "https://example.com/demo/airbnb/pousada-varanda-do-rio",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_varanda_do_rio_airbnb_chale",
+          "id": "d4d60636-2599-542e-ba60-660d1fd0ee19",
           "channel": "airbnb",
           "url": "https://example.com/demo/airbnb/pousada-varanda-do-rio/chale-rio",
           "roomType": "chale-rio",
@@ -1724,6 +1731,7 @@
       "updatedAt": "2026-12-10"
     },
     {
+      "id": "daa9cbef-2b46-53cc-b1c5-d95c81dc7398",
       "slug": "pousada-ladeira-do-sol",
       "name": "Pousada Ladeira do Sol",
       "kind": "pousada",

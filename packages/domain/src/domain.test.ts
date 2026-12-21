@@ -30,6 +30,7 @@ import {
 } from "./index";
 
 const base: Property = {
+  id: "00000000-0000-4000-8000-000000000001",
   slug: "p",
   name: "P",
   kind: "pousada",

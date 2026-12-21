@@ -4,7 +4,7 @@ import { site as siteParam } from "next/root-params";
 import { sites } from "@qe/sites";
 import { AnalyticsInit } from "@/components/analytics";
 import { DemoBanner, SiteFooter, SiteHeader } from "@/components/layout";
-import { getBundle } from "@/lib/data";
+import { findBundle } from "@/lib/data";
 import { qeEnv } from "@/lib/env";
 import { originOf, requireSite } from "@/lib/site";
 import "../globals.css";
@@ -29,7 +29,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SiteLayout({ children }: LayoutProps<"/[site]">) {
   const site = requireSite(await siteParam());
-  const bundle = site.kind === "guide" ? await getBundle(site.destination) : undefined;
+  // Guia sem versão publicada: o layout renderiza e a página responde 404 (getBundle).
+  const bundle = site.kind === "guide" ? await findBundle(site.destination) : null;
   const showDemo = qeEnv() !== "production" || !!bundle?.isDemo;
   const t = site.theme;
   const vars = {

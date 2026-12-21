@@ -1,12 +1,19 @@
 /**
  * CLI do monorepo.
- *   pnpm qe validate                 valida data/, content/ e templates/ (rodado na CI)
+ *   pnpm qe validate                 valida data/, content/ e templates/ (rodado na CI). Com
+ *                                    CATALOG_SOURCE=db, confere o conteúdo contra a versão publicada
+ *                                    no banco de DATABASE_URL, não contra os JSON fictícios
  *   pnpm qe demo:generate <destino>  gera volume extra fictício (data/demo/<destino>.generated.json)
+ *   pnpm qe demo:load [destino]      publica o catálogo fictício no banco de DATABASE_URL (só local);
+ *                                    sem destino, publica todos
  */
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import { parse as parseYaml } from "yaml";
+import { catalogSource, DbCatalogReader } from "@qe/catalog";
+import { createDb, publishDemoCatalog } from "@qe/db";
 import {
   allMdxFiles,
   ContentError,
@@ -40,7 +47,9 @@ import {
   type AttributeMap,
   type DestinationCatalog,
   type DestinationConfig,
+  type Place,
   type Property,
+  type Region,
 } from "@qe/domain";
 
 const errors: string[] = [];
@@ -79,11 +88,52 @@ function checkAttributes(
   }
 }
 
-function validateDestination(slug: string, defs: Map<string, AttributeDefinition>) {
+/**
+ * O que o site vai exibir de um destino: regiões, lugares e hospedagens publicadas. No modo JSON,
+ * vem do catálogo fictício; no modo banco, da versão no ar (ADR-0025: o conteúdo é conferido contra
+ * a versão publicada do ambiente-alvo).
+ */
+interface PublishedView {
+  /** Onde os dados estão, para as mensagens. */
+  where: string;
+  isDemo: boolean;
+  regions: Region[];
+  places: Place[];
+  /** Todas as publicadas, inclusive sem link válido agora. */
+  properties: Property[];
+}
+
+type ViewLoader = (slug: string, config: DestinationConfig | undefined) => Promise<PublishedView | null | undefined>;
+
+/** Modo JSON: o catálogo fictício também é conferido por inteiro (rascunhos, portão, ids). */
+function jsonViews(defs: Map<string, AttributeDefinition>): ViewLoader {
+  return async (slug, config) => {
+    const where = path.relative(repoRoot(), demoCatalogPath(slug));
+    const catalog = attempt(where, () => loadDemoCatalog(slug));
+    if (!catalog) return undefined;
+    if (config) validateCatalog(slug, config, catalog, defs);
+    return { where, ...catalog, properties: catalog.properties.filter((p) => p.status === "published") };
+  };
+}
+
+/** Modo banco: versão no ar de DATABASE_URL. Os documentos já foram conferidos no `publish`. */
+function dbViews(reader: DbCatalogReader): ViewLoader {
+  return async (slug) => {
+    const where = `banco › ${slug} (versão no ar)`;
+    const bundle = await reader.destination(slug);
+    if (!bundle) {
+      warn(where, "sem versão publicada: o guia fica fora do ar e o conteúdo dele não foi conferido");
+      return null;
+    }
+    return { where, isDemo: bundle.isDemo, regions: bundle.regions, places: bundle.places, properties: await reader.allPublished(slug) };
+  };
+}
+
+async function validateDestination(slug: string, defs: Map<string, AttributeDefinition>, load: ViewLoader) {
   const where = `data/destinos/${slug}/destino.yaml`;
   const config = attempt(where, () => loadDestinationConfig(slug));
-  const catalog = attempt(path.relative(repoRoot(), demoCatalogPath(slug)), () => loadDemoCatalog(slug));
-  if (!config) return;
+  const view = await load(slug, config);
+  if (!config) return view;
 
   for (const f of config.filters) {
     const d = defs.get(f.key);
@@ -97,30 +147,34 @@ function validateDestination(slug: string, defs: Map<string, AttributeDefinition
   for (const r of config.rules)
     for (const c of r.conditions) if (!defs.has(c.attribute)) err(where, `regra "${r.key}" usa atributo desconhecido "${c.attribute}"`);
 
-  if (!catalog) return;
-  validateCatalog(slug, config, catalog, defs);
-  validateContent(slug, config, catalog);
+  if (!view) return view;
+  if (isProduction && view.isDemo) err(view.where, "dados fictícios não podem ser usados em produção");
+  const places = new Set(view.places.map((p) => p.slug));
+  for (const a of config.anchors) if (!places.has(a)) err(where, `âncora "${a}" não existe nos lugares`);
+  for (const w of config.walkFilters) if (!places.has(w.anchor)) err(where, `filtro de tempo usa âncora inexistente "${w.anchor}"`);
+  validateContent(slug, config, view);
+  return view;
 }
 
 function validateCatalog(slug: string, config: DestinationConfig, catalog: DestinationCatalog, defs: Map<string, AttributeDefinition>) {
   const where = `data/demo/${slug}.json`;
-  if (isProduction && catalog.isDemo) err(where, "catálogo fictício não pode ser usado em produção");
   const places = new Set(catalog.places.map((p) => p.slug));
   const regions = new Set(catalog.regions.map((r) => r.slug));
   const ruleKeys = new Set(config.rules.map((r) => r.key));
-  for (const a of config.anchors) if (!places.has(a)) err(`data/destinos/${slug}/destino.yaml`, `âncora "${a}" não existe nos lugares`);
-  for (const w of config.walkFilters) if (!places.has(w.anchor)) err(`data/destinos/${slug}/destino.yaml`, `filtro de tempo usa âncora inexistente "${w.anchor}"`);
   for (const pl of catalog.places) {
     checkAttributes(`${where} › lugar ${pl.slug}`, pl.attributes, ["place"], defs);
     if (pl.isAnchor && pl.precision === "approx") err(`${where} › lugar ${pl.slug}`, "âncora com coordenada aproximada");
   }
 
   const slugs = new Set<string>();
+  const propertyIds = new Set<string>();
   const linkIds = new Set<string>();
   for (const p of catalog.properties) {
     const w = `${where} › ${p.slug}`;
     if (slugs.has(p.slug)) err(w, "slug repetido");
     slugs.add(p.slug);
+    if (propertyIds.has(p.id)) err(w, `id de hospedagem repetido ${p.id}`);
+    propertyIds.add(p.id);
     if (catalog.isDemo && !p.isDemo) err(w, "hospedagem em catálogo demo precisa de isDemo: true");
     if (!regions.has(p.region)) err(w, `região desconhecida "${p.region}"`);
     checkAttributes(w, p.attributes, ["property", "location"], defs);
@@ -144,10 +198,10 @@ function validateCatalog(slug: string, config: DestinationConfig, catalog: Desti
   }
 }
 
-function validateContent(slug: string, config: DestinationConfig, catalog: DestinationCatalog) {
-  const published = catalog.properties.filter((p) => p.status === "published");
-  const places = new Set(catalog.places.map((p) => p.slug));
-  const regions = new Set(catalog.regions.map((r) => r.slug));
+function validateContent(slug: string, config: DestinationConfig, view: PublishedView) {
+  const published = view.properties;
+  const places = new Set(view.places.map((p) => p.slug));
+  const regions = new Set(view.regions.map((r) => r.slug));
   const attrs = new Set(loadAttributeDefinitions().map((a) => a.key));
   const rules = new Set(config.rules.map((r) => r.key));
 
@@ -178,16 +232,16 @@ function matchesToken(config: DestinationConfig, p: Property, token: string) {
 }
 
 /** <Hospedagem slug="…"/> só pode citar hospedagem publicada; em produção, nunca demo (ADR-0026). */
-function validateMdxCitations() {
-  const destinations = listDestinationSlugs();
-  const byDest = new Map(destinations.map((d) => [d, attempt(`data/demo/${d}.json`, () => loadDemoCatalog(d))]));
+function validateMdxCitations(byDest: Map<string, PublishedView | null | undefined>) {
   for (const file of allMdxFiles()) {
     const rel = path.relative(repoRoot(), file);
     const dest = rel.split(path.sep)[1]!;
     const { content } = matter(readFileSync(file, "utf8"));
+    const view = byDest.get(dest);
+    if (view === null) continue; // destino sem versão publicada (já avisado)
     for (const m of content.matchAll(/<Hospedagem\s+slug="([^"]+)"/g)) {
-      const p = byDest.get(dest)?.properties.find((x) => x.slug === m[1]);
-      if (!p || p.status !== "published") err(rel, `<Hospedagem slug="${m[1]}"> não é uma hospedagem publicada`);
+      const p = view?.properties.find((x) => x.slug === m[1]);
+      if (!p) err(rel, `<Hospedagem slug="${m[1]}"> não é uma hospedagem publicada`);
       else if (isProduction && p.isDemo) err(rel, `<Hospedagem slug="${m[1]}"> é fictícia e não pode ir para produção`);
     }
   }
@@ -210,10 +264,28 @@ function validateTemplates() {
   attempt("templates/artigo.mdx", () => readMdx(path.join(dir, "artigo.mdx"), articleFrontmatter));
 }
 
-function validate() {
+async function validate() {
   const defs = attempt("data/atributos.yaml", () => new Map(loadAttributeDefinitions().map((a) => [a.key, a])));
-  if (defs) for (const d of listDestinationSlugs()) validateDestination(d, defs);
-  validateMdxCitations();
+  const views = new Map<string, PublishedView | null | undefined>();
+  const source = catalogSource();
+  let close = async () => {};
+  if (defs) {
+    let load: ViewLoader = jsonViews(defs);
+    if (source === "db") {
+      const url = process.env.DATABASE_URL;
+      if (!url) throw new Error("validate com CATALOG_SOURCE=db exige DATABASE_URL (leitura de pub.*).");
+      const { db, client } = createDb(url, { max: 1 });
+      close = () => client.end();
+      // allowDemo: a versão fictícia vira erro de validação em produção, não exceção de leitura.
+      load = dbViews(new DbCatalogReader(db, { allowDemo: true }));
+    }
+    try {
+      for (const d of listDestinationSlugs()) views.set(d, await validateDestination(d, defs, load));
+    } finally {
+      await close();
+    }
+  }
+  validateMdxCitations(views);
   validateTemplates();
   for (const w of warnings) console.log(w);
   for (const e of errors) console.error(e);
@@ -233,6 +305,22 @@ function mulberry32(seed: number) {
   };
 }
 
+/**
+ * UUID v5 determinístico para os dados fictícios: o mesmo nome gera sempre o mesmo id, então
+ * rodar o gerador de novo não troca ids. Nomes: `property:<destino>/<slug>` e
+ * `link:<destino>/<slug>/<canal>[/<quarto>]` (os JSON de data/demo seguem a mesma regra).
+ * Dados reais usam uuid aleatório, gerado no banco.
+ */
+const DEMO_NAMESPACE = "6852c263-a3d0-5a55-a4ce-23d374fce96e"; // uuid5(NAMESPACE_URL, "qualestadia:demo")
+export function demoUuid(name: string): string {
+  const ns = Buffer.from(DEMO_NAMESPACE.replace(/-/g, ""), "hex");
+  const h = createHash("sha1").update(Buffer.concat([ns, Buffer.from(name, "utf8")])).digest();
+  h[6] = (h[6]! & 0x0f) | 0x50;
+  h[8] = (h[8]! & 0x3f) | 0x80;
+  const x = h.subarray(0, 16).toString("hex");
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+
 function generate(dest: string, count: number, seed: number) {
   const rnd = mulberry32(seed);
   const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
@@ -250,6 +338,7 @@ function generate(dest: string, count: number, seed: number) {
     const grade = Math.round(rnd() * 160) / 10;
     const parking = pick(["na_propriedade", "rua_facil", "rua_dificil"] as const);
     out.push({
+      id: demoUuid(`property:${dest}/${slug}`),
       slug,
       name,
       kind: "pousada",
@@ -285,7 +374,7 @@ function generate(dest: string, count: number, seed: number) {
           note: "gerada",
         },
       ],
-      links: [{ id: `lnk_${slug.replace(/-/g, "_")}_booking`, channel: "booking", url: `https://example.com/demo/booking/${slug}`, verifiedAt: "2026-12-18", status: "ok" }],
+      links: [{ id: demoUuid(`link:${dest}/${slug}/booking`), channel: "booking", url: `https://example.com/demo/booking/${slug}`, verifiedAt: "2026-12-18", status: "ok" }],
       media: ["/demo/casarao.svg", "/demo/jardim.svg", "/demo/quarto.svg"].map((src, k) => ({ src, alt: `${name} — imagem ilustrativa ${k + 1}`, width: 1200, height: 800, license: "demo" as const })),
       updatedAt: "2026-12-18",
     });
@@ -295,13 +384,39 @@ function generate(dest: string, count: number, seed: number) {
   console.log(`${count} hospedagens geradas em ${path.relative(repoRoot(), file)}. Use DEMO_VOLUME=1 para carregar.`);
 }
 
+/**
+ * Publica `data/demo/<destino>.json` (com DEMO_VOLUME=1, também o volume gerado) no banco de
+ * DATABASE_URL, para rodar o site com CATALOG_SOURCE=db localmente. Precisa das migrações
+ * aplicadas (`pnpm --filter @qe/db db:migrate`) e de um usuário que escreva (não o qe_web).
+ * Dados fictícios nunca entram no staging nem na produção (ADR-0025, ADR-0026).
+ */
+async function demoLoad(destinations: string[]) {
+  if (isProduction || process.env.QE_ENV === "staging")
+    throw new Error("demo:load recusado: dados fictícios não entram no staging nem na produção (ADR-0025).");
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("demo:load exige DATABASE_URL (ex.: postgres://qe:qe@localhost:5433/qe do db:up).");
+  const { db, client } = createDb(url, { max: 1 });
+  try {
+    for (const dest of destinations) {
+      const catalog = loadDemoCatalog(dest);
+      const { publicationId } = await publishDemoCatalog(db, catalog, loadDestinationConfig(dest).name);
+      const n = catalog.properties.filter((p) => p.status === "published").length;
+      console.log(`${dest}: versão ${publicationId} no ar com ${n} hospedagens fictícias publicadas.`);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 const [cmd, ...args] = process.argv.slice(2);
-if (cmd === "validate") validate();
+if (cmd === "validate") await validate();
 else if (cmd === "demo:generate") {
   const dest = args[0];
   if (!dest) throw new Error("uso: pnpm qe demo:generate <destino> [quantidade] [seed]");
   generate(dest, Number(args[1] ?? 80), Number(args[2] ?? 42));
+} else if (cmd === "demo:load") {
+  await demoLoad(args[0] ? [args[0]] : listDestinationSlugs());
 } else {
-  console.log("comandos: validate | demo:generate <destino> [quantidade] [seed]");
+  console.log("comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino]");
   process.exit(cmd ? 1 : 0);
 }

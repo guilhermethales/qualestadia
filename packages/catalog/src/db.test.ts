@@ -1,0 +1,96 @@
+/** Comportamentos do leitor do banco que o modo JSON não tem: relógio da requisição, versão no ar e desfazer. */
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadDemoCatalog } from "@qe/content";
+import { ensureDestination, publish, publishDemoCatalog, schema, type AnyDatabase } from "@qe/db";
+import { createTestDb } from "@qe/db/testing";
+import { DbCatalogReader, DemoInProductionError } from "./db";
+
+let db: AnyDatabase;
+let client: Awaited<ReturnType<typeof createTestDb>>["client"];
+const demo = loadDemoCatalog("tiradentes");
+// Versão "real" (não fictícia) com os documentos do demo: aí a validade dos links segue o relógio.
+const real = demo.properties.filter((p) => p.status === "published").map((p) => ({ ...p, isDemo: false }));
+const sobrado = "pousada-sobrado-das-forras";
+
+beforeAll(async () => {
+  ({ db, client } = await createTestDb());
+  await ensureDestination(db, "tiradentes", "Tiradentes");
+}, 60_000);
+afterAll(() => client.close());
+
+const at = (iso: string) => new DbCatalogReader(db, { now: () => new Date(`${iso}T12:00:00Z`) });
+
+describe("DbCatalogReader", () => {
+  it("destino sem versão publicada: sem bundle, listas e fichas vazias", async () => {
+    const r = at("2026-12-18");
+    expect(await r.destination("tiradentes")).toBeNull();
+    expect(await r.listProperties("tiradentes")).toEqual([]);
+    expect(await r.getProperty("tiradentes", sobrado)).toBeNull();
+  });
+
+  it("fora do demo, a validade dos links segue o relógio da requisição (ADR-0020)", async () => {
+    await publish(db, {
+      destination: "tiradentes",
+      isDemo: false,
+      generatedAt: new Date("2026-12-18T12:00:00Z"),
+      regions: demo.regions,
+      places: demo.places,
+      properties: real,
+      reason: "coleta",
+    });
+    const fresh = await at("2026-12-18").getProperty("tiradentes", sobrado);
+    expect(fresh!.links.some((l) => l.status === "ok")).toBe(true);
+    // Meses depois, sem nova verificação: links vencem, a ficha fica e as listas a tiram.
+    const later = at("2027-06-01");
+    const stale = await later.getProperty("tiradentes", sobrado);
+    expect(stale!.links.every((l) => l.status !== "ok")).toBe(true);
+    expect(await later.listProperties("tiradentes")).toEqual([]);
+  });
+
+  it("desfazer = apontar para a versão anterior; o leitor passa a ver a anterior", async () => {
+    const [dest] = await db.select().from(schema.destination).where(eq(schema.destination.slug, "tiradentes"));
+    const before = dest!.currentPublicationId!;
+    const renamed = real.map((p) => (p.slug === sobrado ? { ...p, name: "Sobrado Renomeado" } : p));
+    await publish(db, {
+      destination: "tiradentes",
+      isDemo: false,
+      generatedAt: new Date(),
+      regions: demo.regions,
+      places: demo.places,
+      properties: renamed,
+      reason: "curadoria",
+    });
+    const r = at("2026-12-18");
+    expect((await r.getProperty("tiradentes", sobrado))!.name).toBe("Sobrado Renomeado");
+    await db.update(schema.destination).set({ currentPublicationId: before }).where(eq(schema.destination.id, dest!.id));
+    expect((await r.getProperty("tiradentes", sobrado))!.name).toBe("Pousada Sobrado das Forras");
+  });
+
+  it("em produção, versão fictícia no ar é erro em qualquer leitura (ADR-0026)", async () => {
+    await ensureDestination(db, "sao-miguel-dos-milagres", "São Miguel dos Milagres");
+    const milagres = loadDemoCatalog("sao-miguel-dos-milagres");
+    await publishDemoCatalog(db, milagres, "São Miguel dos Milagres");
+    const linkId = milagres.properties.find((p) => p.status === "published")!.links[0]!.id;
+    const slug = milagres.properties.find((p) => p.status === "published")!.slug;
+
+    const prod = new DbCatalogReader(db, { allowDemo: false });
+    await expect(prod.destination("sao-miguel-dos-milagres")).rejects.toThrow(DemoInProductionError);
+    await expect(prod.listProperties("sao-miguel-dos-milagres")).rejects.toThrow(DemoInProductionError);
+    await expect(prod.getProperty("sao-miguel-dos-milagres", slug)).rejects.toThrow(DemoInProductionError);
+    await expect(prod.findLink("sao-miguel-dos-milagres", linkId)).rejects.toThrow(DemoInProductionError);
+    // Versão real continua legível em produção.
+    expect(await prod.destination("tiradentes")).not.toBeNull();
+
+    // Sem a opção explícita, o padrão segue o ambiente.
+    const prev = process.env.QE_ENV;
+    process.env.QE_ENV = "production";
+    try {
+      await expect(new DbCatalogReader(db).listProperties("sao-miguel-dos-milagres")).rejects.toThrow(DemoInProductionError);
+    } finally {
+      if (prev === undefined) delete process.env.QE_ENV;
+      else process.env.QE_ENV = prev;
+    }
+    expect(await new DbCatalogReader(db).listProperties("sao-miguel-dos-milagres")).not.toEqual([]);
+  });
+});

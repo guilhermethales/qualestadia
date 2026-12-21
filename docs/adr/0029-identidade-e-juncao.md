@@ -25,7 +25,7 @@ As fontes do ADR-0016 descrevem coisas diferentes: empresa (Cadastur/CNPJ), pont
 Revisão humana sempre que faltar identificador inequívoco (proposta da revisão de arquitetura; não escala); CNPJ como chave de junção (rede e mesmo dono juntariam hospedagens diferentes); cada anúncio do Airbnb como ficha própria (duplica a pousada no catálogo).
 
 ## Consequências
-Junções erradas vão ao ar até serem desfeitas. A taxa de junções desfeitas é a métrica de qualidade do casamento e calibra os limites (0,85, 150 m). Desfazer precisa de testes próprios. Os IDs dos links do demo (`lnk_<slug>_…`) são só formato de exemplo; na F1, IDs são gerados.
+Junções erradas vão ao ar até serem desfeitas. A taxa de junções desfeitas é a métrica de qualidade do casamento e calibra os limites (0,85, 150 m). Desfazer precisa de testes próprios. O formato publicado carrega os IDs (`Property.id` e `BookingLink.id`, uuid): o site manda o ID, nunca o slug, para o analytics e usa o ID do link no `/ir/`. Nos dados fictícios, os IDs são uuid v5 determinísticos a partir do destino e do slug (`demoUuid` em `tools/cli`), para não mudarem a cada geração; dados reais usam uuid aleatório, gerado no banco.
 
 ## Revisitar quando
 Taxa de junções desfeitas alta; destino com outro perfil (ex.: muitas casas de temporada sem nome comercial).

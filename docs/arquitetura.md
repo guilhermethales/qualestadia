@@ -495,8 +495,9 @@ Os nomes das tabelas e colunas acima são a referência inicial; o schema real f
 
 **`pub.property.data` é o mesmo formato dos JSON fictícios** (ADR-0026). Cada hospedagem publicada é um documento pronto; o banco não tem uma segunda cópia relacional para o site.
 
-- **Leitura:** o `DbCatalogReader` lê as hospedagens publicadas do destino, aplica a validade dos links com o relógio da requisição e filtra com o mesmo código do modo JSON (`applyCriteria`). Os filtros têm uma implementação só, e a equivalência JSON × banco depende apenas de a publicação gravar o mesmo formato.
-- **Formato conferido na publicação:** antes de gravar, o worker valida cada `data` com o mesmo schema zod dos JSON fictícios (`propertySchema` em `packages/content`). Documento inválido derruba a transação inteira e a versão atual continua no ar.
+- **Leitura:** o `DbCatalogReader` (`packages/catalog/src/db.ts`) lê as hospedagens publicadas do destino, aplica a validade dos links com o relógio da requisição e filtra com o mesmo código do modo JSON (`applyCriteria`). Os filtros têm uma implementação só, e a equivalência JSON × banco depende apenas de a publicação gravar o mesmo formato. Em produção, versão fictícia no ar é erro em qualquer leitura (páginas, sitemap e `/ir/`): a carga do demo olha o ambiente de quem a roda, não o banco, e o leitor é a última barreira.
+- **Destino sem versão publicada:** não existe para o site. Fica fora do portal, da busca, dos sitemaps e das páginas geradas no build, e o site do guia responde 404. Os destinos entram no ar um de cada vez.
+- **Formato conferido na publicação:** antes de gravar, a publicação (`publish` em `packages/db`, usada pelo worker e pelo `pnpm qe demo:load`) valida cada `data` com o mesmo schema zod dos JSON fictícios (`propertySchema` em `packages/content`). Documento inválido barra a versão inteira antes de qualquer gravação; erro no meio da gravação desfaz a transação. Nos dois casos, a versão atual continua no ar. A transação começa bloqueando a linha do destino (`FOR UPDATE`): publicações do mesmo destino entram uma de cada vez, e a recusa do demo sobre uma versão real é conferida já com o destino bloqueado.
 - **Cache no site:** a lista publicada de cada destino fica no cache do Next com a tag `destination:{slug}`, a mesma que a publicação revalida. Filtros combinados (dinâmicos) não vão ao banco a cada requisição.
 - **Quando mudar:** p95 de uma lista filtrada acima de 300 ms (§6.4) ou destino com mais de ~1.000 hospedagens publicadas. Aí os critérios passam a ser traduzidos para SQL sobre tabelas `pub.*` relacionais. As tabelas internas não mudam, e a suíte de equivalência garante o mesmo resultado.
 
@@ -1322,7 +1323,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
 **4. Registrar o clique de reserva**
 
-1. Na ficha, o botão "Ver no Booking" aponta para `/ir/lnk_7f3a…?p=ficha&pos=1`.
+1. Na ficha, o botão "Ver no Booking" aponta para `/ir/3f8e2c1a-…?p=ficha&pos=1` (o ID do link, uuid).
 2. O route handler busca o `booking_link` (status `ok`). Grava `outbound_click` com `click_id`, site, destino, hospedagem, canal `booking`, `page_type=property`, posição, `distinct_id`, hash do user agent e flag de bot. Se a gravação falhar, o erro vai para o log e o visitante segue para a reserva do mesmo jeito.
 3. Dispara `outbound_click` no PostHog pelo servidor.
 4. Responde `302` para a URL do Booking. Hoje sem `aid`; com o afiliado aprovado, o link recebe `aid` e o `click_id` como label.

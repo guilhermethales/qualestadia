@@ -3,14 +3,23 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./diagnostics": "./src/diagnostics.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./diagnostics": "./src/diagnostics.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
     "@qe/content": "workspace:*",
-    "@qe/domain": "workspace:*"
+    "@qe/db": "workspace:*",
+    "@qe/domain": "workspace:*",
+    "drizzle-orm": "^0.45.4"
   },
-  "devDependencies": { "@types/node": "^22", "typescript": "^5", "vitest": "^4" }
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
 }

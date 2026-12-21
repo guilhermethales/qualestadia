@@ -1,16 +1,32 @@
 /**
- * Fatia de Tiradentes (docs/arquitetura.md §6) sobre o catálogo fictício.
- * Os mesmos casos viram testes de equivalência com o DbCatalogReader na F1.
+ * Fatia de Tiradentes (docs/arquitetura.md §6) sobre o catálogo fictício, nos dois leitores:
+ * JSON e banco (PGlite, lendo como `qe_web`). A comparação item a item fica em equivalence.test.ts.
  */
-import { describe, expect, it, afterEach } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, afterEach } from "vitest";
 import { loadSelection } from "@qe/content";
 import { describeRoomAttribute, effectiveMeasurement, formatWalk, isOutboundAllowed, orderedChannels } from "@qe/domain";
-import { assertSourceAllowed, JsonCatalogReader } from "./index";
+import { assertSourceAllowed, JsonCatalogReader, type CatalogReader } from "./index";
 import { JsonCatalogDiagnostics } from "./diagnostics";
+import { createDbReader } from "./test-db";
 
-const reader = new JsonCatalogReader();
+const json = new JsonCatalogReader();
+let db: Awaited<ReturnType<typeof createDbReader>>;
+beforeAll(async () => {
+  db = await createDbReader();
+}, 60_000);
+afterAll(() => db.close());
 
-describe("fatia Tiradentes", () => {
+const readers: [string, () => CatalogReader][] = [
+  ["json", () => json],
+  ["db", () => db.reader],
+];
+
+describe.each(readers)("fatia Tiradentes (%s)", (_, get) => {
+  let reader: CatalogReader;
+  beforeAll(() => {
+    reader = get();
+  });
+
   it("seleção 'hidro a até 15 min do Largo das Forras' traz 4 pousadas, ordenadas por tempo", async () => {
     const sel = loadSelection("tiradentes", "hidro-a-15-min-do-largo-das-forras")!;
     const list = await reader.listProperties("tiradentes", { criteria: sel.criteria, sort: sel.sort });
@@ -67,7 +83,12 @@ describe("fatia Tiradentes", () => {
   });
 });
 
-describe("canais de saída no catálogo demo (ADR-0028)", () => {
+describe.each(readers)("canais de saída no catálogo demo, ADR-0028 (%s)", (_, get) => {
+  let reader: CatalogReader;
+  beforeAll(() => {
+    reader = get();
+  });
+
   it("toda hospedagem publicada tem Booking ou Airbnb, e só eles viram botão", async () => {
     for (const dest of ["tiradentes", "sao-miguel-dos-milagres"]) {
       for (const p of await reader.listProperties(dest)) {

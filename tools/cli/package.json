@@ -3,12 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Monorepo CLI (pnpm qe): validate data/, content/ and templates/; generate demo volume",
+  "description": "Monorepo CLI (pnpm qe): validate data/, content/ and templates/; generate and load demo data",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@qe/catalog": "workspace:*",
     "@qe/content": "workspace:*",
+    "@qe/db": "workspace:*",
     "@qe/domain": "workspace:*",
     "gray-matter": "^4.0.3",
     "yaml": "^2"

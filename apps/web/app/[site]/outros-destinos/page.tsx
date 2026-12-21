@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { site as siteParam } from "next/root-params";
-import { guides, portal } from "@qe/sites";
+import { portal } from "@qe/sites";
 import { PageHeader } from "@/components/layout";
-import { getBundle } from "@/lib/data";
+import { getBundle, publishedGuides } from "@/lib/data";
 import { originOf, requireGuide } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Outros destinos", alternates: { canonical: "/outros-destinos" } };
@@ -10,8 +10,9 @@ export const metadata: Metadata = { title: "Outros destinos", alternates: { cano
 /** Único ponto de link guia → outros guias (links contextuais, sem rodapé de rede — ADR-0001). */
 export default async function OtherDestinations() {
   const current = requireGuide(await siteParam());
+  await getBundle(current.destination); // guia sem versão publicada: 404
   const others = await Promise.all(
-    guides.filter((g) => g.slug !== current.slug).map(async (g) => ({ g, name: (await getBundle(g.destination)).config.name })),
+    (await publishedGuides()).filter((g) => g.slug !== current.slug).map(async (g) => ({ g, name: (await getBundle(g.destination)).config.name })),
   );
   const portalOrigin = originOf(portal);
   return (

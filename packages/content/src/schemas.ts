@@ -44,7 +44,7 @@ const measurement = z
 
 const bookingLink = z
   .object({
-    id: z.string().regex(/^lnk_[a-z0-9_]+$/, "id no formato lnk_…"),
+    id: z.uuid(),
     channel: z.enum(["booking", "airbnb", "official_site", "booking_engine"]),
     url: z.url(),
     roomType: slug.optional(),
@@ -68,6 +68,7 @@ const media = z
 
 export const propertySchema = z
   .object({
+    id: z.uuid(),
     slug,
     name: z.string().min(2),
     kind: z.enum(["pousada", "hotel", "chale", "hostel", "casa"]),

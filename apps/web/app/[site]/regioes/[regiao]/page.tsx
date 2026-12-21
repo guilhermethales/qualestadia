@@ -3,18 +3,15 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
 import { defaultSort, mainAnchor } from "@qe/domain";
-import { guides } from "@qe/sites";
-import { getCatalogReader } from "@qe/catalog";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { PropertyList } from "@/components/property";
-import { getBundle, listProperties } from "@/lib/data";
+import { getBundle, listProperties, publishedGuides } from "@/lib/data";
 import { plural } from "@/lib/format";
 import { requireGuide } from "@/lib/site";
 
 export async function generateStaticParams() {
-  const reader = getCatalogReader();
   const all = await Promise.all(
-    guides.map(async (g) => (await reader.destination(g.destination)).regions.map((r) => ({ site: g.slug, regiao: r.slug }))),
+    (await publishedGuides()).map(async (g) => (await getBundle(g.destination)).regions.map((r) => ({ site: g.slug, regiao: r.slug }))),
   );
   return all.flat();
 }

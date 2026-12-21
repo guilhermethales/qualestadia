@@ -38,5 +38,5 @@ export type ProposalKind =
   | "broken_link"
   | "closure";
 
-/** O que motivou uma publicação. */
-export type PublicationReason = "coleta" | "curadoria" | "links" | "fotos" | "desfazer";
+/** O que motivou uma publicação. `demo` = carga dos dados fictícios (só banco local e testes). */
+export type PublicationReason = "coleta" | "curadoria" | "links" | "fotos" | "desfazer" | "demo";

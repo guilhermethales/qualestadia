@@ -1,5 +1,6 @@
 # Modelo de UMA hospedagem no formato publicado (o JSON de data/demo/<slug>.json usa os mesmos campos).
 # Em YAML para ficar legível; converta para JSON ao colar no catálogo demo.
+id: 00000000-0000-4000-8000-000000000001   # uuid (ADR-0029); no demo, uuid v5 de "property:<destino>/<slug>" (ver demoUuid em tools/cli)
 slug: pousada-exemplo
 name: Pousada Exemplo
 kind: pousada                      # pousada | hotel | chale | hostel | casa
@@ -38,7 +39,7 @@ measurements:
     slopeClass: gentle
     computedAt: 2026-12-18
 links:
-  - { id: lnk_pousada_exemplo_booking, channel: booking, url: "https://example.com/demo/booking/pousada-exemplo", verifiedAt: 2026-12-18, status: ok }
+  - { id: 00000000-0000-4000-8000-000000000002, channel: booking, url: "https://example.com/demo/booking/pousada-exemplo", verifiedAt: 2026-12-18, status: ok }
 media:
   - { src: /demo/casarao.svg, alt: "Fachada (imagem ilustrativa)", width: 1200, height: 800, license: demo }
 updatedAt: 2026-12-18

@@ -3,10 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { guides } from "@qe/sites";
 import { Track } from "@/components/analytics";
 import { PageHeader } from "@/components/layout";
-import { getBundle } from "@/lib/data";
+import { getBundle, publishedGuides } from "@/lib/data";
 import { requireSite } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Buscar destino", robots: { index: false, follow: true } };
@@ -28,7 +27,7 @@ export default async function SearchPage(props: PageProps<"/[site]/busca">) {
 
 async function Results({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = String((await searchParams).q ?? "").trim();
-  const all = await Promise.all(guides.map(async (g) => ({ g, name: (await getBundle(g.destination)).config.name })));
+  const all = await Promise.all((await publishedGuides()).map(async (g) => ({ g, name: (await getBundle(g.destination)).config.name })));
   const hits = q ? all.filter(({ name }) => norm(name).includes(norm(q))) : all;
   return (
     <>

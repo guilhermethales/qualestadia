@@ -3,18 +3,17 @@ import { mainAnchor } from "@qe/domain";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { guides } from "@qe/sites";
 import { loadDestinationConfig } from "@qe/content";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { PropertyList } from "@/components/property";
-import { getBundle, getLanding } from "@/lib/data";
+import { getBundle, getLanding, publishedGuides } from "@/lib/data";
 import { plural } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
 /** Facetas únicas indexáveis (ADR-0020). Abaixo do mínimo → noindex automático. */
-export function generateStaticParams() {
-  return guides.flatMap((g) => loadDestinationConfig(g.destination).landings.map((l) => ({ site: g.slug, faceta: l.slug })));
+export async function generateStaticParams() {
+  return (await publishedGuides()).flatMap((g) => loadDestinationConfig(g.destination).landings.map((l) => ({ site: g.slug, faceta: l.slug })));
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/hospedagens/[faceta]">): Promise<Metadata> {

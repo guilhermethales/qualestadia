@@ -2,17 +2,16 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { guides } from "@qe/sites";
 import { listArticles } from "@qe/content";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
-import { getArticle, getBundle, listProperties } from "@/lib/data";
+import { getArticle, getBundle, listProperties, publishedGuides } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
-export function generateStaticParams() {
-  return guides.flatMap((g) => listArticles(g.destination).map((a) => ({ site: g.slug, slug: a.slug })));
+export async function generateStaticParams() {
+  return (await publishedGuides()).flatMap((g) => listArticles(g.destination).map((a) => ({ site: g.slug, slug: a.slug })));
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/guia/[slug]">): Promise<Metadata> {

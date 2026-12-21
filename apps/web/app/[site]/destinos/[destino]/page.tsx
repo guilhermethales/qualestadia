@@ -3,24 +3,26 @@ import { deLugar } from "@qe/domain";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { getGuideByDestination, guides } from "@qe/sites";
+import { getGuideByDestination } from "@qe/sites";
 import { PortalToGuideLink } from "@/components/analytics";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { Mdx } from "@/components/mdx";
-import { getBundle, getPortalDestination, getRaioX } from "@/lib/data";
+import { getBundle, getPortalDestination, getRaioX, publishedGuides } from "@/lib/data";
 import { originOf, requireSite } from "@/lib/site";
 
 /**
  * Visão geral do destino NO PORTAL (ADR-0002): escolher o destino. Não repete catálogo, fichas nem seleções.
  */
-export function generateStaticParams() {
-  return guides.map((g) => ({ site: "portal", destino: g.destination }));
+export async function generateStaticParams() {
+  return (await publishedGuides()).map((g) => ({ site: "portal", destino: g.destination }));
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/destinos/[destino]">): Promise<Metadata> {
   const { destino } = await props.params;
   const doc = await getPortalDestination(destino);
-  if (!doc) return {};
+  // Antes do Suspense: o 404 sai com status 404, não como página "não encontrada" com 200.
+  if (!doc || !getGuideByDestination(destino)) notFound();
+  await getBundle(destino); // destino sem versão publicada: 404
   return { title: doc.frontmatter.title, description: doc.frontmatter.description, alternates: { canonical: `/destinos/${destino}` } };
 }
 

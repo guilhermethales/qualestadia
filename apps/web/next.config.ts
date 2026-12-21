@@ -49,7 +49,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   // Pacotes do monorepo exportam TypeScript direto.
-  transpilePackages: ["@qe/catalog", "@qe/content", "@qe/domain", "@qe/sites"],
+  transpilePackages: ["@qe/catalog", "@qe/content", "@qe/db", "@qe/domain", "@qe/sites"],
   // Conteúdo fica na raiz do repo e é lido com fs: precisa entrar no bundle das funções.
   outputFileTracingRoot: repoRoot,
   outputFileTracingIncludes: { "/**": runtimeFiles },
