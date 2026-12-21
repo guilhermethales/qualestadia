@@ -214,7 +214,7 @@ function regionAtSql(destinationId: ReturnType<typeof sql>, pointExpr: ReturnTyp
  */
 export async function assignRegions(tx: Tx | AnyDatabase, destinationId: string, now: Date): Promise<number> {
   const rows = await tx.execute<{ id: string }>(sql`
-    UPDATE property p SET region_id = x.region_id, updated_at = ${now}
+    UPDATE property p SET region_id = x.region_id, updated_at = ${now.toISOString()}::timestamptz
     FROM (
       SELECT q.id, CASE WHEN q.location IS NULL THEN NULL ELSE ${regionAtSql(sql`q.destination_id`, sql`q.location`)} END AS region_id
       FROM property q WHERE q.destination_id = ${destinationId}
