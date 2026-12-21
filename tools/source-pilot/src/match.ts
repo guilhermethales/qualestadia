@@ -1,21 +1,14 @@
-import { LINK_MAX_AGE_DAYS, isVerificationCurrent } from "@qe/domain";
-import { digitsOnly, distanceM, listingPropertyNames, nameSimilarity, readOutput, siteDomain, writeOutput } from "./common";
+import { LINK_MAX_AGE_DAYS, MATCH_LIMITS, airbnbRoomGroups, distanceM, isVerificationCurrent, matchPair, nameSimilarity, type MatchSignals } from "@qe/domain";
+import { readOutput, writeOutput } from "./common";
 import type { SourceKey, SourceOutput, SourceRecord } from "./types";
 
 /**
  * Casamento entre fontes e avaliação do portão (arquitetura §4.5 e §4.7, ADR-0019 e ADR-0029).
  *
- * Junção automática só com dois sinais independentes:
- *   - nome ≥ 0,85 e distância ≤ 150 m (coordenadas exatas: Booking, Overture);
- *   - mesmo domínio e distância ≤ 150 m;
- *   - Cadastur (sem coordenada): nome ≥ 0,85 e (mesmo domínio ou mesmo telefone);
- *   - site oficial que aponta para o anúncio do Booking + mesmo domínio.
- * Airbnb tem coordenada aproximada: casa só por proposta (nome ≥ 0,85 e ≤ 500 m).
- * Anúncios por quarto do mesmo anfitrião viram uma hospedagem só quando o título dos dois traz o mesmo
- * nome de hospedagem (≥ 0,85) e os pinos estão a até 1 km. Só o anfitrião não basta: ele pode ter imóveis
- * diferentes. O pino do Airbnb é deslocado de propósito (até ~500 m), então 1 km ainda é o mesmo imóvel;
- * acima disso, mesmo com nome igual ("Recanto das Águas 1, 2, 3"), são imóveis diferentes. Sem os dois
- * sinais, os anúncios ficam separados (erro mais seguro do que juntar fotos e fatos de imóveis diferentes).
+ * As regras de junção são as do importador (`matchPair` e `airbnbRoomGroups` em `@qe/domain`): junção
+ * automática só com dois sinais independentes; Airbnb (coordenada aproximada) casa com as outras
+ * fontes só por proposta; quartos do mesmo anfitrião juntam só com o mesmo nome no título e o grupo
+ * inteiro a até 1 km.
  *
  * Canal (denominador da meta da F2 e critério do portão): anúncio do Booking ou do Airbnb cuja página foi
  * lida com sucesso dentro da janela de validade dos links (LINK_MAX_AGE_DAYS). Só descoberto na busca ou
@@ -26,12 +19,7 @@ import type { SourceKey, SourceOutput, SourceRecord } from "./types";
  * desempata. Só no Airbnb → `approx`: publica com a região, sem tempo a pé.
  */
 
-const NAME_AUTO = 0.85;
-const NAME_PROPOSAL = 0.6;
-const AUTO_DISTANCE_M = 150;
-const AIRBNB_PROPOSAL_M = 500;
-/** Distância máxima entre pinos aproximados de quartos do mesmo anfitrião para juntar. */
-const ROOM_GROUP_MAX_M = 1000;
+const { NAME_AUTO, NAME_PROPOSAL, AUTO_DISTANCE_M, AIRBNB_PROPOSAL_M, ROOM_GROUP_MAX_M } = MATCH_LIMITS;
 const MIN_PHOTOS = 3;
 
 type Node = SourceRecord & { key: string };
@@ -52,7 +40,36 @@ class UnionFind {
   }
 }
 
-const phoneKey = (p: string | undefined) => digitsOnly(p).slice(-8) || undefined;
+const ADAPTER_KEY: Record<SourceKey, string> = {
+  booking: "booking_coleta",
+  airbnb: "airbnb_coleta",
+  cadastur: "cadastur",
+  overture: "overture",
+  site: "site_oficial",
+};
+
+/** Sinais do registro para as regras de `@qe/domain` (aceita também a saída de versões antigas do piloto). */
+function signals(n: Node): MatchSignals {
+  const extra = (n.extra ?? {}) as { slug?: string; host?: { id?: string }; bookingLinks?: string[]; airbnbLinks?: string[] };
+  return {
+    key: n.key,
+    source: ADAPTER_KEY[n.source],
+    externalId: n.source === "booking" ? (extra.slug ?? n.id) : n.id,
+    name: n.name,
+    location: n.location && { lat: n.location.lat, lng: n.location.lng, precision: n.location.precision === "exact" ? "exact" : "approx" },
+    website: n.website,
+    phone: n.phone,
+    cnpj: n.cnpj,
+    address: n.address,
+    roomListing: n.isRoomListing,
+    hostId: n.hostId ?? extra.host?.id,
+    linksTo:
+      n.linksTo ??
+      (n.source === "site"
+        ? [...(extra.bookingLinks ?? []).map((s) => `booking_coleta:${s}`), ...(extra.airbnbLinks ?? []).map((s) => `airbnb_coleta:${s}`)]
+        : undefined),
+  };
+}
 
 export interface Candidate {
   id: string;
@@ -103,100 +120,44 @@ export function matchSources(destination: string, asOf = new Date()): MatchOutpu
   add(load("overture"), (r) => r.inMunicipality === true);
   add(load("booking"), (r) => r.inMunicipality !== false); // sem coordenada: mantém e reporta
   add(load("airbnb"), (r) => r.inMunicipality === true);
-  const sites = load("site");
+  add(load("site"), () => true);
 
   const uf = new UnionFind();
   const links: MatchOutput["links"] = [];
   const proposals: MatchOutput["proposals"] = [];
-  const link = (a: Node, b: Node, rule: string, score?: number, distance?: number) => {
-    uf.union(a.key, b.key);
-    links.push({ a: a.key, b: b.key, rule, score, distanceM: distance && Math.round(distance) });
-  };
+  const sig = new Map(nodes.map((n) => [n.key, signals(n)]));
 
-  // 1. Quartos do mesmo anfitrião, com o mesmo nome de hospedagem e a até 1 km = uma hospedagem (ADR-0029).
-  //    O limite vale para o grupo inteiro, não para cada par: par a par, A–B e B–C a 830 m
-  //    encadeariam um grupo com A e C a 1.661 m. Grupo mais largo que o limite não é juntado;
-  //    os pares viram proposta para a curadoria.
-  const roomsByHost = new Map<string, Node[]>();
-  for (const n of nodes.filter((n) => n.source === "airbnb" && n.isRoomListing)) {
-    const host = (n.extra?.host as { id?: string } | undefined)?.id;
-    if (host) roomsByHost.set(host, [...(roomsByHost.get(host) ?? []), n]);
+  // 1. Quartos do mesmo anfitrião, com o mesmo nome de hospedagem e o grupo a até 1 km (ADR-0029).
+  const rooms = airbnbRoomGroups(nodes.filter((n) => n.source === "airbnb").map((n) => sig.get(n.key)!));
+  for (const e of rooms.merges) {
+    uf.union(e.a, e.b);
+    links.push({ a: e.a, b: e.b, rule: "airbnb_same_host_rooms+name", score: e.score, distanceM: e.distanceM });
   }
-  const multiRoom = [...roomsByHost.values()].filter((g) => g.length >= 2);
-  let airbnbRoomGroupsTooWide = 0;
-  for (const group of multiRoom) {
-    const names = group.map((n) => listingPropertyNames(n.name));
-    const local = new UnionFind();
-    const edges: { a: Node; b: Node; sim: number; dist: number }[] = [];
-    for (let i = 0; i < group.length; i++)
-      for (let j = i + 1; j < group.length; j++) {
-        const sim = Math.max(0, ...names[i]!.flatMap((x) => names[j]!.map((y) => nameSimilarity(x, y))));
-        const a = group[i]!;
-        const b = group[j]!;
-        const dist = a.location && b.location ? distanceM(a.location, b.location) : undefined;
-        if (sim >= NAME_AUTO && dist !== undefined && dist <= ROOM_GROUP_MAX_M) {
-          edges.push({ a, b, sim, dist });
-          local.union(a.key, b.key);
-        }
-      }
-    const components = new Map<string, Node[]>();
-    for (const n of group) components.set(local.find(n.key), [...(components.get(local.find(n.key)) ?? []), n]);
-    for (const members of components.values()) {
-      if (members.length < 2) continue;
-      const keys = new Set(members.map((m) => m.key));
-      const own = edges.filter((e) => keys.has(e.a.key));
-      // Todo membro tem coordenada: só entra no componente por um par com distância medida.
-      const span = Math.max(...members.flatMap((m, i) => members.slice(i + 1).map((o) => distanceM(m.location!, o.location!))));
-      if (span <= ROOM_GROUP_MAX_M) {
-        for (const e of own) link(e.a, e.b, "airbnb_same_host_rooms+name", +e.sim.toFixed(2), e.dist);
-      } else {
-        airbnbRoomGroupsTooWide++;
-        for (const e of own)
-          proposals.push({ a: e.a.key, b: e.b.key, rule: "airbnb_same_host_rooms+name:group_over_max", score: +e.sim.toFixed(2), distanceM: Math.round(e.dist) });
-      }
-    }
+  for (const e of rooms.proposals) proposals.push({ a: e.a, b: e.b, rule: "airbnb_same_host_rooms+name:group_over_max", score: e.score, distanceM: e.distanceM });
+  const roomsByHost = new Map<string, string[]>();
+  for (const n of nodes) {
+    const host = sig.get(n.key)!.hostId;
+    if (n.source === "airbnb" && n.isRoomListing && host) roomsByHost.set(host, [...(roomsByHost.get(host) ?? []), n.key]);
   }
+  const multiRoomKeys = [...roomsByHost.values()].filter((g) => g.length >= 2).flat();
   const roomClusters = new Map<string, number>();
-  for (const n of multiRoom.flat()) roomClusters.set(uf.find(n.key), (roomClusters.get(uf.find(n.key)) ?? 0) + 1);
-  const airbnbRoomGroups = [...roomClusters.values()].filter((size) => size >= 2).length;
+  for (const k of multiRoomKeys) roomClusters.set(uf.find(k), (roomClusters.get(uf.find(k)) ?? 0) + 1);
+  const airbnbRoomGroups_ = [...roomClusters.values()].filter((size) => size >= 2).length;
   const airbnbRoomsApart = [...roomClusters.values()].filter((size) => size === 1).length;
+  const airbnbRoomGroupsTooWide = new Set(rooms.proposals.map((e) => uf.find(e.a))).size;
 
-  // 2. Pares entre fontes.
-  const exact = (n: Node) => n.location?.precision === "exact";
-  const domainOf = new Map<string, string | undefined>(nodes.map((n) => [n.key, siteDomain(n.website)]));
-  for (let i = 0; i < nodes.length; i++) {
-    const a = nodes[i]!;
+  // 2. Pares entre fontes (regras de `@qe/domain`).
+  for (let i = 0; i < nodes.length; i++)
     for (let j = i + 1; j < nodes.length; j++) {
-      const b = nodes[j]!;
-      if (a.source === b.source) continue;
-      const sim = nameSimilarity(a.name, b.name);
-      const dist = a.location && b.location ? distanceM(a.location, b.location) : undefined;
-      const sameDomain = !!domainOf.get(a.key) && domainOf.get(a.key) === domainOf.get(b.key);
-      const samePhone = !!phoneKey(a.phone) && phoneKey(a.phone) === phoneKey(b.phone);
-      const bothExact = exact(a) && exact(b) && dist !== undefined;
-      const hasAirbnb = a.source === "airbnb" || b.source === "airbnb";
-
-      if (bothExact && sim >= NAME_AUTO && dist! <= AUTO_DISTANCE_M) link(a, b, "name+distance", sim, dist);
-      else if (bothExact && sameDomain && dist! <= AUTO_DISTANCE_M) link(a, b, "domain+distance", sim, dist);
-      else if ((a.source === "cadastur" || b.source === "cadastur") && sim >= NAME_AUTO && (sameDomain || samePhone))
-        link(a, b, sameDomain ? "cadastur:name+domain" : "cadastur:name+phone", sim);
-      else if (hasAirbnb && sim >= NAME_AUTO && dist !== undefined && dist <= AIRBNB_PROPOSAL_M)
-        proposals.push({ a: a.key, b: b.key, rule: "airbnb:name+approx_distance", score: +sim.toFixed(2), distanceM: Math.round(dist) });
-      else if (sim >= NAME_PROPOSAL && (dist === undefined || dist <= AUTO_DISTANCE_M * 2) && (sim >= NAME_AUTO || sameDomain || samePhone))
-        proposals.push({ a: a.key, b: b.key, rule: "name", score: +sim.toFixed(2), distanceM: dist && Math.round(dist) });
+      const v = matchPair(sig.get(nodes[i]!.key)!, sig.get(nodes[j]!.key)!);
+      if (!v) continue;
+      const a = nodes[i]!.key;
+      const b = nodes[j]!.key;
+      if (v.kind === "auto") {
+        uf.union(a, b);
+        links.push({ a, b, rule: v.rule, score: v.score, distanceM: v.distanceM });
+      } else proposals.push({ a, b, rule: v.rule, score: v.score, distanceM: v.distanceM });
     }
-  }
-
-  // 3. Site oficial que aponta para o anúncio do Booking: liga o anúncio a quem tem aquele domínio.
-  const bookingBySlug = new Map(nodes.filter((n) => n.source === "booking").map((n) => [String(n.extra?.slug), n]));
-  for (const s of sites) {
-    const slugs = (s.extra?.bookingLinks as string[] | undefined) ?? [];
-    const owners = nodes.filter((n) => domainOf.get(n.key) === s.id);
-    for (const slug of slugs) {
-      const bk = bookingBySlug.get(slug);
-      if (bk) owners.forEach((o) => link(o, bk, "site_links_booking+domain"));
-    }
-  }
 
   // 4. Agrupa e avalia o portão.
   const overtureNodes = nodes.filter((n) => n.source === "overture" && n.location);
@@ -261,7 +222,7 @@ export function matchSources(destination: string, asOf = new Date()): MatchOutpu
     rules: { NAME_AUTO, NAME_PROPOSAL, AUTO_DISTANCE_M, AIRBNB_PROPOSAL_M, ROOM_GROUP_MAX_M, MIN_PHOTOS, LINK_MAX_AGE_DAYS },
     links,
     proposals,
-    airbnbRoomGroups,
+    airbnbRoomGroups: airbnbRoomGroups_,
     airbnbRoomsApart,
     airbnbRoomGroupsTooWide,
     candidates,

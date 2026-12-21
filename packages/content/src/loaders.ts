@@ -17,6 +17,7 @@ import {
   toDestinationConfig,
 } from "./schemas";
 import { curationFileSchema, toCurationRecord, type CurationRecord } from "./curation";
+import { amenityMapFileSchema, toAmenityMap, type AmenityMap } from "./amenities";
 
 /** Raiz do monorepo: QE_REPO_ROOT ou o primeiro diretório acima que tenha pnpm-workspace.yaml. */
 export function repoRoot(): string {
@@ -69,6 +70,16 @@ export function loadAttributeDefinitions(): AttributeDefinition[] {
       evidenceRequired: a.evidencia_obrigatoria,
       reverifyMonths: a.reverificar_meses,
     }));
+  });
+}
+
+/** Mapa de comodidades das plataformas para atributos (`data/fontes/comodidades.yaml`). */
+export function loadAmenityMap(): AmenityMap {
+  return cached("amenities", () => {
+    const file = path.join(repoRoot(), "data/fontes/comodidades.yaml");
+    const r = amenityMapFileSchema.safeParse(readYaml(file));
+    if (!r.success) fail(file, r.error);
+    return toAmenityMap(r.data);
   });
 }
 

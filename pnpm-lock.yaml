@@ -207,6 +207,65 @@ importers:
         specifier: ^4
         version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/ingest:
+    dependencies:
+      '@qe/content':
+        specifier: workspace:*
+        version: link:../content
+      '@qe/db':
+        specifier: workspace:*
+        version: link:../db
+      '@qe/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@qe/sources':
+        specifier: workspace:*
+        version: link:../sources
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.11)
+    devDependencies:
+      '@qe/curation':
+        specifier: workspace:*
+        version: link:../curation
+      '@types/node':
+        specifier: ^22
+        version: 22.20.8
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+      vitest:
+        specifier: ^4
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/sources:
+    dependencies:
+      '@duckdb/node-api':
+        specifier: 2.0.1-r.1
+        version: 2.0.1-r.1
+      '@qe/content':
+        specifier: workspace:*
+        version: link:../content
+      '@qe/domain':
+        specifier: workspace:*
+        version: link:../domain
+      exceljs:
+        specifier: ^4.4.0
+        version: 4.4.0
+      playwright:
+        specifier: ^1.66.1
+        version: 1.66.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.8
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+      vitest:
+        specifier: ^4
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   sites:
     devDependencies:
       '@types/node':
@@ -233,6 +292,15 @@ importers:
       '@qe/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@qe/ingest':
+        specifier: workspace:*
+        version: link:../../packages/ingest
+      '@qe/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.11)
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
@@ -252,21 +320,15 @@ importers:
 
   tools/source-pilot:
     dependencies:
-      '@duckdb/node-api':
-        specifier: 2.0.1-r.1
-        version: 2.0.1-r.1
       '@qe/content':
         specifier: workspace:*
         version: link:../../packages/content
       '@qe/domain':
         specifier: workspace:*
         version: link:../../packages/domain
-      exceljs:
-        specifier: ^4.4.0
-        version: 4.4.0
-      playwright:
-        specifier: ^1.66.1
-        version: 1.66.1
+      '@qe/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
     devDependencies:
       '@types/node':
         specifier: ^22

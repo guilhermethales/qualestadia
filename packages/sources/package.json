@@ -1,0 +1,26 @@
+{
+  "name": "@qe/sources",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Contrato de fontes (docs/arquitetura.md §4.3) e os adaptadores do ADR-0016: coleta Booking/Airbnb, Cadastur, Overture e site oficial",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
+    "@qe/content": "workspace:*",
+    "@qe/domain": "workspace:*",
+    "exceljs": "^4.4.0",
+    "playwright": "^1.66.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@qe/ingest",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Importador das fontes (docs/arquitetura.md \u00a74.1, \u00a74.5\u2013\u00a74.7): lote do adaptador \u2192 import_run, bruto, external_ref, observa\u00e7\u00f5es, casamento com desfazer e resolu\u00e7\u00e3o",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qe/content": "workspace:*",
+    "@qe/db": "workspace:*",
+    "@qe/domain": "workspace:*",
+    "@qe/sources": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^4",
+    "@qe/curation": "workspace:*"
+  }
+}

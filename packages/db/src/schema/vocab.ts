@@ -20,13 +20,8 @@ export type SourceKey =
   | "osm"
   | "ors";
 
-/** Regra que ligou um registro externo a uma hospedagem ou juntou duas (ADR-0029). */
-export type MatchRule =
-  | "name_distance"
-  | "domain_distance"
-  | "cnpj_address"
-  | "airbnb_same_host_rooms+name"
-  | "manual";
+/** Regra que ligou um registro externo a uma hospedagem ou juntou duas (ADR-0029): ver `@qe/domain`. */
+export type { MatchRule } from "@qe/domain";
 
 /** Tipo de proposta para a curadoria (§4.1). */
 export type ProposalKind =

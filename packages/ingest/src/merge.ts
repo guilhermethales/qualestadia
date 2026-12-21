@@ -1,0 +1,308 @@
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { airbnbRoomGroups, matchPair, type MatchRule, type MatchSignals } from "@qe/domain";
+import { resolveProperty, schema, type AnyDatabase } from "@qe/db";
+
+/**
+ * Casamento no banco (ADR-0029, §4.5): junção automática com desfazer (`property_merge`) e
+ * propostas para a curadoria. As regras são as de `@qe/domain` (`matchPair`, `airbnbRoomGroups`).
+ */
+
+type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
+
+export interface MatchContext {
+  tx: Tx;
+  destinationId: string;
+  now: Date;
+  log: (line: string) => void;
+  bump: (key: string, n?: number) => void;
+}
+
+type Moved = Record<"external_ref" | "claim" | "room_type" | "booking_link" | "media_asset" | "service_offering" | "redirect", string[]>;
+
+/**
+ * Junta `absorbedId` em `survivorId`: vínculos externos, observações, quartos, links, fotos e
+ * serviços passam para a sobrevivente; a absorvida fica `merged` (nunca é apagada). Tudo o que
+ * mudou de dono fica em `property_merge.moved`, para desfazer.
+ */
+export async function mergeProperties(ctx: MatchContext, survivorId: string, absorbedId: string, rule: MatchRule, score: number | null): Promise<string> {
+  const { tx, now } = ctx;
+  const ids = <T extends { id: string }>(rows: T[]) => rows.map((r) => r.id);
+  const moved: Moved = {
+    external_ref: ids(
+      await tx.update(schema.externalRef).set({ propertyId: survivorId }).where(eq(schema.externalRef.propertyId, absorbedId)).returning({ id: schema.externalRef.id }),
+    ),
+    claim: ids(
+      await tx
+        .update(schema.claim)
+        .set({ subjectId: survivorId })
+        .where(and(eq(schema.claim.subjectType, "property"), eq(schema.claim.subjectId, absorbedId)))
+        .returning({ id: schema.claim.id }),
+    ),
+    room_type: [],
+    booking_link: [],
+    media_asset: [],
+    service_offering: [],
+    redirect: [],
+  };
+  // Quartos: slug único por hospedagem; em colisão, o quarto que chega ganha sufixo.
+  const taken = new Set(
+    (await tx.select({ slug: schema.roomType.slug }).from(schema.roomType).where(eq(schema.roomType.propertyId, survivorId))).map((r) => r.slug),
+  );
+  for (const r of await tx.select().from(schema.roomType).where(eq(schema.roomType.propertyId, absorbedId))) {
+    let slug = r.slug;
+    for (let i = 2; taken.has(slug); i++) slug = `${r.slug}-${i}`;
+    taken.add(slug);
+    await tx.update(schema.roomType).set({ propertyId: survivorId, slug, updatedAt: now }).where(eq(schema.roomType.id, r.id));
+    moved.room_type.push(r.id);
+  }
+  moved.booking_link = ids(
+    await tx.update(schema.bookingLink).set({ propertyId: survivorId, updatedAt: now }).where(eq(schema.bookingLink.propertyId, absorbedId)).returning({ id: schema.bookingLink.id }),
+  );
+  moved.media_asset = ids(
+    await tx.update(schema.mediaAsset).set({ propertyId: survivorId, updatedAt: now }).where(eq(schema.mediaAsset.propertyId, absorbedId)).returning({ id: schema.mediaAsset.id }),
+  );
+  moved.service_offering = ids(
+    await tx.update(schema.serviceOffering).set({ propertyId: survivorId, updatedAt: now }).where(eq(schema.serviceOffering.propertyId, absorbedId)).returning({ id: schema.serviceOffering.id }),
+  );
+  // Absorvidas antes pela que agora é absorvida passam a apontar para a sobrevivente.
+  moved.redirect = ids(
+    await tx.update(schema.property).set({ mergedIntoId: survivorId }).where(eq(schema.property.mergedIntoId, absorbedId)).returning({ id: schema.property.id }),
+  );
+  // Valores resolvidos da absorvida saem; a sobrevivente é resolvida de novo com tudo junto.
+  await tx.delete(schema.attributeValue).where(eq(schema.attributeValue.propertyId, absorbedId));
+  await tx.update(schema.property).set({ status: "merged", mergedIntoId: survivorId, updatedAt: now }).where(eq(schema.property.id, absorbedId));
+  const [m] = await tx
+    .insert(schema.propertyMerge)
+    .values({ survivorId, absorbedId, rule, score: score === null ? null : String(score), moved, mergedAt: now })
+    .returning({ id: schema.propertyMerge.id });
+  ctx.bump("merges");
+  return m!.id;
+}
+
+export class UndoMergeError extends Error {}
+
+/**
+ * Desfaz uma junção (ADR-0029): cada lado volta a ter seus vínculos externos e o que veio com eles,
+ * inclusive observações, quartos e links criados depois da junção para esses vínculos. Os cliques
+ * continuam válidos (apontam para o id do link). O par não volta a ser juntado automaticamente.
+ */
+export async function undoMerge(db: AnyDatabase, mergeId: string, opts: { now?: Date } = {}): Promise<{ survivorId: string; absorbedId: string }> {
+  const now = opts.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [m] = await tx.select().from(schema.propertyMerge).where(eq(schema.propertyMerge.id, mergeId)).for("update");
+    if (!m) throw new UndoMergeError(`junção ${mergeId} não existe`);
+    if (m.undoneAt) throw new UndoMergeError(`junção ${mergeId} já foi desfeita`);
+    const [survivor] = await tx.select().from(schema.property).where(eq(schema.property.id, m.survivorId));
+    if (survivor!.status === "merged") {
+      const [later] = await tx
+        .select({ id: schema.propertyMerge.id })
+        .from(schema.propertyMerge)
+        .where(and(eq(schema.propertyMerge.absorbedId, m.survivorId), isNull(schema.propertyMerge.undoneAt)));
+      throw new UndoMergeError(`a sobrevivente foi juntada depois a outra hospedagem; desfaça antes a junção ${later?.id ?? "?"}`);
+    }
+    const moved = m.moved as Partial<Moved>;
+    const refs = moved.external_ref ?? [];
+    const back = { propertyId: m.absorbedId };
+    if (refs.length) await tx.update(schema.externalRef).set(back).where(and(inArray(schema.externalRef.id, refs), eq(schema.externalRef.propertyId, m.survivorId)));
+    // Observações: as movidas e as gravadas depois para os mesmos vínculos.
+    const claimWhere = [
+      moved.claim?.length ? inArray(schema.claim.id, moved.claim) : undefined,
+      refs.length ? inArray(schema.claim.externalRefId, refs) : undefined,
+    ].filter(Boolean);
+    if (claimWhere.length)
+      await tx
+        .update(schema.claim)
+        .set({ subjectId: m.absorbedId })
+        .where(and(eq(schema.claim.subjectType, "property"), eq(schema.claim.subjectId, m.survivorId), or(...claimWhere)));
+    const refRooms = refs.length
+      ? (await tx.select({ id: schema.externalRef.roomTypeId }).from(schema.externalRef).where(and(inArray(schema.externalRef.id, refs), isNotNull(schema.externalRef.roomTypeId)))).map((r) => r.id!)
+      : [];
+    const rooms = [...new Set([...(moved.room_type ?? []), ...refRooms])];
+    if (rooms.length) await tx.update(schema.roomType).set({ ...back, updatedAt: now }).where(and(inArray(schema.roomType.id, rooms), eq(schema.roomType.propertyId, m.survivorId)));
+    const linkWhere = [
+      moved.booking_link?.length ? inArray(schema.bookingLink.id, moved.booking_link) : undefined,
+      refs.length ? inArray(schema.bookingLink.externalRefId, refs) : undefined,
+    ].filter(Boolean);
+    if (linkWhere.length)
+      await tx.update(schema.bookingLink).set({ ...back, updatedAt: now }).where(and(eq(schema.bookingLink.propertyId, m.survivorId), or(...linkWhere)));
+    if (moved.media_asset?.length)
+      await tx.update(schema.mediaAsset).set({ ...back, updatedAt: now }).where(and(inArray(schema.mediaAsset.id, moved.media_asset), eq(schema.mediaAsset.propertyId, m.survivorId)));
+    if (moved.service_offering?.length)
+      await tx.update(schema.serviceOffering).set({ ...back, updatedAt: now }).where(and(inArray(schema.serviceOffering.id, moved.service_offering), eq(schema.serviceOffering.propertyId, m.survivorId)));
+    if (moved.redirect?.length)
+      await tx.update(schema.property).set({ mergedIntoId: m.absorbedId }).where(and(inArray(schema.property.id, moved.redirect), eq(schema.property.mergedIntoId, m.survivorId)));
+    // Valores resolvidos dos quartos que voltaram são refeitos pelo resolvedor; os da hospedagem também.
+    await tx.update(schema.property).set({ status: "draft", mergedIntoId: null, updatedAt: now }).where(eq(schema.property.id, m.absorbedId));
+    await tx.update(schema.propertyMerge).set({ undoneAt: now }).where(eq(schema.propertyMerge.id, mergeId));
+    await resolveProperty(tx, m.survivorId, { now });
+    await resolveProperty(tx, m.absorbedId, { now });
+    return { survivorId: m.survivorId, absorbedId: m.absorbedId };
+  });
+}
+
+const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/**
+ * Casa os vínculos externos de todas as hospedagens ativas do destino. Junção automática entre
+ * hospedagens diferentes, salvo:
+ * - par já desfeito antes (não volta a juntar sozinho);
+ * - as duas com fatos da curadoria (a curadoria decide: vira proposta);
+ * - as duas com vínculo da mesma fonte (dois anúncios do Booking são duas hospedagens; ponto
+ *   duplicado do Overture não junta duas fichas). Exceção: quartos do mesmo anfitrião no Airbnb.
+ * O resto que parece a mesma hospedagem vira proposta (`proposal`, tipo `merge`). Devolve as
+ * hospedagens que mudaram.
+ */
+export async function matchDestination(ctx: MatchContext): Promise<Set<string>> {
+  const { tx, destinationId } = ctx;
+  const refs = await tx
+    .select({
+      id: schema.externalRef.id,
+      externalId: schema.externalRef.externalId,
+      signals: schema.externalRef.signals,
+      propertyId: schema.externalRef.propertyId,
+      source: schema.source.key,
+    })
+    .from(schema.externalRef)
+    .innerJoin(schema.source, eq(schema.source.id, schema.externalRef.sourceId))
+    .innerJoin(schema.property, eq(schema.property.id, schema.externalRef.propertyId))
+    .where(and(eq(schema.property.destinationId, destinationId), ne(schema.property.status, "merged")));
+  const touched = new Set<string>();
+  if (refs.length < 2) return touched;
+
+  const propOf = new Map(refs.map((r) => [r.id, r.propertyId!]));
+  const sourcesOf = new Map<string, Set<string>>();
+  for (const r of refs) sourcesOf.set(r.propertyId!, (sourcesOf.get(r.propertyId!) ?? new Set()).add(r.source));
+  const signals: MatchSignals[] = refs.map((r) => ({ key: r.id, source: r.source, externalId: r.externalId, ...(r.signals ?? {}) }));
+  const info = new Map(refs.map((r) => [r.id, r]));
+
+  const curadoria = await tx.select({ id: schema.source.id }).from(schema.source).where(eq(schema.source.key, "curadoria"));
+  const curated = new Set(
+    curadoria.length
+      ? (
+          await tx
+            .selectDistinct({ id: schema.claim.subjectId })
+            .from(schema.claim)
+            .where(and(eq(schema.claim.subjectType, "property"), eq(schema.claim.sourceId, curadoria[0]!.id), isNull(schema.claim.validTo)))
+        ).map((r) => r.id)
+      : [],
+  );
+  const undone = new Set(
+    (
+      await tx
+        .select({ a: schema.propertyMerge.survivorId, b: schema.propertyMerge.absorbedId })
+        .from(schema.propertyMerge)
+        .where(isNotNull(schema.propertyMerge.undoneAt))
+    ).map((m) => pairKey(m.a, m.b)),
+  );
+  const created = await tx
+    .select({ id: schema.property.id, createdAt: schema.property.createdAt })
+    .from(schema.property)
+    .where(inArray(schema.property.id, [...new Set(refs.map((r) => r.propertyId!))]));
+  const createdAt = new Map(created.map((p) => [p.id, p.createdAt.getTime()]));
+
+  type Pair = { a: string; b: string; rule: string; score: number; distanceM?: number; auto: boolean; roomGroup?: boolean };
+  const pairs: Pair[] = [];
+  const rooms = airbnbRoomGroups(signals.filter((s) => s.source === "airbnb_coleta"));
+  for (const e of rooms.merges) pairs.push({ ...e, rule: "airbnb_same_host_rooms+name", auto: true, roomGroup: true });
+  for (const e of rooms.proposals) pairs.push({ ...e, rule: "airbnb_same_host_rooms+name:group_over_max", auto: false });
+  for (let i = 0; i < signals.length; i++)
+    for (let j = i + 1; j < signals.length; j++) {
+      if (propOf.get(signals[i]!.key) === propOf.get(signals[j]!.key)) continue;
+      const v = matchPair(signals[i]!, signals[j]!);
+      if (v) pairs.push({ a: signals[i]!.key, b: signals[j]!.key, rule: v.rule, score: v.score, distanceM: v.distanceM, auto: v.kind === "auto" });
+    }
+  // Mais forte primeiro: quartos do mesmo anfitrião, depois por score.
+  pairs.sort((x, y) => Number(y.auto) - Number(x.auto) || Number(!!y.roomGroup) - Number(!!x.roomGroup) || y.score - x.score);
+
+  const propose: Pair[] = [];
+  for (const p of pairs) {
+    const pa = propOf.get(p.a)!;
+    const pb = propOf.get(p.b)!;
+    if (pa === pb) continue;
+    if (!p.auto) {
+      propose.push(p);
+      continue;
+    }
+    if (undone.has(pairKey(pa, pb))) {
+      ctx.bump("merges_blocked_undone");
+      continue;
+    }
+    if (curated.has(pa) && curated.has(pb)) {
+      propose.push({ ...p, rule: `${p.rule}:both_curated` });
+      continue;
+    }
+    const sa = sourcesOf.get(pa)!;
+    const sb = sourcesOf.get(pb)!;
+    const shared = [...sa].filter((s) => sb.has(s) && !(p.roomGroup && s === "airbnb_coleta"));
+    if (shared.length) {
+      ctx.bump("merges_blocked_same_source");
+      continue;
+    }
+    // Sobrevivente: a curada; senão a que tem anúncio do Booking (pino); senão a mais antiga.
+    const rank = (id: string) => [curated.has(id) ? 0 : 1, sourcesOf.get(id)!.has("booking_coleta") ? 0 : 1, createdAt.get(id) ?? 0];
+    const [ra, rb] = [rank(pa), rank(pb)];
+    const aFirst = ra[0]! - rb[0]! || ra[1]! - rb[1]! || ra[2]! - rb[2]! || (pa < pb ? -1 : 1);
+    const [survivor, absorbed] = aFirst <= 0 ? [pa, pb] : [pb, pa];
+    await mergeProperties(ctx, survivor, absorbed, p.rule as MatchRule, p.score);
+    const ia = info.get(p.a)!;
+    const ib = info.get(p.b)!;
+    ctx.log(`= junção ${p.rule} (${p.score}): ${ia.source}:${ia.externalId} + ${ib.source}:${ib.externalId}`);
+    for (const [ref, prop] of propOf) if (prop === absorbed) propOf.set(ref, survivor);
+    for (const s of sourcesOf.get(absorbed)!) sourcesOf.get(survivor)!.add(s);
+    sourcesOf.delete(absorbed);
+    if (curated.has(absorbed)) curated.add(survivor);
+    touched.add(survivor);
+    touched.delete(absorbed);
+  }
+
+  // Propostas: uma por par de vínculos; decidida uma vez (aceita ou recusada), não reabre.
+  const decided = new Set(
+    (
+      await tx
+        .select({ key: schema.proposal.dedupeKey })
+        .from(schema.proposal)
+        .where(and(eq(schema.proposal.destinationId, destinationId), eq(schema.proposal.kind, "merge"), ne(schema.proposal.status, "open")))
+    ).map((r) => r.key),
+  );
+  const openKeys = new Set<string>();
+  for (const p of propose) {
+    const pa = propOf.get(p.a)!;
+    const pb = propOf.get(p.b)!;
+    if (pa === pb) continue;
+    const key = `merge:${pairKey(p.a, p.b)}`;
+    openKeys.add(key);
+    if (decided.has(key)) continue;
+    const side = (ref: string) => {
+      const r = info.get(ref)!;
+      return { externalRefId: ref, source: r.source, externalId: r.externalId, name: r.signals?.name ?? null, propertyId: propOf.get(ref)! };
+    };
+    const inserted = await tx
+      .insert(schema.proposal)
+      .values({
+        destinationId,
+        kind: "merge",
+        dedupeKey: key,
+        propertyId: pa,
+        payload: { rule: p.rule, score: p.score, distanceM: p.distanceM ?? null, a: side(p.a), b: side(p.b) },
+        createdAt: ctx.now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: schema.proposal.id });
+    if (inserted.length) ctx.bump("proposals_opened");
+  }
+  // Proposta aberta cujo par já está na mesma hospedagem (ou deixou de parecer igual) é superada.
+  const stale = await tx
+    .update(schema.proposal)
+    .set({ status: "superseded", decidedAt: ctx.now })
+    .where(
+      and(
+        eq(schema.proposal.destinationId, destinationId),
+        eq(schema.proposal.kind, "merge"),
+        eq(schema.proposal.status, "open"),
+        openKeys.size ? sql`${schema.proposal.dedupeKey} NOT IN (${sql.join([...openKeys].map((k) => sql`${k}`), sql`, `)})` : undefined,
+      ),
+    )
+    .returning({ id: schema.proposal.id });
+  if (stale.length) ctx.bump("proposals_superseded", stale.length);
+  return touched;
+}

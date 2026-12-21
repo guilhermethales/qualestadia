@@ -7,6 +7,7 @@ export { parsePointEwkb, toPointEwkt, type LatLng } from "./schema/columns";
 
 export { publish, ensureDestination, PublicationError, KEEP_PUBLICATIONS, type AnyDatabase, type PublicationInput, type PublishOptions } from "./publish";
 export { publishDemoCatalog } from "./demo";
+export { resolveProperty } from "./resolve";
 
 export type Database = ReturnType<typeof createDb>["db"];
 

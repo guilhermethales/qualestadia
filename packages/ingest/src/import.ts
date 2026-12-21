@@ -1,0 +1,393 @@
+import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import type { AmenityMap } from "@qe/content";
+import { ensureDestination, resolveProperty, schema, type AnyDatabase } from "@qe/db";
+import { siteDomain, stripAccents, type PropertyKind } from "@qe/domain";
+import { POLICIES, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
+import { recordFacts, recordSignals, listingRoomSlug } from "./facts";
+import { batchCounts, batchGateFailures } from "./gates";
+import { matchDestination } from "./merge";
+
+/**
+ * Importa um lote de uma fonte num destino (docs/arquitetura.md §4.1 passos 2–6, §4.5–§4.7), numa
+ * transação, com o destino bloqueado:
+ *
+ * 1. `import_run` único por (fonte, destino, revisão): a mesma revisão de novo não faz nada.
+ * 2. Bruto em `raw.record`, com o TTL da política da fonte (reprocessa sem buscar de novo).
+ * 3. Portões do lote: incompleto, falhas demais, contagem caiu, campo esvaziado → lote `held`, nada
+ *    muda nas hospedagens e um `job_event` registra o motivo.
+ * 4. Cada registro: `external_ref` (sinais do casamento); hospedagem nova em rascunho para quem
+ *    ainda não tem; observações (`claim`) da fonte por campo, uma por revisão. Valor que mudou encerra
+ *    a anterior; campo que sumiu do registro encerra a observação daquela fonte. Registro parcial
+ *    (página não lida) só acrescenta: falha da coleta nunca apaga (ADR-0017).
+ * 5. Lista completa (Cadastur, Overture): quem não veio soma uma ausência por revisão distinta.
+ * 6. Casamento do destino (`matchDestination`): junções automáticas com desfazer e propostas.
+ * 7. Resolução das hospedagens afetadas (`resolveProperty`). Não publica (passo 9 da §6.3).
+ */
+export interface ImportInput {
+  batch: SourceBatch;
+  destinationName: string;
+  amenities: AmenityMap;
+  now?: Date;
+  /** Ignora os portões do lote (promoção de lote retido, depois de olhar o motivo). */
+  force?: boolean;
+  /** Faz tudo e desfaz no fim: prévia do que mudaria. */
+  dryRun?: boolean;
+}
+
+export interface ImportReport {
+  skipped: boolean;
+  status: "promoted" | "held" | "skipped";
+  runId?: string;
+  gateFailures: string[];
+  counts: Record<string, number>;
+  changes: string[];
+}
+
+type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
+/** Desfaz a transação da prévia levando o relatório que ela teria. */
+class DryRun extends Error {
+  constructor(readonly report: ImportReport) {
+    super("dry run");
+  }
+}
+
+const SOURCE_NAME: Record<AdapterKey, string> = {
+  booking_coleta: "Booking (coleta)",
+  airbnb_coleta: "Airbnb (coleta)",
+  cadastur: "Cadastur",
+  overture: "Overture Places",
+  site_oficial: "Site oficial",
+};
+
+const EVIDENCE_KIND: Record<AdapterKey, "listing" | "dataset" | "url"> = {
+  booking_coleta: "listing",
+  airbnb_coleta: "listing",
+  cadastur: "dataset",
+  overture: "dataset",
+  site_oficial: "url",
+};
+
+export function slugify(name: string): string {
+  return (
+    stripAccents(name.toLowerCase())
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60)
+      .replace(/-+$/, "") || "hospedagem"
+  );
+}
+
+export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<ImportReport> {
+  const { batch } = input;
+  const now = input.now ?? new Date();
+  const changes: string[] = [];
+  const counts: Record<string, number> = {};
+  const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
+  const log = (line: string) => changes.push(line);
+  const policy = POLICIES[batch.source];
+  if (!policy.enabled) throw new Error(`fonte ${batch.source} desligada na política (ADR-0018)`);
+
+  try {
+    return await db.transaction(async (tx) => {
+      await ensureDestination(tx, batch.destination, input.destinationName);
+      const [dest] = await tx
+        .select({ id: schema.destination.id })
+        .from(schema.destination)
+        .where(eq(schema.destination.slug, batch.destination))
+        .for("update");
+      const destinationId = dest!.id;
+      await tx.insert(schema.source).values({ key: batch.source, name: SOURCE_NAME[batch.source] }).onConflictDoNothing();
+      const [src] = await tx.select({ id: schema.source.id }).from(schema.source).where(eq(schema.source.key, batch.source));
+      const sourceId = src!.id;
+
+      // 1. Execução única por revisão. Lote retido pode ser promovido com `force`.
+      let [run] = await tx
+        .insert(schema.importRun)
+        .values({ sourceId, destinationId, sourceRevision: batch.revision, startedAt: now })
+        .onConflictDoNothing()
+        .returning({ id: schema.importRun.id, status: schema.importRun.status });
+      if (!run) {
+        const [existing] = await tx
+          .select({ id: schema.importRun.id, status: schema.importRun.status })
+          .from(schema.importRun)
+          .where(and(eq(schema.importRun.sourceId, sourceId), eq(schema.importRun.destinationId, destinationId), eq(schema.importRun.sourceRevision, batch.revision)));
+        if (!(existing?.status === "held" && input.force))
+          return { skipped: true, status: "skipped", runId: existing?.id, gateFailures: [], counts: {}, changes: [] } satisfies ImportReport;
+        run = existing;
+      }
+      const runId = run.id;
+      Object.assign(counts, batchCounts(batch));
+
+      // 2. Bruto (TTL da política). O mesmo conteúdo visto de novo passa a pertencer a esta execução.
+      const expiresAt = new Date(now.getTime() + policy.rawTtlDays * 86400000);
+      for (let i = 0; i < batch.records.length; i += 200) {
+        const rows = batch.records.slice(i, i + 200).map((r) => ({
+          sourceId,
+          runId,
+          externalId: r.externalId,
+          fetchedAt: new Date(r.fetchedAt),
+          contentHash: r.contentHash,
+          payload: r as unknown as Record<string, unknown>,
+          expiresAt,
+        }));
+        await tx
+          .insert(schema.rawRecord)
+          .values(rows)
+          .onConflictDoUpdate({
+            target: [schema.rawRecord.sourceId, schema.rawRecord.externalId, schema.rawRecord.contentHash],
+            set: { runId, fetchedAt: sql`excluded.fetched_at`, payload: sql`excluded.payload`, expiresAt },
+          });
+      }
+
+      // 3. Portões do lote, contra o último lote promovido da fonte no destino.
+      const [previous] = await tx
+        .select({ counts: schema.importRun.counts })
+        .from(schema.importRun)
+        .where(and(eq(schema.importRun.sourceId, sourceId), eq(schema.importRun.destinationId, destinationId), eq(schema.importRun.status, "promoted"), ne(schema.importRun.id, runId)))
+        .orderBy(desc(schema.importRun.finishedAt))
+        .limit(1);
+      const gateFailures = batchGateFailures(batch, previous?.counts ?? null);
+      if (gateFailures.length && !input.force) {
+        await tx
+          .update(schema.importRun)
+          .set({ status: "held", finishedAt: now, counts, error: gateFailures.join("; ") })
+          .where(eq(schema.importRun.id, runId));
+        await tx.insert(schema.jobEvent).values({
+          runId,
+          job: "import.discover",
+          level: "warn",
+          message: `lote retido: ${batch.source} em ${batch.destination}`,
+          data: { gateFailures, counts },
+          createdAt: now,
+        });
+        const held: ImportReport = { skipped: false, status: "held", runId, gateFailures, counts, changes };
+        if (input.dryRun) throw new DryRun({ ...held, runId: undefined });
+        return held;
+      }
+
+      // 4. Registros.
+      const ctx: Ctx = { tx, destinationId, sourceId, runId, batch, now, log, bump, amenities: input.amenities, touched: new Set() };
+      ctx.slugs = new Set(
+        (await tx.select({ slug: schema.property.slug }).from(schema.property).where(eq(schema.property.destinationId, destinationId))).map((r) => r.slug),
+      );
+      const existing = new Map(
+        (
+          await tx
+            .select()
+            .from(schema.externalRef)
+            .where(and(eq(schema.externalRef.sourceId, sourceId), inArray(schema.externalRef.externalId, batch.records.map((r) => r.externalId))))
+        ).map((r) => [r.externalId, r]),
+      );
+      for (const rec of batch.records) await importRecord(ctx, rec, existing.get(rec.externalId));
+
+      // 5. Lista completa: ausência contada uma vez por revisão distinta da fonte.
+      if (batch.mode === "full_list") {
+        const seen = batch.records.map((r) => r.externalId);
+        const props = tx.select({ id: schema.property.id }).from(schema.property).where(eq(schema.property.destinationId, destinationId));
+        const missing = await tx
+          .update(schema.externalRef)
+          .set({ missingRevisions: sql`${schema.externalRef.missingRevisions} + 1`, lastMissingRevision: batch.revision })
+          .where(
+            and(
+              eq(schema.externalRef.sourceId, sourceId),
+              inArray(schema.externalRef.propertyId, props),
+              seen.length ? notInArray(schema.externalRef.externalId, seen) : undefined,
+              or(isNull(schema.externalRef.lastMissingRevision), ne(schema.externalRef.lastMissingRevision, batch.revision)),
+            ),
+          )
+          .returning({ id: schema.externalRef.id });
+        if (missing.length) bump("missing", missing.length);
+      }
+
+      // 6. Casamento e 7. resolução.
+      const merged = await matchDestination({ tx, destinationId, now, log, bump });
+      const active = await tx
+        .select({ id: schema.property.id })
+        .from(schema.property)
+        .where(and(inArray(schema.property.id, [...new Set([...ctx.touched, ...merged])].concat("00000000-0000-0000-0000-000000000000")), ne(schema.property.status, "merged")));
+      for (const p of active) await resolveProperty(tx, p.id, { now, bump });
+      bump("properties_resolved", active.length);
+
+      await tx
+        .update(schema.importRun)
+        .set({ status: "promoted", finishedAt: now, counts, error: gateFailures.length ? `promovido apesar de: ${gateFailures.join("; ")}` : null })
+        .where(eq(schema.importRun.id, runId));
+      const done: ImportReport = { skipped: false, status: "promoted", runId, gateFailures, counts, changes };
+      if (input.dryRun) throw new DryRun({ ...done, runId: undefined });
+      return done;
+    });
+  } catch (e) {
+    if (e instanceof DryRun) return e.report;
+    throw e;
+  }
+}
+
+interface Ctx {
+  tx: Tx;
+  destinationId: string;
+  sourceId: string;
+  runId: string;
+  batch: SourceBatch;
+  now: Date;
+  log: (line: string) => void;
+  bump: (k: string, n?: number) => void;
+  amenities: AmenityMap;
+  touched: Set<string>;
+  slugs?: Set<string>;
+  domains?: Map<string, string>;
+}
+
+function uniqueSlug(ctx: Ctx, name: string): string {
+  const base = slugify(name);
+  let slug = base;
+  for (let i = 2; ctx.slugs!.has(slug); i++) slug = `${base}-${i}`;
+  ctx.slugs!.add(slug);
+  return slug;
+}
+
+async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.externalRef.$inferSelect | undefined) {
+  const { tx, batch, now } = ctx;
+  const er = schema.externalRef;
+  // Parcial não apaga sinal que já se sabia.
+  const signals = rec.partial && ref?.signals ? { ...ref.signals, ...stripUndefined(recordSignals(rec)) } : recordSignals(rec);
+  const seenAt = new Date(rec.fetchedAt);
+  if (!ref) {
+    [ref] = await tx
+      .insert(er)
+      .values({ sourceId: ctx.sourceId, externalId: rec.externalId, url: rec.url ?? null, contentHash: rec.contentHash, firstSeenAt: seenAt, lastSeenAt: seenAt, signals })
+      .returning();
+    ctx.bump("new");
+  } else {
+    if (ref.contentHash !== rec.contentHash) ctx.bump("changed");
+    else ctx.bump("unchanged");
+    [ref] = await tx
+      .update(er)
+      .set({ url: rec.url ?? ref.url, contentHash: rec.contentHash, lastSeenAt: seenAt, signals, missingRevisions: 0, lastMissingRevision: null })
+      .where(eq(er.id, ref.id))
+      .returning();
+  }
+  // Site oficial não cria hospedagem: liga-se à que cita o mesmo domínio (Cadastur, Overture).
+  if (!ref!.propertyId && batch.source === "site_oficial") {
+    const owner = (await domainOwners(ctx)).get(siteDomain(rec.fields.website) ?? "");
+    if (!owner) return;
+    [ref] = await tx.update(er).set({ propertyId: owner }).where(eq(er.id, ref!.id)).returning();
+    ctx.touched.add(owner);
+  }
+  // Sem nome não há hospedagem a criar (anúncio só descoberto, página nunca lida).
+  if (!ref!.propertyId) {
+    if (!rec.fields.name) return;
+    const kind: PropertyKind = rec.fields.kind ?? (batch.source === "airbnb_coleta" ? "casa" : "pousada");
+    const [p] = await tx
+      .insert(schema.property)
+      .values({ destinationId: ctx.destinationId, slug: uniqueSlug(ctx, rec.fields.name), name: rec.fields.name, kind, createdAt: now, updatedAt: now })
+      .returning({ id: schema.property.id, slug: schema.property.slug });
+    [ref] = await tx.update(er).set({ propertyId: p!.id }).where(eq(er.id, ref!.id)).returning();
+    ctx.log(`+ hospedagem ${p!.slug} (rascunho) ← ${batch.source}:${rec.externalId}`);
+    ctx.bump("properties_created");
+  }
+  const propertyId = ref!.propertyId!;
+  // Anúncio por quarto: categoria de quarto própria na hospedagem (ADR-0029).
+  let roomId = ref!.roomTypeId;
+  if (rec.fields.listing?.roomListing && !roomId) {
+    const slug = listingRoomSlug(rec.externalId);
+    const [room] = await tx
+      .insert(schema.roomType)
+      .values({ propertyId, slug, name: rec.fields.listing.title || rec.fields.name || slug, updatedAt: now })
+      .onConflictDoUpdate({ target: [schema.roomType.propertyId, schema.roomType.slug], set: { updatedAt: now } })
+      .returning({ id: schema.roomType.id });
+    roomId = room!.id;
+    await tx.update(er).set({ roomTypeId: roomId }).where(eq(er.id, ref!.id));
+  }
+  if (await writeClaims(ctx, rec, ref!.id, propertyId, roomId)) ctx.touched.add(propertyId);
+}
+
+/** Domínio do site → hospedagem ativa do destino que o cita (a primeira criada). */
+async function domainOwners(ctx: Ctx): Promise<Map<string, string>> {
+  if (ctx.domains) return ctx.domains;
+  const rows = await ctx.tx
+    .select({ propertyId: schema.externalRef.propertyId, website: sql<string | null>`${schema.externalRef.signals}->>'website'` })
+    .from(schema.externalRef)
+    .innerJoin(schema.property, eq(schema.property.id, schema.externalRef.propertyId))
+    .where(and(eq(schema.property.destinationId, ctx.destinationId), ne(schema.property.status, "merged")))
+    .orderBy(schema.property.createdAt);
+  ctx.domains = new Map();
+  for (const r of rows) {
+    const d = siteDomain(r.website);
+    if (d && !ctx.domains.has(d)) ctx.domains.set(d, r.propertyId!);
+  }
+  return ctx.domains;
+}
+
+const stripUndefined = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+
+/** Grava as observações do registro. Devolve se algo mudou. */
+async function writeClaims(ctx: Ctx, rec: ExternalRecord, refId: string, propertyId: string, roomId: string | null): Promise<boolean> {
+  const { tx, batch, now } = ctx;
+  const c = schema.claim;
+  const policy = POLICIES[batch.source];
+  const facts = recordFacts(batch.source, rec, ctx.amenities).filter((f) => {
+    if (allowsField(policy, f.fieldKey)) return true;
+    ctx.bump("claims_refused_by_policy");
+    return false;
+  });
+  const current = await tx
+    .select({ id: c.id, subjectType: c.subjectType, subjectId: c.subjectId, fieldKey: c.fieldKey, valueHash: c.valueHash })
+    .from(c)
+    .where(and(eq(c.sourceId, ctx.sourceId), eq(c.externalRefId, refId), isNull(c.validTo)));
+  const byKey = new Map(current.map((x) => [`${x.subjectType}/${x.fieldKey}`, x]));
+  let changed = false;
+  let evidenceId: string | null = null;
+  const close = (id: string) => tx.update(c).set({ validTo: now }).where(eq(c.id, id));
+
+  for (const f of facts) {
+    const subjectType = f.subject === "room" ? "room_type" : "property";
+    const subjectId = f.subject === "room" ? roomId : propertyId;
+    if (!subjectId) continue;
+    const key = `${subjectType}/${f.fieldKey}`;
+    const cur = byKey.get(key);
+    byKey.delete(key);
+    const valueHash = sha256(f.value);
+    // Parcial só acrescenta o que não se sabia (a leitura é antiga ou faltou).
+    if (rec.partial && cur) continue;
+    // Cada revisão nova registra a observação, mesmo com valor igual (§4.5): a anterior é encerrada.
+    if (cur) await close(cur.id);
+    if (!evidenceId)
+      [{ id: evidenceId }] = (await tx
+        .insert(schema.evidence)
+        .values({
+          kind: EVIDENCE_KIND[batch.source],
+          url: rec.url ?? null,
+          observedAt: new Date(rec.fetchedAt),
+          recordedBy: `${batch.source}:${batch.revision}`,
+          createdAt: now,
+        })
+        .returning({ id: schema.evidence.id })) as [{ id: string }];
+    await tx.insert(c).values({
+      subjectType,
+      subjectId,
+      fieldKey: f.fieldKey,
+      value: JSON.parse(canonical(f.value)),
+      valueHash,
+      sourceId: ctx.sourceId,
+      externalRefId: refId,
+      evidenceId,
+      sourceRevision: batch.revision,
+      observedAt: new Date(rec.fetchedAt),
+      decision: "accepted",
+      validFrom: now,
+      runId: ctx.runId,
+    });
+    // Mesmo reobservado, o id da observação vigente mudou: a hospedagem é resolvida de novo.
+    changed = true;
+    if (!cur || cur.valueHash !== valueHash) ctx.bump(cur ? "claims_changed" : "claims_added");
+    else ctx.bump("claims_reobserved");
+  }
+  // Campo que sumiu do registro: a observação daquela fonte se encerra (nunca vira "não").
+  if (!rec.partial)
+    for (const r of byKey.values()) {
+      await close(r.id);
+      changed = true;
+      ctx.bump("claims_closed");
+    }
+  return changed;
+}

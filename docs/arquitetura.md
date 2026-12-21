@@ -198,7 +198,8 @@ qualestadia/
 │  ├─ catalog/                CatalogReader (json | db), filtros, coleções, rankings
 │  ├─ curation/               curation.sync: curadoria → afirmações → valores resolvidos
 │  ├─ domain/                 tipos e regras puras: precedência (precedence.ts), elegibilidade, validade, portões
-│  ├─ sources/                contrato + adaptadores
+│  ├─ sources/                contrato (contract.ts), política por fonte (policies.ts) e adaptadores
+│  ├─ ingest/                 importador: lote → import_run, bruto, external_ref, afirmações, casamento, resolução
 │  ├─ content/                schemas zod de MDX/YAML, loaders, validadores de CI
 │  └─ ui/                     componentes compartilhados + temas por site
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
@@ -206,10 +207,11 @@ qualestadia/
 ├─ data/
 │  ├─ destinos/<slug>/        destino.yaml (filtros, âncoras, regras)
 │  ├─ curadoria/<slug>/       <hospedagem>.yaml (fatos + evidências)
+│  ├─ fontes/comodidades.yaml comodidade de anúncio → atributo (lido pelo importador)
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
 ├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, artigo.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
-│  ├─ cli/                    `pnpm qe`: validate, demo:generate, demo:load, curation:sync
+│  ├─ cli/                    `pnpm qe`: validate, demo:generate, demo:load, curation:sync, import
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
 ├─ docs/                      arquitetura.md, adr/, research/ (pesquisas e pilotos), runbooks/
 ├─ AGENTS.md                  (+ AGENTS.md por pasta)
@@ -421,14 +423,16 @@ CREATE TABLE claim (
   valid_from    timestamptz NOT NULL,
   valid_to      timestamptz,              -- null = atual; preenchido quando a fonte deixa de afirmar ou muda o valor
   verified_by   text, run_id uuid,
-  UNIQUE (subject_type, subject_id, field_key, source_id, source_revision)  -- idempotência: mesma revisão = no-op
+  -- idempotência: mesma revisão = no-op; por registro externo (dois anúncios da mesma fonte numa ficha)
+  UNIQUE NULLS NOT DISTINCT (subject_type, subject_id, field_key, source_id, external_ref_id, source_revision)
 );
--- Valor atual de cada fonte por campo: a observação vigente mais recente
-CREATE UNIQUE INDEX claim_current ON claim (subject_type, subject_id, field_key, source_id) WHERE valid_to IS NULL;
+-- Valor atual de cada fonte (e registro externo) por campo: a observação vigente mais recente
+CREATE UNIQUE INDEX claim_current ON claim (subject_type, subject_id, field_key, source_id,
+  coalesce(external_ref_id, '00000000-0000-0000-0000-000000000000')) WHERE valid_to IS NULL;
 
 CREATE TABLE external_ref (
   id uuid PRIMARY KEY, source_id uuid NOT NULL REFERENCES source(id),
-  external_id text NOT NULL,              -- CNPJ | id Overture | booking hotel id | airbnb listing id | ChIJ… (Google, reserva)
+  external_id text NOT NULL,              -- CNPJ | id Overture | slug do hotel no Booking | id do anúncio do Airbnb | domínio do site | ChIJ… (Google, reserva)
   property_id uuid REFERENCES property(id),
   room_type_id uuid REFERENCES room_type(id), -- anúncio de um quarto (ex.: Airbnb por quarto); null = hospedagem inteira
   url text, content_hash text,
@@ -436,6 +440,7 @@ CREATE TABLE external_ref (
   -- Ausência contada por revisão distinta da fonte (competência do Cadastur, release do Overture),
   -- nunca por execução: reimportar o mesmo arquivo não conta de novo.
   missing_revisions int NOT NULL DEFAULT 0, last_missing_revision text,
+  signals jsonb,                          -- o que o registro informa para o casamento (nome, coordenada, site, telefone…)
   match_method text, match_score numeric(4,3),
   UNIQUE (source_id, external_id)
 );
@@ -750,7 +755,7 @@ verificado_por: gabriel
 ### 4.3 Contrato de fontes
 
 ```ts
-// packages/sources/contract.ts
+// packages/sources/src/contract.ts (resumo; o arquivo é a referência)
 export type CapabilityStatus = 'documented' | 'needs_approval' | 'to_validate' | 'unavailable';
 export type Access = 'oficial' | 'licenciado' | 'dado_aberto' | 'curadoria' | 'coleta_terceiro' | 'coleta_propria';
 export type Use = 'descobrir' | 'sugerir' | 'publicar_fato' | 'publicar_midia' | 'publicar_preco';
@@ -847,20 +852,24 @@ export const precedence = {
   - Valor mudou → a observação anterior daquela fonte é encerrada (`valid_to`) e a nova fica vigente. O histórico fica completo, então A → B → A funciona.
   - Campo sumiu da fonte (ex.: comodidade fora do anúncio, fato apagado do YAML) → a observação daquela fonte é encerrada. O resolvedor usa a próxima fonte na precedência; sem nenhuma, o campo fica `unknown`, nunca `no`.
   - Ausente → `missing_revisions += 1`, **uma vez por revisão distinta da fonte** (competência do Cadastur, release do Overture), guardada em `last_missing_revision`. Reimportar a mesma revisão ou rodar o job de novo não conta. Depois de 2 revisões completas seguidas ausente, conta como um dos sinais de encerramento (§5.2). Sozinha, não muda nada: encerramento automático só com dois sinais independentes.
-- **Casar duplicatas** (`external_ref.match_method/score`, ADR-0029). Junção automática com **dois sinais independentes**:
+- **Casar duplicatas** (`property_merge.rule/score`, ADR-0029; regras puras em `packages/domain/src/matching.ts`, aplicadas por `packages/ingest`). Junção automática com **dois sinais independentes**:
   - nome normalizado (sem "pousada", acentos, stopwords) com similaridade ≥ 0,85 **e** distância ≤ 150 m;
   - **ou** mesmo domínio de site **e** distância ≤ 150 m;
-  - **ou** mesmo CNPJ **e** mesmo endereço normalizado.
+  - **ou** mesmo CNPJ **e** mesmo endereço normalizado;
+  - **ou** nome ≥ 0,85 **e** mesmo domínio, ou nome ≥ 0,85 **e** mesmo telefone, desde que as duas coordenadas exatas (se houver) não estejam a mais de 150 m. É como o Cadastur, que não tem coordenada, casa com as outras fontes;
+  - **ou** o site oficial aponta para o anúncio (link do site para o Booking/Airbnb);
+  - **ou** anúncios por quarto do mesmo anfitrião no Airbnb, com o mesmo nome no título e o grupo inteiro a até 1 km.
   - CNPJ sozinho não junta (rede ou mesmo dono). A coordenada do Airbnb é aproximada e não conta como distância.
-  - Qualquer outro par com score ≥ 0,6 → proposta.
-  - Toda junção vai para `property_merge` e pode ser desfeita. A taxa de junções desfeitas é a métrica de qualidade do casamento.
+  - Não junta automaticamente: duas hospedagens com fatos da curadoria (vira proposta); duas com vínculo da mesma fonte (dois anúncios do Booking são duas hospedagens; ponto duplicado do Overture não junta duas fichas), salvo quartos do mesmo anfitrião; par cuja junção já foi desfeita.
+  - Nome ≥ 0,85 com coordenada aproximada a até 500 m, ou nome ≥ 0,6 com outro sinal (domínio, telefone ou nome ≥ 0,85) e sem coordenadas a mais de 300 m → proposta. Proposta decidida não reabre; proposta aberta cujo par deixou de parecer igual fica `superseded`.
+  - Toda junção vai para `property_merge` e pode ser desfeita (`pnpm qe import:undo-merge`). A taxa de junções desfeitas é a métrica de qualidade do casamento.
   - Anúncios por quarto (comum no Airbnb) viram links do quarto na mesma hospedagem, nunca fichas separadas.
 
 ### 4.6 Idempotência, retries, reprocessamento, concorrência e falhas
 
 | Mecanismo | Como |
 |---|---|
-| Idempotência | **A garantia fica no Postgres**, não no Redis: `import_run` único por `(fonte, destino, revisão da fonte)`; upsert por `(source, external_id)`; observação única por `(sujeito, campo, fonte, revisão da fonte)`; medição atual única por alvo e válida só para as coordenadas usadas (ADR-0013); publicação com lock por destino. Reaplicar a mesma revisão (arquivo, release, coleta ou SHA) é no-op. O `jobId` determinístico só evita o mesmo job duas vezes **ao mesmo tempo**: o BullMQ esquece o id quando o job é limpo. O BullMQ não aceita `:` em id customizado; o separador é `__` (`import__cadastur__tiradentes__2026-12`, `sync__{sha}`, `measure__{property}__{alvo}`) |
+| Idempotência | **A garantia fica no Postgres**, não no Redis: `import_run` único por `(fonte, destino, revisão da fonte)`; upsert por `(source, external_id)`; observação única por `(sujeito, campo, fonte, registro externo, revisão da fonte)` (depois de uma junção, dois anúncios da mesma fonte na mesma hospedagem têm cada um a sua); medição atual única por alvo e válida só para as coordenadas usadas (ADR-0013); publicação com lock por destino. Reaplicar a mesma revisão (arquivo, release, coleta ou SHA) é no-op. O `jobId` determinístico só evita o mesmo job duas vezes **ao mesmo tempo**: o BullMQ esquece o id quando o job é limpo. O BullMQ não aceita `:` em id customizado; o separador é `__` (`import__cadastur__tiradentes__2026-12`, `sync__{sha}`, `measure__{property}__{alvo}`) |
 | Retries | Backoff exponencial, 3–5 tentativas conforme o job. Depois disso → `failed` + alerta no Slack |
 | Reprocessamento | `pnpm qe rerun <run-id>` reprocessa a partir de `raw.record` (dentro do TTL), sem buscar a fonte de novo |
 | Concorrência | Concorrência por fila e limitador por fonte (BullMQ); advisory lock do Postgres por destino em `sync` e `publish`; `updated_at` com checagem otimista no resolvedor |
@@ -1351,7 +1360,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
 1. Monorepo, `packages/domain` (critérios, estados, validade), `packages/content` (schemas), `CatalogReader` em JSON e as páginas de Tiradentes com o JSON demo.
 2. `/ir/` e PostHog; staging fechado na Vercel.
-3. **Teste das fontes em Tiradentes, sem banco** (`tools/source-pilot`: `pnpm --filter @qe/source-pilot pilot all tiradentes`; resultado em `docs/research/piloto-de-fontes-tiradentes.md`). Quando `packages/sources` existir (passo 6), os coletores migram para lá e o piloto passa a só chamá-los, sem duas cópias. Um script roda as cinco fontes do ADR-0016 para a cidade e grava os resultados em `.pilot/` (fora do git); o relatório vai para `reports/`. Mede:
+3. **Teste das fontes em Tiradentes, sem banco** (`tools/source-pilot`: `pnpm --filter @qe/source-pilot pilot all tiradentes`; resultado em `docs/research/piloto-de-fontes-tiradentes.md`). Os coletores ficam em `packages/sources` (passo 6) e o piloto só os chama, sem duas cópias; grava em `tools/source-pilot/.data/` (fora do git). Mede:
    - quantas hospedagens o Booking e o Airbnb trazem e quantas casam com Cadastur e Overture;
    - custo da coleta por hospedagem e taxa de falha ou bloqueio (escolhe o fornecedor da coleta);
    - quantas passariam no portão e por que as outras não passam;
@@ -1360,7 +1369,13 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
    O formato real dos dados (quartos, comodidades, fotos) orienta o schema do passo seguinte.
 4. `packages/db` (schema e publicação versionada), `DbCatalogReader`, suíte de equivalência.
 5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. Falta a Action que roda o sync depois do merge e comenta a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas é o passo 9.
-6. Adaptadores Booking/Airbnb (coleta), Cadastur, Overture e site oficial; casamento de registros com desfazer (ADR-0029), `import_run`, portões de lote.
+6. Adaptadores Booking/Airbnb (coleta), Cadastur, Overture e site oficial; casamento de registros com desfazer (ADR-0029), `import_run`, portões de lote. Feito em `@qe/sources` (contrato, política por fonte, adaptadores) e `@qe/ingest` (`pnpm qe import <fonte> <destino>`, `import:promote`, `import:undo-merge`):
+   - cada lote grava o bruto com TTL, um `external_ref` por registro (com os sinais do casamento) e uma observação por campo e revisão. Registro parcial (página não lida) não apaga nada;
+   - hospedagem nova entra em rascunho; o site oficial só se liga à hospedagem que cita o domínio;
+   - comodidades viram atributos pelo mapa `data/fontes/comodidades.yaml`;
+   - portões do lote (incompleto, falhas > 20%, contagem caiu > 10%, campo esvaziado) retêm o lote, com `job_event`.
+
+   Falta: quartos do Booking (só aparecem com datas), fotos (`media.ingest`), proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria), o `ota.verify` semanal agendado e a primeira importação no staging.
 7. ORS (âncoras + elevação), `measurement_effective`.
 8. Robô de PR de curadoria, `enrich.official_site` (sugere).
 9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`.

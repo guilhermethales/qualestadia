@@ -1,0 +1,192 @@
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { pickWinner } from "@qe/domain";
+import type { AnyDatabase } from "./publish";
+import * as schema from "./schema";
+
+type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
+
+const day = (d: string) => new Date(`${d}T12:00:00Z`);
+
+/**
+ * Resolve uma hospedagem a partir das observações vigentes e aceitas de todas as fontes: a fonte
+ * mais forte de cada campo vence (ADR-0015, `pickWinner`). Campo sem vencedora volta a "a
+ * confirmar". Usado pelo `curation.sync` (`@qe/curation`) e pelo importador (`@qe/ingest`).
+ *
+ * Não publica: a versão publicada é montada pelo `publish.destination` (passo 9 da §6.3).
+ */
+export async function resolveProperty(
+  tx: Tx | AnyDatabase,
+  propertyId: string,
+  opts: { now: Date; bump?: (key: string, n?: number) => void },
+): Promise<void> {
+  const { now } = opts;
+  const bump = opts.bump ?? (() => {});
+  const rooms = await tx.select().from(schema.roomType).where(eq(schema.roomType.propertyId, propertyId));
+  const roomIds = rooms.map((r) => r.id);
+  const c = schema.claim;
+  const claims = await tx
+    .select({
+      id: c.id,
+      subjectType: c.subjectType,
+      subjectId: c.subjectId,
+      fieldKey: c.fieldKey,
+      value: c.value,
+      observedAt: c.observedAt,
+      externalRefId: c.externalRefId,
+      sourceKey: schema.source.key,
+    })
+    .from(c)
+    .innerJoin(schema.source, eq(schema.source.id, c.sourceId))
+    .where(
+      and(
+        isNull(c.validTo),
+        eq(c.decision, "accepted"),
+        or(
+          and(eq(c.subjectType, "property"), eq(c.subjectId, propertyId)),
+          roomIds.length ? and(eq(c.subjectType, "room_type"), inArray(c.subjectId, roomIds)) : undefined,
+        ),
+      ),
+    );
+  const groups = new Map<string, typeof claims>();
+  for (const cl of claims) {
+    const k = `${cl.subjectId}/${cl.fieldKey}`;
+    groups.set(k, [...(groups.get(k) ?? []), cl]);
+  }
+  const winner = (subjectId: string, fieldKey: string) => pickWinner(groups.get(`${subjectId}/${fieldKey}`) ?? []);
+  const val = <T>(w: { value: unknown } | null) => (w?.value ?? null) as T | null;
+
+  // Núcleo: sem vencedora, nome e tipo ficam como estão (não há "a confirmar" para nome).
+  const name = winner(propertyId, "core:name");
+  const kind = winner(propertyId, "core:kind");
+  const loc = winner(propertyId, "core:location");
+  const summary = winner(propertyId, "core:summary");
+  const cnpj = winner(propertyId, "core:cnpj");
+  const l = val<{ lat: number; lng: number; precision: "entrance" | "rooftop" | "listing" | "approx" }>(loc);
+  await tx
+    .update(schema.property)
+    .set({
+      ...(name ? { name: val<{ name: string }>(name)!.name, nameClaimId: name.id } : {}),
+      ...(kind ? { kind: val<{ kind: "pousada" }>(kind)!.kind } : {}),
+      location: l ? { lat: l.lat, lng: l.lng } : null,
+      locationPrecision: l?.precision ?? "unknown",
+      locationClaimId: loc?.id ?? null,
+      summary: val<{ text: string }>(summary)?.text ?? null,
+      cnpj: val<{ cnpj: string }>(cnpj)?.cnpj ?? null,
+      updatedAt: now,
+    })
+    .where(eq(schema.property.id, propertyId));
+
+  // Quartos: sem vencedora, a categoria sai (fica guardada com removed_at).
+  for (const r of rooms) {
+    const w = val<{ name: string; capacityAdults?: number; beds?: string; access?: string }>(winner(r.id, "room"));
+    await tx
+      .update(schema.roomType)
+      .set(
+        w
+          ? { name: w.name, capacityAdults: w.capacityAdults ?? null, beds: w.beds ?? null, access: w.access ?? null, removedAt: null, updatedAt: now }
+          : { removedAt: r.removedAt ?? now, updatedAt: now },
+      )
+      .where(eq(schema.roomType.id, r.id));
+  }
+
+  // Atributos da hospedagem e dos quartos: uma linha por (atributo, sujeito) com vencedora.
+  const attrKeys = [...new Set(claims.filter((x) => x.fieldKey.startsWith("attr:")).map((x) => x.fieldKey.slice(5)))];
+  const defs = attrKeys.length
+    ? await tx
+        .select({ id: schema.attributeDefinition.id, key: schema.attributeDefinition.key, valueType: schema.attributeDefinition.valueType })
+        .from(schema.attributeDefinition)
+        .where(inArray(schema.attributeDefinition.key, attrKeys))
+    : [];
+  const defsByKey = new Map(defs.map((d) => [d.key, d]));
+  const av = schema.attributeValue;
+  const kept = new Set<string>();
+  for (const [k, list] of groups) {
+    const fieldKey = list[0]!.fieldKey;
+    if (!fieldKey.startsWith("attr:")) continue;
+    const w = pickWinner(list);
+    if (!w) continue;
+    const key = fieldKey.slice(5);
+    const def = defsByKey.get(key);
+    if (!def) throw new Error(`atributo ${key} citado numa observação vigente não está no catálogo (data/atributos.yaml)`);
+    const v = w.value as { state: "yes" | "no" | "not_applicable"; value?: string | number };
+    const subject = w.subjectType === "property" ? { propertyId } : { roomTypeId: w.subjectId };
+    const row = {
+      state: v.state,
+      valueEnum: v.state === "yes" && def.valueType === "enum" ? String(v.value) : null,
+      valueNum: v.state === "yes" && def.valueType === "number" ? String(v.value) : null,
+      claimId: w.id,
+      updatedAt: now,
+    };
+    const where = and(eq(av.attributeId, def.id), w.subjectType === "property" ? eq(av.propertyId, propertyId) : eq(av.roomTypeId, w.subjectId));
+    const [cur] = await tx.select({ id: av.id }).from(av).where(where);
+    if (cur) await tx.update(av).set(row).where(eq(av.id, cur.id));
+    else await tx.insert(av).values({ attributeId: def.id, ...subject, ...row });
+    kept.add(k);
+  }
+  const existing = await tx
+    .select({ id: av.id, propertyId: av.propertyId, roomTypeId: av.roomTypeId, key: schema.attributeDefinition.key })
+    .from(av)
+    .innerJoin(schema.attributeDefinition, eq(schema.attributeDefinition.id, av.attributeId))
+    .where(or(eq(av.propertyId, propertyId), roomIds.length ? inArray(av.roomTypeId, roomIds) : undefined));
+  for (const e of existing) {
+    if (!kept.has(`${e.propertyId ?? e.roomTypeId!}/attr:${e.key}`)) {
+      await tx.delete(av).where(eq(av.id, e.id));
+      bump("attribute_values_removed");
+    }
+  }
+
+  // Links: um por (canal, quarto). Mantém o id quando só a URL muda (analytics e /ir/ usam o id).
+  const bl = schema.bookingLink;
+  const links = await tx.select().from(bl).where(eq(bl.propertyId, propertyId));
+  const roomBySlug = new Map(rooms.map((r) => [r.slug, r.id]));
+  const linkFields = [...groups.values()].filter((g) => g[0]!.fieldKey.startsWith("link:") && g[0]!.subjectType === "property");
+  const keptLinks = new Set<string>();
+  for (const g of linkFields) {
+    const w = pickWinner(g);
+    if (!w) continue;
+    const [, channel, roomSlug] = w.fieldKey.split(":") as [string, "booking", string | undefined];
+    const roomTypeId = roomSlug ? (roomBySlug.get(roomSlug) ?? null) : null;
+    const v = w.value as { url: string; verifiedAt: string; utm?: boolean };
+    const verified = day(v.verifiedAt);
+    const cur = links.find((x) => x.channel === channel && x.roomTypeId === roomTypeId);
+    // Mesma URL com checagem mais recente (ex.: ota.verify marcou quebrado depois): vale a checagem
+    // mais recente, não a data da observação (ADR-0017). URL nova: vale a verificação da observação.
+    const newer = cur && cur.url === v.url && cur.checkedAt && cur.checkedAt >= verified;
+    const row = {
+      url: v.url,
+      utm: v.utm ?? false,
+      claimId: w.id,
+      externalRefId: w.externalRefId,
+      updatedAt: now,
+      ...(newer
+        ? {}
+        : {
+            status: "ok" as const,
+            verifiedAt: cur?.url === v.url && cur.verifiedAt && cur.verifiedAt > verified ? cur.verifiedAt : verified,
+            checkedAt: verified,
+          }),
+    };
+    // O anúncio (external_ref) é de um link só: se ele estava noutro link desta hospedagem, solta lá.
+    if (w.externalRefId)
+      for (const other of links)
+        if (other.externalRefId === w.externalRefId && other.id !== cur?.id) {
+          await tx.update(bl).set({ externalRefId: null }).where(eq(bl.id, other.id));
+          other.externalRefId = null;
+        }
+    if (cur) {
+      await tx.update(bl).set(row).where(eq(bl.id, cur.id));
+      keptLinks.add(cur.id);
+    } else {
+      const [ins] = await tx
+        .insert(bl)
+        .values({ propertyId, channel, roomTypeId, status: "ok", verifiedAt: verified, checkedAt: verified, ...row })
+        .returning({ id: bl.id });
+      keptLinks.add(ins!.id);
+    }
+  }
+  for (const x of links)
+    if (!keptLinks.has(x.id) && x.claimId) {
+      await tx.delete(bl).where(eq(bl.id, x.id));
+      bump("links_removed");
+    }
+}

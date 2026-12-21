@@ -1,9 +1,11 @@
 import { loadDestinationConfig } from "@qe/content";
-import { Meter, fetchText, pointInPolygon, readOutput, stripAccents, writeOutput, type Point } from "./common";
+import { pointInPolygon, stripAccents, type Point } from "@qe/domain";
+import { readCache, writeCache } from "./common";
+import { Meter, fetchText } from "./http";
 
 /**
- * Recorte do destino pela malha municipal do IBGE (ADR-0016).
- * O Cadastur filtra por UF + nome; o Overture e as buscas das OTAs filtram pelo polígono.
+ * Recorte do destino pela malha municipal do IBGE (ADR-0016). O Cadastur filtra por UF + nome;
+ * o Overture e as buscas das plataformas filtram pelo polígono.
  */
 export interface DestinationArea {
   destination: string;
@@ -15,8 +17,9 @@ export interface DestinationArea {
 
 type GeoJson = { features: { geometry: { type: string; coordinates: unknown } }[] };
 
-export async function destinationArea(destination: string): Promise<DestinationArea> {
-  const cached = readOutput<DestinationArea>(destination, "area.json");
+/** Área do destino, guardada em `cacheDir/area.json` (a malha do IBGE quase nunca muda). */
+export async function destinationArea(destination: string, cacheDir: string): Promise<DestinationArea> {
+  const cached = readCache<DestinationArea>(cacheDir, "area.json");
   if (cached) return cached;
   const config = loadDestinationConfig(destination);
   const meter = new Meter("ibge");
@@ -49,7 +52,7 @@ export async function destinationArea(destination: string): Promise<DestinationA
     maxLat: Math.max(...points.map((p) => p[1])),
   };
   const area: DestinationArea = { destination, municipalities, polygons, bbox };
-  writeOutput(destination, "area.json", area);
+  writeCache(cacheDir, "area.json", area);
   return area;
 }
 

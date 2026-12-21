@@ -1,0 +1,69 @@
+import { amenityAttributes, type AmenityMap } from "@qe/content";
+import type { ExternalRefSignals } from "@qe/db/schema";
+import type { AdapterKey, ExternalRecord } from "@qe/sources";
+
+/**
+ * O que cada registro afirma, como observações (`claim`) por sujeito e campo (ADR-0015). Regra pura:
+ * o importador grava. Campos de casamento (site, telefone, endereço, anfitrião) não viram fato:
+ * ficam em `external_ref.signals`.
+ */
+
+export interface Fact {
+  /** `room` = categoria de quarto do anúncio por quarto (criada pelo importador). */
+  subject: "property" | "room";
+  fieldKey: string;
+  value: Record<string, unknown>;
+}
+
+/** Slug do quarto criado para um anúncio por quarto do Airbnb (ADR-0029: link do quarto, nunca ficha). */
+export const listingRoomSlug = (externalId: string) => `airbnb-${externalId}`;
+
+export function recordSignals(r: ExternalRecord): ExternalRefSignals {
+  const f = r.fields;
+  return {
+    name: f.name,
+    location: f.location,
+    website: f.website,
+    phone: f.phone,
+    cnpj: f.cnpj,
+    address: f.address,
+    roomListing: f.listing?.roomListing,
+    hostId: f.listing?.hostId,
+    linksTo: f.linksTo,
+  };
+}
+
+export function recordFacts(source: AdapterKey, r: ExternalRecord, amenities: AmenityMap): Fact[] {
+  const f = r.fields;
+  const out: Fact[] = [];
+  const add = (fieldKey: string, value: Record<string, unknown>, subject: Fact["subject"] = "property") => out.push({ subject, fieldKey, value });
+  // O site oficial só sugere (ADR-0015): nenhum fato aceito.
+  if (source === "site_oficial") return out;
+
+  if (f.name) add("core:name", { name: f.name });
+  if (f.kind) add("core:kind", { kind: f.kind });
+  if (f.cnpj) add("core:cnpj", { cnpj: f.cnpj });
+  // Coordenada publicada: o pino do Booking (`listing`) ou a aproximada do Airbnb (`approx`). A do
+  // Overture só detecta conflito; o Cadastur não tem (ADR-0019).
+  if (f.location && source === "booking_coleta" && f.location.precision === "exact")
+    add("core:location", { lat: f.location.lat, lng: f.location.lng, precision: "listing" });
+  if (f.location && source === "airbnb_coleta") add("core:location", { lat: f.location.lat, lng: f.location.lng, precision: "approx" });
+
+  if (source === "booking_coleta" || source === "airbnb_coleta") {
+    // Comodidade listada → yes; ausente não afirma nada (ADR-0017).
+    for (const [key, value] of amenityAttributes(amenities, f.amenities ?? []))
+      add(`attr:${key}`, value === undefined ? { state: "yes" } : { state: "yes", value });
+    if (f.parking === "on_site" || f.parking === "street_or_nearby")
+      add("attr:estacionamento", { state: "yes", value: amenities.parking[f.parking] });
+
+    const verifiedAt = r.partial ? undefined : f.listing?.verifiedAt;
+    const channel = source === "booking_coleta" ? "booking" : "airbnb";
+    if (r.url && verifiedAt) {
+      if (f.listing?.roomListing) add(`link:${channel}:${listingRoomSlug(r.externalId)}`, { url: r.url, verifiedAt });
+      else add(`link:${channel}`, { url: r.url, verifiedAt });
+    }
+    if (f.listing?.roomListing)
+      add("room", { name: f.listing.title || f.name || `Anúncio ${r.externalId}`, capacityAdults: f.listing.capacity }, "room");
+  }
+  return out;
+}

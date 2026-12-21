@@ -11,6 +11,12 @@
  *                                    seleções DO COMMIT <sha> (não da árvore de trabalho) para o banco
  *                                    de DATABASE_URL (qe_worker); recusa commit que não descende do
  *                                    último sincronizado; --dry-run mostra o que mudaria e desfaz
+ *   pnpm qe import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run]
+ *                                    coleta a fonte (booking_coleta | airbnb_coleta | cadastur |
+ *                                    overture | site_oficial) e importa no banco de DATABASE_URL
+ *                                    (qe_worker); lote que falha nos portões fica retido
+ *   pnpm qe import:promote <run>     promove um lote retido, a partir do bruto guardado
+ *   pnpm qe import:undo-merge <id>   desfaz uma junção automática (ADR-0029)
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -22,9 +28,12 @@ import { parse as parseYaml } from "yaml";
 import { catalogSource, DbCatalogReader } from "@qe/catalog";
 import { createDb, publishDemoCatalog } from "@qe/db";
 import { syncCuration } from "@qe/curation";
+import { importCommand, promoteCommand, undoMergeCommand } from "./ingest";
 import {
   allMdxFiles,
+  checkAmenityMap,
   checkCurationRecord,
+  loadAmenityMap,
   ContentError,
   curationFileSchema,
   curationFiles,
@@ -330,6 +339,10 @@ async function validate() {
   }
   validateMdxCitations(views);
   if (defs) validateCuration(defs, listDestinationSlugs());
+  if (defs) {
+    const map = attempt("data/fontes/comodidades.yaml", () => loadAmenityMap());
+    if (map) for (const p of checkAmenityMap(map, [...defs.values()])) err("data/fontes/comodidades.yaml", p);
+  }
   validateTemplates();
   for (const w of warnings) console.log(w);
   for (const e of errors) console.error(e);
@@ -552,7 +565,12 @@ else if (cmd === "demo:generate") {
   const [sha, dest] = args.filter((a) => a !== "--dry-run");
   if (!sha) throw new Error("uso: pnpm qe curation:sync <sha> [destino] [--dry-run]");
   await curationSync(sha, dest, dryRun);
-} else {
-  console.log("comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run]");
+} else if (cmd === "import") await importCommand(args);
+else if (cmd === "import:promote") await promoteCommand(args);
+else if (cmd === "import:undo-merge") await undoMergeCommand(args);
+else {
+  console.log(
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id>",
+  );
   process.exit(cmd ? 1 : 0);
 }
