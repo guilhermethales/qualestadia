@@ -1,0 +1,195 @@
+import { z } from "zod";
+import { pointInPolygon, type DestinationConfig, type Place, type Region } from "@qe/domain";
+
+/**
+ * Geografia de um destino: regiões e lugares (`data/destinos/<slug>/geografia.yaml`) e os contornos
+ * das regiões (`regioes.geojson`, gerado por `pnpm qe geo:regions <destino>`).
+ *
+ * Os contornos não são desenhados à mão: cada região lista bairros do OpenStreetMap, e o gerador dá
+ * a cada bairro a área mais próxima do ponto dele (até `contorno_raio_m`), dentro do município. A
+ * região marcada com `resto` fica com o que sobra do município. O resolvedor põe cada hospedagem
+ * na região que contém a coordenada dela.
+ */
+
+const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug em kebab-case");
+export const REGION_KINDS = ["centro_historico", "bairro", "arredores", "praia", "municipio"] as const;
+export const PLACE_KINDS = ["praca", "igreja", "estacao", "chafariz", "cais", "praia", "embarque", "supermercado", "mirante", "outro"] as const;
+
+export const geographyFileSchema = z
+  .object({
+    /** Raio máximo, em metros, da área de cada bairro em volta do ponto do OSM. */
+    contorno_raio_m: z.number().int().positive().default(600),
+    regioes: z
+      .array(
+        z
+          .object({
+            slug,
+            nome: z.string().min(1),
+            tipo: z.enum(REGION_KINDS),
+            descricao: z.string().min(1).optional(),
+            /** Nomes exatamente como no OSM (`place=suburb|neighbourhood|quarter|hamlet|village`). */
+            bairros_osm: z.array(z.string().min(1)).default([]),
+            /** Fica com o que sobra do município. Exatamente uma região tem `resto: true`. */
+            resto: z.boolean().default(false),
+          })
+          .strict(),
+      )
+      .min(1),
+    lugares: z
+      .array(
+        z
+          .object({
+            slug,
+            nome: z.string().min(1),
+            tipo: z.enum(PLACE_KINDS),
+            lat: z.number().min(-90).max(90),
+            lng: z.number().min(-180).max(180),
+            precisao: z.enum(["exact", "approx"]),
+            osm: z
+              .string()
+              .regex(/^(node|way|relation)\/\d+$/, "node/<id>, way/<id> ou relation/<id>")
+              .optional(),
+            ancora: z.boolean().default(false),
+            artigo: z.enum(["o", "a", "os", "as"]).optional(),
+            descricao: z.string().min(1).optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+  })
+  .strict();
+export type GeographyFile = z.infer<typeof geographyFileSchema>;
+
+/** MultiPolygon do GeoJSON: polígonos → anéis → pontos [lng, lat]. */
+export type MultiPolygonCoords = number[][][][];
+
+const position = z.array(z.number()).length(2, "posição [lng, lat]");
+export const regionAreasFileSchema = z.object({
+  type: z.literal("FeatureCollection"),
+  metadata: z
+    .object({
+      destination: slug,
+      generatedAt: z.string(),
+      /** Data da base do OSM usada (Overpass `timestamp_osm_base`). */
+      osmBase: z.string(),
+      bufferM: z.number(),
+      /** Pontos de bairro usados, com a região de cada um (`null` = foi para a região `resto`). */
+      seeds: z.array(
+        z.object({ name: z.string(), osm: z.string(), lat: z.number(), lng: z.number(), region: slug.nullable() }).strict(),
+      ),
+    })
+    .strict(),
+  features: z.array(
+    z
+      .object({
+        type: z.literal("Feature"),
+        properties: z.object({ slug }).strict(),
+        geometry: z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(z.array(z.array(position))) }).strict(),
+      })
+      .strict(),
+  ),
+});
+export type RegionAreasFile = z.infer<typeof regionAreasFileSchema>;
+
+export interface GeographyRegion extends Region {
+  osmNeighbourhoods: string[];
+  rest: boolean;
+}
+
+export interface DestinationGeography {
+  destination: string;
+  bufferM: number;
+  regions: GeographyRegion[];
+  places: Place[];
+  /** Contornos gerados; `null` se `regioes.geojson` ainda não existe. */
+  areas: RegionAreasFile | null;
+}
+
+export function toGeography(destination: string, raw: GeographyFile, areas: RegionAreasFile | null): DestinationGeography {
+  return {
+    destination,
+    bufferM: raw.contorno_raio_m,
+    regions: raw.regioes.map((r) => ({
+      slug: r.slug,
+      name: r.nome,
+      kind: r.tipo,
+      ...(r.descricao ? { description: r.descricao } : {}),
+      osmNeighbourhoods: r.bairros_osm,
+      rest: r.resto,
+    })),
+    places: raw.lugares.map((l) => ({
+      slug: l.slug,
+      name: l.nome,
+      kind: l.tipo,
+      lat: l.lat,
+      lng: l.lng,
+      precision: l.precisao,
+      ...(l.osm ? { osmRef: l.osm } : {}),
+      isAnchor: l.ancora,
+      ...(l.artigo ? { article: l.artigo } : {}),
+      ...(l.descricao ? { description: l.descricao } : {}),
+      attributes: {},
+    })),
+    areas,
+  };
+}
+
+/** Contorno de cada região, por slug. */
+export function regionAreas(geo: DestinationGeography): Map<string, MultiPolygonCoords> {
+  return new Map((geo.areas?.features ?? []).map((f) => [f.properties.slug, f.geometry.coordinates]));
+}
+
+/** Região que contém o ponto (a primeira em ordem de slug, como no banco), ou `undefined`. */
+export function regionAt(geo: DestinationGeography, p: { lat: number; lng: number }): string | undefined {
+  return [...regionAreas(geo)]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .find(([, polys]) => polys.some((rings) => pointInPolygon(p, rings)))?.[0];
+}
+
+/**
+ * Problemas da geografia (erros do `validate`): slugs, bairros repetidos, região `resto`, âncoras
+ * do `destino.yaml` e contornos ausentes ou desatualizados em relação ao YAML.
+ */
+export function checkGeography(geo: DestinationGeography, config: Pick<DestinationConfig, "anchors" | "walkFilters">): string[] {
+  const out: string[] = [];
+  const dup = (xs: string[]) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];
+  for (const s of dup(geo.regions.map((r) => r.slug))) out.push(`região repetida "${s}"`);
+  for (const s of dup(geo.places.map((p) => p.slug))) out.push(`lugar repetido "${s}"`);
+  for (const b of dup(geo.regions.flatMap((r) => r.osmNeighbourhoods))) out.push(`bairro "${b}" em mais de uma região`);
+  const rest = geo.regions.filter((r) => r.rest);
+  if (rest.length !== 1) out.push(`exatamente uma região precisa de "resto: true" (há ${rest.length})`);
+  for (const r of geo.regions) {
+    if (r.rest && r.osmNeighbourhoods.length) out.push(`região "${r.slug}": a região resto não lista bairros`);
+    if (!r.rest && !r.osmNeighbourhoods.length) out.push(`região "${r.slug}": liste ao menos um bairro do OSM em bairros_osm`);
+  }
+
+  const places = new Map(geo.places.map((p) => [p.slug, p]));
+  for (const a of config.anchors) {
+    const p = places.get(a);
+    if (!p) out.push(`âncora "${a}" do destino.yaml não está em lugares`);
+    else if (!p.isAnchor) out.push(`lugar "${a}" é âncora no destino.yaml: marque "ancora: true"`);
+  }
+  for (const w of config.walkFilters) if (!places.has(w.anchor)) out.push(`filtro de tempo usa lugar inexistente "${w.anchor}"`);
+  for (const p of geo.places) if (p.isAnchor && !config.anchors.includes(p.slug)) out.push(`lugar "${p.slug}" tem "ancora: true" mas não está em ancoras do destino.yaml`);
+
+  const regen = "rode pnpm qe geo:regions " + geo.destination;
+  if (!geo.areas) {
+    out.push(`regioes.geojson não existe: ${regen}`);
+    return out;
+  }
+  const featured = geo.areas.features.map((f) => f.properties.slug);
+  const declared = geo.regions.map((r) => r.slug);
+  if (featured.slice().sort().join() !== declared.slice().sort().join())
+    out.push(`regioes.geojson não tem as mesmas regiões do geografia.yaml: ${regen}`);
+  else {
+    const fromSeeds = (slug: string) =>
+      geo.areas!.metadata.seeds.filter((s) => s.region === slug).map((s) => s.name);
+    const same = (a: string[], b: string[]) => [...new Set(a)].sort().join("|") === [...new Set(b)].sort().join("|");
+    const stale =
+      geo.areas.metadata.bufferM !== geo.bufferM || geo.regions.some((r) => !r.rest && !same(fromSeeds(r.slug), r.osmNeighbourhoods));
+    if (stale) out.push(`regioes.geojson desatualizado (bairros ou raio mudaram no geografia.yaml): ${regen}`);
+  }
+  for (const p of geo.places)
+    if (!regionAt(geo, p)) out.push(`lugar "${p.slug}" fica fora de todas as regiões (fora do município?)`);
+  return out;
+}

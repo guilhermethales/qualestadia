@@ -526,8 +526,8 @@ Os nomes das tabelas e colunas acima são a referência inicial; o schema real f
 
 | Ao abrir uma cidade, **configura-se** (PR em `data/destinos/<slug>/` e `sites/<slug>.ts`) | **Exige código** |
 |---|---|
-| Municípios do destino (para Cadastur), polígonos de regiões | Novo `value_type` (ex.: intervalo de datas, horário) |
-| Lugares e pontos-âncora (`lugares.yaml`) | Novo `filter_kind` (componente de UI novo) |
+| Municípios do destino (para Cadastur); regiões como listas de bairros do OSM (`geografia.yaml`), com contornos gerados por `pnpm qe geo:regions` | Novo `value_type` (ex.: intervalo de datas, horário) |
+| Lugares e pontos-âncora (`geografia.yaml › lugares`) | Novo `filter_kind` (componente de UI novo) |
 | Quais atributos globais ficam ativos, rótulos locais, ordem, grupo, quais viram landing e obrigatórios para publicar | Novo tipo de regra (ex.: "a até X min do embarque mais próximo **com maré baixa**") |
 | Regras de "mais próximo elegível" usando tipos de regra existentes | Novo modo de medição calculado (ex.: barco com rota) — barco começa como medição manual |
 | Faixas de inclinação (plano / ladeira leve / ladeira forte) | Novo adaptador de fonte |
@@ -1104,7 +1104,7 @@ sequenceDiagram
 **A chegada de um preço novo (no futuro)** segue o mesmo caminho.
 
 **Adicionar um destino** é um runbook (`docs/runbooks/abrir-destino.md`):
-1. PR com `data/destinos/<slug>/` (municípios, regiões, lugares, atributos, regras) e `sites/<slug>.ts` (domínio, tema).
+1. PR com `data/destinos/<slug>/` (`destino.yaml`: municípios, atributos, regras; `geografia.yaml` + `regioes.geojson` gerado: regiões e lugares) e `sites/<slug>.ts` (domínio, tema).
 2. `content/<slug>/` com home, visão geral do portal e primeiras seleções.
 3. `pnpm qe import <slug>` em staging, seguido de rodadas de curadoria.
 4. Domínio na Vercel e DNS na Cloudflare.

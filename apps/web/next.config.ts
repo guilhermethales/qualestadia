@@ -48,6 +48,9 @@ const neverShip = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Só no `next dev`: abrir pelo IP da rede local ou por túnel do ngrok (teste no celular).
+  // Sem isso, o Next bloqueia os scripts. Pelo túnel, use SITE_PASSWORD no .env.local.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app"],
   // Pacotes do monorepo exportam TypeScript direto.
   transpilePackages: ["@qe/catalog", "@qe/content", "@qe/db", "@qe/domain", "@qe/sites"],
   // Conteúdo fica na raiz do repo e é lido com fs: precisa entrar no bundle das funções.

@@ -19,6 +19,8 @@
  *   pnpm qe import:undo-merge <id>   desfaz uma junção automática (ADR-0029)
  *   pnpm qe media:ingest <destino> [--limit n] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
+ *   pnpm qe geo:regions <destino>    gera data/destinos/<destino>/regioes.geojson (contornos das
+ *                                    regiões) a partir dos bairros do OSM listados no geografia.yaml
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -32,10 +34,14 @@ import { createDb, publishDemoCatalog } from "@qe/db";
 import { syncCuration } from "@qe/curation";
 import { importCommand, promoteCommand, undoMergeCommand } from "./ingest";
 import { mediaIngestCommand } from "./media";
+import { geoRegionsCommand } from "./geo";
 import {
   allMdxFiles,
   checkAmenityMap,
   checkCurationRecord,
+  checkGeography,
+  loadDestinationGeography,
+  geographyFileSchema,
   loadAmenityMap,
   ContentError,
   curationFileSchema,
@@ -173,6 +179,9 @@ async function validateDestination(slug: string, defs: Map<string, AttributeDefi
   for (const l of config.landings) if (!tokens.has(l.filter)) err(where, `landing "${l.slug}" usa filtro desconhecido "${l.filter}"`);
   for (const r of config.rules)
     for (const c of r.conditions) if (!defs.has(c.attribute)) err(where, `regra "${r.key}" usa atributo desconhecido "${c.attribute}"`);
+  const geoWhere = `data/destinos/${slug}/geografia.yaml`;
+  const geography = attempt(geoWhere, () => loadDestinationGeography(slug));
+  if (geography) for (const p of checkGeography(geography, config)) err(geoWhere, p);
 
   if (!view) return view;
   if (isProduction && view.isDemo) err(view.where, "dados fictícios não podem ser usados em produção");
@@ -306,6 +315,7 @@ function validateTemplates() {
   const read = (name: string) => readFileSync(path.join(dir, name), "utf8");
   attempt("templates/hospedagem.yaml", () => propertySchema.parse(parseYaml(read("hospedagem.yaml"))));
   attempt("templates/destino.yaml", () => destinationFileSchema.parse(parseYaml(read("destino.yaml"))));
+  attempt("templates/geografia.yaml", () => geographyFileSchema.parse(parseYaml(read("geografia.yaml"))));
   attempt("templates/curadoria.yaml", () => {
     const rec = toCurationRecord("modelo", curationFileSchema.parse(parseYaml(read("curadoria.yaml"))));
     const r = checkCurationRecord(rec, new Map(loadAttributeDefinitions().map((a) => [a.key, a])), "9999-12-31");
@@ -523,11 +533,14 @@ async function curationSync(sha: string, only: string | undefined, dryRun: boole
     const today = new Date().toISOString().slice(0, 10);
     for (const dest of destinations) {
       const records = loadCuration(dest);
+      const config = loadDestinationConfig(dest);
+      const geography = loadDestinationGeography(dest);
       const problems = records.flatMap((r) => checkCurationRecord(r, defs, today).errors.map((e) => `${r.slug}: ${e}`));
+      if (geography) problems.push(...checkGeography(geography, config).map((e) => `geografia: ${e}`));
       if (problems.length) throw new Error(`${dest}: curadoria com erro, nada foi gravado:\n- ${problems.join("\n- ")}`);
       const report = await syncCuration(db, {
         destination: dest,
-        destinationName: loadDestinationConfig(dest).name,
+        destinationName: config.name,
         sha: fullSha,
         records,
         attributes,
@@ -537,6 +550,7 @@ async function curationSync(sha: string, only: string | undefined, dryRun: boole
           ...(s.sort ? { sort: s.sort } : {}),
           minResults: s.frontmatter.min_results,
         })),
+        ...(geography ? { geography: { geography, config } } : {}),
         dryRun,
         // A prévia de um PR não grava nada: pode partir de um commit atrás da última revisão.
         ...(dryRun ? {} : { assertAfter: assertDescends(fullSha) }),
@@ -573,9 +587,10 @@ else if (cmd === "demo:generate") {
 else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
+else if (cmd === "geo:regions") await geoRegionsCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | media:ingest <destino> [--limit n] [--dry-run]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | media:ingest <destino> [--limit n] [--dry-run] | geo:regions <destino>",
   );
   process.exit(cmd ? 1 : 0);
 }

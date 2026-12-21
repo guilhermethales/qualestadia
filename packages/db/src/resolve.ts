@@ -1,7 +1,8 @@
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { pickWinner } from "@qe/domain";
 import type { AnyDatabase } from "./publish";
 import * as schema from "./schema";
+import { toPointEwkt } from "./schema/columns";
 
 type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
 
@@ -89,6 +90,8 @@ export async function resolveProperty(
         ...(kind ? { kind: val<{ kind: "pousada" }>(kind)!.kind } : {}),
         location: l ? { lat: l.lat, lng: l.lng } : null,
         locationPrecision: l?.precision ?? "unknown",
+        // Região = a que contém a coordenada nova (mesma regra do `assignRegions`).
+        regionId: l ? regionAtSql(sql`${schema.property.destinationId}`, sql`${toPointEwkt(l)}::geography`) : null,
         locationClaimId: loc?.id ?? null,
         summary: val<{ text: string }>(summary)?.text ?? null,
         cnpj: val<{ cnpj: string }>(cnpj)?.cnpj ?? null,
@@ -194,4 +197,29 @@ export async function resolveProperty(
       await tx.delete(bl).where(eq(bl.id, x.id));
       bump("links_removed");
     }
+}
+
+/**
+ * Subconsulta: região do destino que contém o ponto (a primeira por slug, se a divisa encostar).
+ * Sem região (fora do município ou destino sem `regioes.geojson`) → null.
+ */
+function regionAtSql(destinationId: ReturnType<typeof sql>, pointExpr: ReturnType<typeof sql>) {
+  return sql<string | null>`(SELECT r.id FROM region r WHERE r.destination_id = ${destinationId} AND r.area IS NOT NULL AND ST_Covers(r.area, ${pointExpr}) ORDER BY r.slug LIMIT 1)`;
+}
+
+/**
+ * Põe cada hospedagem do destino na região que contém a coordenada dela (ADR-0014): uma instrução
+ * só, para depois de mudar os contornos. Hospedagem sem coordenada ou fora de todas as regiões fica
+ * sem região (não publica: o portão confere). Devolve quantas mudaram.
+ */
+export async function assignRegions(tx: Tx | AnyDatabase, destinationId: string, now: Date): Promise<number> {
+  const rows = await tx.execute<{ id: string }>(sql`
+    UPDATE property p SET region_id = x.region_id, updated_at = ${now}
+    FROM (
+      SELECT q.id, CASE WHEN q.location IS NULL THEN NULL ELSE ${regionAtSql(sql`q.destination_id`, sql`q.location`)} END AS region_id
+      FROM property q WHERE q.destination_id = ${destinationId}
+    ) x
+    WHERE p.id = x.id AND p.region_id IS DISTINCT FROM x.region_id
+    RETURNING p.id`);
+  return (Array.isArray(rows) ? rows : (rows as { rows: unknown[] }).rows).length;
 }

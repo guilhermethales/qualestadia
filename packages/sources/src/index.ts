@@ -2,6 +2,7 @@ export * from "./contract";
 export { POLICIES, allowsField, useForField } from "./policies";
 export { Meter, FetchError, fetchChecked, fetchText, politePause, sleep, USER_AGENT, type MeterSummary } from "./http";
 export { destinationArea, inArea, type DestinationArea } from "./area";
+export { buildRegionAreas, osmNeighbourhoods, OVERPASS_ENDPOINTS, type Neighbourhood, type RegionAreasResult, type RegionSpec } from "./regions";
 export { canonical, contentHash, isFresh, isoDay, kindFrom, readCache, sha256, tidyName, writeCache } from "./common";
 export { cadastur, quarterOf } from "./adapters/cadastur";
 export { overture } from "./adapters/overture";

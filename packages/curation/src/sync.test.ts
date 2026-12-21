@@ -6,10 +6,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
   curationFileSchema,
+  geographyFileSchema,
   loadAttributeDefinitions,
+  loadDestinationConfig,
+  loadDestinationGeography,
   repoRoot,
   toCurationRecord,
+  toGeography,
   type CurationFile,
+  type RegionAreasFile,
 } from "@qe/content";
 import { schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
@@ -283,3 +288,100 @@ describe("curation.sync", () => {
     expect(await db.select().from(schema.collectionDef)).toEqual([]);
   });
 });
+
+describe("curation.sync › geografia (geografia.yaml + regioes.geojson)", () => {
+  const config = loadDestinationConfig("tiradentes");
+  const regionSlug = async () => {
+    const [row] = await db
+      .select({ slug: schema.region.slug })
+      .from(schema.property)
+      .leftJoin(schema.region, eq(schema.region.id, schema.property.regionId))
+      .where(eq(schema.property.slug, SLUG));
+    return row?.slug ?? null;
+  };
+  // A pousada do modelo fica em −21.1105, −44.177.
+  const sq = (x0: number, y0: number, x1: number, y1: number) => [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]];
+  const synthetic = (pertoBox: number[], longeBox: number[], regions = ["perto", "longe"]) => {
+    const raw = geographyFileSchema.parse({
+      regioes: regions.map((slug) =>
+        slug === "longe"
+          ? { slug, nome: "Longe", tipo: "arredores", resto: true }
+          : { slug, nome: "Perto", tipo: "centro_historico", bairros_osm: ["Centro"] },
+      ),
+      lugares: loadDestinationGeography("tiradentes")!.places.map((p) => ({
+        slug: p.slug, nome: p.name, tipo: p.kind, lat: p.lat, lng: p.lng, precisao: p.precision, ancora: p.isAnchor,
+      })),
+    });
+    const boxes: Record<string, number[]> = { perto: pertoBox, longe: longeBox };
+    const areas: RegionAreasFile = {
+      type: "FeatureCollection",
+      metadata: { destination: "tiradentes", generatedAt: "", osmBase: "", bufferM: 600, seeds: [] },
+      features: regions.map((slug) => ({
+        type: "Feature" as const,
+        properties: { slug },
+        geometry: { type: "MultiPolygon" as const, coordinates: sq(...(boxes[slug] as [number, number, number, number])) },
+      })),
+    };
+    return { geography: toGeography("tiradentes", raw, areas), config };
+  };
+
+  it("grava regiões, lugares e municípios do repositório e põe a hospedagem na região da coordenada", async () => {
+    const r = await syncCuration(db, input([template()], { geography: { geography: loadDestinationGeography("tiradentes")!, config } }));
+    expect(r.changes).toEqual(
+      expect.arrayContaining(["+ região centro-historico", "+ região arredores", "+ lugar largo-das-forras", "+ município Tiradentes/MG", "~ 1 hospedagem(ns) com região nova"]),
+    );
+    expect(await regionSlug()).toBe("centro-historico");
+    const places = await db.select().from(schema.place);
+    expect(places.find((p) => p.slug === "largo-das-forras")).toMatchObject({ isAnchor: true, article: "o", location: { lat: -21.1103631, lng: -44.1738917 } });
+    expect(places.find((p) => p.slug === "chafariz-de-sao-jose")!.isAnchor).toBe(false);
+  });
+
+  it("o mesmo conteúdo num SHA novo não registra mudança de geografia", async () => {
+    const r = await syncCuration(db, input([template()], { geography: { geography: loadDestinationGeography("tiradentes")!, config } }));
+    expect(r.changes.filter((c) => /região|lugar|município|inclinação|regra/.test(c))).toEqual([]);
+  });
+
+  it("contorno muda: a hospedagem passa para a região que agora contém a coordenada; região apagada sai", async () => {
+    await syncCuration(db, input([template()], { geography: synthetic([-44.18, -21.12, -44.17, -21.10], [-44.30, -21.30, -44.20, -21.20]) }));
+    expect(await regionSlug()).toBe("perto");
+
+    const moved = await syncCuration(db, input([template()], { geography: synthetic([-44.30, -21.30, -44.20, -21.20], [-44.18, -21.12, -44.17, -21.10]) }));
+    expect(moved.changes).toEqual(expect.arrayContaining(["~ região perto", "~ região longe", "~ 1 hospedagem(ns) com região nova"]));
+    expect(await regionSlug()).toBe("longe");
+
+    const gone = await syncCuration(db, input([template()], { geography: synthetic([0, 0, 0, 0], [-44.30, -21.30, -44.20, -21.20], ["longe"]) }));
+    expect(gone.changes).toContain("- região perto");
+    expect(await regionSlug()).toBeNull(); // fora de todas: sem região (não publica)
+  });
+
+  it("coordenada nova pela curadoria troca a região na resolução, sem mexer nos contornos", async () => {
+    await syncCuration(db, input([template()], { geography: synthetic([-44.18, -21.12, -44.17, -21.10], [-44.30, -21.30, -44.20, -21.20]) }));
+    expect(await regionSlug()).toBe("perto");
+    const t = template() as CurationFile & { identidade: { coordenada: { lat: number; lng: number } } };
+    t.identidade.coordenada.lat = -21.25;
+    t.identidade.coordenada.lng = -44.25;
+    await syncCuration(db, input([t], { geography: synthetic([-44.18, -21.12, -44.17, -21.10], [-44.30, -21.30, -44.20, -21.20]) }));
+    expect(await regionSlug()).toBe("longe");
+  });
+
+  it("lugar com medição não sai do banco: o sync para sem gravar nada", async () => {
+    const [p] = await db.select().from(schema.property).where(eq(schema.property.slug, SLUG));
+    const [chafariz] = await db.select().from(schema.place).where(eq(schema.place.slug, "chafariz-de-sao-jose"));
+    await db.insert(schema.measurement).values({
+      propertyId: p!.id,
+      targetPlaceId: chafariz!.id,
+      mode: "walk",
+      method: "route_osm",
+      state: "yes",
+      fromLocation: { lat: -21.25, lng: -44.25 },
+      toLocation: { lat: chafariz!.location.lat, lng: chafariz!.location.lng },
+      distanceM: 900,
+      computedAt: new Date(),
+    });
+    const geo = synthetic([-44.18, -21.12, -44.17, -21.10], [-44.30, -21.30, -44.20, -21.20]);
+    geo.geography.places = geo.geography.places.filter((x) => x.slug !== "chafariz-de-sao-jose");
+    await expect(syncCuration(db, input([template()], { geography: geo }))).rejects.toThrow(/chafariz-de-sao-jose.*1 medição/);
+    expect(await db.select().from(schema.place).where(eq(schema.place.slug, "chafariz-de-sao-jose"))).toHaveLength(1);
+  });
+});
+

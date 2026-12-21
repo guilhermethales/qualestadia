@@ -43,7 +43,8 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`.
 - **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
 - **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
-- **Novo destino:** `templates/destino.yaml` + `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
+- **Novo destino:** `templates/destino.yaml` + `templates/geografia.yaml` (regiões e lugares) + `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
+- **Regiões de um destino:** em `data/destinos/<slug>/geografia.yaml`, cada região lista bairros do OSM; o contorno é gerado, não desenhado. Mudou bairro ou raio: `pnpm qe geo:regions <slug>` e suba o `regioes.geojson` junto (o `pnpm validate` acusa contorno desatualizado). O `curation:sync` grava regiões e lugares e põe cada hospedagem na região da coordenada dela.
 - **Hospedagem fictícia:** edite `data/demo/<slug>.json` (modelo em `templates/hospedagem.yaml`); volume extra com `pnpm qe demo:generate <slug>` e `DEMO_VOLUME=1`. O `id` da hospedagem e dos links é uuid; no demo, uuid v5 de `property:<destino>/<slug>` e `link:<destino>/<slug>/<canal>[/<quarto>]` (`demoUuid` em `tools/cli`).
 - **Site lendo do banco, local:** `pnpm --filter @qe/db db:up`, `DATABASE_URL=postgres://qe:qe@localhost:5433/qe pnpm --filter @qe/db db:migrate`, `DATABASE_URL=… pnpm qe demo:load` (todos os destinos) e `CATALOG_SOURCE=db DATABASE_URL=… pnpm dev`. O `demo:load` recusa staging e produção. Guia sem versão publicada no banco fica fora do portal e dos sitemaps, e o site dele responde 404.
 
@@ -62,6 +63,7 @@ DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run]  # curadoria 
 DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
 DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
 DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--dry-run]       # fotos dos anúncios → R2 (qe_worker)
+pnpm qe geo:regions <destino>     # contornos das regiões (regioes.geojson) a partir dos bairros do OSM listados no geografia.yaml
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.

@@ -15,10 +15,19 @@
     "@duckdb/node-api": "2.0.1-r.1",
     "@qe/content": "workspace:*",
     "@qe/domain": "workspace:*",
+    "@turf/boolean-point-in-polygon": "^7.5.1",
+    "@turf/buffer": "^7.5.1",
+    "@turf/difference": "^7.5.1",
+    "@turf/helpers": "^7.5.1",
+    "@turf/intersect": "^7.5.1",
+    "@turf/union": "^7.5.1",
+    "d3-delaunay": "^6.0.6",
     "exceljs": "^4.4.0",
     "playwright": "^1.66.1"
   },
   "devDependencies": {
+    "@types/d3-delaunay": "^6.0.4",
+    "@types/geojson": "^7946.0.16",
     "@types/node": "^22",
     "typescript": "^5",
     "vitest": "^4"

@@ -4,7 +4,7 @@ nome: Novo Destino
 municipios:                       # filtro do Cadastur (UF + nome exatamente como no arquivo)
   - { uf: XX, nome: Nome do Município }
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
-ancoras: [praca-principal]        # lugares de data/demo/<slug>.json (ou do banco) com isAnchor: true
+ancoras: [praca-principal]        # lugares de geografia.yaml com ancora: true (no demo, de data/demo/<slug>.json)
 
 filtros:                          # só atributos que existem em data/atributos.yaml
   - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
