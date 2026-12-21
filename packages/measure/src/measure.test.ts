@@ -129,10 +129,11 @@ beforeAll(async () => {
   await addProperty("Oculta", { lat: -21.111, lng: -44.177 }, { status: "hidden" });
   await addProperty("Encerrada", { lat: -21.111, lng: -44.177 }, { status: "closed" });
   await client.exec("SET ROLE qe_worker");
-});
+  // Criar o banco com as migrações passa de 10 s na CI, com as outras suítes rodando juntas.
+}, 120_000);
 
 afterAll(async () => {
-  await client.close();
+  await client?.close();
 });
 
 describe("measureDestination", () => {
