@@ -115,4 +115,26 @@ export interface SourceAdapter<Input = void> {
   policy: SourcePolicy;
   mode: ListMode;
   collect(destination: string, ctx: CollectContext, input: Input): Promise<SourceBatch>;
+  /** Fotos de um registro (capacidade `media` da §4.3), lidas da página dele na hora. */
+  media?(ctx: { log?: (line: string) => void }): Promise<MediaReader>;
+}
+
+/** Foto citada por uma página da fonte, na ordem em que a página mostra (a primeira é a capa). */
+export interface PhotoRef {
+  /** Endereço estável da foto na fonte (origem registrada no `media_asset`). */
+  url: string;
+  /** Endereço para baixar, já no tamanho usado pelo site (padrão: `url`). */
+  downloadUrl?: string;
+  /** Texto alternativo ou legenda da própria fonte. */
+  caption?: string;
+  /** Cômodo ou área ("Sala de estar"), quando a fonte agrupa as fotos. */
+  area?: string;
+}
+
+/** Leitor de fotos de uma fonte. Uma instância serve a vários registros (o Booking reusa o navegador). */
+export interface MediaReader {
+  /** Lança erro se a página não pôde ser lida: falha de leitura não diz que as fotos sumiram. */
+  photos(externalId: string): Promise<PhotoRef[]>;
+  meter: { summary(): MeterSummary };
+  close(): Promise<void>;
 }

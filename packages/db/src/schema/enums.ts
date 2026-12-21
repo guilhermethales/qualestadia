@@ -82,7 +82,7 @@ export const linkStatus = pgEnum("link_status", ["ok", "broken", "unknown"]);
 
 export const mediaLicense = pgEnum(
   "media_license",
-  sameAs<MediaAsset["license"]>()(["demo", "owner_granted", "own", "licensed_ota", "cc"]),
+  sameAs<MediaAsset["license"]>()(["demo", "owner_granted", "own", "licensed_ota", "ota_listing", "cc"]),
 );
 /** ADR-0009: ativo fica oculto até passar (download, deduplicação, licença). */
 export const mediaStatus = pgEnum("media_status", ["pending", "approved", "hidden"]);

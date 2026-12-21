@@ -2,7 +2,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { stripAccents } from "@qe/domain";
 import { destinationArea, inArea } from "../area";
 import { contentHash, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
-import type { ExternalRecord, NormalizedFields, SourceAdapter } from "../contract";
+import type { ExternalRecord, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
 import { Meter, politePause } from "../http";
 import { POLICIES } from "../policies";
 
@@ -160,10 +160,118 @@ export function bookingRecord(slug: string, detail: HotelDetail | undefined, ext
   };
 }
 
+/** Slug do hotel numa URL do Booking (`/hotel/br/<slug>.pt-br.html`); outra página = undefined. */
+export function bookingSlugOf(url: string): string | undefined {
+  try {
+    return new URL(url).pathname.match(/^\/hotel\/[a-z]{2}\/([a-z0-9-]+)\.(?:[a-z-]+\.)?html$/)?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Fotos da página do hotel, na ordem da galeria. A página traz a lista em `hotelPhotos` (script
+ * embutido), com o texto alternativo do Booking e a versão de 1280×900. A origem guardada é o
+ * endereço sem a assinatura (`?k=…`), que pode mudar; o download usa o endereço completo.
+ */
+export function bookingPhotos(html: string): PhotoRef[] {
+  const start = html.indexOf("hotelPhotos:");
+  if (start < 0) throw new Error("hotelPhotos missing (page changed or blocked)");
+  // O vetor termina no primeiro `}` seguido de `]` (os vetores internos, como `associated_rooms`, terminam em `'`).
+  const end = html.slice(start).search(/\}\s*\]/);
+  const block = html.slice(start, end > 0 ? start + end + 1 : undefined);
+  const out: PhotoRef[] = [];
+  const seen = new Set<string>();
+  for (const m of block.matchAll(/\{\s*id: '(\d+)'[\s\S]*?(?:alt: "((?:[^"\\]|\\.)*)")?\s*,highres_url: '([^']+)'/g)) {
+    const download = m[3]!;
+    const url = download.split("?")[0]!;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    let caption: string | undefined;
+    try {
+      caption = m[2] ? (JSON.parse(`"${m[2]}"`) as string).trim() || undefined : undefined;
+    } catch {
+      caption = undefined;
+    }
+    out.push({ url, downloadUrl: download, caption });
+  }
+  return out;
+}
+
+/** Leitor de fotos: abre a página do hotel no mesmo Chrome da coleta, uma por vez, com pausa. */
+async function bookingMedia(ctx: { log?: (line: string) => void }): Promise<MediaReader> {
+  const meter = new Meter("booking");
+  const browser = await launch();
+  const page = await newPage(browser);
+  let first = true;
+
+  /** HTML da página do hotel, já assentada (às vezes ela ainda navega: idioma, consentimento). */
+  const read = async (slug: string): Promise<string> => {
+    const res = await page.goto(`${BASE}/hotel/br/${slug}.pt-br.html`, { waitUntil: "domcontentloaded" }).catch((e: Error) => {
+      meter.fail(`hotel ${slug}: ${e.message}`);
+      throw e;
+    });
+    if (!res || res.status() >= 400) {
+      meter.fail(`hotel ${slug}: HTTP ${res?.status()}`, res?.status() === 403 || res?.status() === 429);
+      throw new Error(`HTTP ${res?.status()}`);
+    }
+    await page.waitForTimeout(1500);
+    let html = "";
+    for (let attempt = 0; !html; attempt++)
+      try {
+        html = await page.content();
+      } catch (e) {
+        if (attempt >= 2) {
+          meter.fail(`hotel ${slug}: ${(e as Error).message}`);
+          throw e;
+        }
+        await page.waitForLoadState("load").catch(() => {});
+        await page.waitForTimeout(1000);
+      }
+    if (/\/city\/br\//.test(page.url())) {
+      meter.fail(`hotel ${slug}: redirected to the city page (blocked)`, true);
+      throw new Error("redirected to the city page (blocked)");
+    }
+    meter.ok(html.length);
+    // Redirecionado para outro hotel: a galeria não é deste anúncio (como o Airbnb confere o id).
+    const landed = bookingSlugOf(page.url());
+    if (landed !== slug) {
+      meter.extractionFailed(`hotel ${slug}`, new Error(`page belongs to hotel ${landed ?? page.url()}`));
+      throw new Error(`hotel ${slug}: page belongs to hotel ${landed ?? "unknown"}`);
+    }
+    return html;
+  };
+
+  return {
+    meter,
+    async photos(slug) {
+      if (!first) await politePause(2000);
+      first = false;
+      // A primeira página de um navegador novo pode ser intermediária (sem a galeria): lê de novo uma vez.
+      for (let attempt = 0; ; attempt++) {
+        const html = await read(slug);
+        try {
+          return bookingPhotos(html);
+        } catch (e) {
+          if (attempt === 0 && /hotelPhotos missing/.test((e as Error).message)) {
+            await politePause(2000);
+            continue;
+          }
+          meter.extractionFailed(`hotel ${slug}`, e);
+          ctx.log?.(`  booking ${slug}: ${(e as Error).message}`);
+          throw e;
+        }
+      }
+    },
+    close: () => browser.close(),
+  };
+}
+
 export const booking: SourceAdapter = {
   key: "booking_coleta",
   policy: POLICIES.booking_coleta,
   mode: "discovery",
+  media: bookingMedia,
   async collect(destination, ctx) {
     const meter = new Meter("booking");
     const asOf = ctx.asOf ?? new Date();

@@ -1,6 +1,6 @@
 import { destinationArea, inArea, type DestinationArea } from "../area";
 import { contentHash, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
-import type { ExternalRecord, NormalizedFields, SourceAdapter } from "../contract";
+import type { ExternalRecord, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
 import { Meter, fetchText, politePause } from "../http";
 import { POLICIES } from "../policies";
 
@@ -161,6 +161,60 @@ export function parseListingDetail(id: string, html: string): ListingDetail {
   };
 }
 
+/**
+ * Fotos da página do anúncio `id`, na ordem do tour (agrupadas por cômodo). O download pede a versão
+ * de 1440 px de largura; a origem guardada é o endereço sem parâmetros.
+ */
+export function airbnbPhotos(id: string, html: string): PhotoRef[] {
+  const node = dig(embeddedState(html), "niobeClientData", 0, 1, "data", "node") as Json | undefined;
+  if (!node) throw new Error(`listing ${id}: page without listing data`);
+  const pageId = typeof node.id === "string" ? listingIdFrom(node.id) : undefined;
+  if (pageId !== id) throw new Error(`listing ${id}: page belongs to listing ${pageId ?? "unknown"}`);
+  const stops = dig(node, "pdpPresentation", "mediaTour", "stops") as Json[] | undefined;
+  if (!stops) throw new Error(`listing ${id}: photo tour missing`);
+  const out: PhotoRef[] = [];
+  const seen = new Set<string>();
+  for (const stop of stops)
+    for (const item of (stop.items as Json[] | undefined) ?? []) {
+      const uri = dig(item, "image", "uri");
+      if (typeof uri !== "string" || !uri.startsWith("https://")) continue;
+      const url = uri.split("?")[0]!;
+      if (seen.has(url)) continue;
+      seen.add(url);
+      const text = (k: string) => {
+        const v = dig(item, "image", k);
+        return typeof v === "string" && v.trim() ? v.trim() : undefined;
+      };
+      out.push({
+        url,
+        downloadUrl: `${url}?im_w=1440`,
+        caption: text("altText") ?? text("caption"),
+        area: typeof stop.name === "string" && stop.name.trim() ? stop.name.trim() : undefined,
+      });
+    }
+  return out;
+}
+
+async function airbnbMedia(): Promise<MediaReader> {
+  const meter = new Meter("airbnb");
+  let first = true;
+  return {
+    meter,
+    async photos(id) {
+      if (!first) await politePause(1500);
+      first = false;
+      const html = await fetchText(`${BASE}/rooms/${id}`, meter);
+      try {
+        return airbnbPhotos(id, html);
+      } catch (e) {
+        meter.extractionFailed(`listing ${id}`, e);
+        throw e;
+      }
+    },
+    close: async () => {},
+  };
+}
+
 const ROOM_SPACE = /PRIVATE_ROOM|SHARED_ROOM|HOTEL_ROOM/i;
 
 /** Registro de um anúncio. Sem detalhe lido dentro da validade, é parcial (ADR-0017). */
@@ -197,6 +251,7 @@ export const airbnb: SourceAdapter = {
   key: "airbnb_coleta",
   policy: POLICIES.airbnb_coleta,
   mode: "discovery",
+  media: airbnbMedia,
   async collect(destination, ctx) {
     const meter = new Meter("airbnb");
     const asOf = ctx.asOf ?? new Date();

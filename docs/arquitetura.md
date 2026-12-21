@@ -968,7 +968,7 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | `ota.discover` | Busca por cidade no Booking e no Airbnb; candidata nova; hospedagem sem link | Semanal (cidade) + por evento + semanal para quem continua sem link | Fila própria; limite de taxa por fonte | Nada muda; tenta na próxima rodada |
 | `ota.verify` | Agendado | Semanal por link | Fila própria; limite de taxa por fonte | Falha da coleta não remove o link; sem verificação bem-sucedida há > 14 dias, o link sai do site |
 | `ota.rooms` | Vínculo novo; junto com `ota.verify` | Semanal | Idem | Valores publicados mantidos; nada muda |
-| `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 simultâneos | Ativo oculto até passar |
+| `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
 | `places.observation_expiry` | Agendado | Diário | — | Observação vencida some |
 | `publish.destination` | Mudanças pendentes no destino | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
@@ -1379,7 +1379,9 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
    - comodidades viram atributos pelo mapa `data/fontes/comodidades.yaml`;
    - portões do lote (incompleto, falhas > 20%, contagem caiu > 10%, campo esvaziado) retêm o lote, com `job_event`.
 
-   Falta: quartos do Booking (só aparecem com datas), fotos (`media.ingest`), proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria), o `ota.verify` semanal agendado e a primeira importação no staging.
+   Fotos: `media.ingest` em `@qe/media` (`pnpm qe media:ingest <destino> [--limit n] [--dry-run]`). Lê a página de cada anúncio vinculado, confere, deduplica, envia ao R2 e aprova sozinho, com as regras do ADR-0009. Primeiras rodadas no staging (2026-12-21): 37 hospedagens com fotos, 356 aprovadas, cerca de 45 MB no R2; 27 já passam no mínimo de 3. O agendamento (por evento e semanal) chega com o worker.
+
+   Falta: quartos do Booking (só aparecem com datas), proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria), o `ota.verify` semanal agendado e a primeira importação no staging.
 7. ORS (âncoras + elevação), `measurement_effective`.
 8. Robô de PR de curadoria, `enrich.official_site` (sugere).
 9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`.

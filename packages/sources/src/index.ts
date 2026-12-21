@@ -5,8 +5,8 @@ export { destinationArea, inArea, type DestinationArea } from "./area";
 export { canonical, contentHash, isFresh, isoDay, kindFrom, readCache, sha256, tidyName, writeCache } from "./common";
 export { cadastur, quarterOf } from "./adapters/cadastur";
 export { overture } from "./adapters/overture";
-export { booking, bookingRecord, type HotelDetail } from "./adapters/booking";
-export { airbnb, airbnbRecord, parseListingDetail, type ListingDetail, type SearchHit } from "./adapters/airbnb";
+export { booking, bookingPhotos, bookingRecord, bookingSlugOf, type HotelDetail } from "./adapters/booking";
+export { airbnb, airbnbPhotos, airbnbRecord, parseListingDetail, type ListingDetail, type SearchHit } from "./adapters/airbnb";
 export { site, siteRecord, readSite, jsonLdTypes, type SiteInput, type SiteProbe } from "./adapters/site";
 
 import type { AdapterKey, SourceAdapter } from "./contract";

@@ -9,6 +9,7 @@ export { publish, ensureDestination, PublicationError, KEEP_PUBLICATIONS, type A
 export { publishDemoCatalog } from "./demo";
 export { resolveProperty } from "./resolve";
 export { inWaves } from "./concurrent";
+export { lockPropertyMedia, tryLockPropertyMedia } from "./locks";
 
 export type Database = ReturnType<typeof createDb>["db"];
 

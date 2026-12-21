@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { airbnbRoomGroups, matchPair, type MatchRule, type MatchSignals } from "@qe/domain";
-import { resolveProperty, schema, type AnyDatabase } from "@qe/db";
+import { lockPropertyMedia, resolveProperty, schema, type AnyDatabase } from "@qe/db";
 
 /**
  * Casamento no banco (ADR-0029, §4.5): junção automática com desfazer (`property_merge`) e
@@ -17,7 +17,7 @@ export interface MatchContext {
   bump: (key: string, n?: number) => void;
 }
 
-type Moved = Record<"external_ref" | "claim" | "room_type" | "booking_link" | "media_asset" | "service_offering" | "redirect", string[]>;
+type Moved = Record<"external_ref" | "claim" | "room_type" | "booking_link" | "media_asset" | "media_hidden" | "service_offering" | "redirect", string[]>;
 
 /**
  * Junta `absorbedId` em `survivorId`: vínculos externos, observações, quartos, links, fotos e
@@ -27,6 +27,21 @@ type Moved = Record<"external_ref" | "claim" | "room_type" | "booking_link" | "m
 export async function mergeProperties(ctx: MatchContext, survivorId: string, absorbedId: string, rule: MatchRule, score: number | null): Promise<string> {
   const { tx, now } = ctx;
   const ids = <T extends { id: string }>(rows: T[]) => rows.map((r) => r.id);
+  // Espera a rodada de fotos que estiver gravando numa das duas (mesma trava do media.ingest).
+  await lockPropertyMedia(tx, [survivorId, absorbedId]);
+  // A mesma foto aprovada nas duas: a da absorvida fica oculta, com hash e origem (a aprovada é
+  // única por hospedagem). Desfazer a aprova de novo.
+  const twins = await tx
+    .update(schema.mediaAsset)
+    .set({ status: "hidden", statusReason: "merge_duplicate", updatedAt: now })
+    .where(
+      and(
+        eq(schema.mediaAsset.propertyId, absorbedId),
+        eq(schema.mediaAsset.status, "approved"),
+        sql`${schema.mediaAsset.contentHash} in (select s.content_hash from ${schema.mediaAsset} s where s.property_id = ${survivorId} and s.status = 'approved')`,
+      ),
+    )
+    .returning({ id: schema.mediaAsset.id });
   // Tudo independente: vai junto numa ida só (consultas concorrentes na mesma conexão).
   const [refs, claims, links, media, services, redirects, taken, absorbedRooms] = await Promise.all([
     tx.update(schema.externalRef).set({ propertyId: survivorId }).where(eq(schema.externalRef.propertyId, absorbedId)).returning({ id: schema.externalRef.id }),
@@ -56,6 +71,7 @@ export async function mergeProperties(ctx: MatchContext, survivorId: string, abs
     room_type: [],
     booking_link: ids(links),
     media_asset: ids(media),
+    media_hidden: ids(twins),
     service_offering: ids(services),
     redirect: ids(redirects),
   };
@@ -123,8 +139,27 @@ export async function undoMerge(db: AnyDatabase, mergeId: string, opts: { now?: 
     ].filter(Boolean);
     if (linkWhere.length)
       await tx.update(schema.bookingLink).set({ ...back, updatedAt: now }).where(and(eq(schema.bookingLink.propertyId, m.survivorId), or(...linkWhere)));
-    if (moved.media_asset?.length)
-      await tx.update(schema.mediaAsset).set({ ...back, updatedAt: now }).where(and(inArray(schema.mediaAsset.id, moved.media_asset), eq(schema.mediaAsset.propertyId, m.survivorId)));
+    // Fotos: as movidas e as coletadas depois para os mesmos anúncios.
+    await lockPropertyMedia(tx, [m.survivorId, m.absorbedId]);
+    const mediaWhere = [
+      moved.media_asset?.length ? inArray(schema.mediaAsset.id, moved.media_asset) : undefined,
+      refs.length ? inArray(schema.mediaAsset.externalRefId, refs) : undefined,
+    ].filter(Boolean);
+    if (mediaWhere.length)
+      await tx.update(schema.mediaAsset).set({ ...back, updatedAt: now }).where(and(eq(schema.mediaAsset.propertyId, m.survivorId), or(...mediaWhere)));
+    // A foto que a junção ocultou por repetida volta a ser aprovada, se a absorvida não tiver outra igual aprovada.
+    if (moved.media_hidden?.length)
+      await tx
+        .update(schema.mediaAsset)
+        .set({ status: "approved", statusReason: null, updatedAt: now })
+        .where(
+          and(
+            inArray(schema.mediaAsset.id, moved.media_hidden),
+            eq(schema.mediaAsset.propertyId, m.absorbedId),
+            eq(schema.mediaAsset.statusReason, "merge_duplicate"),
+            sql`not exists (select 1 from ${schema.mediaAsset} o where o.property_id = ${m.absorbedId} and o.status = 'approved' and o.content_hash = ${schema.mediaAsset.contentHash})`,
+          ),
+        );
     if (moved.service_offering?.length)
       await tx.update(schema.serviceOffering).set({ ...back, updatedAt: now }).where(and(inArray(schema.serviceOffering.id, moved.service_offering), eq(schema.serviceOffering.propertyId, m.survivorId)));
     if (moved.redirect?.length)

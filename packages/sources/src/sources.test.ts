@@ -1,7 +1,7 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
-import { airbnbRecord, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
-import { bookingRecord, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { airbnbPhotos, airbnbRecord, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
+import { bookingPhotos, bookingRecord, bookingSlugOf, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
 import { contentHash, isFresh, kindFrom, tidyName } from "./common";
@@ -57,6 +57,24 @@ describe("Booking", () => {
     expect(none.partial).toBe(true);
     expect(none.fields).toEqual({});
   });
+  it("fotos: lista da galeria (hotelPhotos), com texto alternativo e sem a assinatura na origem", () => {
+    const photo = (id: string, alt?: string) =>
+      `{\nid: '${id}',\nthumb_url: 'https://cf.bstatic.com/xdata/images/hotel/max200/${id}.jpg?k=s${id}&o=',\n` +
+      (alt !== undefined ? `alt: ${JSON.stringify(alt)}\n` : "") +
+      `,highres_url: 'https://cf.bstatic.com/xdata/images/hotel/max1280x900/${id}.jpg?k=s${id}&o='\n,associated_rooms: [\n'99'\n]\n,grid: {\nphoto_width: 960,\n}\n}`;
+    const html = `<script>var x = {\nhotelPhotos: [\n${[photo("1", "Uma \u00e1rea de estar em Pousada X"), photo("2"), photo("1", "repetida")].join("\n,\n")}\n],\nb_other: '/x'\n}</script>`;
+    expect(bookingPhotos(html)).toEqual([
+      { url: "https://cf.bstatic.com/xdata/images/hotel/max1280x900/1.jpg", downloadUrl: "https://cf.bstatic.com/xdata/images/hotel/max1280x900/1.jpg?k=s1&o=", caption: "Uma área de estar em Pousada X" },
+      { url: "https://cf.bstatic.com/xdata/images/hotel/max1280x900/2.jpg", downloadUrl: "https://cf.bstatic.com/xdata/images/hotel/max1280x900/2.jpg?k=s2&o=", caption: undefined },
+    ]);
+    expect(() => bookingPhotos("<html>bloqueado</html>")).toThrow(/hotelPhotos missing/);
+  });
+  it("identidade da página: só a URL do próprio hotel vale (redirecionamento para outro hotel não)", () => {
+    expect(bookingSlugOf("https://www.booking.com/hotel/br/pousada-do-largo.pt-br.html?aid=1")).toBe("pousada-do-largo");
+    expect(bookingSlugOf("https://www.booking.com/hotel/br/pousada-do-largo.html")).toBe("pousada-do-largo");
+    expect(bookingSlugOf("https://www.booking.com/hotel/br/outro-hotel.pt-br.html")).toBe("outro-hotel");
+    expect(bookingSlugOf("https://www.booking.com/city/br/tiradentes.pt-br.html")).toBeUndefined();
+  });
 });
 
 describe("Airbnb", () => {
@@ -94,6 +112,27 @@ describe("Airbnb", () => {
     expect(r.partial).toBe(false);
     expect(r.fields.location).toMatchObject({ precision: "approx" });
     expect(r.fields.listing).toMatchObject({ roomListing: true, hostId: "h9", verifiedAt: "2026-12-20" });
+  });
+  it("fotos: ordem do tour, cômodo e legenda; baixa a versão de 1440 px", () => {
+    const img = (uri: string, extra: object = {}) => ({ image: { uri, altText: null, caption: null, ...extra } });
+    const n = {
+      ...node("123"),
+      pdpPresentation: {
+        ...node("123").pdpPresentation,
+        mediaTour: {
+          stops: [
+            { name: "Sala de estar", items: [img("https://a0.muscache.com/im/pictures/1.jpg"), img("https://a0.muscache.com/im/pictures/2.jpg", { caption: "Vista da varanda" })] },
+            { name: "", items: [img("https://a0.muscache.com/im/pictures/1.jpg"), img("https://a0.muscache.com/im/pictures/3.jpg?x=1"), { video: {} }] },
+          ],
+        },
+      },
+    };
+    expect(airbnbPhotos("123", page("123", n))).toEqual([
+      { url: "https://a0.muscache.com/im/pictures/1.jpg", downloadUrl: "https://a0.muscache.com/im/pictures/1.jpg?im_w=1440", caption: undefined, area: "Sala de estar" },
+      { url: "https://a0.muscache.com/im/pictures/2.jpg", downloadUrl: "https://a0.muscache.com/im/pictures/2.jpg?im_w=1440", caption: "Vista da varanda", area: "Sala de estar" },
+      { url: "https://a0.muscache.com/im/pictures/3.jpg", downloadUrl: "https://a0.muscache.com/im/pictures/3.jpg?im_w=1440", caption: undefined, area: undefined },
+    ]);
+    expect(() => airbnbPhotos("123", page("456", node("456")))).toThrow(/belongs to listing 456/);
   });
 });
 

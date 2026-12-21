@@ -1,0 +1,27 @@
+{
+  "name": "@qe/media",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "media.ingest (ADR-0009): fotos das fontes → download, conferência, deduplicação, R2 e media_asset com a origem registrada",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@qe/db": "workspace:*",
+    "@qe/domain": "workspace:*",
+    "@qe/sources": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
+}

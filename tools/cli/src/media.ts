@@ -1,0 +1,44 @@
+import { loadDestinationConfig } from "@qe/content";
+import { createDb } from "@qe/db";
+import { ingestMedia, mediaCoverage, memoryStore, r2StoreFromEnv } from "@qe/media";
+import { airbnb, booking } from "@qe/sources";
+
+/**
+ * `pnpm qe media:ingest <destino> [--limit n] [--dry-run]`: fotos dos anúncios vinculados → R2 e
+ * `media_asset` (ADR-0009). Processa quem tem menos fotos aprovadas que o mínimo de publicação; com
+ * `--limit`, as hospedagens com Booking e Airbnb primeiro. Exige DATABASE_URL (qe_worker) e as
+ * variáveis R2_* (menos na prévia, que não envia nem grava).
+ */
+export async function mediaIngestCommand(args: string[]) {
+  const i = args.indexOf("--limit");
+  const limit = i >= 0 ? Number(args[i + 1]) : undefined;
+  const dryRun = args.includes("--dry-run");
+  const [destination] = args.filter((a, j) => !a.startsWith("--") && args[j - 1] !== "--limit");
+  if (!destination || (limit !== undefined && !(limit > 0))) throw new Error("uso: pnpm qe media:ingest <destino> [--limit n] [--dry-run]");
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("media:ingest exige DATABASE_URL (usuário qe_worker).");
+  const minimum = loadDestinationConfig(destination).publishMinimum.photos;
+  const store = dryRun ? memoryStore() : r2StoreFromEnv();
+  // Até 4 hospedagens ao mesmo tempo: conexões para as consultas concorrentes.
+  const { db, client } = createDb(url, { max: 4, prepare: true });
+  try {
+    const r = await ingestMedia(db, {
+      destination,
+      minimum,
+      limit,
+      dryRun,
+      store,
+      readers: { booking_coleta: () => booking.media!({ log: console.log }), airbnb_coleta: () => airbnb.media!({ log: console.log }) },
+      log: (l) => console.log(l),
+    });
+    const approved = r.properties.reduce((n, p) => n + p.approved, 0);
+    const failed = r.properties.filter((p) => p.failures.length);
+    console.log(`${dryRun ? "prévia (nada enviado nem gravado)" : "concluído"}: ${r.properties.length} hospedagens, ${approved} fotos aprovadas, ${r.uploads} envios (${r.megabytes} MB)`);
+    for (const m of r.meters) console.log(`  ${m.source}: ${m.requests} requisições, ${m.failures} falhas (${m.blocks} bloqueios), ${m.megabytes} MB, ${m.minutes} min`);
+    for (const p of failed) for (const f of p.failures.slice(0, 5)) console.log(`  ! ${p.name}: ${f}`);
+    const c = await mediaCoverage(db, destination, minimum);
+    console.log(`cobertura: ${c.ready}/${c.linked} hospedagens com anúncio têm ≥ ${minimum} fotos aprovadas`);
+  } finally {
+    await client.end();
+  }
+}

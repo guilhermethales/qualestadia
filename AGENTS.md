@@ -14,6 +14,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `packages/curation` | `curation.sync`: curadoria (YAML) → afirmações por SHA → hospedagens resolvidas; catálogo de atributos e `collection_def`. O backend chama a mesma função. | Guilherme |
 | `packages/sources` | Contrato de fontes (§4.3) e os adaptadores do ADR-0016: coleta Booking/Airbnb, Cadastur, Overture e site oficial. Cada um devolve um lote normalizado; política de uso por fonte em `policies.ts` (ADR-0018). | Guilherme |
 | `packages/ingest` | Importador: lote → `import_run`, bruto (`raw.record`), `external_ref`, afirmações por revisão, portões de lote, casamento com desfazer (ADR-0029) e resolução. O backend chama as mesmas funções. | Guilherme |
+| `packages/media` | `media.ingest` (ADR-0009): fotos dos anúncios vinculados → conferência, deduplicação (sha256 e dHash), R2 e `media_asset` com origem e crédito. | Guilherme |
 | `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`. Suíte de equivalência JSON × banco. | Guilherme |
 | `sites/` | Um registro por site: domínio, tema, navegação. | os dois |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
@@ -60,6 +61,7 @@ CATALOG_SOURCE=db DATABASE_URL=… pnpm validate  # confere o conteúdo contra a
 DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run]  # curadoria DO COMMIT → banco (qe_worker); recusa commit antigo
 DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
 DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
+DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--dry-run]       # fotos dos anúncios → R2 (qe_worker)
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.

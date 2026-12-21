@@ -142,7 +142,11 @@ export interface MediaAsset {
   alt: string;
   width: number;
   height: number;
-  license: "demo" | "owner_granted" | "own" | "licensed_ota" | "cc";
+  /**
+   * `licensed_ota`: licença da OTA por contrato (Demand API). `ota_listing`: foto do anúncio lida pela
+   * coleta, sem licença; risco aceito no ADR-0017, retirável por origem (ADR-0009).
+   */
+  license: "demo" | "owner_granted" | "own" | "licensed_ota" | "ota_listing" | "cc";
   credit?: string;
   roomType?: string;
 }

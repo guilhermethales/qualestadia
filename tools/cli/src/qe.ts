@@ -17,6 +17,8 @@
  *                                    (qe_worker); lote que falha nos portões fica retido
  *   pnpm qe import:promote <run>     promove um lote retido, a partir do bruto guardado
  *   pnpm qe import:undo-merge <id>   desfaz uma junção automática (ADR-0029)
+ *   pnpm qe media:ingest <destino> [--limit n] [--dry-run]
+ *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -29,6 +31,7 @@ import { catalogSource, DbCatalogReader } from "@qe/catalog";
 import { createDb, publishDemoCatalog } from "@qe/db";
 import { syncCuration } from "@qe/curation";
 import { importCommand, promoteCommand, undoMergeCommand } from "./ingest";
+import { mediaIngestCommand } from "./media";
 import {
   allMdxFiles,
   checkAmenityMap,
@@ -569,9 +572,10 @@ else if (cmd === "demo:generate") {
 } else if (cmd === "import") await importCommand(args);
 else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
+else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id>",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | media:ingest <destino> [--limit n] [--dry-run]",
   );
   process.exit(cmd ? 1 : 0);
 }
