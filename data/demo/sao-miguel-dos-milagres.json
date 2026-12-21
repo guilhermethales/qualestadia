@@ -203,6 +203,7 @@
   ],
   "properties": [
     {
+      "id": "79fbe964-0313-5775-97ca-476cf328e117",
       "slug": "pousada-coqueiral-do-toque",
       "name": "Pousada Coqueiral do Toque",
       "kind": "pousada",
@@ -339,14 +340,14 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_coqueiral_do_toque_booking",
+          "id": "85228a85-22d8-556e-885b-27d37d0fae36",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-coqueiral-do-toque",
           "verifiedAt": "2026-12-10",
           "status": "ok"
         },
         {
-          "id": "lnk_pousada_coqueiral_do_toque_airbnb",
+          "id": "0f1a55af-8b9d-56bd-b46b-2916dc994d79",
           "channel": "airbnb",
           "url": "https://example.com/demo/airbnb/pousada-coqueiral-do-toque",
           "verifiedAt": "2026-12-10",
@@ -382,6 +383,7 @@
       "updatedAt": "2026-12-10"
     },
     {
+      "id": "d2fd3b50-6dfd-544b-84c2-a790df731694",
       "slug": "pousada-brisa-de-porto-da-rua",
       "name": "Pousada Brisa de Porto da Rua",
       "kind": "pousada",
@@ -496,7 +498,7 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_brisa_de_porto_da_rua_booking",
+          "id": "11e93acd-6e84-5654-82f9-324f1e21e4c8",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-brisa-de-porto-da-rua",
           "verifiedAt": "2026-12-10",
@@ -532,6 +534,7 @@
       "updatedAt": "2026-12-10"
     },
     {
+      "id": "e2dfab25-ea36-5d59-a644-b7931a85774f",
       "slug": "pousada-recife-das-ostras",
       "name": "Pousada Recife das Ostras",
       "kind": "pousada",
@@ -636,7 +639,7 @@
       ],
       "links": [
         {
-          "id": "lnk_pousada_recife_das_ostras_booking",
+          "id": "83390992-cb9d-569b-90fe-c3fdd1e23acd",
           "channel": "booking",
           "url": "https://example.com/demo/booking/pousada-recife-das-ostras",
           "verifiedAt": "2026-12-10",

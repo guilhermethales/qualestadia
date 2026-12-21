@@ -4,7 +4,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { guides } from "@qe/sites";
 import { getCatalogReader } from "@qe/catalog";
 import {
   describeRoomAttribute,
@@ -21,14 +20,14 @@ import {
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { ChannelButtons } from "@/components/property";
-import { getBundle, getProperty } from "@/lib/data";
+import { getBundle, getProperty, publishedGuides } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
 export async function generateStaticParams() {
   const reader = getCatalogReader();
   const perGuide = await Promise.all(
-    guides.map(async (g) => (await reader.listProperties(g.destination)).map((p) => ({ site: g.slug, slug: p.slug }))),
+    (await publishedGuides()).map(async (g) => (await reader.listProperties(g.destination)).map((p) => ({ site: g.slug, slug: p.slug }))),
   );
   return perGuide.flat();
 }
@@ -206,7 +205,7 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
         </aside>
       </div>
 
-      <Track event="property_viewed" props={{ page_type: "property", page_slug: p.slug, property_id: p.slug }} />
+      <Track event="property_viewed" props={{ page_type: "property", page_slug: p.slug, property_id: p.id }} />
       <JsonLd data={lodgingJsonLd(p, absoluteUrl(site, `/hospedagem/${p.slug}`), defs)} />
     </article>
   );

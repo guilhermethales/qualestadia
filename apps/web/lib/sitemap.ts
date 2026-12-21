@@ -1,6 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { getSite, guides, type Site } from "@qe/sites";
-import { getArticles, getBundle, getLanding, getSelectionsIndex, listProperties } from "./data";
+import { findBundle, getArticles, getLanding, getSelectionsIndex, listProperties, publishedGuides } from "./data";
 
 /** Só entram páginas indexáveis que passaram nos portões (ADR-0019/0020). */
 export async function sitemapPaths(siteSlug: string): Promise<{ path: string; lastmod?: string }[]> {
@@ -9,16 +9,18 @@ export async function sitemapPaths(siteSlug: string): Promise<{ path: string; la
   cacheTag(`sitemap:${siteSlug}`);
   const site = getSite(siteSlug) as Site;
   if (site.kind === "portal") {
-    return [{ path: "/" }, ...guides.map((g) => ({ path: `/destinos/${g.destination}` }))];
+    for (const g of guides) tagDest(g.destination); // um guia que entra no ar muda o sitemap do portal
+    return [{ path: "/" }, ...(await publishedGuides()).map((g) => ({ path: `/destinos/${g.destination}` }))];
   }
   const dest = site.destination;
   tagDest(dest);
   const [bundle, props, selections, articles] = await Promise.all([
-    getBundle(dest),
+    findBundle(dest),
     listProperties(dest),
     getSelectionsIndex(dest),
     getArticles(dest),
   ]);
+  if (!bundle) return []; // guia sem versão publicada: fora do ar
   const landings = await Promise.all(bundle.config.landings.map((l) => getLanding(dest, l.slug)));
   return [
     { path: "/" },

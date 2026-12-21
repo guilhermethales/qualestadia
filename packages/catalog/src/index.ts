@@ -1,4 +1,5 @@
-import { loadAttributeDefinitions, loadDemoCatalog, loadDestinationConfig } from "@qe/content";
+import { existsSync } from "node:fs";
+import { demoCatalogPath, loadAttributeDefinitions, loadDemoCatalog, loadDestinationConfig } from "@qe/content";
 import {
   applyCriteria,
   type AttributeDefinition,
@@ -11,7 +12,12 @@ import {
   type SortSpec,
   isBookable,
 } from "@qe/domain";
+import { createDb } from "@qe/db";
 import { loadDemoProperties } from "./demo";
+import { DbCatalogReader } from "./db";
+import { isProductionEnv } from "./env";
+
+export { isProductionEnv };
 
 /**
  * Único ponto de troca entre dados fictícios (JSON) e banco (versão publicada, pub.*).
@@ -28,7 +34,8 @@ export interface DestinationBundle {
 
 export interface CatalogReader {
   readonly source: "json" | "db";
-  destination(slug: string): Promise<DestinationBundle>;
+  /** `null` quando o destino não tem versão publicada: o site o trata como inexistente (404). */
+  destination(slug: string): Promise<DestinationBundle | null>;
   /** Listas: publicadas e reserváveis agora (ao menos um link válido). */
   listProperties(dest: string, opts?: { criteria?: Criterion; sort?: SortSpec }): Promise<Property[]>;
   /** Ficha: qualquer publicada, inclusive sem link válido no momento. */
@@ -40,7 +47,8 @@ export interface CatalogReader {
 export class JsonCatalogReader implements CatalogReader {
   readonly source = "json" as const;
 
-  async destination(slug: string): Promise<DestinationBundle> {
+  async destination(slug: string): Promise<DestinationBundle | null> {
+    if (!existsSync(demoCatalogPath(slug))) return null;
     const catalog = loadDemoCatalog(slug);
     return {
       config: loadDestinationConfig(slug),
@@ -82,14 +90,6 @@ export function catalogSource(): CatalogSource {
   return s;
 }
 
-/**
- * Trava de produção: dados fictícios nunca vão ao ar (ADR-0026, Q32).
- * Conta como produção QE_ENV=production ou um deploy de produção da Vercel, mesmo com QE_ENV ausente.
- */
-export function isProductionEnv(env: Record<string, string | undefined> = process.env): boolean {
-  return env.QE_ENV === "production" || env.VERCEL_ENV === "production";
-}
-
 export function assertSourceAllowed(source: CatalogSource = catalogSource()) {
   if (isProductionEnv() && source === "json")
     throw new Error("CATALOG_SOURCE=json não é permitido em produção (QE_ENV=production ou VERCEL_ENV=production).");
@@ -97,11 +97,21 @@ export function assertSourceAllowed(source: CatalogSource = catalogSource()) {
 
 let reader: CatalogReader | undefined;
 
+/**
+ * Leitor do processo, escolhido por `CATALOG_SOURCE`. No modo `db`, conecta com `DATABASE_URL`,
+ * que no site é o usuário `qe_web` (só lê `pub.*` e insere cliques). Em produção, o leitor do
+ * banco recusa versão fictícia (ver `DbCatalogReader`).
+ */
 export function getCatalogReader(): CatalogReader {
   if (reader) return reader;
   const source = catalogSource();
   assertSourceAllowed(source);
-  if (source === "db") throw new Error("DbCatalogReader chega na F1 (packages/db).");
-  reader = new JsonCatalogReader();
+  if (source === "db") {
+    const url = process.env.DATABASE_URL;
+    if (!url) throw new Error("CATALOG_SOURCE=db exige DATABASE_URL (usuário qe_web).");
+    reader = new DbCatalogReader(createDb(url, { max: 3 }).db);
+  } else reader = new JsonCatalogReader();
   return reader;
 }
+
+export { DbCatalogReader, DemoInProductionError, type DbCatalogReaderOptions } from "./db";

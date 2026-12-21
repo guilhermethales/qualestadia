@@ -12,7 +12,7 @@ CODEOWNERS: `content/`, `data/`, `sites/` → Gabriel; `apps/`, `packages/` → 
 
 Ambiente explícito: na Vercel, `QE_ENV` é obrigatório; valor inválido ou produção sem `CATALOG_SOURCE=db` derrubam o build (`resolveQeEnv`).
 
-Com banco, a CI valida MDX e critérios contra a **versão publicada** do ambiente-alvo (staging, leitura com `qe_readonly`). Os testes de equivalência e de integração usam um banco de teste próprio, com os dados fictícios; dados fictícios nunca entram no staging nem na produção reais.
+Com banco, a CI valida MDX e critérios contra a **versão publicada** do ambiente-alvo (staging, leitura com `qe_readonly`): `CATALOG_SOURCE=db pnpm validate` lê regiões, lugares e hospedagens da versão no ar de `DATABASE_URL`, não dos JSON fictícios. Os testes de equivalência e de integração usam um banco de teste próprio, com os dados fictícios; dados fictícios nunca entram no staging nem na produção reais.
 
 Antes do lançamento: restauração de backup testada em staging. `AGENTS.md` por pasta, templates e exemplos de referência.
 

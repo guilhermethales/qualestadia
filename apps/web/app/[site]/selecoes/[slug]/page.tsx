@@ -2,19 +2,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { guides } from "@qe/sites";
 import { listSelections } from "@qe/content";
 import { criteriaReferences } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
-import { getBundle, getSelection, listProperties } from "@/lib/data";
+import { getBundle, getSelection, listProperties, publishedGuides } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
-export function generateStaticParams() {
-  return guides.flatMap((g) => listSelections(g.destination).map((s) => ({ site: g.slug, slug: s.slug })));
+export async function generateStaticParams() {
+  return (await publishedGuides()).flatMap((g) => listSelections(g.destination).map((s) => ({ site: g.slug, slug: s.slug })));
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/selecoes/[slug]">): Promise<Metadata> {

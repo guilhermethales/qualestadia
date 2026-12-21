@@ -29,7 +29,7 @@ export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) 
     ts: new Date().toISOString(),
     site: site.slug,
     destination: found.destination,
-    property_id: found.property.slug,
+    property_id: found.property.id,
     booking_link_id: found.link.id,
     channel: found.link.channel,
     room_type: found.link.roomType ?? null,

@@ -11,13 +11,13 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. | Guilherme |
 | `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. | Guilherme |
 | `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. | Guilherme |
-| `packages/catalog` | `CatalogReader` (JSON na F0, banco na F1). | Guilherme |
+| `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`. Suíte de equivalência JSON × banco. | Guilherme |
 | `sites/` | Um registro por site: domínio, tema, navegação. | os dois |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
 | `content/<site>/` | MDX editorial: home, visão do destino, seleções, artigos. | Gabriel |
 | `templates/` | Modelos para copiar ao criar página/destino. O `pnpm validate` confere cada um contra o schema. | — |
 | `docs/` | `arquitetura.md`, `adr/` (decisões) e `research/` (pesquisas de fontes e relatórios dos pilotos). | os dois |
-| `tools/cli` | `pnpm qe`: `validate` (roda na CI) e `demo:generate`. | Guilherme |
+| `tools/cli` | `pnpm qe`: `validate` (roda na CI), `demo:generate` e `demo:load`. | Guilherme |
 | `tools/source-pilot` | Piloto das fontes: coleta as cinco fontes de um destino em `tools/source-pilot/.data/` (fora do git) e gera o relatório em `docs/research/`. Quando `packages/sources` existir, os coletores vão para lá. | Guilherme |
 
 ## Regras que não se negociam
@@ -25,7 +25,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 1. **Fato sem evidência não vira texto.** Ao escrever MDX, cite fatos só por componentes (`<ListaSelecao />`, `<Hospedagem slug="…" />`, `<Resposta />`). Não escreva à mão "tem hidro", "fica a 5 min" etc.
 2. **`unknown` nunca vira "não".** Ausente/desconhecido aparece como "a confirmar" e nunca satisfaz um filtro.
 3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
-4. **Dados fictícios não vão para produção.** O web lê só o publicado; rascunhos só via `@qe/catalog/diagnostics`, proibido no `apps/web`. Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. Na Vercel, `QE_ENV` é obrigatório.
+4. **Dados fictícios não vão para produção.** O web lê só o publicado; rascunhos só via `@qe/catalog/diagnostics`, proibido no `apps/web`. Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. No modo banco, em produção, versão fictícia no ar também derruba o build, as leituras e o `pnpm validate`. Na Vercel, `QE_ENV` é obrigatório.
 5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino. Site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
 6. **Preço** está adiado. Não invente campos ou textos de preço.
 7. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
@@ -37,7 +37,8 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
 - **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
 - **Novo destino:** `templates/destino.yaml` + `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
-- **Hospedagem fictícia:** edite `data/demo/<slug>.json` (modelo em `templates/hospedagem.yaml`); volume extra com `pnpm qe demo:generate <slug>` e `DEMO_VOLUME=1`.
+- **Hospedagem fictícia:** edite `data/demo/<slug>.json` (modelo em `templates/hospedagem.yaml`); volume extra com `pnpm qe demo:generate <slug>` e `DEMO_VOLUME=1`. O `id` da hospedagem e dos links é uuid; no demo, uuid v5 de `property:<destino>/<slug>` e `link:<destino>/<slug>/<canal>[/<quarto>]` (`demoUuid` em `tools/cli`).
+- **Site lendo do banco, local:** `pnpm --filter @qe/db db:up`, `DATABASE_URL=postgres://qe:qe@localhost:5433/qe pnpm --filter @qe/db db:migrate`, `DATABASE_URL=… pnpm qe demo:load` (todos os destinos) e `CATALOG_SOURCE=db DATABASE_URL=… pnpm dev`. O `demo:load` recusa staging e produção. Guia sem versão publicada no banco fica fora do portal e dos sitemaps, e o site dele responde 404.
 
 ## Comandos
 
@@ -48,6 +49,8 @@ pnpm typecheck && pnpm test   # tipos e testes de domínio
 pnpm --filter web build       # build de produção (com CATALOG_SOURCE=json, só fora de produção)
 pnpm --filter @qe/db db:generate  # nova migração a partir do schema (nunca edite uma migração já aplicada)
 pnpm --filter @qe/db db:up        # Postgres + PostGIS local em Docker (porta 5433)
+pnpm qe demo:load [destino]       # publica o JSON fictício no banco de DATABASE_URL (só local); sem destino, todos
+CATALOG_SOURCE=db DATABASE_URL=… pnpm validate  # confere o conteúdo contra a versão no ar do banco
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.

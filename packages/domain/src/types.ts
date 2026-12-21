@@ -116,7 +116,7 @@ export type BookingChannel =
   | "booking_engine";
 
 export interface BookingLink {
-  /** Identificador estável usado em /ir/{id}. */
+  /** ID interno imutável (uuid, ADR-0029), usado em /ir/{id}. */
   id: string;
   channel: BookingChannel;
   url: string;
@@ -153,6 +153,8 @@ export type PropertyKind = "pousada" | "hotel" | "chale" | "hostel" | "casa";
 export type LocationPrecision = "entrance" | "rooftop" | "listing" | "approx" | "unknown";
 
 export interface Property {
+  /** ID interno imutável (uuid, ADR-0029). Analytics, `/ir/` e vínculos usam o id; o slug é só URL. */
+  id: string;
   slug: string;
   name: string;
   kind: PropertyKind;

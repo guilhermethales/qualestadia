@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { deLugar } from "@qe/domain";
 import Link from "next/link";
 import { site as siteParam } from "next/root-params";
-import { guides, type GuideSite } from "@qe/sites";
+import type { GuideSite } from "@qe/sites";
 import { JsonLd, PageHeader } from "@/components/layout";
 import { Mdx } from "@/components/mdx";
-import { getArticles, getBundle, getGuideHome, getRaioX, getSelectionsIndex } from "@/lib/data";
+import { getArticles, getBundle, getGuideHome, getRaioX, getSelectionsIndex, publishedGuides } from "@/lib/data";
 import { absoluteUrl, requireSite } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,7 +26,7 @@ export default async function Home() {
 
 async function PortalHome() {
   const cards = await Promise.all(
-    guides.map(async (g) => ({ guide: g, raio: await getRaioX(g.destination), bundle: await getBundle(g.destination) })),
+    (await publishedGuides()).map(async (g) => ({ guide: g, raio: await getRaioX(g.destination), bundle: await getBundle(g.destination) })),
   );
   return (
     <div className="space-y-12">

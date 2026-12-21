@@ -2,21 +2,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { guides } from "@qe/sites";
-import { getCatalogReader } from "@qe/catalog";
 import { deLugar, effectiveMeasurement, minutes } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { PropertyList } from "@/components/property";
-import { getBundle, rankByWalk } from "@/lib/data";
+import { getBundle, publishedGuides, rankByWalk } from "@/lib/data";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
 /** Páginas de ponto-âncora: "Hospedagens perto de X", ordenadas por tempo a pé (ADR-0020). */
 export async function generateStaticParams() {
-  const reader = getCatalogReader();
   const all = await Promise.all(
-    guides.map(async (g) =>
-      (await reader.destination(g.destination)).places.filter((p) => p.isAnchor).map((p) => ({ site: g.slug, lugar: p.slug })),
+    (await publishedGuides()).map(async (g) =>
+      (await getBundle(g.destination)).places.filter((p) => p.isAnchor).map((p) => ({ site: g.slug, lugar: p.slug })),
     ),
   );
   return all.flat();
