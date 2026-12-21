@@ -17,6 +17,7 @@ import { DbClickRecorder, type ClickRecorder } from "./clicks";
 import { loadDemoProperties } from "./demo";
 import { DbCatalogReader } from "./db";
 import { isProductionEnv } from "./env";
+import type { CatalogRouting, ClosedProperty } from "./routing";
 
 export { isProductionEnv };
 
@@ -43,6 +44,10 @@ export interface CatalogReader {
   getProperty(dest: string, slug: string): Promise<Property | null>;
   /** Link de saída de uma hospedagem publicada DESTE destino (nunca de outro site). */
   findLink(dest: string, linkId: string): Promise<{ destination: string; property: Property; link: BookingLink } | null>;
+  /** Endereços antigos (301) e fichas encerradas (410) da versão no ar (§5.2). */
+  routing(dest: string): Promise<CatalogRouting>;
+  /** Ficha encerrada da versão no ar, com as reserváveis mais perto. */
+  closedProperty(dest: string, slug: string): Promise<ClosedProperty | null>;
 }
 
 export class JsonCatalogReader implements CatalogReader {
@@ -79,6 +84,15 @@ export class JsonCatalogReader implements CatalogReader {
       const link = property.links.find((l) => l.id === linkId);
       if (link) return { destination: dest, property, link };
     }
+    return null;
+  }
+
+  /** Os dados fictícios não têm slugs antigos nem encerradas. */
+  async routing(): Promise<CatalogRouting> {
+    return { redirects: {}, closed: [] };
+  }
+
+  async closedProperty(): Promise<ClosedProperty | null> {
     return null;
   }
 }
@@ -131,5 +145,6 @@ export function getClickRecorder(): ClickRecorder | null {
   return source === "db" ? new DbClickRecorder(processDb()) : null;
 }
 
+export { nearbyOf, type CatalogRouting, type ClosedProperty } from "./routing";
 export { DbClickRecorder, type ClickRecorder, type OutboundClick } from "./clicks";
 export { DbCatalogReader, DemoInProductionError, type DbCatalogReaderOptions } from "./db";

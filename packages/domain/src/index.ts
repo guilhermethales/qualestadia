@@ -6,3 +6,5 @@ export * from "./rules";
 export * from "./places";
 export * from "./precedence";
 export * from "./matching";
+export * from "./slug";
+export * from "./media";

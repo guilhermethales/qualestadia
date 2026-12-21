@@ -1,0 +1,84 @@
+# Regiões e lugares de Tiradentes. Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions tiradentes` e suba o regioes.geojson junto.
+# Bichinho (Vitoriano Veloso) fica em Prados, fora do município: entra depois, com Prados em destino.yaml › municipios.
+contorno_raio_m: 600
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: centro-historico
+    nome: Centro Histórico
+    tipo: centro_historico
+    bairros_osm: [Centro Histórico, Centro, Prainha, Cascalho, Condomínio Quinta Imperial]
+  - slug: canjica-e-parque-das-abelhas
+    nome: Canjica e Parque das Abelhas
+    tipo: bairro
+    bairros_osm: [Canjica, Parque das Abelhas, Parque das Abelhas II]
+  - slug: santissima-trindade-e-pacu
+    nome: Santíssima Trindade e Pacu
+    tipo: bairro
+    bairros_osm: [Santíssima Trindade, Pacu, Mococa]
+  - slug: cuiaba
+    nome: Cuiabá
+    tipo: bairro
+    bairros_osm:
+      - Cuiabá de Cima
+      - Cuiabá de Baixo
+      - Condomínio Terra dos Cuiabás
+      - Condomínio Alto dos Cuiabás
+      - COHAB
+      - Residencial Maria Barbosa
+  - slug: estacao-varzea-e-bandeirantes
+    nome: Estação, Várzea e Bandeirantes
+    tipo: bairro
+    bairros_osm:
+      - Estação
+      - Várzea de Baixo
+      - Alto da Torre
+      - Pau de Óleo
+      - Bandeirantes
+      - Residencial Parque dos Bandeirantes
+      - Residencial Parque dos Bandeirantes II
+  - slug: arredores
+    nome: Arredores e zona rural
+    tipo: arredores
+    resto: true
+
+lugares:
+  - slug: largo-das-forras
+    nome: Largo das Forras
+    tipo: praca
+    lat: -21.1103631
+    lng: -44.1738917
+    precisao: exact
+    osm: way/234174331
+    ancora: true
+    artigo: o
+    descricao: Praça central de Tiradentes, cercada de restaurantes e casarões. Referência para medir a caminhada.
+  - slug: matriz-de-santo-antonio
+    nome: Matriz de Santo Antônio
+    tipo: igreja
+    lat: -21.1104361
+    lng: -44.1783406
+    precisao: exact
+    osm: way/180610180
+    ancora: true
+    artigo: a
+    descricao: Igreja barroca no alto da cidade; o caminho a partir do Largo é de subida.
+  - slug: estacao-maria-fumaca
+    nome: Estação da Maria Fumaça
+    tipo: estacao
+    lat: -21.114791
+    lng: -44.1674914
+    precisao: exact
+    osm: node/410707865
+    ancora: true
+    artigo: a
+    descricao: Estação de onde sai o trem turístico para São João del-Rei.
+  - slug: chafariz-de-sao-jose
+    nome: Chafariz de São José
+    tipo: chafariz
+    lat: -21.1074257
+    lng: -44.1765096
+    precisao: exact
+    osm: way/234174451
+    artigo: o

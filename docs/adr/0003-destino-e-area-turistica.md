@@ -10,11 +10,13 @@ Destinos turísticos nem sempre coincidem com municípios (Rota dos Milagres, Gr
 ## Decisão
 `destination` tem polígono e slug comerciais e lista seus municípios (IBGE). Slugs: `tiradentes`, `sao-miguel-dos-milagres` (Porto de Pedras e Passo de Camaragibe como regiões), `gramado` (Canela como região até merecer guia próprio) e `paraty`.
 
+**Regiões** (`data/destinos/<slug>/geografia.yaml`): cada região lista bairros e localidades do OpenStreetMap (`place=suburb|neighbourhood|quarter|hamlet|village`). O contorno não é desenhado à mão: `pnpm qe geo:regions <slug>` dá a cada bairro a área mais próxima do ponto dele no OSM (Voronoi), até um raio (`contorno_raio_m`, 600 m em Tiradentes), dentro do município (malha do IBGE), e grava `regioes.geojson`. Uma região marcada `resto` fica com o que sobra. Sem sobreposição: na divisa, vence a região que vem antes no YAML. Cada hospedagem cai na região que contém a coordenada dela (`ST_Covers`); fora de todas, fica sem região e não publica. Regiões têm tamanho de grupo de bairros, não de bairro: para quem só está no Airbnb (coordenada aproximada), a região é a única informação de localização, e uma região pequena erraria mais.
+
 ## Alternativas consideradas
-Destino = município.
+Destino = município. Contornos desenhados à mão (exatos, mas exigem trabalho manual a cada destino). Raio em volta das âncoras (não acompanha o traçado das ruas).
 
 ## Consequências
-Importação do Cadastur por lista de municípios; regiões por polígono.
+Importação do Cadastur por lista de municípios; regiões por polígono gerado do OSM (ODbL: entra no parecer de atribuição). Perto de uma divisa, uma hospedagem só no Airbnb pode cair na região vizinha. Bairro que o OSM não tem precisa ser cadastrado lá antes de entrar numa região.
 
 ## Revisitar quando
 Canela atingir volume e demanda para um guia próprio.

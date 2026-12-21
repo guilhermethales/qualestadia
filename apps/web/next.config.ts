@@ -45,9 +45,19 @@ const neverShip = [
   ...(usesDemoCatalog ? [] : ["../../data/demo/**/*"]),
 ];
 
+/*
+ * Fotos reais (ADR-0009): o `src` publicado é R2_MEDIA_PUBLIC_URL + chave. Só esse endereço passa
+ * pelo otimizador de imagem; sem a variável (dados fictícios), nenhuma imagem externa.
+ */
+const mediaBase = process.env.R2_MEDIA_PUBLIC_URL ? new URL(process.env.R2_MEDIA_PUBLIC_URL.replace(/\/*$/, "/")) : undefined;
+const remotePatterns = mediaBase ? [new URL(`${mediaBase.href}**`)] : [];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Só no `next dev`: abrir pelo IP da rede local ou por túnel do ngrok (teste no celular).
+  // Sem isso, o Next bloqueia os scripts. Pelo túnel, use SITE_PASSWORD no .env.local.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app"],
   // Pacotes do monorepo exportam TypeScript direto.
   transpilePackages: ["@qe/catalog", "@qe/content", "@qe/db", "@qe/domain", "@qe/sites"],
   // Conteúdo fica na raiz do repo e é lido com fs: precisa entrar no bundle das funções.
@@ -60,7 +70,8 @@ const nextConfig: NextConfig = {
     catalog: { stale: 300, revalidate: 86_400, expire: 604_800 },
   },
   images: {
-    // Fotos do demo são SVG locais; fotos reais virão do R2 (ADR-0009).
+    // Fotos do demo são SVG locais; fotos reais vêm do R2 (ADR-0009).
+    remotePatterns,
     dangerouslyAllowSVG: true,
     contentDispositionType: "attachment",
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",

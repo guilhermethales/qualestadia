@@ -48,8 +48,12 @@ async function Article({ params }: { params: Promise<{ slug: string }> }) {
           "@context": "https://schema.org",
           "@type": "Article",
           headline: a.frontmatter.title,
+          description: a.frontmatter.description,
+          inLanguage: "pt-BR",
           dateModified: a.frontmatter.updated,
           url: absoluteUrl(site, `/guia/${slug}`),
+          mainEntityOfPage: absoluteUrl(site, `/guia/${slug}`),
+          about: { "@type": "Place", name: bundle.config.name },
           publisher: { "@type": "Organization", name: "Qual Estadia" },
         }}
       />

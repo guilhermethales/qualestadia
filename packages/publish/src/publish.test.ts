@@ -1,0 +1,398 @@
+/**
+ * `publish.destination` em banco efêmero (PGlite), como `qe_worker`. O cenário segue o caminho real:
+ * a curadoria grava regiões, lugares e uma hospedagem curada; o importador traz anúncios do Booking;
+ * as fotos aprovadas entram direto em `media_asset` (o `media.ingest` tem os próprios testes).
+ */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { and, eq, isNull } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import {
+  curationFileSchema,
+  loadAmenityMap,
+  loadAttributeDefinitions,
+  loadDemoCatalog,
+  loadDestinationConfig,
+  loadDestinationGeography,
+  repoRoot,
+  toCurationRecord,
+  type CurationFile,
+} from "@qe/content";
+import { publishDemoCatalog, schema, type AnyDatabase } from "@qe/db";
+import { createTestDb } from "@qe/db/testing";
+import { syncCuration } from "@qe/curation";
+import { importBatch } from "@qe/ingest";
+import { contentHash, type ExternalRecord, type NormalizedFields, type SourceBatch } from "@qe/sources";
+import type { Property } from "@qe/domain";
+import { publishDestination, type PublishDestinationInput } from "./publish";
+import { listPublications, undoPublication } from "./undo";
+import { sendPendingRevalidations } from "./revalidate";
+
+let db: AnyDatabase;
+let client: Awaited<ReturnType<typeof createTestDb>>["client"];
+
+const config = loadDestinationConfig("tiradentes");
+const MEDIA = "https://midia.exemplo.test";
+const CURATED = "pousada-exemplo-das-forras";
+const at = (day: number, hour = 12) => new Date(Date.UTC(2026, 11, day, hour));
+
+const LARGO = { lat: -21.1105, lng: -44.177 };
+const east = (m: number) => ({ lat: LARGO.lat, lng: LARGO.lng + m / (111_320 * Math.cos((LARGO.lat * Math.PI) / 180)) });
+
+function booking(slug: string, name: string, m: number): ExternalRecord {
+  const fields: NormalizedFields = {
+    name,
+    kind: "pousada",
+    location: { ...east(m), precision: "exact" },
+    amenities: ["Piscina ao ar livre"],
+    parking: "on_site",
+    listing: { verifiedAt: "2026-12-21" },
+  };
+  return { externalId: slug, fetchedAt: "2026-12-21T09:00:00.000Z", contentHash: contentHash(fields), fields, raw: {}, url: `https://www.booking.com/hotel/br/${slug}.html` };
+}
+
+function batch(records: ExternalRecord[]): SourceBatch {
+  return {
+    source: "booking_coleta",
+    destination: "tiradentes",
+    revision: "2026-12-21T09:00:00.000Z",
+    mode: "discovery",
+    collectedAt: "2026-12-21T09:00:00.000Z",
+    complete: true,
+    meter: { source: "booking_coleta", requests: 3, failures: 0, blocks: 0, gone: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
+    records,
+    notes: [],
+  };
+}
+
+const run = (over: Partial<PublishDestinationInput> = {}) =>
+  publishDestination(db, { destination: "tiradentes", config, mediaBaseUrl: MEDIA, reason: "coleta", now: at(21), ...over });
+
+async function prop(slug: string) {
+  const [p] = await db.select().from(schema.property).where(eq(schema.property.slug, slug));
+  return p!;
+}
+
+async function current() {
+  const [d] = await db.select({ id: schema.destination.currentPublicationId }).from(schema.destination).where(eq(schema.destination.slug, "tiradentes"));
+  return d!.id!;
+}
+
+async function docs(publicationId?: number) {
+  const id = publicationId ?? (await current());
+  const rows = await db.select({ data: schema.pubProperty.data }).from(schema.pubProperty).where(eq(schema.pubProperty.publicationId, id));
+  return new Map(rows.map((r) => [r.data.slug, r.data as Property]));
+}
+
+async function redirects() {
+  const rows = await db.select().from(schema.pubRedirect).where(eq(schema.pubRedirect.publicationId, await current()));
+  return Object.fromEntries(rows.map((r) => [r.fromPath, r.toPath]));
+}
+
+/** dHash fictício: 64 bits derivados do nome, longe (em bits) de qualquer outro. */
+const look = (seed: string) => createHash("sha256").update(seed).digest("hex").slice(0, 16);
+/** O mesmo dHash com um bit trocado: a mesma foto recomprimida por outra fonte. */
+const flipBit = (hex: string) => (BigInt(`0x${hex}`) ^ 1n).toString(16).padStart(16, "0");
+
+async function sourceId(key: schema.SourceKey) {
+  await db.insert(schema.source).values({ key, name: key }).onConflictDoNothing();
+  const [s] = await db.select({ id: schema.source.id }).from(schema.source).where(eq(schema.source.key, key));
+  return s!.id;
+}
+
+async function addPhotos(slug: string, n: number, opts: { source?: schema.SourceKey; from?: number } = {}) {
+  const p = await prop(slug);
+  const src = await sourceId(opts.source ?? "booking_coleta");
+  const from = opts.from ?? 0;
+  await db.insert(schema.mediaAsset).values(
+    Array.from({ length: n }, (_, k) => {
+      const i = from + k;
+      return {
+        propertyId: p.id,
+        sourceId: src,
+        storageKey: `tiradentes/${slug}/${i}.jpg`,
+        contentHash: `${slug}-${i}`,
+        perceptualHash: look(`${slug}-${i}`),
+        width: 1200,
+        height: 800,
+        alt: `Foto ${i + 1}`,
+        license: "ota_listing" as const,
+        status: "approved" as const,
+        position: i,
+      };
+    }),
+  );
+}
+
+beforeAll(async () => {
+  ({ db, client } = await createTestDb());
+  await client.exec("SET ROLE qe_worker");
+  // Curadoria: regiões e lugares de Tiradentes, uma hospedagem curada e uma seleção.
+  const template = curationFileSchema.parse(parse(readFileSync(path.join(repoRoot(), "templates/curadoria.yaml"), "utf8")) as CurationFile);
+  await syncCuration(db, {
+    destination: "tiradentes",
+    destinationName: "Tiradentes",
+    sha: "sha-1",
+    records: [toCurationRecord("tiradentes", template)],
+    attributes: loadAttributeDefinitions(),
+    selections: [{ slug: "hidro", criteria: { roomAttribute: "banheira_hidromassagem" }, minResults: 3 }],
+    geography: { geography: loadDestinationGeography("tiradentes")!, config },
+    now: at(20),
+  });
+  // Antes da coleta, o guia estava no ar com a versão fictícia (como no staging).
+  await publishDemoCatalog(db, loadDemoCatalog("tiradentes"), "Tiradentes");
+  const r = await importBatch(db, {
+    batch: batch([booking("pousada-do-largo", "Pousada do Largo", 150), booking("hotel-serra-azul", "Hotel Serra Azul", 350), booking("pousada-ouro-velho", "Pousada Ouro Velho", 550)]),
+    destinationName: "Tiradentes",
+    amenities: loadAmenityMap(),
+    now: at(21, 9),
+  });
+  expect(r.status).toBe("promoted");
+}, 120_000);
+
+afterAll(async () => {
+  await client.close();
+});
+
+describe("publishDestination", () => {
+  it("sem fotos ninguém passa no portão: guia vazio não vai ao ar", async () => {
+    const demo = await current();
+    const r = await run();
+    expect(r.status).toBe("empty");
+    expect(r.publicationId).toBeNull();
+    expect(r.counts.published).toBe(0);
+    expect(r.drafts.map((d) => d.slug)).toEqual(["hotel-serra-azul", "pousada-do-largo", CURATED, "pousada-ouro-velho"]);
+    expect(r.counts.drafts.few_photos).toBe(4);
+    expect(await current()).toBe(demo);
+  });
+
+  it("prévia (--dry-run) relata e não grava nada", async () => {
+    await addPhotos(CURATED, 3);
+    await addPhotos("pousada-do-largo", 3);
+    await addPhotos("hotel-serra-azul", 3);
+    await addPhotos("pousada-ouro-velho", 2);
+    const before = (await listPublications(db, "tiradentes")).length;
+    const r = await run({ dryRun: true });
+    expect(r).toMatchObject({ status: "published", dryRun: true, publicationId: null });
+    expect(r.counts.published).toBe(3);
+    expect((await listPublications(db, "tiradentes")).length).toBe(before);
+    expect((await prop(CURATED)).status).toBe("draft");
+  });
+
+  it("publica sobre a fictícia: documentos montados, status de volta na hospedagem e revalidação pendente", async () => {
+    const r = await run();
+    expect(r.status).toBe("published");
+    expect(r.counts.published).toBe(3);
+    expect(r.drafts).toEqual([{ slug: "pousada-ouro-velho", reasons: ["few_photos"] }]);
+    // A versão no ar era fictícia: tudo entra como novo.
+    expect(r.counts.diff.added.sort()).toEqual(["hotel-serra-azul", "pousada-do-largo", CURATED]);
+    expect(await current()).toBe(r.publicationId);
+
+    const d = await docs();
+    const curated = d.get(CURATED)!;
+    expect(curated).toMatchObject({ status: "published", isDemo: false, locationPrecision: "entrance", updatedAt: "2026-12-21" });
+    expect(curated.summary).toMatch(/Largo das Forras/);
+    expect(curated.region).not.toBe("");
+    // Evidência em texto público; nada do resumo privado ("Proprietária confirmou…").
+    expect(curated.attributes.estacionamento).toMatchObject({ state: "yes", value: "na_propriedade", evidence: "confirmado pela hospedagem" });
+    expect(JSON.stringify(curated)).not.toMatch(/Proprietária/);
+    // Site oficial fica guardado, mas o canal está desligado (ADR-0028).
+    expect(curated.links.map((l) => l.channel)).toEqual(["booking"]);
+    expect(curated.rooms.map((x) => x.name)).toEqual(["Luxo", "Standard", "Superior"]);
+    expect(curated.media[0]!.src).toBe(`${MEDIA}/tiradentes/${CURATED}/0.jpg`);
+
+    const largo = d.get("pousada-do-largo")!;
+    expect(largo.summary).toBeUndefined();
+    expect(largo.attributes.piscina).toMatchObject({ state: "yes", evidence: "informado no anúncio do Booking", verifiedAt: "2026-12-21" });
+
+    expect((await prop(CURATED)).status).toBe("published");
+    expect((await prop(CURATED)).publishedAt).toEqual(at(21));
+    expect((await prop("pousada-ouro-velho")).status).toBe("draft");
+
+    const [pending] = await db.select().from(schema.pendingRevalidation).where(eq(schema.pendingRevalidation.publicationId, r.publicationId!));
+    expect(pending).toMatchObject({ tags: ["destination:tiradentes"], attempts: 0, confirmedAt: null });
+
+    // Portão por lista: a seleção e a faceta da piscina ficam abaixo do mínimo; âncora sem medição também.
+    expect(r.counts.belowMinimum).toContainEqual({ list: "selecao:hidro", count: 1, min: 3 });
+    expect(r.counts.belowMinimum).toContainEqual({ list: "faceta:com-piscina", count: 2, min: 3 });
+    expect(r.counts.belowMinimum).toContainEqual({ list: "ancora:largo-das-forras", count: 0, min: 3 });
+    expect(r.counts.belowMinimum.some((b) => b.list === "faceta:com-estacionamento")).toBe(false);
+  });
+
+  it("nada mudou: não cria versão e mantém a data da ficha", async () => {
+    const live = await current();
+    const r = await run({ now: at(22) });
+    expect(r.status).toBe("unchanged");
+    expect(r.counts.diff.unchanged).toBe(3);
+    expect(await current()).toBe(live);
+  });
+
+  it("fotos: ordem da precedência, sem a mesma foto de outra fonte e no máximo 15", async () => {
+    await addPhotos("hotel-serra-azul", 14, { from: 3 });
+    const serra = await prop("hotel-serra-azul");
+    const site = await sourceId("site_oficial");
+    const airbnb = await sourceId("airbnb_coleta");
+    await db.insert(schema.mediaAsset).values([
+      // Do site oficial (vem antes do Booking na precedência de mídia).
+      { propertyId: serra.id, sourceId: site, storageKey: "tiradentes/hotel-serra-azul/site.jpg", contentHash: "site-1", perceptualHash: look("site-1"), width: 1600, height: 900, alt: "Fachada", license: "owner_granted", credit: "Hotel Serra Azul", status: "approved" },
+      // A foto 0 do Booking, recomprimida no Airbnb: some.
+      { propertyId: serra.id, sourceId: airbnb, storageKey: "tiradentes/hotel-serra-azul/airbnb.jpg", contentHash: "airbnb-1", perceptualHash: flipBit(look("hotel-serra-azul-0")), width: 1000, height: 666, alt: "Quarto", license: "ota_listing", status: "approved" },
+    ]);
+    const r = await run({ now: at(22) });
+    expect(r.status).toBe("published");
+    expect(r.counts.diff).toMatchObject({ added: [], removed: [], addedTotal: 0, removedTotal: 0, changed: 1, unchanged: 2 });
+    const d = await docs();
+    const media = d.get("hotel-serra-azul")!.media;
+    expect(media).toHaveLength(15);
+    expect(media[0]).toMatchObject({ src: `${MEDIA}/tiradentes/hotel-serra-azul/site.jpg`, credit: "Hotel Serra Azul", license: "owner_granted" });
+    expect(media.some((m) => m.src.endsWith("airbnb.jpg"))).toBe(false);
+    expect(d.get("hotel-serra-azul")!.updatedAt).toBe("2026-12-22");
+    expect(d.get(CURATED)!.updatedAt).toBe("2026-12-21");
+  });
+
+  it("nome mudou: slug segue o nome, o antigo vira 301; a curadoria mantém o slug do arquivo", async () => {
+    await db.update(schema.property).set({ name: "Pousada Largo Velho" }).where(eq(schema.property.slug, "pousada-do-largo"));
+    await db.update(schema.property).set({ name: "Pousada das Forras" }).where(eq(schema.property.slug, CURATED));
+    const r = await run({ now: at(23) });
+    expect(r.status).toBe("published");
+    expect(r.counts.renamed).toEqual([{ from: "pousada-do-largo", to: "pousada-largo-velho", public: true }]);
+    expect((await prop(CURATED)).slug).toBe(CURATED);
+    expect(await redirects()).toEqual({ "/hospedagem/pousada-do-largo": "/hospedagem/pousada-largo-velho" });
+    const d = await docs();
+    expect(d.get("pousada-largo-velho")!.updatedAt).toBe("2026-12-23");
+  });
+
+  it("outra hospedagem não pega um slug que já esteve no ar", async () => {
+    const ouro = await prop("pousada-ouro-velho");
+    await db.update(schema.property).set({ name: "Pousada do Largo" }).where(eq(schema.property.id, ouro.id));
+    const r = await run({ now: at(23, 13) });
+    expect(r.counts.renamed).toEqual([{ from: "pousada-ouro-velho", to: "pousada-do-largo-2", public: false }]);
+    // Continua rascunho (duas fotos): o slug antigo nunca foi público, então não há redirect para ele.
+    expect(r.status).toBe("unchanged");
+  });
+
+  it("junção: a absorvida redireciona para a sobrevivente", async () => {
+    const survivor = await prop("pousada-largo-velho");
+    await db.update(schema.property).set({ status: "merged", mergedIntoId: survivor.id }).where(eq(schema.property.slug, "hotel-serra-azul"));
+    const r = await run({ now: at(24) });
+    expect(r.status).toBe("published");
+    expect(r.counts.diff.removed).toEqual(["hotel-serra-azul"]);
+    expect(await redirects()).toEqual({
+      "/hospedagem/hotel-serra-azul": "/hospedagem/pousada-largo-velho",
+      "/hospedagem/pousada-do-largo": "/hospedagem/pousada-largo-velho",
+    });
+  });
+
+  it("encerrada: sai das listas, fica em pub.closed_property (410) e continua alvo dos redirects", async () => {
+    await db.update(schema.property).set({ status: "closed", closedAt: at(24, 15) }).where(eq(schema.property.slug, "pousada-largo-velho"));
+    const r = await run({ now: at(25) });
+    expect(r.status).toBe("published");
+    expect(r.counts).toMatchObject({ published: 1, closed: 1 });
+    const closed = await db.select().from(schema.pubClosedProperty).where(eq(schema.pubClosedProperty.publicationId, await current()));
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toMatchObject({ slug: "pousada-largo-velho", name: "Pousada Largo Velho", closedAt: at(24, 15) });
+    expect(closed[0]!.regionSlug).toBeTruthy();
+    expect(closed[0]!.location).toEqual(expect.objectContaining({ lat: expect.any(Number) }));
+    expect(await redirects()).toEqual({
+      "/hospedagem/hotel-serra-azul": "/hospedagem/pousada-largo-velho",
+      "/hospedagem/pousada-do-largo": "/hospedagem/pousada-largo-velho",
+    });
+  });
+
+  it("publicada que perde o link continua no ar, sem botão (ADR-0020)", async () => {
+    await db.update(schema.bookingLink).set({ status: "broken" }).where(eq(schema.bookingLink.propertyId, (await prop(CURATED)).id));
+    const r = await run({ now: at(26) });
+    expect(r.status).toBe("published");
+    expect(r.drafts.find((d) => d.slug === CURATED)).toBeUndefined();
+    expect((await docs()).get(CURATED)!.links).toEqual([]);
+  });
+
+  it("proposta de localização segura a hospedagem em rascunho", async () => {
+    const ouro = await prop("pousada-do-largo-2");
+    await addPhotos("pousada-do-largo-2", 1, { from: 2 });
+    const dest = (await db.select().from(schema.destination).where(eq(schema.destination.slug, "tiradentes")))[0]!;
+    await db.insert(schema.proposal).values({ destinationId: dest.id, kind: "location_conflict", dedupeKey: `location:${ouro.id}`, propertyId: ouro.id, payload: {} });
+    const r = await run({ now: at(26, 13) });
+    expect(r.drafts).toContainEqual({ slug: "pousada-do-largo-2", reasons: ["location_conflict"] });
+    await db.update(schema.proposal).set({ status: "rejected" }).where(eq(schema.proposal.propertyId, ouro.id));
+    const again = await run({ now: at(26, 14) });
+    expect(again.counts.diff.added).toEqual(["pousada-do-largo-2"]);
+  });
+});
+
+describe("desfazer", () => {
+  it("lista as versões guardadas com a atual marcada", async () => {
+    const list = await listPublications(db, "tiradentes");
+    expect(list[0]!.isCurrent).toBe(true);
+    expect(list.at(-1)!.isDemo).toBe(true);
+    expect(list.filter((v) => v.isCurrent)).toHaveLength(1);
+  });
+
+  it("volta para a anterior, registra revalidação e segura a publicação automática até `force`", async () => {
+    const [latest, previous] = await listPublications(db, "tiradentes");
+    const moved = await undoPublication(db, "tiradentes");
+    expect(moved).toEqual({ from: latest!.id, to: previous!.id });
+    expect(await current()).toBe(previous!.id);
+    const [pending] = await db.select().from(schema.pendingRevalidation).where(eq(schema.pendingRevalidation.publicationId, previous!.id));
+    expect(pending).toMatchObject({ attempts: 0, confirmedAt: null });
+
+    expect((await run({ now: at(27) })).status).toBe("held_after_undo");
+    expect(await current()).toBe(previous!.id);
+    const forced = await run({ now: at(27), force: true });
+    expect(forced.status).toBe("published");
+    expect(await current()).toBe(forced.publicationId);
+  });
+
+  it("versão real nunca volta para a fictícia", async () => {
+    const demo = (await listPublications(db, "tiradentes")).find((v) => v.isDemo);
+    expect(demo).toBeDefined();
+    await expect(undoPublication(db, "tiradentes", { to: demo!.id })).rejects.toThrow(/fictícia/);
+  });
+
+  it("intervalo mínimo entre publicações", async () => {
+    expect((await run({ now: at(27, 12), minIntervalMs: 15 * 60_000 })).status).toBe("too_soon");
+  });
+});
+
+describe("sendPendingRevalidations", () => {
+  it("uma chamada por conjunto de tags; falha soma tentativa e espera; sucesso confirma o grupo", async () => {
+    const calls: { url: string; auth: string | null; body: unknown }[] = [];
+    let ok = false;
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      calls.push({ url, auth: new Headers(init.headers).get("authorization"), body: JSON.parse(String(init.body)) });
+      return new Response(null, { status: ok ? 200 : 503 });
+    }) as unknown as typeof fetch;
+    const opts = { endpoint: "https://app.test/api/revalidate", secret: "s3cr3t", fetch: fakeFetch };
+    const pending = () => db.select().from(schema.pendingRevalidation).where(isNull(schema.pendingRevalidation.confirmedAt));
+    const before = await pending();
+    expect(before.length).toBeGreaterThan(1);
+
+    const first = await sendPendingRevalidations(db, { ...opts, now: at(28, 10) });
+    expect(first.attempted).toBe(1);
+    expect(calls).toEqual([{ url: opts.endpoint, auth: "Bearer s3cr3t", body: { tags: ["destination:tiradentes"] } }]);
+    expect(first.failed[0]!.error).toBe("HTTP 503");
+    expect((await pending()).every((p) => p.attempts >= 1)).toBe(true);
+
+    // Dentro da espera (1 min depois da primeira falha), nada é enviado.
+    const waiting = await sendPendingRevalidations(db, { ...opts, now: new Date(at(28, 10).getTime() + 30_000) });
+    expect(waiting).toMatchObject({ attempted: 0, waiting: before.length });
+
+    ok = true;
+    const done = await sendPendingRevalidations(db, { ...opts, now: at(28, 11) });
+    expect(done.confirmed.sort()).toEqual(before.map((p) => p.publicationId).sort());
+    expect(await pending()).toEqual([]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("revalidação confirmada não é reenviada", async () => {
+    const fakeFetch = (async () => {
+      throw new Error("não devia chamar");
+    }) as unknown as typeof fetch;
+    const r = await sendPendingRevalidations(db, { endpoint: "https://app.test/api/revalidate", secret: "x", fetch: fakeFetch, now: at(28, 12) });
+    expect(r).toEqual({ attempted: 0, confirmed: [], failed: [], waiting: 0 });
+    const all = await db.select().from(schema.pendingRevalidation).where(and(isNull(schema.pendingRevalidation.confirmedAt)));
+    expect(all).toEqual([]);
+  });
+});

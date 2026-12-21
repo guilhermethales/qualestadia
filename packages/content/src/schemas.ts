@@ -78,7 +78,8 @@ export const propertySchema = z
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
     locationPrecision: z.enum(["entrance", "rooftop", "listing", "approx", "unknown"]),
-    summary: z.string().min(1),
+    /** Texto editorial; ausente na maioria das hospedagens que vêm só das fontes. */
+    summary: z.string().min(1).optional(),
     editorialNote: z.string().optional(),
     highlights: z.array(z.object({ label: z.string(), detail: z.string().optional() }).strict()),
     attributes: attributeMap,
@@ -87,7 +88,7 @@ export const propertySchema = z
         .object({
           slug,
           name: z.string(),
-          capacityAdults: z.number().int().positive(),
+          capacityAdults: z.number().int().positive().optional(),
           beds: z.string().optional(),
           access: z.string().optional(),
           attributes: attributeMap,

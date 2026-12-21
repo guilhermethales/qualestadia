@@ -4,6 +4,7 @@ import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase }
 import type { CurationRecord } from "@qe/content";
 import type { AttributeDefinition, Criterion, SortSpec } from "@qe/domain";
 import { pruneEnumValues, syncAttributeCatalog } from "./attributes";
+import { syncGeography, type GeographyInput } from "./geography";
 
 /**
  * `curation.sync {sha}` (ADR-0011, ADR-0015, docs/arquitetura.md §4.1 passo 10): leva o estado da
@@ -12,7 +13,8 @@ import { pruneEnumValues, syncAttributeCatalog } from "./attributes";
  * 1. Idempotência: um `import_run` por (curadoria, destino, SHA). O mesmo SHA de novo não faz nada.
  *    Ordem: `assertAfter` recebe a última revisão sincronizada e recusa uma revisão que não a
  *    sucede (a CLI confere no git): um commit antigo nunca volta a ser o estado vigente.
- * 2. Catálogo de atributos (`data/atributos.yaml`) e critérios das seleções (`collection_def`).
+ * 2. Catálogo de atributos (`data/atributos.yaml`), critérios das seleções (`collection_def`) e a
+ *    geografia do destino (`geografia.yaml` + `regioes.geojson`: regiões, lugares, municípios, regras).
  * 3. Cada fato curado vira uma observação (`claim`) da fonte `curadoria`, revisão = SHA, decisão
  *    `accepted`, com as evidências. Observação igual à vigente (mesmo valor e as mesmas evidências:
  *    tipo, URL e data de cada uma) não gera outra: reconfirmar é citar evidência com data nova.
@@ -31,6 +33,8 @@ export interface CurationSyncInput {
   records: CurationRecord[];
   attributes: AttributeDefinition[];
   selections: { slug: string; criteria: Criterion; sort?: SortSpec; minResults: number }[];
+  /** Regiões, lugares e regras do destino. Ausente: o destino ainda não tem `geografia.yaml`. */
+  geography?: GeographyInput;
   now?: Date;
   /** Faz tudo e desfaz no fim: prévia do que mudaria (exige usuário que escreve). */
   dryRun?: boolean;
@@ -129,6 +133,8 @@ export async function syncCuration(db: AnyDatabase, input: CurationSyncInput): P
 
       const attrIds = await syncAttributeCatalog(tx, input.attributes, log);
       await syncCollections(tx, destinationId, input, now, log);
+      // Antes da resolução: o resolvedor põe cada hospedagem na região que contém a coordenada.
+      if (input.geography) await syncGeography(tx, destinationId, input.geography, now, log);
 
       const ctx = { tx, destinationId, sourceId, runId, sha: input.sha, now, log, bump };
       const subjects = await ensureSubjects(ctx, input.records);

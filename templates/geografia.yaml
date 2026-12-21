@@ -1,0 +1,35 @@
+# Copie para data/destinos/<slug>/geografia.yaml. Depois rode `pnpm qe geo:regions <slug>`: ele gera
+# data/destinos/<slug>/regioes.geojson (os contornos) a partir dos bairros do OpenStreetMap listados aqui.
+#
+# Ninguém desenha contorno. Cada bairro listado fica com a área mais próxima do ponto dele no OSM
+# (até contorno_raio_m metros), dentro do município. A região com `resto: true` fica com o que sobra.
+# Cada hospedagem cai na região que contém a coordenada dela. Só no Airbnb, a coordenada é aproximada:
+# perto de uma divisa, pode cair na região vizinha.
+#
+# Nomes em bairros_osm: exatamente como no OSM (place=suburb, neighbourhood, quarter, hamlet ou village).
+# Nome que não existe no OSM faz o geo:regions parar e sugerir parecidos.
+contorno_raio_m: 600
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: centro
+    nome: Centro
+    tipo: centro_historico          # centro_historico | bairro | arredores | praia | municipio
+    bairros_osm: [Centro]
+  - slug: arredores
+    nome: Arredores
+    tipo: arredores
+    resto: true
+
+# Lugares e pontos-âncora. Âncoras também entram em destino.yaml › ancoras.
+lugares:
+  - slug: praca-principal
+    nome: Praça Principal
+    tipo: praca                     # praca | igreja | estacao | chafariz | cais | praia | embarque | supermercado | mirante | outro
+    lat: -21.0
+    lng: -44.0
+    precisao: exact                 # exact | approx (approx nunca mede rota exibida)
+    osm: node/1
+    ancora: true
+    artigo: a                       # o | a | os | as: "da Praça", "até a Praça"
+    descricao: Uma frase sobre o lugar.

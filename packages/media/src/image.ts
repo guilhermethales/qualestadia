@@ -78,16 +78,5 @@ export async function dHash(bytes: Uint8Array): Promise<string> {
   return bits.toString(16).padStart(16, "0");
 }
 
-/** Bits diferentes entre dois dHash. */
-export function hammingDistance(a: string, b: string): number {
-  let x = BigInt(`0x${a}`) ^ BigInt(`0x${b}`);
-  let n = 0;
-  while (x) {
-    n += Number(x & 1n);
-    x >>= 1n;
-  }
-  return n;
-}
-
-/** Até quantos bits de diferença duas fotos contam como a mesma (recompressão, outro tamanho). */
-export const NEAR_DUPLICATE_BITS = 4;
+/** Regra compartilhada com a montagem da versão publicada (`@qe/domain`). */
+export { hammingDistance, NEAR_DUPLICATE_BITS } from "@qe/domain";

@@ -103,7 +103,8 @@ export interface Measurement {
 export interface RoomType {
   slug: string;
   name: string;
-  capacityAdults: number;
+  /** Ausente quando a fonte não informa (anúncio sem ocupação). */
+  capacityAdults?: number;
   beds?: string;
   access?: string;
   attributes: AttributeMap;
@@ -116,10 +117,11 @@ export type BookingChannel =
   | "booking_engine";
 
 /**
- * Página de onde saiu o clique de reserva (`page_type` do `/ir/`, §5.5). `unknown`: o `/ir/` foi
- * aberto sem `?p=` válido (link copiado, por exemplo); o clique vale do mesmo jeito.
+ * Página de onde saiu o clique de reserva (`page_type` do `/ir/`, §5.5). `closed`: página 410 de uma
+ * hospedagem encerrada, com as publicadas mais próximas. `unknown`: o `/ir/` foi aberto sem `?p=`
+ * válido (link copiado, por exemplo); o clique vale do mesmo jeito.
  */
-export const PAGE_TYPES = ["property", "catalog", "facet", "poi", "collection", "region", "unknown"] as const;
+export const PAGE_TYPES = ["property", "catalog", "facet", "poi", "collection", "region", "closed", "unknown"] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
 export interface BookingLink {
@@ -181,7 +183,8 @@ export interface Property {
    * `unknown` = não publica.
    */
   locationPrecision: LocationPrecision;
-  summary: string;
+  /** Texto editorial da curadoria. Ausente na maioria das hospedagens que vêm só das fontes. */
+  summary?: string;
   editorialNote?: string;
   highlights: { label: string; detail?: string }[];
   attributes: AttributeMap;

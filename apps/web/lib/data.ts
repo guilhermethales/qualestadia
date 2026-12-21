@@ -12,6 +12,7 @@ import {
 } from "@qe/content";
 import {
   applyCriteria,
+  DEFAULT_MIN_RESULTS,
   defaultSort,
   effectiveMeasurement,
   mainAnchor,
@@ -24,6 +25,11 @@ import {
   type Region,
   type SortSpec,
 } from "@qe/domain";
+
+/** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
+export function latest(...dates: (string | undefined)[]): string | undefined {
+  return dates.reduce<string | undefined>((a, d) => (d && (!a || d > a) ? d : a), undefined);
+}
 
 /**
  * Camada de leitura do web. Toda leitura passa por aqui com `use cache` + tags,
@@ -100,7 +106,7 @@ export async function getLanding(dest: string, slug: string) {
   if (!landing) return null;
   const criterion = tokenToCriterion(config, landing.filter);
   const properties = await getCatalogReader().listProperties(dest, { criteria: criterion, sort: defaultSort(config) });
-  return { landing, properties, indexable: properties.length >= landing.minResults };
+  return { landing, properties, indexable: properties.length >= landing.minResults, lastmod: latest(...properties.map((p) => p.updatedAt)) };
 }
 
 export async function getSelection(dest: string, slug: string) {
@@ -131,15 +137,56 @@ export async function getSelectionsIndex(dest: string) {
   cacheTag(`destination:${dest}`);
   const all = await getCatalogReader().listProperties(dest);
   return listSelections(dest).map((s) => {
-    const count = applyCriteria(all, s.criteria, s.sort).length;
+    const matched = applyCriteria(all, s.criteria, s.sort);
     return {
       slug: s.slug,
       title: s.frontmatter.title,
       description: s.frontmatter.description,
-      count,
-      indexable: count >= s.frontmatter.min_results,
+      count: matched.length,
+      indexable: matched.length >= s.frontmatter.min_results,
+      lastmod: latest(s.frontmatter.updated, ...matched.map((p) => p.updatedAt)),
     };
   });
+}
+
+/**
+ * Portão por lista das regiões e dos pontos-âncora (§4.7): abaixo de 3 reserváveis (nos pontos,
+ * com tempo a pé medido) a página fica `noindex` e fora do sitemap.
+ */
+export async function getRegionsIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b) return [];
+  const all = await getCatalogReader().listProperties(dest);
+  return b.regions.map((r) => {
+    const inRegion = all.filter((p) => p.region === r.slug);
+    return { slug: r.slug, count: inRegion.length, indexable: inRegion.length >= DEFAULT_MIN_RESULTS, lastmod: latest(...inRegion.map((p) => p.updatedAt)) };
+  });
+}
+
+export async function getAnchorsIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b) return [];
+  const all = await getCatalogReader().listProperties(dest);
+  return b.places
+    .filter((pl) => pl.isAnchor)
+    .map((pl) => {
+      const measured = all.filter((p) => effectiveMeasurement(p, { place: pl.slug }, "walk"));
+      return { slug: pl.slug, count: measured.length, indexable: measured.length >= DEFAULT_MIN_RESULTS, lastmod: latest(...measured.map((p) => p.updatedAt)) };
+    });
+}
+
+/** Hospedagem encerrada da versão no ar (página 410), com as reserváveis mais perto. */
+export async function getClosedProperty(dest: string, slug: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return getCatalogReader().closedProperty(dest, slug);
 }
 
 export async function getArticle(dest: string, slug: string) {

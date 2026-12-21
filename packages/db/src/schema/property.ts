@@ -61,7 +61,10 @@ export const property = pgTable(
     sponsored: boolean("sponsored").notNull().default(false),
     nameClaimId: uuid("name_claim_id").references((): AnyPgColumn => claim.id),
     locationClaimId: uuid("location_claim_id").references((): AnyPgColumn => claim.id),
+    /** Primeira vez que entrou numa versão publicada (`publish.destination`). */
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    /** Encerramento (`status = 'closed'`): a ficha responde 410 (§5.2). */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -72,6 +75,7 @@ export const property = pgTable(
     check("property_location_precision", sql`(${t.location} IS NULL) = (${t.locationPrecision} = 'unknown')`),
     check("property_merged", sql`(${t.status} = 'merged') = (${t.mergedIntoId} IS NOT NULL)`),
     check("property_not_self_merged", sql`${t.mergedIntoId} <> ${t.id}`),
+    check("property_closed_at", sql`(${t.status} = 'closed') = (${t.closedAt} IS NOT NULL)`),
   ],
 );
 

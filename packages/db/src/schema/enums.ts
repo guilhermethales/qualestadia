@@ -110,5 +110,5 @@ export const proposalStatus = pgEnum("proposal_status", ["open", "accepted", "re
 export const runStatus = pgEnum("run_status", ["running", "completed", "failed", "held", "promoted"]);
 export const pageType = pgEnum(
   "page_type",
-  sameAs<PageType>()(["property", "catalog", "facet", "poi", "collection", "region", "unknown"]),
+  sameAs<PageType>()(["property", "catalog", "facet", "poi", "collection", "region", "closed", "unknown"]),
 );

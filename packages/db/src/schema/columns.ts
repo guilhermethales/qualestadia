@@ -43,6 +43,21 @@ export function toPointEwkt({ lat, lng }: LatLng): string {
   return `SRID=4326;POINT(${lng} ${lat})`;
 }
 
+/** MultiPolygon do GeoJSON (polígonos → anéis → [lng, lat]) em EWKT, para colunas `geoMultiPolygon`. */
+export function toMultiPolygonEwkt(polygons: number[][][][]): string {
+  if (!polygons.length) throw new Error("empty multipolygon");
+  const ring = (r: number[][]) => {
+    if (r.length < 4) throw new Error("polygon ring needs at least 4 positions");
+    return `(${r
+      .map(([x, y]) => {
+        if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(y!) > 90 || Math.abs(x!) > 180) throw new Error(`invalid coordinate: ${x},${y}`);
+        return `${x} ${y}`;
+      })
+      .join(",")})`;
+  };
+  return `SRID=4326;MULTIPOLYGON(${polygons.map((rings) => `(${rings.map(ring).join(",")})`).join(",")})`;
+}
+
 /** EWKB de um ponto 2D: ordem dos bytes, tipo (com flag de SRID), SRID opcional, x (lng), y (lat). */
 export function parsePointEwkb(hex: string): LatLng {
   const buf = Buffer.from(hex, "hex");

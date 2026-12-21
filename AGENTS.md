@@ -4,25 +4,26 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 
 ## Mapa do repositório
 
-| Pasta | O que é | Quem costuma mexer |
-|---|---|---|
-| `apps/web` | Next.js 16 multi-domínio (portal + guias). Só **lê** dados publicados. | Guilherme |
-| `apps/backend` | NestJS (API + worker BullMQ). Chega na F1. | Guilherme |
-| `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. | Guilherme |
-| `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. | Guilherme |
-| `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. | Guilherme |
-| `packages/curation` | `curation.sync`: curadoria (YAML) → afirmações por SHA → hospedagens resolvidas; catálogo de atributos e `collection_def`. O backend chama a mesma função. | Guilherme |
-| `packages/sources` | Contrato de fontes (§4.3) e os adaptadores do ADR-0016: coleta Booking/Airbnb, Cadastur, Overture e site oficial. Cada um devolve um lote normalizado; política de uso por fonte em `policies.ts` (ADR-0018). | Guilherme |
-| `packages/ingest` | Importador: lote → `import_run`, bruto (`raw.record`), `external_ref`, afirmações por revisão, portões de lote, casamento com desfazer (ADR-0029) e resolução. O backend chama as mesmas funções. | Guilherme |
-| `packages/media` | `media.ingest` (ADR-0009): fotos dos anúncios vinculados → conferência, deduplicação (sha256 e dHash), R2 e `media_asset` com origem e crédito. | Guilherme |
-| `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`. Suíte de equivalência JSON × banco. | Guilherme |
-| `sites/` | Um registro por site: domínio, tema, navegação. | os dois |
-| `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
-| `content/<site>/` | MDX editorial: home, visão do destino, seleções, artigos. | Gabriel |
-| `templates/` | Modelos para copiar ao criar página/destino. O `pnpm validate` confere cada um contra o schema. | — |
-| `docs/` | `arquitetura.md`, `adr/` (decisões) e `research/` (pesquisas de fontes e relatórios dos pilotos). | os dois |
-| `tools/cli` | `pnpm qe`: `validate` (roda na CI), `demo:generate` e `demo:load`. | Guilherme |
-| `tools/source-pilot` | Piloto das fontes: roda os adaptadores de `packages/sources` para um destino, grava em `tools/source-pilot/.data/` (fora do git) e gera o relatório em `docs/research/`. | Guilherme |
+| Pasta | O que é |
+|---|---|
+| `apps/web` | Next.js 16 multi-domínio (portal + guias). Só **lê** dados publicados. |
+| `apps/backend` | NestJS (API + worker BullMQ). Chega na F1. |
+| `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. |
+| `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. |
+| `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. |
+| `packages/curation` | `curation.sync`: curadoria (YAML) → afirmações por SHA → hospedagens resolvidas; catálogo de atributos e `collection_def`. O backend chama a mesma função. |
+| `packages/sources` | Contrato de fontes (§4.3) e os adaptadores do ADR-0016: coleta Booking/Airbnb, Cadastur, Overture e site oficial. Cada um devolve um lote normalizado; política de uso por fonte em `policies.ts` (ADR-0018). |
+| `packages/ingest` | Importador: lote → `import_run`, bruto (`raw.record`), `external_ref`, afirmações por revisão, portões de lote, casamento com desfazer (ADR-0029) e resolução. O backend chama as mesmas funções. |
+| `packages/media` | `media.ingest` (ADR-0009): fotos dos anúncios vinculados → conferência, deduplicação (sha256 e dHash), R2 e `media_asset` com origem e crédito. |
+| `packages/publish` | `publish.destination` (ADR-0005, ADR-0021): tabelas internas → documentos no formato publicado → portões → `pub.*`; slug que segue o nome com 301, encerradas com 410, desfazer e revalidação reenviada até o site confirmar. |
+| `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`; redirects e encerradas da versão no ar. Suíte de equivalência JSON × banco. |
+| `sites/` | Um registro por site: domínio, tema, navegação. |
+| `data/` | Catálogo de atributos, configuração de destino, dados fictícios. |
+| `content/<site>/` | MDX editorial: home, visão do destino, seleções, artigos. |
+| `templates/` | Modelos para copiar ao criar página/destino. O `pnpm validate` confere cada um contra o schema. |
+| `docs/` | `arquitetura.md`, `adr/` (decisões) e `research/` (pesquisas de fontes e relatórios dos pilotos). |
+| `tools/cli` | `pnpm qe`: `validate` (roda na CI), dados fictícios, curadoria, importação, fotos, publicação e regiões. |
+| `tools/source-pilot` | Piloto das fontes: roda os adaptadores de `packages/sources` para um destino, grava em `tools/source-pilot/.data/` (fora do git) e gera o relatório em `docs/research/`. |
 
 ## Regras que não se negociam
 
@@ -40,12 +41,16 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Fato curado (hospedagem real):** copie `templates/curadoria.yaml` para `data/curadoria/<destino>/<hospedagem>.yaml` e leia `data/curadoria/AGENTS.md`. Todo fato cita evidência; para voltar a "a confirmar", apague o fato. Rode `pnpm validate`.
 - **Comodidade de anúncio → atributo:** `data/fontes/comodidades.yaml` (expressão regular → atributo da hospedagem ou do entorno). Comodidade listada vira `yes`; ausente não vira nada. Rode `pnpm validate`.
 - **Importar uma fonte:** `DATABASE_URL=… pnpm qe import <fonte> <destino>`. Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido; confira o motivo e rode `pnpm qe import:promote <run>`. Junção errada: `pnpm qe import:undo-merge <id>` (o par não volta a juntar sozinho).
+- **Publicar um destino:** `DATABASE_URL=… R2_MEDIA_PUBLIC_URL=… pnpm qe publish <destino> --dry-run` mostra o que entraria (publicadas, rascunhos por motivo, diferenças, slugs trocados, listas abaixo do mínimo); sem `--dry-run`, põe no ar e revalida o site se `REVALIDATE_URL` e `REVALIDATE_SECRET` estiverem definidos. Conteúdo igual ao no ar não cria versão.
+- **Desfazer uma publicação:** `pnpm qe publish:list <destino>` e `pnpm qe publish:undo <destino> [versão]`. Depois disso a publicação fica segura até você corrigir os dados e rodar `pnpm qe publish <destino> --force`.
 - **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`.
 - **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
 - **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
-- **Novo destino:** `templates/destino.yaml` + `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
+- **Novo destino:** `templates/destino.yaml` + `templates/geografia.yaml` (regiões e lugares) + `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
+- **Regiões de um destino:** em `data/destinos/<slug>/geografia.yaml`, cada região lista bairros do OSM; o contorno é gerado, não desenhado. Mudou bairro ou raio: `pnpm qe geo:regions <slug>` e suba o `regioes.geojson` junto (o `pnpm validate` acusa contorno desatualizado). O `curation:sync` grava regiões e lugares e põe cada hospedagem na região da coordenada dela.
 - **Hospedagem fictícia:** edite `data/demo/<slug>.json` (modelo em `templates/hospedagem.yaml`); volume extra com `pnpm qe demo:generate <slug>` e `DEMO_VOLUME=1`. O `id` da hospedagem e dos links é uuid; no demo, uuid v5 de `property:<destino>/<slug>` e `link:<destino>/<slug>/<canal>[/<quarto>]` (`demoUuid` em `tools/cli`).
 - **Site lendo do banco, local:** `pnpm --filter @qe/db db:up`, `DATABASE_URL=postgres://qe:qe@localhost:5433/qe pnpm --filter @qe/db db:migrate`, `DATABASE_URL=… pnpm qe demo:load` (todos os destinos) e `CATALOG_SOURCE=db DATABASE_URL=… pnpm dev`. O `demo:load` recusa staging e produção. Guia sem versão publicada no banco fica fora do portal e dos sitemaps, e o site dele responde 404.
+- **Site local com os dados reais do staging:** `set -a && source .env.staging.local && set +a` e `CATALOG_SOURCE=db DATABASE_URL=$STAGING_WEB_URL pnpm dev`. Mostra a versão publicada no staging (`pnpm qe publish <destino>` com `DATABASE_URL=$STAGING_WORKER_URL`).
 
 ## Comandos
 
@@ -62,6 +67,9 @@ DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run]  # curadoria 
 DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
 DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
 DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--dry-run]       # fotos dos anúncios → R2 (qe_worker)
+DATABASE_URL=… pnpm qe publish <destino> [--dry-run] [--force]                     # monta e põe no ar a versão do destino (qe_worker)
+DATABASE_URL=… pnpm qe publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate
+pnpm qe geo:regions <destino>     # contornos das regiões (regioes.geojson) a partir dos bairros do OSM listados no geografia.yaml
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.

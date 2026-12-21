@@ -1,5 +1,7 @@
 import Link from "next/link";
-import type { Site } from "@qe/sites";
+import { site as siteParam } from "next/root-params";
+import { getSite, type Site } from "@qe/sites";
+import { absoluteUrl } from "@/lib/site";
 
 export function DemoBanner({ show }: { show: boolean }) {
   if (!show) return null;
@@ -66,9 +68,28 @@ export function SiteFooter({ site, usesOsm }: { site: Site; usesOsm: boolean }) 
   );
 }
 
-export function Breadcrumbs({ items }: { items: { href?: string; label: string }[] }) {
+/**
+ * Trilha visível e `BreadcrumbList` (§5.3). O último item é a página atual, sem link. URLs absolutas
+ * no host do site da requisição (sem domínio público no ambiente, caminhos relativos).
+ */
+export async function Breadcrumbs({ items }: { items: { href?: string; label: string }[] }) {
+  const site = getSite(await siteParam());
   return (
     <nav aria-label="Trilha" className="text-xs text-muted">
+      {site && (
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: items.map((it, i) => ({
+              "@type": "ListItem",
+              position: i + 1,
+              name: it.label,
+              ...(it.href ? { item: absoluteUrl(site, it.href) } : {}),
+            })),
+          }}
+        />
+      )}
       <ol className="flex flex-wrap gap-1">
         {items.map((it, i) => (
           <li key={i} className="flex gap-1">

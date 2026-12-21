@@ -21,6 +21,7 @@ import {
 import type { Criterion, Place, Property, Region, SortSpec } from "@qe/domain";
 import { createdAt, geoPoint, updatedAt } from "./columns";
 import { destination } from "./geography";
+import { property } from "./property";
 import type { PublicationReason } from "./vocab";
 
 /**
@@ -39,6 +40,11 @@ export const publication = pgTable(
     reason: text("reason").$type<PublicationReason>().notNull(),
     /** Publicadas, rascunhos por motivo, diferenças contra a anterior. */
     counts: jsonb("counts").notNull(),
+    /**
+     * Hash do conteúdo da versão (documentos, regiões, lugares, encerradas e redirects). Igual ao da
+     * versão no ar = nada mudou, e o `publish.destination` não cria versão nova.
+     */
+    contentHash: text("content_hash"),
   },
   (t) => [
     index("publication_destination").on(t.destinationId, t.createdAt),
@@ -139,7 +145,10 @@ export const pubBookingLink = pub.table(
   ],
 );
 
-/** Hospedagens encerradas: o site responde 410 com as publicadas mais próximas (§5.2). */
+/**
+ * Hospedagens encerradas que já estiveram no ar: o site responde 410 com as publicadas mais
+ * próximas (§5.2). A coordenada só serve para ordenar as vizinhas; nunca é exibida.
+ */
 export const pubClosedProperty = pub.table(
   "closed_property",
   {
@@ -148,6 +157,8 @@ export const pubClosedProperty = pub.table(
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     closedAt: timestamp("closed_at", { withTimezone: true }).notNull(),
+    location: geoPoint("location"),
+    regionSlug: text("region_slug"),
   },
   (t) => [primaryKey({ columns: [t.publicationId, t.id] }), unique("pub_closed_slug").on(t.publicationId, t.slug)],
 );
@@ -157,9 +168,11 @@ export const pubClosedProperty = pub.table(
  * publicação traz o conjunto inteiro. Assim, desfazer uma publicação desfaz também os redirects
  * que ela criou, e nunca sobra um 301 apontando para um slug que não existe na versão no ar.
  *
- * O worker monta o conjunto a cada publicação: copia os da versão anterior, acrescenta os das
- * trocas de slug (diferença contra a anterior), encurta cadeias (a → b → c vira a → c) e descarta
- * os que voltaram a ser página viva. Os caminhos são relativos ao host do guia (`sites/`).
+ * O `publish.destination` monta o conjunto a cada publicação a partir de `property_public_slug`
+ * (todo slug que já esteve no ar): cada slug antigo leva ao slug atual da hospedagem, ou da que a
+ * absorveu numa junção, se ela estiver no ar nesta versão. Cadeias saem encurtadas (a → c, nunca
+ * a → b → c) e um slug que voltou a ser página viva não redireciona. Os caminhos são relativos ao
+ * host do guia (`sites/`).
  */
 export const pubRedirect = pub.table(
   "redirect",
@@ -174,4 +187,25 @@ export const pubRedirect = pub.table(
     check("pub_redirect_code", sql`${t.code} IN (301, 308)`),
     check("pub_redirect_not_self", sql`${t.fromPath} <> ${t.toPath}`),
   ],
+);
+
+/**
+ * Todo slug que já esteve no ar num destino e a hospedagem que o usou por último (ADR-0029). Fonte
+ * dos redirects: sobrevive a junções, trocas de nome e desfazer, e só cresce. Gravado pelo
+ * `publish.destination` na mesma transação da versão.
+ */
+export const propertyPublicSlug = pgTable(
+  "property_public_slug",
+  {
+    destinationId: uuid("destination_id")
+      .notNull()
+      .references(() => destination.id),
+    slug: text("slug").notNull(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references((): AnyPgColumn => property.id),
+    firstPublishedAt: timestamp("first_published_at", { withTimezone: true }).notNull(),
+    lastPublishedAt: timestamp("last_published_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.destinationId, t.slug] }), index("property_public_slug_property").on(t.propertyId)],
 );

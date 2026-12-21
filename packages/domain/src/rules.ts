@@ -28,6 +28,13 @@ export function publishGate(property: Property, config: DestinationConfig): Gate
   return out;
 }
 
+/**
+ * Portão por lista (§4.7): seleção, faceta, ponto-âncora ou região com menos resultados que o
+ * mínimo sai como `noindex`, fica fora do sitemap e é registrada na publicação. Seleções e facetas
+ * declaram o próprio mínimo; pontos-âncora e regiões usam este.
+ */
+export const DEFAULT_MIN_RESULTS = 3;
+
 /* ------------------------------------------------------------------ */
 /* Exibição de atributo de quarto: "só no quarto Luxo" exige que todas  */
 /* as outras categorias tenham estado conhecido `no`.                  */

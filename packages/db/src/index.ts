@@ -3,11 +3,25 @@ import postgres from "postgres";
 import * as schema from "./schema";
 
 export * as schema from "./schema";
-export { parsePointEwkb, toPointEwkt, type LatLng } from "./schema/columns";
+export { parsePointEwkb, toMultiPolygonEwkt, toPointEwkt, type LatLng } from "./schema/columns";
 
-export { publish, ensureDestination, PublicationError, KEEP_PUBLICATIONS, type AnyDatabase, type PublicationInput, type PublishOptions } from "./publish";
+export {
+  publish,
+  writePublication,
+  checkPublication,
+  lockDestination,
+  destinationTag,
+  ensureDestination,
+  PublicationError,
+  KEEP_PUBLICATIONS,
+  type AnyDatabase,
+  type PublicationInput,
+  type PublishOptions,
+  type ClosedPropertyEntry,
+  type RedirectEntry,
+} from "./publish";
 export { publishDemoCatalog } from "./demo";
-export { resolveProperty } from "./resolve";
+export { assignRegions, resolveProperty } from "./resolve";
 export { inWaves } from "./concurrent";
 export { lockPropertyMedia, tryLockPropertyMedia } from "./locks";
 

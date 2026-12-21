@@ -86,6 +86,9 @@ afterAll(async () => {
   await client.close();
 });
 
+// Codificar AVIF e JPEG com o sharp leva vários segundos no runner da CI (2 núcleos).
+const ENCODE_TIMEOUT = 30_000;
+
 describe("inspectImage", () => {
   it("mede, calcula os hashes e recusa o que não é foto ou é pequeno demais", async () => {
     const ok = await inspectImage(await photo(1));
@@ -94,14 +97,14 @@ describe("inspectImage", () => {
     expect(await inspectImage(await photo(1, 300, 200))).toMatchObject({ ok: false, reason: "too_small" });
     const avif = new Uint8Array(await sharp(await photo(2)).avif({ quality: 50 }).toBuffer());
     expect(await inspectImage(avif)).toMatchObject({ ok: true, info: { ext: "avif", mime: "image/avif" } });
-  });
+  }, ENCODE_TIMEOUT);
 
   it("a mesma foto recomprimida em outro tamanho fica perto; fotos diferentes ficam longe", async () => {
     const a = await photo(3);
     const recompressed = new Uint8Array(await sharp(a).resize(900).webp({ quality: 60 }).toBuffer());
     expect(hammingDistance(await dHash(a), await dHash(recompressed))).toBeLessThanOrEqual(NEAR_DUPLICATE_BITS);
     expect(hammingDistance(await dHash(a), await dHash(await photo(4)))).toBeGreaterThan(NEAR_DUPLICATE_BITS);
-  });
+  }, ENCODE_TIMEOUT);
 });
 
 describe("altFor", () => {
@@ -211,7 +214,7 @@ describe("ingestMedia", () => {
   });
 
   it(`para em ${MAX_PHOTOS_PER_PROPERTY} fotos aprovadas por hospedagem`, async () => {
-    await db.update(schema.property).set({ status: "closed" }).where(eq(schema.property.destinationId, destinationId));
+    await db.update(schema.property).set({ status: "closed", closedAt: new Date() }).where(eq(schema.property.destinationId, destinationId));
     const p = await property("casa-grande", "Casa Grande", [["airbnb_coleta", "999"]]);
     const refs: PhotoRef[] = [];
     for (let i = 0; i < MAX_PHOTOS_PER_PROPERTY + 3; i++) {
@@ -224,7 +227,7 @@ describe("ingestMedia", () => {
   });
 
   it("JPEG truncado e arquivo acima do teto não derrubam a galeria: o truncado é tentado de novo, o grande fica oculto", async () => {
-    await db.update(schema.property).set({ status: "closed" }).where(eq(schema.property.destinationId, destinationId));
+    await db.update(schema.property).set({ status: "closed", closedAt: new Date() }).where(eq(schema.property.destinationId, destinationId));
     const p = await property("pousada-truncada", "Pousada Truncada", [["booking_coleta", "pousada-truncada"]]);
     const whole = await photo(40);
     files.set("https://t/1.jpg", whole.slice(0, Math.floor(whole.byteLength / 2)));
@@ -244,7 +247,7 @@ describe("ingestMedia", () => {
   });
 
   it("duas rodadas ao mesmo tempo não disputam a mesma hospedagem: sem erro, sem foto repetida, posições em sequência", async () => {
-    await db.update(schema.property).set({ status: "closed" }).where(eq(schema.property.destinationId, destinationId));
+    await db.update(schema.property).set({ status: "closed", closedAt: new Date() }).where(eq(schema.property.destinationId, destinationId));
     const p = await property("pousada-disputada", "Pousada Disputada", [["airbnb_coleta", "4242"]]);
     const refs: PhotoRef[] = [];
     for (let i = 0; i < 5; i++) {

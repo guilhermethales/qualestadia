@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, Fraunces } from "next/font/google";
 import { site as siteParam } from "next/root-params";
+import { catalogSource } from "@qe/catalog";
 import { sites } from "@qe/sites";
 import { AnalyticsInit } from "@/components/analytics";
 import { DemoBanner, SiteFooter, SiteHeader } from "@/components/layout";
@@ -31,7 +32,8 @@ export default async function SiteLayout({ children }: LayoutProps<"/[site]">) {
   const site = requireSite(await siteParam());
   // Guia sem versão publicada: o layout renderiza e a página responde 404 (getBundle).
   const bundle = site.kind === "guide" ? await findBundle(site.destination) : null;
-  const showDemo = qeEnv() !== "production" || !!bundle?.isDemo;
+  // Aviso de dados fictícios: no guia, segue a versão no ar; no portal, o modo do catálogo (JSON = demo).
+  const showDemo = site.kind === "guide" ? !!bundle?.isDemo : catalogSource() === "json";
   const t = site.theme;
   const vars = {
     "--qe-accent": t.accent,

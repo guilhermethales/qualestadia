@@ -187,8 +187,8 @@ O Railway não tem região na América do Sul: as funções do Next devem rodar 
 qualestadia/
 ├─ apps/
 │  ├─ web/                    Next: portal + guias (multi-domínio)
-│  │  ├─ middleware.ts        host → site
-│  │  └─ app/[site]/…         rotas (§5.1); /ir, /api/revalidate
+│  │  ├─ proxy.ts             host → site; 301 de slug antigo e 410 de encerrada (§5.2)
+│  │  └─ app/[site]/…         rotas (§5.1); /ir, /encerrada, /api/revalidate, sitemaps
 │  └─ backend/                NestJS
 │     ├─ src/main.api.ts      /internal/*, health, Bull Board
 │     ├─ src/main.worker.ts   consumidores e agendadores BullMQ
@@ -200,6 +200,8 @@ qualestadia/
 │  ├─ domain/                 tipos e regras puras: precedência (precedence.ts), elegibilidade, validade, portões
 │  ├─ sources/                contrato (contract.ts), política por fonte (policies.ts) e adaptadores
 │  ├─ ingest/                 importador: lote → import_run, bruto, external_ref, afirmações, casamento, resolução
+│  ├─ media/                  media.ingest: fotos dos anúncios → R2 e media_asset (ADR-0009)
+│  ├─ publish/                publish.destination: tabelas internas → portões → pub.*; redirects, desfazer, revalidação
 │  ├─ content/                schemas zod de MDX/YAML, loaders, validadores de CI
 │  └─ ui/                     componentes compartilhados + temas por site
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
@@ -211,7 +213,7 @@ qualestadia/
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
 ├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, artigo.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
-│  ├─ cli/                    `pnpm qe`: validate, demo:generate, demo:load, curation:sync, import
+│  ├─ cli/                    `pnpm qe`: validate, demo:*, curation:sync, import*, media:ingest, publish*, geo:regions
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
 ├─ docs/                      arquitetura.md, adr/, research/ (pesquisas e pilotos), runbooks/
 ├─ AGENTS.md                  (+ AGENTS.md por pasta)
@@ -486,6 +488,16 @@ CREATE TABLE pub.property (
 -- para o /ir/), pub.closed_property (410) e pub.redirect (301 de slugs trocados). Os redirects também
 -- são versionados: desfazer uma publicação desfaz os que ela criou, e nunca sobra 301 para slug inexistente.
 
+-- Todo slug que já esteve no ar e a hospedagem que o usou por último (fonte dos redirects; só cresce)
+CREATE TABLE property_public_slug (
+  destination_id     uuid NOT NULL REFERENCES destination(id),
+  slug               text NOT NULL,
+  property_id        uuid NOT NULL REFERENCES property(id),
+  first_published_at timestamptz NOT NULL,
+  last_published_at  timestamptz NOT NULL,
+  PRIMARY KEY (destination_id, slug)
+);
+
 -- Revalidação registrada na mesma transação da publicação; reenviada até confirmar
 CREATE TABLE pending_revalidation (
   publication_id bigint PRIMARY KEY REFERENCES publication(id),
@@ -495,7 +507,7 @@ CREATE TABLE pending_revalidation (
 );
 ```
 
-Ficam guardadas as **últimas 10 publicações** por destino; as mais antigas são apagadas. Desfazer = apontar `current_publication_id` para uma anterior e registrar nova revalidação.
+Ficam guardadas as **últimas 10 publicações** por destino; as mais antigas são apagadas. Desfazer = apontar `current_publication_id` para uma anterior e registrar nova revalidação (`pnpm qe publish:undo`). `publication.content_hash` guarda o hash do conteúdo: conteúdo igual ao da versão no ar não cria versão nova.
 
 Os nomes das tabelas e colunas acima são a referência inicial; o schema real fica em `packages/db` e evolui por migração revisada em PR.
 
@@ -526,8 +538,8 @@ Os nomes das tabelas e colunas acima são a referência inicial; o schema real f
 
 | Ao abrir uma cidade, **configura-se** (PR em `data/destinos/<slug>/` e `sites/<slug>.ts`) | **Exige código** |
 |---|---|
-| Municípios do destino (para Cadastur), polígonos de regiões | Novo `value_type` (ex.: intervalo de datas, horário) |
-| Lugares e pontos-âncora (`lugares.yaml`) | Novo `filter_kind` (componente de UI novo) |
+| Municípios do destino (para Cadastur); regiões como listas de bairros do OSM (`geografia.yaml`), com contornos gerados por `pnpm qe geo:regions` | Novo `value_type` (ex.: intervalo de datas, horário) |
+| Lugares e pontos-âncora (`geografia.yaml › lugares`) | Novo `filter_kind` (componente de UI novo) |
 | Quais atributos globais ficam ativos, rótulos locais, ordem, grupo, quais viram landing e obrigatórios para publicar | Novo tipo de regra (ex.: "a até X min do embarque mais próximo **com maré baixa**") |
 | Regras de "mais próximo elegível" usando tipos de regra existentes | Novo modo de medição calculado (ex.: barco com rota) — barco começa como medição manual |
 | Faixas de inclinação (plano / ladeira leve / ladeira forte) | Novo adaptador de fonte |
@@ -888,11 +900,13 @@ export const precedence = {
 1. **Por hospedagem** (configurado em `destino.yaml`):
    - identidade sem junção pendente. Exceção: com pino do Booking (`listing`) ou coordenada da curadoria, publica enquanto a proposta espera; a proposta segura só o outro lado (ex.: o anúncio do Airbnb de mesmo nome). Aceita, o anúncio vira link da ficha; recusada, publica à parte (ADR-0029);
    - localização sem conflito: `entrance`/`rooftop` (curadoria), `listing` (pino do Booking) ou `approx` (só Airbnb, sem tempo a pé), ver abaixo;
-   - pelo menos 1 canal de reserva válido;
+   - dentro de uma das regiões do destino (a que contém a coordenada);
+   - pelo menos 1 canal de reserva válido para entrar no ar. Quem já está no ar e perde o link continua publicada, sem botão e com `noindex` (ADR-0020);
    - pelo menos 3 fotos (com origem registrada);
-   - atributos obrigatórios diferentes de `unknown`.
+   - atributos obrigatórios diferentes de `unknown`;
+   - documento válido no formato publicado.
 
-   Sem isso, a hospedagem fica em `draft`.
+   Sem isso, a hospedagem fica em `draft`. O motivo vai para o relatório da publicação e para `publication.counts`.
 2. **Por lote**:
    - o lote terminou por completo;
    - a contagem por fonte e destino não caiu mais de 10%;
@@ -913,7 +927,7 @@ export const precedence = {
 - **Coordenada publicada:** a do Booking, ou a da curadoria. Em `approx`, a ficha mostra a região, sem ponto exato no mapa nem coordenada no JSON-LD. A frase "só está no Airbnb" só aparece quando todos os links válidos são do Airbnb; nos outros casos, a ficha diz apenas que a localização é aproximada.
 - **Mudança de precisão:** quem estava só no Airbnb e ganha anúncio no Booking passa a `listing` e é medida. Pino que muda mais de 25 m invalida as medições (ADR-0013).
 
-3. **Por lista**: seleção, faceta ou ponto-âncora com menos de `min_results` (3) → `noindex`, sai do sitemap e gera alerta.
+3. **Por lista**: seleção, faceta, ponto-âncora (contando só as com tempo a pé medido) ou região com menos de `min_results` (3; seleções e facetas podem declarar outro) → `noindex`, sai do sitemap e vai para `publication.counts.belowMinimum` (o alerta chega com o worker).
 
 ### 4.8 Preço: proposta para decisão futura
 
@@ -1013,13 +1027,14 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
   - Ponto-âncora → seleções relacionadas.
   - Breadcrumb em tudo.
   - Entre domínios: só links contextuais (portal → guia; guia → portal só em `/outros-destinos` e no selo do `/sobre`). Nada de rodapé com a rede inteira nem selo com link em todas as páginas.
-- **Sitemaps** por host, gerados sob demanda com cache e revalidados por tag:
-  - `sitemap.xml` (índice) → `sitemap-hospedagens.xml`, `sitemap-selecoes.xml`, `sitemap-paginas.xml`;
-  - `lastmod` = última mudança publicada que afeta o conteúdo visível;
-  - só entram páginas indexáveis que passaram nos portões.
+- **Sitemaps** por host, gerados sob demanda com cache e revalidados por tag (`apps/web/lib/sitemap.ts`):
+  - `sitemap.xml` (índice) → `sitemap-hospedagens.xml`, `sitemap-selecoes.xml`, `sitemap-paginas.xml` (o portal só tem páginas);
+  - `lastmod` = última mudança publicada que afeta o conteúdo visível: na ficha, `updatedAt` (a publicação só muda a data quando o conteúdo visível muda; a data de verificação do link não conta); nas listas, a mais recente das fichas listadas; nas seleções e artigos, também a do texto;
+  - só entram páginas indexáveis que passaram nos portões: fichas reserváveis agora, facetas, seleções, regiões e pontos-âncora com o mínimo de resultados.
 - **robots.txt** por host. Não bloqueia `?f=`, para o `noindex` ser lido. Staging: `Disallow: /` + senha.
-- **Redirecionamentos**: tabela `pub.redirect(publication_id, from_path, to_path, code)`, versionada como o resto de `pub.*` (caminhos relativos ao host do guia). Troca de slug gera 301 automático: a cada publicação o worker copia os redirects da versão anterior, acrescenta os das trocas de slug, encurta cadeias (a → b → c vira a → c) e descarta os que voltaram a ser página viva. Lido pelo middleware com cache.
-- **Hospedagem encerrada** (`status = closed`) → **410** com conteúdo útil: "Esta hospedagem encerrou as atividades" e as 5 publicadas mais próximas, com botão de reserva. Sem 301 para a região (o visitante não vê aviso nenhum e o Google trata como página inexistente). Fora do sitemap. O `proxy.ts` responde 410 para slugs encerrados, a partir da versão publicada.
+- **Slug segue o nome** (ADR-0029): na publicação, hospedagem sem curadoria cujo nome mudou ganha o slug do nome novo (com sufixo se o slug já for de outra ou já tiver sido público de outra). Com curadoria, o slug é o nome do arquivo e não muda sozinho.
+- **Redirecionamentos**: tabela `pub.redirect(publication_id, from_path, to_path, code)`, versionada como o resto de `pub.*` (caminhos relativos ao host do guia). A cada publicação, o conjunto inteiro é montado a partir de `property_public_slug` (todo slug que já esteve no ar): slug antigo → slug atual da hospedagem, ou da sobrevivente de uma junção. Só aponta para página que existe na versão (publicada ou encerrada), cadeias saem encurtadas (a → b → c vira a → c) e slug que voltou a ser página viva não redireciona. O `proxy.ts` lê os redirects da versão no ar, com cache de 1 min por instância, e responde 301.
+- **Hospedagem encerrada** (`status = closed`, com `closed_at`) → **410** com conteúdo útil: "Esta hospedagem encerrou as atividades" e as 5 reserváveis mais perto (a linha reta só ordena; nenhuma distância aparece), com botão de reserva (`page_type = closed`). Sem 301 para a região (o visitante não vê aviso nenhum e o Google trata como página inexistente). Fora do sitemap. Entra em `pub.closed_property` se já esteve no ar. O `proxy.ts` reescreve a ficha para a rota `/encerrada/<slug>`, que responde 410 (página não muda o status da resposta; route handler muda).
 - **Encerramento automático com dois sinais independentes**:
   - anúncios **removidos** no Booking e no Airbnb (o anúncio deixou de existir, não falha de coleta);
   - **e** mais um: ausente em 2 revisões seguidas do Cadastur (§4.5) ou marcada como fechada no Overture.
@@ -1080,7 +1095,12 @@ Teto de revalidação por tempo: 24 h em todas as ISR, como rede de segurança. 
    - registra `pending_revalidation`.
 4. Depois do commit, o worker envia a revalidação de `destination:{slug}` e reenvia até o site confirmar, mesmo depois de reiniciar.
 5. Toda leitura do site usa a versão atual do destino: nunca vê uma publicação pela metade.
-6. **Desfazer**: voltar o ponteiro para uma das 10 versões anteriores e revalidar. Serve de proteção se uma coleta com defeito passar pelo portão de lote.
+6. **Desfazer**: voltar o ponteiro para uma das 10 versões anteriores e revalidar. Serve de proteção se uma coleta com defeito passar pelo portão de lote. Enquanto a versão no ar não for a mais nova, a publicação automática fica segura (senão publicaria de novo o que foi desfeito): a próxima exige `--force`, depois de corrigir os dados.
+
+**Implementação** (`@qe/publish`, chamado pela CLI e, depois, pelo worker):
+- `publishDestination` faz os passos 3–5 numa transação com o destino bloqueado (a mesma trava do importador e do `curation.sync`): troca de slug, montagem (`assembleDestination`: atributos e quartos com a evidência em texto público, medições efetivas, links verificados de canal habilitado, fotos pela precedência, sem a mesma foto de outra fonte e no máximo 15), portões, `status` e `published_at` de volta na hospedagem, histórico de slugs, encerradas, redirects e portão por lista. Conteúdo igual ao da versão no ar não cria versão (`unchanged`); nenhuma hospedagem aprovada não publica (`empty`). `--dry-run` faz tudo e desfaz.
+- `sendPendingRevalidations` envia `POST /api/revalidate {tags}` com `Authorization: Bearer`, uma chamada por conjunto de tags, e reenvia com espera crescente (1, 2, 4… até 60 min) até o site confirmar. `/api/revalidate` dispensa a senha do staging.
+- CLI: `pnpm qe publish <destino> [--dry-run] [--force]`, `publish:undo <destino> [versão]`, `publish:list <destino>`, `publish:revalidate`. Variáveis: `DATABASE_URL` (`qe_worker`), `R2_MEDIA_PUBLIC_URL`, `REVALIDATE_URL` e `REVALIDATE_SECRET`.
 
 Invalidar o destino inteiro é simples e cobre qualquer mudança no cartão (foto, link, tempo a pé). Com 100–600 hospedagens por destino, as páginas se regeneram sob demanda. Granularidade por página fica para quando a medição mostrar necessidade.
 
@@ -1104,7 +1124,7 @@ sequenceDiagram
 **A chegada de um preço novo (no futuro)** segue o mesmo caminho.
 
 **Adicionar um destino** é um runbook (`docs/runbooks/abrir-destino.md`):
-1. PR com `data/destinos/<slug>/` (municípios, regiões, lugares, atributos, regras) e `sites/<slug>.ts` (domínio, tema).
+1. PR com `data/destinos/<slug>/` (`destino.yaml`: municípios, atributos, regras; `geografia.yaml` + `regioes.geojson` gerado: regiões e lugares) e `sites/<slug>.ts` (domínio, tema).
 2. `content/<slug>/` com home, visão geral do portal e primeiras seleções.
 3. `pnpm qe import <slug>` em staging, seguido de rodadas de curadoria.
 4. Domínio na Vercel e DNS na Cloudflare.
@@ -1372,7 +1392,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
    O formato real dos dados (quartos, comodidades, fotos) orienta o schema do passo seguinte.
 4. `packages/db` (schema e publicação versionada), `DbCatalogReader`, suíte de equivalência.
-5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. Falta a Action que roda o sync depois do merge e comenta a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas é o passo 9.
+5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. Falta a Action que roda o sync depois do merge e comenta a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas foi feita no passo 9.
 6. Adaptadores Booking/Airbnb (coleta), Cadastur, Overture e site oficial; casamento de registros com desfazer (ADR-0029), `import_run`, portões de lote. Feito em `@qe/sources` (contrato, política por fonte, adaptadores) e `@qe/ingest` (`pnpm qe import <fonte> <destino>`, `import:promote`, `import:undo-merge`):
    - cada lote grava o bruto com TTL, um `external_ref` por registro (com os sinais do casamento) e uma observação por campo e revisão. Registro parcial (página não lida) não apaga nada;
    - hospedagem nova entra em rascunho; o site oficial só se liga à hospedagem que cita o domínio;
@@ -1384,7 +1404,12 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
    Falta: quartos do Booking (só aparecem com datas), proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria), o `ota.verify` semanal agendado e a primeira importação no staging.
 7. ORS (âncoras + elevação), `measurement_effective`.
 8. Robô de PR de curadoria, `enrich.official_site` (sugere).
-9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`.
+9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`. Feito:
+   - regiões e lugares do destino no banco (9.1, `curation:sync` + `geo:regions`);
+   - `@qe/publish` (§5.4): montagem a partir das tabelas internas, portões por hospedagem e por lista, slug que segue o nome com 301, encerradas com 410, versões com desfazer e revalidação reenviada até confirmar; comandos `pnpm qe publish*`;
+   - site: 301 e 410 no `proxy.ts`, sitemaps em índice, `noindex` de regiões e pontos-âncora abaixo do mínimo, `BreadcrumbList` em toda trilha, `LodgingBusiness` com endereço, `ItemList` nas regiões, `Article` completo, fotos do R2 no `next/image`.
+
+   Falta: agrupar as mudanças em uma publicação a cada 15 min e reenviar as revalidações periodicamente (chegam com o worker, passo 10); marcar o encerramento pelos dois sinais (hoje `closed` só entra por comando no banco).
 10. Observabilidade (Sentry, Bull Board, `ops_*`, resumo no Slack).
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.
 

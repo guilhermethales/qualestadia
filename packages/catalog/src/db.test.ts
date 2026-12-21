@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadDemoCatalog } from "@qe/content";
 import { ensureDestination, publish, publishDemoCatalog, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
-import type { Property } from "@qe/domain";
+import { distanceM, type Property } from "@qe/domain";
 import { DbCatalogReader, DemoInProductionError } from "./db";
 
 let db: AnyDatabase;
@@ -75,6 +75,38 @@ describe("DbCatalogReader", () => {
     expect((await r.getProperty("tiradentes", sobrado))!.name).toBe("Sobrado Renomeado");
     await db.update(schema.destination).set({ currentPublicationId: before }).where(eq(schema.destination.id, dest!.id));
     expect((await r.getProperty("tiradentes", sobrado))!.name).toBe("Pousada Sobrado das Forras");
+  });
+
+  it("redirects e encerradas vêm da versão no ar; a encerrada sugere as reserváveis mais perto", async () => {
+    const closed = real.find((p) => p.slug === sobrado)!;
+    const { publicationId } = await publish(db, {
+      destination: "tiradentes",
+      isDemo: false,
+      generatedAt: new Date("2026-12-18T12:00:00Z"),
+      regions: demo.regions,
+      places: demo.places,
+      properties: real.filter((p) => p.slug !== sobrado),
+      closed: [{ id: closed.id, slug: sobrado, name: closed.name, closedAt: new Date("2026-12-17T15:00:00Z"), location: { lat: closed.lat, lng: closed.lng }, regionSlug: closed.region }],
+      redirects: [{ fromPath: "/hospedagem/sobrado-antigo", toPath: `/hospedagem/${sobrado}` }],
+      reason: "coleta",
+    });
+    const r = at("2026-12-18");
+    expect(await r.routing("tiradentes")).toEqual({ redirects: { "/hospedagem/sobrado-antigo": `/hospedagem/${sobrado}` }, closed: [sobrado] });
+    expect(await r.getProperty("tiradentes", sobrado)).toBeNull();
+    const info = (await r.closedProperty("tiradentes", sobrado))!;
+    expect(info).toMatchObject({ slug: sobrado, name: closed.name, closedAt: "2026-12-17" });
+    expect(info.nearby.length).toBe(5);
+    expect(info.nearby.some((p) => p.slug === sobrado)).toBe(false);
+    const d = (p: Property) => distanceM({ lat: closed.lat, lng: closed.lng }, { lat: p.lat, lng: p.lng });
+    expect(info.nearby.map(d)).toEqual([...info.nearby.map(d)].sort((a, b) => a - b));
+    expect(await r.closedProperty("tiradentes", "nao-existe")).toBeNull();
+
+    // Desfazer a versão desfaz os redirects e o 410 junto.
+    const [dest] = await db.select().from(schema.destination).where(eq(schema.destination.slug, "tiradentes"));
+    const [prev] = await db.select({ id: schema.publication.id }).from(schema.publication).where(eq(schema.publication.id, publicationId - 1));
+    await db.update(schema.destination).set({ currentPublicationId: prev!.id }).where(eq(schema.destination.id, dest!.id));
+    expect(await r.routing("tiradentes")).toEqual({ redirects: {}, closed: [] });
+    await db.update(schema.destination).set({ currentPublicationId: publicationId }).where(eq(schema.destination.id, dest!.id));
   });
 
   it("em produção, versão fictícia no ar é erro em qualquer leitura (ADR-0026)", async () => {

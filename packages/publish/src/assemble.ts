@@ -1,0 +1,517 @@
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { schema, type AnyDatabase } from "@qe/db";
+import {
+  channelUrlProblem,
+  ENABLED_CHANNELS,
+  isNearDuplicate,
+  MAX_PHOTOS_PER_PROPERTY,
+  PRECEDENCE,
+  type AttributeMap,
+  type AttributeValue,
+  type BookingLink,
+  type DestinationConfig,
+  type MediaAsset,
+  type Measurement,
+  type Place,
+  type Property,
+  type Region,
+  type RoomType,
+  type ServiceOffering,
+} from "@qe/domain";
+
+type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
+
+/**
+ * Montagem da versão publicada de um destino a partir das tabelas internas (§3.1: afirmação →
+ * valor resolvido → versão publicada). Só lê: os portões, a troca de slug e a gravação ficam em
+ * `publishDestination`.
+ *
+ * Cada hospedagem vira um documento no formato publicado (`Property` de `@qe/domain`, o mesmo dos
+ * JSON fictícios, ADR-0026):
+ * - núcleo, texto editorial e região (a que contém a coordenada);
+ * - atributos e quartos resolvidos, cada valor com a evidência em texto público ("informado no
+ *   anúncio do Booking") e a data da observação; nada do texto privado da evidência sai daqui;
+ * - medições de `measurement_effective` (manual > rota; coordenada que mudou > 25 m não vale);
+ * - links verificados (`ok`) de canal habilitado e com URL do domínio do canal (ADR-0028);
+ * - fotos aprovadas na ordem da precedência de mídia, sem a mesma foto recomprimida vinda de outra
+ *   fonte (dHash) e com no máximo 15 (ADR-0009: o que a junção deixou para a publicação).
+ */
+export interface AssembleInput {
+  destinationId: string;
+  config: DestinationConfig;
+  now: Date;
+  /** Endereço público do bucket de mídia (`R2_MEDIA_PUBLIC_URL`): `src` = base + chave. */
+  mediaBaseUrl?: string;
+}
+
+export interface InternalProperty {
+  id: string;
+  slug: string;
+  name: string;
+  status: "draft" | "published" | "hidden" | "closed" | "merged";
+  isDemo: boolean;
+  mergedIntoId: string | null;
+  closedAt: Date | null;
+  publishedAt: Date | null;
+  regionSlug: string | null;
+  location: { lat: number; lng: number } | null;
+  locationPrecision: Property["locationPrecision"];
+}
+
+export interface Assembled {
+  properties: InternalProperty[];
+  /** Documento de cada hospedagem candidata (rascunho ou publicada) com coordenada; sem `updatedAt` definitivo. */
+  docs: Map<string, Property>;
+  regions: Region[];
+  places: Place[];
+}
+
+export class AssembleError extends Error {
+  override name = "AssembleError";
+}
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
+const rowsOf = <T>(r: unknown): T[] => (Array.isArray(r) ? (r as T[]) : ((r as { rows: T[] }).rows ?? []));
+
+/** Texto público da evidência de um valor: de onde veio, sem o conteúdo da evidência (§5.3). */
+export function evidenceLabel(sourceKey: string, evidenceKind: string | null): string | undefined {
+  if (sourceKey === "curadoria") {
+    switch (evidenceKind) {
+      case "owner_message":
+        return "confirmado pela hospedagem";
+      case "site_visit":
+        return "verificado no local";
+      case "url":
+        return "conferido em página pública";
+      case "listing":
+        return "conferido no anúncio";
+      case "dataset":
+        return "conferido em base pública";
+      case "document":
+        return "conferido em documento";
+      default:
+        return "conferido pela curadoria";
+    }
+  }
+  const bySource: Record<string, string> = {
+    proprietario: "informado pela hospedagem",
+    booking_coleta: "informado no anúncio do Booking",
+    airbnb_coleta: "informado no anúncio do Airbnb",
+    booking_demand: "informado pelo Booking",
+    site_oficial: "informado no site oficial",
+    cadastur: "Cadastur",
+    overture: "Overture Maps",
+  };
+  return bySource[sourceKey];
+}
+
+const REGION_ORDER: Record<Region["kind"], number> = { centro_historico: 0, bairro: 1, praia: 2, municipio: 3, arredores: 4 };
+
+export async function assembleDestination(tx: Tx, input: AssembleInput): Promise<Assembled> {
+  const { destinationId, config, now } = input;
+  const p = schema.property;
+  const inDest = tx.select({ id: p.id }).from(p).where(eq(p.destinationId, destinationId));
+  const roomsInDest = tx
+    .select({ id: schema.roomType.id })
+    .from(schema.roomType)
+    .innerJoin(p, eq(p.id, schema.roomType.propertyId))
+    .where(eq(p.destinationId, destinationId));
+  const placesInDest = tx.select({ id: schema.place.id }).from(schema.place).where(eq(schema.place.destinationId, destinationId));
+
+  const av = schema.attributeValue;
+  const ad = schema.attributeDefinition;
+  const c = schema.claim;
+  const src = schema.source;
+  const ev = schema.evidence;
+  const rt = schema.roomType;
+  const ma = schema.mediaAsset;
+  const bl = schema.bookingLink;
+  const so = schema.serviceOffering;
+  const pl = schema.place;
+
+  const [props, regions, places, attrs, rooms, links, media, services, measurements, seasonality, observations] = await Promise.all([
+    tx
+      .select({
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        kind: p.kind,
+        status: p.status,
+        isDemo: p.isDemo,
+        mergedIntoId: p.mergedIntoId,
+        closedAt: p.closedAt,
+        publishedAt: p.publishedAt,
+        regionSlug: schema.region.slug,
+        location: p.location,
+        locationPrecision: p.locationPrecision,
+        summary: p.summary,
+        editorialNote: p.editorialNote,
+        highlights: p.highlights,
+        sponsored: p.sponsored,
+      })
+      .from(p)
+      .leftJoin(schema.region, eq(schema.region.id, p.regionId))
+      .where(eq(p.destinationId, destinationId))
+      .orderBy(p.id),
+    tx.select().from(schema.region).where(eq(schema.region.destinationId, destinationId)),
+    tx.select().from(pl).where(eq(pl.destinationId, destinationId)),
+    tx
+      .select({
+        propertyId: av.propertyId,
+        roomTypeId: av.roomTypeId,
+        placeId: av.placeId,
+        key: ad.key,
+        valueType: ad.valueType,
+        state: av.state,
+        valueEnum: av.valueEnum,
+        valueNum: av.valueNum,
+        observedAt: c.observedAt,
+        sourceKey: src.key,
+        evidenceKind: ev.kind,
+      })
+      .from(av)
+      .innerJoin(ad, eq(ad.id, av.attributeId))
+      .innerJoin(c, eq(c.id, av.claimId))
+      .innerJoin(src, eq(src.id, c.sourceId))
+      .leftJoin(ev, eq(ev.id, c.evidenceId))
+      .where(sql`${av.propertyId} IN ${inDest} OR ${av.roomTypeId} IN ${roomsInDest} OR ${av.placeId} IN ${placesInDest}`),
+    tx
+      .select()
+      .from(rt)
+      .where(and(inArray(rt.propertyId, inDest), isNull(rt.removedAt))),
+    tx
+      .select({
+        id: bl.id,
+        propertyId: bl.propertyId,
+        channel: bl.channel,
+        url: bl.url,
+        status: bl.status,
+        verifiedAt: bl.verifiedAt,
+        utm: bl.utm,
+        roomTypeId: bl.roomTypeId,
+      })
+      .from(bl)
+      .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
+    tx
+      .select({
+        id: ma.id,
+        propertyId: ma.propertyId,
+        roomTypeId: ma.roomTypeId,
+        storageKey: ma.storageKey,
+        contentHash: ma.contentHash,
+        perceptualHash: ma.perceptualHash,
+        width: ma.width,
+        height: ma.height,
+        alt: ma.alt,
+        license: ma.license,
+        credit: ma.credit,
+        licenseValidUntil: ma.licenseValidUntil,
+        position: ma.position,
+        createdAt: ma.createdAt,
+        sourceKey: src.key,
+      })
+      .from(ma)
+      .innerJoin(src, eq(src.id, ma.sourceId))
+      .where(and(inArray(ma.propertyId, inDest), eq(ma.status, "approved"))),
+    tx
+      .select({
+        propertyId: so.propertyId,
+        key: ad.key,
+        providedBy: so.providedBy,
+        providerName: so.providerName,
+        placeSlug: pl.slug,
+        included: so.included,
+      })
+      .from(so)
+      .innerJoin(ad, eq(ad.id, so.attributeId))
+      .leftJoin(pl, eq(pl.id, so.placeId))
+      .where(inArray(so.propertyId, inDest)),
+    tx.execute(sql`
+      SELECT me.property_id, pl.slug AS place, me.rule_key, me.mode, me.method, me.state, me.distance_m, me.duration_s,
+             me.ascent_m, me.descent_m, me.max_grade_pct, me.slope_class, me.computed_at, me.note
+      FROM measurement_effective me
+      JOIN property p ON p.id = me.property_id
+      JOIN place pl ON pl.id = me.target_place_id
+      WHERE p.destination_id = ${destinationId}`),
+    tx
+      .select({ placeId: schema.placeSeasonality.placeId, key: ad.key, months: schema.placeSeasonality.months, value: schema.placeSeasonality.value, note: schema.placeSeasonality.note })
+      .from(schema.placeSeasonality)
+      .innerJoin(ad, eq(ad.id, schema.placeSeasonality.attributeId))
+      .where(inArray(schema.placeSeasonality.placeId, placesInDest)),
+    tx
+      .select({
+        placeId: schema.placeObservation.placeId,
+        key: ad.key,
+        value: schema.placeObservation.value,
+        observedAt: schema.placeObservation.observedAt,
+        validUntil: schema.placeObservation.validUntil,
+        sourceKey: src.key,
+      })
+      .from(schema.placeObservation)
+      .innerJoin(ad, eq(ad.id, schema.placeObservation.attributeId))
+      .innerJoin(c, eq(c.id, schema.placeObservation.claimId))
+      .innerJoin(src, eq(src.id, c.sourceId))
+      .where(and(inArray(schema.placeObservation.placeId, placesInDest), sql`${schema.placeObservation.validUntil} > ${now.toISOString()}::timestamptz`)),
+  ]);
+
+  // Valores de atributo por sujeito.
+  const toValue = (a: (typeof attrs)[number]): AttributeValue => {
+    const v: AttributeValue = { state: a.state };
+    if (a.state === "yes" && a.valueType === "enum" && a.valueEnum !== null) v.value = a.valueEnum;
+    if (a.state === "yes" && a.valueType === "number" && a.valueNum !== null) v.value = Number(a.valueNum);
+    const label = evidenceLabel(a.sourceKey, a.evidenceKind);
+    if (label) v.evidence = label;
+    v.verifiedAt = day(a.observedAt);
+    return v;
+  };
+  const attrMap = (rows: typeof attrs): AttributeMap =>
+    Object.fromEntries(rows.sort((x, y) => x.key.localeCompare(y.key)).map((a) => [a.key, toValue(a)]));
+  const group = <T, K>(rows: T[], key: (r: T) => K | null | undefined) => {
+    const m = new Map<K, T[]>();
+    for (const r of rows) {
+      const k = key(r);
+      if (k === null || k === undefined) continue;
+      m.set(k, [...(m.get(k) ?? []), r]);
+    }
+    return m;
+  };
+  const attrsByProperty = group(attrs, (a) => a.propertyId);
+  const attrsByRoom = group(attrs, (a) => a.roomTypeId);
+  const attrsByPlace = group(attrs, (a) => a.placeId);
+
+  // Lugares: âncoras na ordem do destino.yaml, depois o resto por nome.
+  const anchorOrder = new Map(config.anchors.map((a, i) => [a, i]));
+  const seasonByPlace = group(seasonality, (s) => s.placeId);
+  const obsByPlace = group(observations, (o) => o.placeId);
+  const outPlaces: Place[] = places
+    .map((x) => {
+      const doc: Place = {
+        slug: x.slug,
+        name: x.name,
+        kind: x.kind,
+        lat: x.location.lat,
+        lng: x.location.lng,
+        precision: x.precision,
+        isAnchor: x.isAnchor,
+        attributes: attrMap(attrsByPlace.get(x.id) ?? []),
+      };
+      if (x.osmRef) doc.osmRef = x.osmRef;
+      if (x.article) doc.article = x.article;
+      if (x.description) doc.description = x.description;
+      const seasons = seasonByPlace.get(x.id);
+      if (seasons?.length)
+        doc.seasonality = seasons
+          .map((s) => ({ attribute: s.key, months: [...s.months].sort((a, b) => a - b), value: s.value, ...(s.note ? { note: s.note } : {}) }))
+          .sort((a, b) => a.attribute.localeCompare(b.attribute) || a.value.localeCompare(b.value));
+      const obs = obsByPlace.get(x.id);
+      if (obs?.length)
+        doc.observations = obs
+          .map((o) => ({
+            attribute: o.key,
+            value: o.value,
+            observedAt: day(o.observedAt),
+            validUntil: day(o.validUntil),
+            source: evidenceLabel(o.sourceKey, null) ?? o.sourceKey,
+          }))
+          .sort((a, b) => b.observedAt.localeCompare(a.observedAt));
+      return doc;
+    })
+    .sort((a, b) => (anchorOrder.get(a.slug) ?? Infinity) - (anchorOrder.get(b.slug) ?? Infinity) || a.name.localeCompare(b.name, "pt-BR"));
+
+  const outRegions: Region[] = regions
+    .map((r) => ({ slug: r.slug, name: r.name, kind: r.kind, ...(r.description ? { description: r.description } : {}) }))
+    .sort((a, b) => REGION_ORDER[a.kind] - REGION_ORDER[b.kind] || a.name.localeCompare(b.name, "pt-BR"));
+
+  // Quartos publicados (os que a fonte ainda lista), por hospedagem.
+  const roomById = new Map(rooms.map((r) => [r.id, r]));
+  const roomsByProperty = group(rooms, (r) => r.propertyId);
+  const linksByProperty = group(links, (l) => l.propertyId);
+  const mediaByProperty = group(media, (m) => m.propertyId);
+  const servicesByProperty = group(services, (s) => s.propertyId);
+  type MRow = {
+    property_id: string;
+    place: string;
+    rule_key: string | null;
+    mode: Measurement["mode"];
+    method: Measurement["method"];
+    state: Measurement["state"];
+    distance_m: number | null;
+    duration_s: number | null;
+    ascent_m: number | null;
+    descent_m: number | null;
+    max_grade_pct: string | number | null;
+    slope_class: Measurement["slopeClass"] | null;
+    computed_at: string | Date;
+    note: string | null;
+  };
+  const measByProperty = group(rowsOf<MRow>(measurements), (m) => m.property_id);
+
+  const mediaRank = (sourceKey: string) => {
+    const i = (PRECEDENCE.midia as readonly string[]).indexOf(sourceKey);
+    return i < 0 ? PRECEDENCE.midia.length : i;
+  };
+  if (media.length > 0 && !input.mediaBaseUrl) throw new AssembleError("há fotos aprovadas e falta o endereço público da mídia (R2_MEDIA_PUBLIC_URL)");
+  const mediaBase = (input.mediaBaseUrl ?? "").replace(/\/+$/, "");
+
+  const internal: InternalProperty[] = props.map((x) => ({
+    id: x.id,
+    slug: x.slug,
+    name: x.name,
+    status: x.status,
+    isDemo: x.isDemo,
+    mergedIntoId: x.mergedIntoId,
+    closedAt: x.closedAt,
+    publishedAt: x.publishedAt,
+    regionSlug: x.regionSlug,
+    location: x.location,
+    locationPrecision: x.locationPrecision,
+  }));
+
+  const docs = new Map<string, Property>();
+  for (const x of props) {
+    if (x.status !== "draft" && x.status !== "published") continue;
+    if (x.isDemo || !x.location) continue;
+
+    const roomRows = (roomsByProperty.get(x.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, "pt-BR") || a.slug.localeCompare(b.slug));
+    const outRooms: RoomType[] = roomRows.map((r) => {
+      const room: RoomType = { slug: r.slug, name: r.name, attributes: attrMap(attrsByRoom.get(r.id) ?? []) };
+      if (r.capacityAdults !== null) room.capacityAdults = r.capacityAdults;
+      if (r.beds) room.beds = r.beds;
+      if (r.access) room.access = r.access;
+      return room;
+    });
+
+    const outLinks: BookingLink[] = [];
+    for (const l of (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id))) {
+      if (!ENABLED_CHANNELS.has(l.channel) || !l.verifiedAt) continue;
+      if (channelUrlProblem(l.channel, l.url)) continue;
+      const room = l.roomTypeId ? roomById.get(l.roomTypeId) : undefined;
+      // Link de um quarto que a fonte deixou de listar: o anúncio também saiu.
+      if (l.roomTypeId && !room) continue;
+      const link: BookingLink = { id: l.id, channel: l.channel, url: l.url, verifiedAt: day(l.verifiedAt), status: "ok" };
+      if (room) link.roomType = room.slug;
+      if (l.utm) link.utm = true;
+      outLinks.push(link);
+    }
+
+    const outMedia: MediaAsset[] = [];
+    const seenHashes = new Set<string>();
+    const looks: string[] = [];
+    const today = day(now);
+    const ordered = (mediaByProperty.get(x.id) ?? []).sort(
+      (a, b) =>
+        mediaRank(a.sourceKey) - mediaRank(b.sourceKey) ||
+        (a.position ?? Infinity) - (b.position ?? Infinity) ||
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        a.id.localeCompare(b.id),
+    );
+    for (const m of ordered) {
+      if (outMedia.length >= MAX_PHOTOS_PER_PROPERTY) break;
+      if (!m.storageKey || !m.width || !m.height || !m.alt) continue;
+      // Licença vencida sai da página (media.license_expiry).
+      if (m.licenseValidUntil && m.licenseValidUntil < today) continue;
+      if (m.contentHash && seenHashes.has(m.contentHash)) continue;
+      if (m.perceptualHash && looks.some((h) => isNearDuplicate(h, m.perceptualHash!))) continue;
+      if (m.contentHash) seenHashes.add(m.contentHash);
+      if (m.perceptualHash) looks.push(m.perceptualHash);
+      const asset: MediaAsset = { src: `${mediaBase}/${m.storageKey}`, alt: m.alt, width: m.width, height: m.height, license: m.license };
+      if (m.credit) asset.credit = m.credit;
+      const room = m.roomTypeId ? roomById.get(m.roomTypeId) : undefined;
+      if (room) asset.roomType = room.slug;
+      outMedia.push(asset);
+    }
+
+    const outServices: ServiceOffering[] = (servicesByProperty.get(x.id) ?? [])
+      .map((s) => {
+        const o: ServiceOffering = { service: s.key, providedBy: s.providedBy, included: s.included };
+        if (s.providerName) o.providerName = s.providerName;
+        if (s.placeSlug) o.place = s.placeSlug;
+        return o;
+      })
+      .sort((a, b) => a.service.localeCompare(b.service) || (a.providerName ?? "").localeCompare(b.providerName ?? ""));
+
+    const outMeasurements: Measurement[] = (measByProperty.get(x.id) ?? [])
+      .map((m) => {
+        const o: Measurement = {
+          target: m.rule_key ? { place: m.place, rule: m.rule_key } : { place: m.place },
+          mode: m.mode,
+          method: m.method,
+          state: m.state,
+          computedAt: day(new Date(m.computed_at)),
+        };
+        if (m.distance_m !== null) o.distanceM = m.distance_m;
+        if (m.duration_s !== null) o.durationS = m.duration_s;
+        if (m.ascent_m !== null) o.ascentM = m.ascent_m;
+        if (m.descent_m !== null) o.descentM = m.descent_m;
+        if (m.max_grade_pct !== null) o.maxGradePct = Number(m.max_grade_pct);
+        if (m.slope_class) o.slopeClass = m.slope_class;
+        if (m.note) o.note = m.note;
+        return o;
+      })
+      .sort((a, b) => `${a.target.rule ?? ""}/${a.target.place}/${a.mode}`.localeCompare(`${b.target.rule ?? ""}/${b.target.place}/${b.mode}`));
+
+    const doc: Property = {
+      id: x.id,
+      slug: x.slug,
+      name: x.name,
+      kind: x.kind,
+      region: x.regionSlug ?? "",
+      status: "published",
+      isDemo: false,
+      lat: x.location.lat,
+      lng: x.location.lng,
+      locationPrecision: x.locationPrecision,
+      highlights: x.highlights ?? [],
+      attributes: attrMap(attrsByProperty.get(x.id) ?? []),
+      rooms: outRooms,
+      services: outServices,
+      measurements: outMeasurements,
+      links: outLinks,
+      media: outMedia,
+      // Data provisória: a publicação troca pela data da última mudança visível.
+      updatedAt: day(now),
+    };
+    if (x.summary) doc.summary = x.summary;
+    if (x.editorialNote) doc.editorialNote = x.editorialNote;
+    if (x.sponsored) doc.sponsored = true;
+    docs.set(x.id, doc);
+  }
+
+  return { properties: internal, docs, regions: outRegions, places: outPlaces };
+}
+
+/** Propostas abertas que seguram a publicação (ADR-0019, ADR-0029): ids das hospedagens envolvidas. */
+export async function openProposals(tx: Tx, destinationId: string): Promise<{ pendingMerge: Set<string>; locationConflict: Set<string> }> {
+  const rows = await tx
+    .select({ kind: schema.proposal.kind, propertyId: schema.proposal.propertyId, payload: schema.proposal.payload })
+    .from(schema.proposal)
+    .where(and(eq(schema.proposal.destinationId, destinationId), eq(schema.proposal.status, "open"), inArray(schema.proposal.kind, ["merge", "location_conflict"])));
+  const pendingMerge = new Set<string>();
+  const locationConflict = new Set<string>();
+  for (const r of rows) {
+    if (r.kind === "merge") {
+      const pl = r.payload as { a?: { propertyId?: string }; b?: { propertyId?: string } };
+      for (const id of [pl.a?.propertyId, pl.b?.propertyId, r.propertyId]) if (id) pendingMerge.add(id);
+    } else if (r.propertyId) locationConflict.add(r.propertyId);
+  }
+  return { pendingMerge, locationConflict };
+}
+
+/** Hospedagens com fato vigente da curadoria: o slug delas é o nome do arquivo e não muda sozinho. */
+export async function curatedProperties(tx: Tx, destinationId: string): Promise<Set<string>> {
+  const rows = await tx
+    .selectDistinct({ id: schema.claim.subjectId })
+    .from(schema.claim)
+    .innerJoin(schema.source, eq(schema.source.id, schema.claim.sourceId))
+    .innerJoin(schema.property, eq(schema.property.id, schema.claim.subjectId))
+    .where(
+      and(
+        eq(schema.source.key, "curadoria"),
+        eq(schema.claim.subjectType, "property"),
+        isNull(schema.claim.validTo),
+        eq(schema.property.destinationId, destinationId),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}

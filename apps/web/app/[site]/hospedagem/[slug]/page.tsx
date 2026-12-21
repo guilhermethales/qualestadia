@@ -20,8 +20,8 @@ import {
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { ChannelButtons } from "@/components/property";
-import { getBundle, getProperty, publishedGuides } from "@/lib/data";
-import { formatDate } from "@/lib/format";
+import { getBundle, getProperty, publishedGuides, type Bundle } from "@/lib/data";
+import { formatDate, KIND_LABEL, plural } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
 export async function generateStaticParams() {
@@ -35,11 +35,11 @@ export async function generateStaticParams() {
 export async function generateMetadata(props: PageProps<"/[site]/hospedagem/[slug]">): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { slug } = await props.params;
-  const p = await getProperty(site.destination, slug);
+  const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getBundle(site.destination)]);
   if (!p) return {};
   return {
     title: p.name,
-    description: p.summary.slice(0, 160),
+    description: (p.summary ?? fallbackDescription(p, bundle)).slice(0, 160),
     alternates: { canonical: `/hospedagem/${slug}` },
     // Sem link válido agora: a ficha fica no ar, mas fora do índice até o link voltar (ADR-0020).
     ...(isBookable(p) ? {} : { robots: { index: false, follow: true } }),
@@ -105,7 +105,7 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
 
       <div className="grid gap-8 md:grid-cols-[1fr_320px]">
         <div className="space-y-8">
-          <p className="text-lg">{p.summary}</p>
+          {p.summary && <p className="text-lg">{p.summary}</p>}
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
               <h2 className="font-semibold">Nossa opinião</h2>
@@ -164,7 +164,9 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
               {p.rooms.map((r) => (
                 <li key={r.slug} className="rounded-xl border border-line bg-paper p-4">
                   <p className="font-semibold">{r.name}</p>
-                  <p className="text-sm text-muted">{r.capacityAdults} adultos{r.beds ? ` · ${r.beds}` : ""}</p>
+                  {(r.capacityAdults || r.beds) && (
+                    <p className="text-sm text-muted">{[r.capacityAdults ? plural(r.capacityAdults, "adulto", "adultos") : undefined, r.beds].filter(Boolean).join(" · ")}</p>
+                  )}
                   {r.access && <p className="text-sm text-muted">Acesso: {r.access}</p>}
                   <ul className="mt-2 text-sm">
                     {Object.entries(r.attributes).map(([k, v]) => (
@@ -206,24 +208,43 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
       </div>
 
       <Track event="property_viewed" props={{ page_type: "property", page_slug: p.slug, property_id: p.id }} />
-      <JsonLd data={lodgingJsonLd(p, absoluteUrl(site, `/hospedagem/${p.slug}`), defs)} />
+      <JsonLd data={lodgingJsonLd(p, bundle, (path) => absoluteUrl(site, path), defs)} />
     </article>
   );
 }
 
-/** LodgingBusiness só com atributos "sim" verificados; sem AggregateRating e sem Offer (ADR-0020/0027). */
-function lodgingJsonLd(p: Property, url: string, defs: Map<string, AttributeDefinition>) {
+/** Descrição da ficha sem texto editorial: só o que os dados dizem (tipo, região e destino). */
+function fallbackDescription(p: Property, bundle: Bundle): string {
+  const region = bundle.regions.find((r) => r.slug === p.region);
+  const where = region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
+  return `${KIND_LABEL[p.kind]} em ${where}: localização, estrutura, quartos e onde reservar.`;
+}
+
+/**
+ * LodgingBusiness (§5.3): o mesmo nome e endereço da página; `amenityFeature` só para atributos
+ * "sim" com evidência; sem AggregateRating e sem Offer (ADR-0020/0027).
+ */
+function lodgingJsonLd(p: Property, bundle: Bundle, abs: (path: string) => string, defs: Map<string, AttributeDefinition>) {
+  const towns = bundle.config.municipalities;
+  const ufs = [...new Set(towns.map((m) => m.uf))];
   return {
     "@context": "https://schema.org",
     "@type": "LodgingBusiness",
     name: p.name,
-    url,
-    description: p.summary,
+    url: abs(`/hospedagem/${p.slug}`),
+    ...(p.summary ? { description: p.summary } : {}),
+    address: {
+      "@type": "PostalAddress",
+      // Destino com mais de um município: a hospedagem não guarda o seu, então fica só a UF.
+      ...(towns.length === 1 ? { addressLocality: towns[0]!.name } : {}),
+      ...(ufs.length === 1 ? { addressRegion: ufs[0] } : {}),
+      addressCountry: "BR",
+    },
     // Coordenada aproximada (só Airbnb) não vai para o JSON-LD (ADR-0019).
     ...(hasExactLocation(p) ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } } : {}),
-    image: p.media.map((m) => m.src),
+    ...(p.media.length ? { image: p.media.map((m) => (m.src.startsWith("/") ? abs(m.src) : m.src)) } : {}),
     amenityFeature: Object.entries(p.attributes)
-      .filter(([, v]) => v.state === "yes")
+      .filter(([, v]) => v.state === "yes" && v.evidence)
       .map(([k]) => ({ "@type": "LocationFeatureSpecification", name: defs.get(k)?.label ?? k, value: true })),
   };
 }

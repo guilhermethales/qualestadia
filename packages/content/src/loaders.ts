@@ -18,6 +18,13 @@ import {
 } from "./schemas";
 import { curationFileSchema, toCurationRecord, type CurationRecord } from "./curation";
 import { amenityMapFileSchema, toAmenityMap, type AmenityMap } from "./amenities";
+import {
+  geographyFileSchema,
+  regionAreasFileSchema,
+  toGeography,
+  type DestinationGeography,
+  type RegionAreasFile,
+} from "./geography";
 
 /** Raiz do monorepo: QE_REPO_ROOT ou o primeiro diretório acima que tenha pnpm-workspace.yaml. */
 export function repoRoot(): string {
@@ -97,6 +104,28 @@ export function loadDestinationConfig(slug: string): DestinationConfig {
     const r = destinationFileSchema.safeParse(readYaml(file));
     if (!r.success) fail(file, r.error);
     return toDestinationConfig(r.data);
+  });
+}
+
+/**
+ * Geografia do destino (`geografia.yaml` + `regioes.geojson`), ou `null` se o destino ainda não tem
+ * `geografia.yaml` (só dados fictícios).
+ */
+export function loadDestinationGeography(slug: string): DestinationGeography | null {
+  return cached(`geo:${slug}`, () => {
+    const dir = path.join(repoRoot(), "data/destinos", slug);
+    const file = path.join(dir, "geografia.yaml");
+    if (!existsSync(file)) return null;
+    const r = geographyFileSchema.safeParse(readYaml(file));
+    if (!r.success) fail(file, r.error);
+    const areasFile = path.join(dir, "regioes.geojson");
+    let areas: RegionAreasFile | null = null;
+    if (existsSync(areasFile)) {
+      const a = regionAreasFileSchema.safeParse(JSON.parse(readFileSync(areasFile, "utf8")));
+      if (!a.success) fail(areasFile, a.error);
+      areas = a.data;
+    }
+    return toGeography(slug, r.data, areas);
   });
 }
 

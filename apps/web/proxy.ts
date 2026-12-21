@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getCatalogReader, type CatalogRouting } from "@qe/catalog";
 import { getSite, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
 
 /**
@@ -7,6 +8,9 @@ import { getSite, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
  *   dispensa a senha (o túnel do ngrok não).
  * - Previews da Vercel (*.vercel.app) não têm host próprio por guia: use ?__site=<slug> (fica em cookie).
  * - Combinações de filtro (?f= / ?ate=) recebem noindex,follow (ADR-0020).
+ * - Fichas (§5.2): slug antigo → 301 para o atual; hospedagem encerrada → 410 (rota `/encerrada/`).
+ *   Os dois vêm da versão no ar (`pub.redirect`, `pub.closed_property`).
+ * - `/api/revalidate` dispensa a senha do staging: tem o próprio segredo (Bearer).
  */
 
 const SITE_COOKIE = "qe_site";
@@ -42,11 +46,37 @@ function checkPassword(req: NextRequest, e: QeEnv): boolean {
   return pass === password;
 }
 
-export function proxy(req: NextRequest) {
+/**
+ * Redirects e encerradas da versão no ar, por destino, guardados por 1 min em cada instância. O
+ * proxy não usa o cache do Next (`use cache` não vale aqui); depois de uma publicação ou de um
+ * desfazer, cada instância passa a ver a versão nova em até 1 min. Erro na leitura não derruba o
+ * site: a ficha segue o caminho normal (200 ou 404).
+ */
+const ROUTING_TTL_MS = 60_000;
+const routingCache = new Map<string, { at: number; value: Promise<CatalogRouting | null> }>();
+
+function routingFor(destination: string): Promise<CatalogRouting | null> {
+  const now = Date.now();
+  const hit = routingCache.get(destination);
+  if (hit && now - hit.at < ROUTING_TTL_MS) return hit.value;
+  const value = Promise.resolve()
+    .then(() => getCatalogReader().routing(destination))
+    .catch((err: unknown) => {
+      console.error(JSON.stringify({ msg: "routing lookup failed", destination, error: String(err) }));
+      routingCache.delete(destination);
+      return null;
+    });
+  routingCache.set(destination, { at: now, value });
+  return value;
+}
+
+const PROPERTY_PATH = /^\/hospedagem\/([a-z0-9-]+)\/?$/;
+
+export async function proxy(req: NextRequest) {
   const e = env();
   const url = req.nextUrl;
 
-  if (e !== "production" && !checkPassword(req, e)) return unauthorized();
+  if (e !== "production" && url.pathname !== "/api/revalidate" && !checkPassword(req, e)) return unauthorized();
 
   // Override de site para previews e desenvolvimento.
   const override = url.searchParams.get("__site");
@@ -65,6 +95,19 @@ export function proxy(req: NextRequest) {
 
   const rewritten = url.clone();
   rewritten.pathname = `/${site.slug}${url.pathname === "/" ? "" : url.pathname}`;
+
+  const propertySlug = site.kind === "guide" ? PROPERTY_PATH.exec(url.pathname)?.[1] : undefined;
+  if (site.kind === "guide" && propertySlug) {
+    const routing = await routingFor(site.destination);
+    const to = routing?.redirects[`/hospedagem/${propertySlug}`];
+    if (to) {
+      const target = url.clone();
+      target.pathname = to;
+      return NextResponse.redirect(target, 301);
+    }
+    if (routing?.closed.includes(propertySlug)) rewritten.pathname = `/${site.slug}/encerrada/${propertySlug}`;
+  }
+
   const res = NextResponse.rewrite(rewritten);
 
   const isFilterCombo =
