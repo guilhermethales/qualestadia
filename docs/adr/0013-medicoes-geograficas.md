@@ -18,7 +18,7 @@ Regras (detalhe em `arquitetura.md §3.8–3.9`):
 4. **Sem raio fixo.** Âncoras são medidas para todas as hospedagens; raio de pré-filtro, quando houver, vem do critério.
 5. **Só com localização exata.** Mede hospedagens `entrance`, `rooftop` ou `listing` (ADR-0019). Em `approx` (só no Airbnb) não há medição, nem manual: o tempo a pé aparece "a confirmar". A medição começa quando a precisão melhora.
 6. **Bordas.** Sem medição = sem linha (estado só `yes` ou `not_applicable`). Duração 0 é válida e aparece como "1 min a pé". Empate: duração, distância, `slug`. Rota mais curta que a linha reta menos 30 m é descartada e registrada.
-7. **Duração e ladeira são nossas.** A duração é a distância da rota a 4,5 km/h, a velocidade que o site informa; a do ORS não é usada. A inclinação máxima é medida em trechos de pelo menos 50 m do perfil de elevação da rota, porque o modelo de terreno é grosseiro para trechos menores.
+7. **Duração e ladeira são nossas.** A duração é a distância da rota a 4,5 km/h, a velocidade que o site informa; a do ORS não é usada. A inclinação máxima é medida em trechos de pelo menos 100 m do perfil de elevação da rota, porque o modelo de terreno é grosseiro para trechos menores.
 
 ## Alternativas consideradas
 Google Routes; calcular na leitura; KNN fixo de 5 (pode errar em Paraty, com rio e morro entre a hospedagem e a praia); manter a medição antiga quando a coordenada muda (mostraria tempo errado); manual com revisão a cada 12 meses (rotina manual).

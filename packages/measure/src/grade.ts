@@ -3,9 +3,11 @@ import { distanceM } from "@qe/domain";
 /**
  * Trecho mínimo, em metros na horizontal, sobre o qual a inclinação é medida. A elevação do
  * roteador vem de um modelo de terreno com células de dezenas de metros: entre dois pontos muito
- * próximos o desnível é ruído, e a "inclinação máxima" seria o maior erro do modelo.
+ * próximos o desnível é ruído, e a "inclinação máxima" seria o maior erro do modelo. Com 50 m,
+ * 58 de 126 hospedagens de Tiradentes saíram "ladeira forte" até o Largo, com valores que se
+ * repetiam em muitas rotas; 100 m é mais ou menos o tamanho de uma célula do modelo.
  */
-export const GRADE_WINDOW_M = 50;
+export const GRADE_WINDOW_M = 100;
 
 /** Rota mais curta que isso (hospedagem no próprio ponto) não tem inclinação: conta como plana. */
 const MIN_ROUTE_M = 10;
