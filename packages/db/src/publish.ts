@@ -1,7 +1,7 @@
 import { and, desc, eq, notInArray } from "drizzle-orm";
 import { alias, type PgDatabase, type PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { propertySchema } from "@qe/content";
-import type { Place, Property, Region } from "@qe/domain";
+import { channelUrlProblem, type Place, type Property, type Region } from "@qe/domain";
 import * as schema from "./schema";
 import type { PublicationReason } from "./schema/vocab";
 
@@ -47,6 +47,10 @@ function check(input: PublicationInput) {
     if (!r.success) problems.push(`${p.slug ?? "?"}: ${r.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
     if (p.status !== "published") problems.push(`${p.slug}: status ${p.status} não é publicável`);
     if (p.isDemo !== input.isDemo) problems.push(`${p.slug}: isDemo ${p.isDemo} numa versão com isDemo ${input.isDemo}`);
+    for (const l of p.links ?? []) {
+      const bad = channelUrlProblem(l.channel, l.url, { demo: input.isDemo });
+      if (bad) problems.push(`${p.slug}: link ${l.id}: ${bad}`);
+    }
   }
   if (problems.length) throw new PublicationError(`publicação de ${input.destination} recusada:\n- ${problems.join("\n- ")}`);
 }

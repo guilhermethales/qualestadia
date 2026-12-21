@@ -60,7 +60,7 @@ const media = z
     alt: z.string().min(1),
     width: z.number().int().positive(),
     height: z.number().int().positive(),
-    license: z.enum(["demo", "owner_granted", "own", "licensed_ota", "cc"]),
+    license: z.enum(["demo", "owner_granted", "own", "licensed_ota", "ota_listing", "cc"]),
     credit: z.string().optional(),
     roomType: slug.optional(),
   })

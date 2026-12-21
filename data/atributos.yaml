@@ -39,6 +39,8 @@ atributos:
       - { valor: rua_facil, rotulo: "Fácil estacionar na rua" }
       - { valor: rua_dificil, rotulo: "Difícil estacionar nas proximidades" }
       - { valor: pago_proximo, rotulo: "Estacionamento pago a até 200 m" }
+      # Booking e Airbnb dizem só "na rua" ou "nas proximidades"; a curadoria detalha (rua_facil, pago_proximo…).
+      - { valor: rua_ou_proximidades, rotulo: "Na rua ou nas proximidades" }
   - { chave: rua_sem_carros, escopo: location, tipo: boolean, rotulo: "Rua sem carros" }
   - { chave: acesso_so_por_barco, escopo: location, tipo: boolean, rotulo: "Acesso só por barco" }
   - { chave: acesso_praia_isolada, escopo: location, tipo: boolean, rotulo: "Acesso a praia isolada" }

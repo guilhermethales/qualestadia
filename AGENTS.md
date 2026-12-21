@@ -11,6 +11,10 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. | Guilherme |
 | `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. | Guilherme |
 | `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. | Guilherme |
+| `packages/curation` | `curation.sync`: curadoria (YAML) → afirmações por SHA → hospedagens resolvidas; catálogo de atributos e `collection_def`. O backend chama a mesma função. | Guilherme |
+| `packages/sources` | Contrato de fontes (§4.3) e os adaptadores do ADR-0016: coleta Booking/Airbnb, Cadastur, Overture e site oficial. Cada um devolve um lote normalizado; política de uso por fonte em `policies.ts` (ADR-0018). | Guilherme |
+| `packages/ingest` | Importador: lote → `import_run`, bruto (`raw.record`), `external_ref`, afirmações por revisão, portões de lote, casamento com desfazer (ADR-0029) e resolução. O backend chama as mesmas funções. | Guilherme |
+| `packages/media` | `media.ingest` (ADR-0009): fotos dos anúncios vinculados → conferência, deduplicação (sha256 e dHash), R2 e `media_asset` com origem e crédito. | Guilherme |
 | `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`. Suíte de equivalência JSON × banco. | Guilherme |
 | `sites/` | Um registro por site: domínio, tema, navegação. | os dois |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
@@ -18,7 +22,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `templates/` | Modelos para copiar ao criar página/destino. O `pnpm validate` confere cada um contra o schema. | — |
 | `docs/` | `arquitetura.md`, `adr/` (decisões) e `research/` (pesquisas de fontes e relatórios dos pilotos). | os dois |
 | `tools/cli` | `pnpm qe`: `validate` (roda na CI), `demo:generate` e `demo:load`. | Guilherme |
-| `tools/source-pilot` | Piloto das fontes: coleta as cinco fontes de um destino em `tools/source-pilot/.data/` (fora do git) e gera o relatório em `docs/research/`. Quando `packages/sources` existir, os coletores vão para lá. | Guilherme |
+| `tools/source-pilot` | Piloto das fontes: roda os adaptadores de `packages/sources` para um destino, grava em `tools/source-pilot/.data/` (fora do git) e gera o relatório em `docs/research/`. | Guilherme |
 
 ## Regras que não se negociam
 
@@ -33,6 +37,9 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 ## Como fazer as tarefas comuns
 
 - **Nova seleção editorial:** copie `templates/selecao.mdx` para `content/<site>/selecoes/<slug>.mdx`. Os critérios usam o formato de `packages/content/src/schemas.ts` (`parseCriteria`). Rode `pnpm validate`: ele confere atributos, lugares e o mínimo de resultados.
+- **Fato curado (hospedagem real):** copie `templates/curadoria.yaml` para `data/curadoria/<destino>/<hospedagem>.yaml` e leia `data/curadoria/AGENTS.md`. Todo fato cita evidência; para voltar a "a confirmar", apague o fato. Rode `pnpm validate`.
+- **Comodidade de anúncio → atributo:** `data/fontes/comodidades.yaml` (expressão regular → atributo da hospedagem ou do entorno). Comodidade listada vira `yes`; ausente não vira nada. Rode `pnpm validate`.
+- **Importar uma fonte:** `DATABASE_URL=… pnpm qe import <fonte> <destino>`. Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido; confira o motivo e rode `pnpm qe import:promote <run>`. Junção errada: `pnpm qe import:undo-merge <id>` (o par não volta a juntar sozinho).
 - **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`.
 - **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
 - **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
@@ -51,6 +58,10 @@ pnpm --filter @qe/db db:generate  # nova migração a partir do schema (nunca ed
 pnpm --filter @qe/db db:up        # Postgres + PostGIS local em Docker (porta 5433)
 pnpm qe demo:load [destino]       # publica o JSON fictício no banco de DATABASE_URL (só local); sem destino, todos
 CATALOG_SOURCE=db DATABASE_URL=… pnpm validate  # confere o conteúdo contra a versão no ar do banco
+DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run]  # curadoria DO COMMIT → banco (qe_worker); recusa commit antigo
+DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
+DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
+DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--dry-run]       # fotos dos anúncios → R2 (qe_worker)
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.

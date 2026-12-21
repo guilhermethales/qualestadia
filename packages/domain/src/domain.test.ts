@@ -15,6 +15,7 @@ import {
   isLinkCurrent,
   isNotApplicable,
   isOutboundAllowed,
+  channelUrlProblem,
   orderedChannels,
   roomChannels,
   parseFilterParams,
@@ -359,5 +360,24 @@ describe("hospedagem sem link válido (ADR-0020)", () => {
     expect(isBookable(mk({ links: [link("ok", { roomType: "luxo" })] }))).toBe(true);
     expect(isBookable(mk({ links: [link("expired"), link("broken")] }))).toBe(false);
     expect(isBookable(mk({ links: [] }))).toBe(false);
+  });
+});
+
+describe("domínio da URL por canal (ADR-0028)", () => {
+  it("Booking e Airbnb só nos seus domínios, com https", () => {
+    expect(channelUrlProblem("booking", "https://www.booking.com/hotel/br/x.html")).toBeNull();
+    expect(channelUrlProblem("airbnb", "https://www.airbnb.com.br/rooms/1")).toBeNull();
+    expect(channelUrlProblem("booking", "https://booking.com.evil.net/x")).toMatch(/não é domínio/);
+    expect(channelUrlProblem("booking", "https://evilbooking.com/x")).toMatch(/não é domínio/);
+    expect(channelUrlProblem("airbnb", "http://www.airbnb.com/rooms/1")).toMatch(/https/);
+    expect(channelUrlProblem("official_site", "https://pousada.com.br/reservas")).toBeNull();
+  });
+
+  it("example.com só vale para dados fictícios, também na saída", () => {
+    expect(channelUrlProblem("booking", "https://example.com/demo/booking/x")).toMatch(/não é domínio/);
+    expect(channelUrlProblem("booking", "https://example.com/demo/booking/x", { demo: true })).toBeNull();
+    const link = { id: "x", channel: "booking" as const, url: "https://example.com/demo/booking/x", verifiedAt: "2026-12-18", status: "ok" as const };
+    expect(isOutboundAllowed(link)).toBe(false);
+    expect(isOutboundAllowed(link, true)).toBe(true);
   });
 });

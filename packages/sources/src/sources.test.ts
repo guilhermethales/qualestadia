@@ -1,0 +1,166 @@
+/** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
+import { describe, expect, it } from "vitest";
+import { airbnbPhotos, airbnbRecord, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
+import { bookingPhotos, bookingRecord, bookingSlugOf, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { readSite, siteGone, siteRecord } from "./adapters/site";
+import { quarterOf } from "./adapters/cadastur";
+import { contentHash, isFresh, kindFrom, tidyName } from "./common";
+import { POLICIES, allowsField } from "./policies";
+
+const asOf = new Date("2026-12-21T10:00:00Z");
+
+describe("normalização", () => {
+  it("tipo pelo rótulo da fonte; sem correspondência não informa", () => {
+    expect(kindFrom("Pousada")).toBe("pousada");
+    expect(kindFrom("bed_and_breakfast".replace(/_/g, " "))).toBe("pousada");
+    expect(kindFrom("Chalé")).toBe("chale");
+    expect(kindFrom("Casa de temporada")).toBe("casa");
+    expect(kindFrom("Albergue")).toBe("hostel");
+    expect(kindFrom("Barco")).toBeUndefined();
+  });
+  it("nome em caixa alta vira caixa mista; caixa mista fica", () => {
+    expect(tidyName("POUSADA DO LARGO")).toBe("Pousada do Largo");
+    expect(tidyName("Pousada do LARGO")).toBe("Pousada do LARGO");
+  });
+  it("leitura vale por 14 dias", () => {
+    expect(isFresh("2026-12-07", asOf)).toBe(true);
+    expect(isFresh("2026-12-06", asOf)).toBe(false);
+    expect(isFresh(undefined, asOf)).toBe(false);
+  });
+  it("ler de novo sem mudança dá o mesmo hash", () => {
+    const f = { name: "X", listing: { verifiedAt: "2026-12-01" } };
+    expect(contentHash(f)).toBe(contentHash({ ...f, listing: { verifiedAt: "2026-12-20" } }));
+    expect(contentHash(f)).not.toBe(contentHash({ ...f, name: "Y" }));
+  });
+  it("competência do Cadastur ordena por ano e trimestre", () => {
+    expect(quarterOf("Terceiro Trimestre 2026")).toBeGreaterThan(quarterOf("Quarto Trimestre 2025"));
+  });
+});
+
+describe("Booking", () => {
+  const detail: HotelDetail = { fetchedAt: "2026-12-19", name: "Pousada do Largo", lat: -21.11, lng: -44.17, kind: "Pousada", photoCount: 40, parkingText: "Estacionamento privativo no local", facilities: ["Jardim"] };
+  it("estacionamento: vaga pública na porta não é da hospedagem", () => {
+    expect(bookingParking("Estacionamento público disponível no local")).toBe("street_or_nearby");
+    expect(bookingParking("Estacionamento privativo gratuito no local")).toBe("on_site");
+    expect(bookingParking("Não há estacionamento disponível")).toBe("none");
+    expect(bookingParking(undefined)).toBeUndefined();
+  });
+  it("detalhe recente vira registro completo, com pino exato", () => {
+    const r = bookingRecord("pousada-do-largo", detail, { landings: ["city"], inArea: true }, asOf);
+    expect(r.partial).toBe(false);
+    expect(r.fields).toMatchObject({ name: "Pousada do Largo", kind: "pousada", parking: "on_site", location: { precision: "exact" }, listing: { verifiedAt: "2026-12-19" } });
+    expect(r.url).toBe("https://www.booking.com/hotel/br/pousada-do-largo.html");
+  });
+  it("detalhe vencido ou ausente vira registro parcial", () => {
+    expect(bookingRecord("x", { ...detail, fetchedAt: "2026-11-01" }, { landings: [], inArea: true }, asOf).partial).toBe(true);
+    const none = bookingRecord("x", undefined, { landings: [], inArea: null }, asOf);
+    expect(none.partial).toBe(true);
+    expect(none.fields).toEqual({});
+  });
+  it("fotos: lista da galeria (hotelPhotos), com texto alternativo e sem a assinatura na origem", () => {
+    const photo = (id: string, alt?: string) =>
+      `{\nid: '${id}',\nthumb_url: 'https://cf.bstatic.com/xdata/images/hotel/max200/${id}.jpg?k=s${id}&o=',\n` +
+      (alt !== undefined ? `alt: ${JSON.stringify(alt)}\n` : "") +
+      `,highres_url: 'https://cf.bstatic.com/xdata/images/hotel/max1280x900/${id}.jpg?k=s${id}&o='\n,associated_rooms: [\n'99'\n]\n,grid: {\nphoto_width: 960,\n}\n}`;
+    const html = `<script>var x = {\nhotelPhotos: [\n${[photo("1", "Uma \u00e1rea de estar em Pousada X"), photo("2"), photo("1", "repetida")].join("\n,\n")}\n],\nb_other: '/x'\n}</script>`;
+    expect(bookingPhotos(html)).toEqual([
+      { url: "https://cf.bstatic.com/xdata/images/hotel/max1280x900/1.jpg", downloadUrl: "https://cf.bstatic.com/xdata/images/hotel/max1280x900/1.jpg?k=s1&o=", caption: "Uma área de estar em Pousada X" },
+      { url: "https://cf.bstatic.com/xdata/images/hotel/max1280x900/2.jpg", downloadUrl: "https://cf.bstatic.com/xdata/images/hotel/max1280x900/2.jpg?k=s2&o=", caption: undefined },
+    ]);
+    expect(() => bookingPhotos("<html>bloqueado</html>")).toThrow(/hotelPhotos missing/);
+  });
+  it("identidade da página: só a URL do próprio hotel vale (redirecionamento para outro hotel não)", () => {
+    expect(bookingSlugOf("https://www.booking.com/hotel/br/pousada-do-largo.pt-br.html?aid=1")).toBe("pousada-do-largo");
+    expect(bookingSlugOf("https://www.booking.com/hotel/br/pousada-do-largo.html")).toBe("pousada-do-largo");
+    expect(bookingSlugOf("https://www.booking.com/hotel/br/outro-hotel.pt-br.html")).toBe("outro-hotel");
+    expect(bookingSlugOf("https://www.booking.com/city/br/tiradentes.pt-br.html")).toBeUndefined();
+  });
+});
+
+describe("Airbnb", () => {
+  const b64 = (s: string) => Buffer.from(s).toString("base64");
+  const page = (id: string, node: object | null) =>
+    `<html><script id="data-deferred-state-0" type="application/json">${JSON.stringify({ niobeClientData: [[0, { data: { node } }]] })}</script></html>`;
+  const node = (id: string) => ({
+    id: b64(`StayListing:${id}`),
+    spaceType: "PRIVATE_ROOM",
+    propertyType: "ROOM",
+    personCapacity: 2,
+    pdpPresentation: {
+      amenities: { seeAllAmenitiesGroups: [{ amenities: [{ title: "Estacionamento gratuito na propriedade", available: true }, { title: "Piscina", available: false }] }] },
+      mediaTour: { stops: [{ items: [1, 2, 3] }, { items: [4] }] },
+      hostInfo: { passportData: { name: "Ana", userId: "h9" } },
+      sharingConfig: { propertyType: "Quarto em pousada" },
+      location: { isExactLocation: false },
+    },
+  });
+  it("lê comodidades, anfitrião, fotos e tipo do JSON embutido", () => {
+    const d = parseListingDetail("123", page("123", node("123")));
+    expect(d).toMatchObject({ available: ["Estacionamento gratuito na propriedade"], notOffered: ["Piscina"], photoCount: 4, host: { id: "h9" }, capacity: 2 });
+  });
+  it("página de outro anúncio ou sem dados nunca conta como leitura", () => {
+    expect(() => parseListingDetail("123", page("456", node("456")))).toThrow(/belongs to listing 456/);
+    expect(() => parseListingDetail("123", page("123", null))).toThrow(/without listing data/);
+  });
+  it("estacionamento: 'não oferecido' explícito vira none, não no", () => {
+    expect(airbnbParking(["Estacionamento incluído na rua"], [])).toBe("street_or_nearby");
+    expect(airbnbParking([], ["Estacionamento gratuito na propriedade"])).toBe("none");
+  });
+  it("anúncio por quarto: coordenada aproximada e anfitrião", () => {
+    const d: ListingDetail = { ...parseListingDetail("123", page("123", node("123"))), fetchedAt: "2026-12-20" };
+    const r = airbnbRecord({ id: "123", name: "Pousada X, Quarto 2", title: "Quarto em Tiradentes", lat: -21.1, lng: -44.1 }, d, true, asOf);
+    expect(r.partial).toBe(false);
+    expect(r.fields.location).toMatchObject({ precision: "approx" });
+    expect(r.fields.listing).toMatchObject({ roomListing: true, hostId: "h9", verifiedAt: "2026-12-20" });
+  });
+  it("fotos: ordem do tour, cômodo e legenda; baixa a versão de 1440 px", () => {
+    const img = (uri: string, extra: object = {}) => ({ image: { uri, altText: null, caption: null, ...extra } });
+    const n = {
+      ...node("123"),
+      pdpPresentation: {
+        ...node("123").pdpPresentation,
+        mediaTour: {
+          stops: [
+            { name: "Sala de estar", items: [img("https://a0.muscache.com/im/pictures/1.jpg"), img("https://a0.muscache.com/im/pictures/2.jpg", { caption: "Vista da varanda" })] },
+            { name: "", items: [img("https://a0.muscache.com/im/pictures/1.jpg"), img("https://a0.muscache.com/im/pictures/3.jpg?x=1"), { video: {} }] },
+          ],
+        },
+      },
+    };
+    expect(airbnbPhotos("123", page("123", n))).toEqual([
+      { url: "https://a0.muscache.com/im/pictures/1.jpg", downloadUrl: "https://a0.muscache.com/im/pictures/1.jpg?im_w=1440", caption: undefined, area: "Sala de estar" },
+      { url: "https://a0.muscache.com/im/pictures/2.jpg", downloadUrl: "https://a0.muscache.com/im/pictures/2.jpg?im_w=1440", caption: "Vista da varanda", area: "Sala de estar" },
+      { url: "https://a0.muscache.com/im/pictures/3.jpg", downloadUrl: "https://a0.muscache.com/im/pictures/3.jpg?im_w=1440", caption: undefined, area: undefined },
+    ]);
+    expect(() => airbnbPhotos("123", page("456", node("456")))).toThrow(/belongs to listing 456/);
+  });
+});
+
+describe("site oficial", () => {
+  it("site que não existe mais é resultado, não falha da coleta", () => {
+    expect(siteGone({ errorCode: "ENOTFOUND" })).toBe(true);
+    expect(siteGone({ status: 404 })).toBe(true);
+    expect(siteGone({ status: 410 })).toBe(true);
+    expect(siteGone({ error: "Request cannot be constructed from a URL that includes credentials: https://a:b@x" })).toBe(true);
+    expect(siteGone({ status: 503 })).toBe(false);
+    expect(siteGone({ status: 403 })).toBe(false);
+    expect(siteGone({ errorCode: "UND_ERR_CONNECT_TIMEOUT" })).toBe(false);
+    expect(siteGone({ errorCode: "ECONNREFUSED" })).toBe(false);
+  });
+
+  it("lê JSON-LD e links para anúncios; o registro não carrega nome emprestado", () => {
+    const html = `<script type="application/ld+json">{"@type":"Hotel"}</script><a href="https://www.booking.com/hotel/br/pousada-x.pt-br.html">B</a><a href="https://www.airbnb.com.br/rooms/987">A</a>`;
+    const p = readSite(html);
+    expect(p).toMatchObject({ hasLodgingJsonLd: true, bookingLinks: ["pousada-x"], airbnbLinks: ["987"] });
+    const r = siteRecord("x.com.br", ["Pousada X"], { url: "https://x.com.br", ok: true, ...p }, asOf.toISOString());
+    expect(r.fields).toEqual({ website: "x.com.br", linksTo: ["booking_coleta:pousada-x", "airbnb_coleta:987"] });
+  });
+});
+
+describe("política (ADR-0018)", () => {
+  it("site oficial só sugere; coleta publica fatos", () => {
+    expect(allowsField(POLICIES.site_oficial, "attr:piscina")).toBe(false);
+    expect(allowsField(POLICIES.booking_coleta, "attr:piscina")).toBe(true);
+    expect(POLICIES.booking_coleta.decisionAdr).toBe("ADR-0017");
+  });
+});

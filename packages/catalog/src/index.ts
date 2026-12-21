@@ -12,7 +12,8 @@ import {
   type SortSpec,
   isBookable,
 } from "@qe/domain";
-import { createDb } from "@qe/db";
+import { createDb, type AnyDatabase } from "@qe/db";
+import { DbClickRecorder, type ClickRecorder } from "./clicks";
 import { loadDemoProperties } from "./demo";
 import { DbCatalogReader } from "./db";
 import { isProductionEnv } from "./env";
@@ -96,6 +97,16 @@ export function assertSourceAllowed(source: CatalogSource = catalogSource()) {
 }
 
 let reader: CatalogReader | undefined;
+let database: AnyDatabase | undefined;
+
+/** Conexão do processo no modo `db` (usuário `qe_web`), compartilhada pelo leitor e pelo gravador de cliques. */
+function processDb(): AnyDatabase {
+  if (database) return database;
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("CATALOG_SOURCE=db exige DATABASE_URL (usuário qe_web).");
+  database = createDb(url, { max: 3 }).db;
+  return database;
+}
 
 /**
  * Leitor do processo, escolhido por `CATALOG_SOURCE`. No modo `db`, conecta com `DATABASE_URL`,
@@ -106,12 +117,19 @@ export function getCatalogReader(): CatalogReader {
   if (reader) return reader;
   const source = catalogSource();
   assertSourceAllowed(source);
-  if (source === "db") {
-    const url = process.env.DATABASE_URL;
-    if (!url) throw new Error("CATALOG_SOURCE=db exige DATABASE_URL (usuário qe_web).");
-    reader = new DbCatalogReader(createDb(url, { max: 3 }).db);
-  } else reader = new JsonCatalogReader();
+  reader = source === "db" ? new DbCatalogReader(processDb()) : new JsonCatalogReader();
   return reader;
 }
 
+/**
+ * Gravador de cliques de saída: no modo `db`, `outbound_click` no mesmo banco do leitor. No modo
+ * `json` não há banco, e o `/ir/` só registra no log (`null`).
+ */
+export function getClickRecorder(): ClickRecorder | null {
+  const source = catalogSource();
+  assertSourceAllowed(source);
+  return source === "db" ? new DbClickRecorder(processDb()) : null;
+}
+
+export { DbClickRecorder, type ClickRecorder, type OutboundClick } from "./clicks";
 export { DbCatalogReader, DemoInProductionError, type DbCatalogReaderOptions } from "./db";

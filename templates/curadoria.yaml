@@ -1,0 +1,26 @@
+# Modelo de arquivo de CURADORIA: data/curadoria/<destino>/<hospedagem>.yaml (ADR-0011, docs/arquitetura.md §4.2).
+# O nome do arquivo é o slug da hospedagem. Todo fato cita uma ou mais evidências declaradas em `evidencias`.
+# Estados: yes | no | not_applicable. Para voltar a "a confirmar", apague o fato (ausência nunca vira "não").
+hospedagem: pousada-exemplo-das-forras
+identidade:
+  nome: Pousada Exemplo das Forras
+  tipo: pousada                     # pousada | hotel | chale | hostel | casa
+  evidencia: ev-visita-2026-12
+  coordenada: { lat: -21.1105, lng: -44.1770, precisao: entrance, evidencia: ev-visita-2026-12 }   # entrance (portão) | rooftop
+resumo: Casarão de dois andares a uma quadra do Largo das Forras, com café servido no quintal.   # texto editorial, sem superlativos
+atributos:
+  casarao_colonial_original: { estado: yes, evidencia: ev-site-historia }
+  estacionamento: { valor: na_propriedade, evidencia: ev-owner-0412 }       # enum: valor implica estado yes
+quartos:
+  standard: { nome: Standard, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: no, evidencia: ev-owner-0412 } } }
+  superior: { nome: Superior, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: no, evidencia: ev-owner-0412 } } }
+  luxo: { nome: Luxo, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: yes, evidencia: [ev-site-luxo, ev-owner-0412] } } }
+links:                              # canal: booking | airbnb | site | motor (site e motor ficam guardados, desligados — ADR-0028)
+  - { canal: booking, url: "https://www.booking.com/hotel/br/exemplo.html", verificado_em: 2026-12-10 }
+  - { canal: site, url: "https://exemplo.com.br/reservas", verificado_em: 2026-12-10, utm: true }
+evidencias:                         # tipo: url | listing | dataset | owner_message | site_visit | document
+  ev-site-luxo: { tipo: url, url: "https://exemplo.com.br/quartos/luxo", arquivo: "evidencias/exemplo/luxo.png", em: 2026-12-10 }
+  ev-site-historia: { tipo: url, url: "https://exemplo.com.br/historia", em: 2026-12-10 }
+  ev-owner-0412: { tipo: owner_message, resumo: "Proprietária confirmou: só o Luxo tem hidro; vaga para 6 carros", em: 2026-12-04 }
+  ev-visita-2026-12: { tipo: site_visit, por: gabriel, em: 2026-12-08 }
+verificado_por: gabriel

@@ -1,5 +1,5 @@
 /**
- * Teste das fontes (F1, passo 1 — docs/arquitetura.md §6.3).
+ * Teste das fontes (F1, passo 3 — docs/arquitetura.md §6.3). Os coletores são os adaptadores de `@qe/sources`.
  *
  *   pnpm --filter @qe/source-pilot pilot <step> [destination]
  *
@@ -7,12 +7,7 @@
  * Saída em tools/source-pilot/.data/<destination>/ (fora do git). O relatório vai para docs/research/.
  * DETAIL_LIMIT=n detalha só n anúncios/hotéis (teste rápido).
  */
-import { collectAirbnb } from "./airbnb";
-import { destinationArea } from "./area";
-import { collectBooking } from "./booking";
-import { collectCadastur } from "./cadastur";
-import { collectOverture } from "./overture";
-import { collectSites } from "./sites";
+import { collectAirbnb, collectArea, collectBooking, collectCadastur, collectOverture, collectSites } from "./collect";
 import { matchSources } from "./match";
 import { writeReport } from "./report";
 
@@ -20,7 +15,7 @@ const [step = "", destination = "tiradentes"] = process.argv.slice(2);
 const detailLimit = process.env.DETAIL_LIMIT ? Number(process.env.DETAIL_LIMIT) : undefined;
 
 const steps: Record<string, () => Promise<unknown>> = {
-  area: () => destinationArea(destination),
+  area: () => collectArea(destination),
   cadastur: () => collectCadastur(destination),
   overture: () => collectOverture(destination),
   airbnb: () => collectAirbnb(destination, { detailLimit }),

@@ -7,6 +7,7 @@ import type {
   MeasurementMode,
   MeasurementState,
   MediaAsset,
+  PageType,
   PlaceKind,
   Place,
   PropertyKind,
@@ -81,7 +82,7 @@ export const linkStatus = pgEnum("link_status", ["ok", "broken", "unknown"]);
 
 export const mediaLicense = pgEnum(
   "media_license",
-  sameAs<MediaAsset["license"]>()(["demo", "owner_granted", "own", "licensed_ota", "cc"]),
+  sameAs<MediaAsset["license"]>()(["demo", "owner_granted", "own", "licensed_ota", "ota_listing", "cc"]),
 );
 /** ADR-0009: ativo fica oculto até passar (download, deduplicação, licença). */
 export const mediaStatus = pgEnum("media_status", ["pending", "approved", "hidden"]);
@@ -107,4 +108,7 @@ export const evidenceKind = pgEnum("evidence_kind", [
 
 export const proposalStatus = pgEnum("proposal_status", ["open", "accepted", "rejected", "superseded"]);
 export const runStatus = pgEnum("run_status", ["running", "completed", "failed", "held", "promoted"]);
-export const pageType = pgEnum("page_type", ["property", "catalog", "facet", "poi", "collection", "region"]);
+export const pageType = pgEnum(
+  "page_type",
+  sameAs<PageType>()(["property", "catalog", "facet", "poi", "collection", "region", "unknown"]),
+);

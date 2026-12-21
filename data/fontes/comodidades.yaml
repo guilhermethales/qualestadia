@@ -1,0 +1,17 @@
+# Comodidades das plataformas → atributos do catálogo (ADR-0017). Lido pelo importador (`@qe/ingest`)
+# e conferido pelo `pnpm validate` (atributo e valor precisam existir em data/atributos.yaml).
+#
+# - Comodidade listada no anúncio → `yes` (com o valor, se o atributo for enum).
+# - Comodidade ausente → nada: o atributo continua "a confirmar". A coleta nunca afirma "não".
+# - `texto` é uma expressão regular aplicada a cada comodidade, sem diferenciar maiúsculas e acentos.
+# - Só atributos da hospedagem ou do entorno: o anúncio não diz em qual quarto está a comodidade.
+comodidades:
+  - { atributo: piscina, texto: "^(\\d+ )?piscinas?\\b" }
+  - { atributo: piscina_aquecida, texto: "^piscina.*\\b(aquecida|climatizada)\\b" }
+  - { atributo: jardim, texto: "^jardim$" }
+
+# Estacionamento lido da plataforma → valor do atributo `estacionamento`.
+# "Não há estacionamento" não vira "não" (a coleta não afirma ausência): fica "a confirmar".
+estacionamento:
+  no_local: na_propriedade
+  na_rua_ou_proximo: rua_ou_proximidades

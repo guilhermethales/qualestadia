@@ -7,6 +7,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -19,6 +20,19 @@ import { destination } from "./geography";
 import { property, roomType } from "./property";
 import { importRun } from "./ops";
 import type { MatchRule, ProposalKind, SourceKey } from "./vocab";
+
+/** `MatchSignals` de `@qe/domain` sem a chave e a fonte, que vêm da linha. */
+export interface ExternalRefSignals {
+  name?: string;
+  location?: { lat: number; lng: number; precision: "exact" | "approx" };
+  website?: string;
+  phone?: string;
+  cnpj?: string;
+  address?: string;
+  roomListing?: boolean;
+  hostId?: string;
+  linksTo?: string[];
+}
 
 /**
  * Fonte de dados. A política (acesso, usos, TTL do bruto) fica no código, em `packages/sources`
@@ -54,6 +68,11 @@ export const externalRef = pgTable(
     /** Regra que fez o vínculo (ADR-0029). */
     matchMethod: text("match_method").$type<MatchRule>(),
     matchScore: numeric("match_score", { precision: 4, scale: 3 }),
+    /**
+     * O que o registro informa para o casamento (nome, coordenada, site, telefone, CNPJ, endereço,
+     * anfitrião, anúncios citados), da última coleta. Não é fato publicado: os fatos são `claim`.
+     */
+    signals: jsonb("signals").$type<ExternalRefSignals>(),
   },
   (t) => [
     unique().on(t.sourceId, t.externalId),
@@ -79,7 +98,11 @@ export const evidence = pgTable("evidence", {
 
 /**
  * Afirmação datada de uma fonte sobre um campo (ADR-0015). Decisão e vigência são separadas.
- * Idempotência: mesma fonte + sujeito + campo + revisão = no-op.
+ * Idempotência: mesma fonte + registro externo + sujeito + campo + revisão = no-op.
+ *
+ * Uma vigente por (sujeito, campo, fonte, registro externo): depois de uma junção, a mesma
+ * hospedagem pode ter dois anúncios da mesma fonte (quartos do Airbnb), cada um com a sua
+ * observação. Sem registro externo (curadoria), uma vigente por fonte.
  */
 export const claim = pgTable(
   "claim",
@@ -107,15 +130,35 @@ export const claim = pgTable(
     runId: uuid("run_id").references((): AnyPgColumn => importRun.id),
   },
   (t) => [
-    unique("claim_revision").on(t.subjectType, t.subjectId, t.fieldKey, t.sourceId, t.sourceRevision),
-    // Valor atual de cada fonte por campo: a observação vigente mais recente.
+    unique("claim_revision")
+      .on(t.subjectType, t.subjectId, t.fieldKey, t.sourceId, t.externalRefId, t.sourceRevision)
+      .nullsNotDistinct(),
+    // Valor atual de cada fonte (e registro externo) por campo: a observação vigente mais recente.
     uniqueIndex("claim_current")
-      .on(t.subjectType, t.subjectId, t.fieldKey, t.sourceId)
+      .on(t.subjectType, t.subjectId, t.fieldKey, t.sourceId, sql`coalesce(${t.externalRefId}, '00000000-0000-0000-0000-000000000000'::uuid)`)
       .where(sql`${t.validTo} IS NULL`),
+    index("claim_external_ref").on(t.externalRefId),
     index("claim_source").on(t.sourceId),
     index("claim_run").on(t.runId),
     check("claim_validity", sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
   ],
+);
+
+/**
+ * Todas as evidências de uma afirmação (a curadoria pode citar várias: site e proprietária).
+ * `claim.evidence_id` guarda a principal, a primeira citada.
+ */
+export const claimEvidence = pgTable(
+  "claim_evidence",
+  {
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => claim.id, { onDelete: "cascade" }),
+    evidenceId: uuid("evidence_id")
+      .notNull()
+      .references(() => evidence.id),
+  },
+  (t) => [primaryKey({ columns: [t.claimId, t.evidenceId] }), index("claim_evidence_evidence").on(t.evidenceId)],
 );
 
 /** Histórico de junções com desfazer (ADR-0029). */

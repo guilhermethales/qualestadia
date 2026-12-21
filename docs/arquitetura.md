@@ -196,8 +196,10 @@ qualestadia/
 ├─ packages/
 │  ├─ db/                     schema Drizzle, migrações SQL, tabelas pub.* versionadas
 │  ├─ catalog/                CatalogReader (json | db), filtros, coleções, rankings
-│  ├─ domain/                 tipos e regras puras: precedência, elegibilidade, validade, portões
-│  ├─ sources/                contrato + adaptadores + precedence.ts
+│  ├─ curation/               curation.sync: curadoria → afirmações → valores resolvidos
+│  ├─ domain/                 tipos e regras puras: precedência (precedence.ts), elegibilidade, validade, portões
+│  ├─ sources/                contrato (contract.ts), política por fonte (policies.ts) e adaptadores
+│  ├─ ingest/                 importador: lote → import_run, bruto, external_ref, afirmações, casamento, resolução
 │  ├─ content/                schemas zod de MDX/YAML, loaders, validadores de CI
 │  └─ ui/                     componentes compartilhados + temas por site
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
@@ -205,10 +207,11 @@ qualestadia/
 ├─ data/
 │  ├─ destinos/<slug>/        destino.yaml (filtros, âncoras, regras)
 │  ├─ curadoria/<slug>/       <hospedagem>.yaml (fatos + evidências)
+│  ├─ fontes/comodidades.yaml comodidade de anúncio → atributo (lido pelo importador)
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
-├─ templates/                 hospedagem.yaml, selecao.mdx, artigo.mdx, destino.yaml (validados pelo `pnpm validate`)
+├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, artigo.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
-│  ├─ cli/                    `pnpm qe`: validate, demo:generate
+│  ├─ cli/                    `pnpm qe`: validate, demo:generate, demo:load, curation:sync, import
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
 ├─ docs/                      arquitetura.md, adr/, research/ (pesquisas e pilotos), runbooks/
 ├─ AGENTS.md                  (+ AGENTS.md por pasta)
@@ -420,14 +423,16 @@ CREATE TABLE claim (
   valid_from    timestamptz NOT NULL,
   valid_to      timestamptz,              -- null = atual; preenchido quando a fonte deixa de afirmar ou muda o valor
   verified_by   text, run_id uuid,
-  UNIQUE (subject_type, subject_id, field_key, source_id, source_revision)  -- idempotência: mesma revisão = no-op
+  -- idempotência: mesma revisão = no-op; por registro externo (dois anúncios da mesma fonte numa ficha)
+  UNIQUE NULLS NOT DISTINCT (subject_type, subject_id, field_key, source_id, external_ref_id, source_revision)
 );
--- Valor atual de cada fonte por campo: a observação vigente mais recente
-CREATE UNIQUE INDEX claim_current ON claim (subject_type, subject_id, field_key, source_id) WHERE valid_to IS NULL;
+-- Valor atual de cada fonte (e registro externo) por campo: a observação vigente mais recente
+CREATE UNIQUE INDEX claim_current ON claim (subject_type, subject_id, field_key, source_id,
+  coalesce(external_ref_id, '00000000-0000-0000-0000-000000000000')) WHERE valid_to IS NULL;
 
 CREATE TABLE external_ref (
   id uuid PRIMARY KEY, source_id uuid NOT NULL REFERENCES source(id),
-  external_id text NOT NULL,              -- CNPJ | id Overture | booking hotel id | airbnb listing id | ChIJ… (Google, reserva)
+  external_id text NOT NULL,              -- CNPJ | id Overture | slug do hotel no Booking | id do anúncio do Airbnb | domínio do site | ChIJ… (Google, reserva)
   property_id uuid REFERENCES property(id),
   room_type_id uuid REFERENCES room_type(id), -- anúncio de um quarto (ex.: Airbnb por quarto); null = hospedagem inteira
   url text, content_hash text,
@@ -435,6 +440,7 @@ CREATE TABLE external_ref (
   -- Ausência contada por revisão distinta da fonte (competência do Cadastur, release do Overture),
   -- nunca por execução: reimportar o mesmo arquivo não conta de novo.
   missing_revisions int NOT NULL DEFAULT 0, last_missing_revision text,
+  signals jsonb,                          -- o que o registro informa para o casamento (nome, coordenada, site, telefone…)
   match_method text, match_score numeric(4,3),
   UNIQUE (source_id, external_id)
 );
@@ -715,29 +721,33 @@ flowchart TB
 | Google Places (**sob demanda**, ADR-0016) | `place_id` e coordenada temporária para desempatar conflito de localização | Nunca vira conteúdo publicado |
 | Booking / Airbnb (coleta) | Automático: descobre as hospedagens da cidade, acha o anúncio de cada candidata, verifica o link toda semana, traz quartos e comodidades (ADR-0017) | Link: automático se o casamento for certo, senão proposta. Quartos e comodidades: `accepted` direto (ausente no anúncio = `unknown`, nunca `no`) |
 
-Exemplo de arquivo de curadoria (`templates/hospedagem.yaml`):
+Exemplo de arquivo de curadoria (`templates/curadoria.yaml`; regras em `data/curadoria/AGENTS.md`):
 
 ```yaml
-hospedagem: pousada-exemplo-das-forras        # slug estável
+# Modelo de arquivo de CURADORIA: data/curadoria/<destino>/<hospedagem>.yaml (ADR-0011, docs/arquitetura.md §4.2).
+# O nome do arquivo é o slug da hospedagem. Todo fato cita uma ou mais evidências declaradas em `evidencias`.
+# Estados: yes | no | not_applicable. Para voltar a "a confirmar", apague o fato (ausência nunca vira "não").
+hospedagem: pousada-exemplo-das-forras
 identidade:
   nome: Pousada Exemplo das Forras
-  cnpj: "00.000.000/0001-00"
-  refs: { cadastur: "00000000000100", overture: "08f-exemplo", booking: "hotel/br/exemplo" }
-  coordenada: { lat: -21.1105, lng: -44.1770, precisao: entrance, evidencia: ev-visita-2026-12 }
+  tipo: pousada                     # pousada | hotel | chale | hostel | casa
+  evidencia: ev-visita-2026-12
+  coordenada: { lat: -21.1105, lng: -44.1770, precisao: entrance, evidencia: ev-visita-2026-12 }   # entrance (portão) | rooftop
+resumo: Casarão de dois andares a uma quadra do Largo das Forras, com café servido no quintal.   # texto editorial, sem superlativos
 atributos:
   casarao_colonial_original: { estado: yes, evidencia: ev-site-historia }
-  estacionamento_proximo:   { valor: na_propriedade, evidencia: ev-owner-0412 }
+  estacionamento: { valor: na_propriedade, evidencia: ev-owner-0412 }       # enum: valor implica estado yes
 quartos:
-  standard: { nome: Standard, atributos: { banheira_hidromassagem: { estado: no,  evidencia: ev-owner-0412 } } }
-  superior: { nome: Superior, atributos: { banheira_hidromassagem: { estado: no,  evidencia: ev-owner-0412 } } }
-  luxo:     { nome: Luxo,     atributos: { banheira_hidromassagem: { estado: yes, evidencia: [ev-site-luxo, ev-owner-0412] } } }
-links:
-  booking:  { url: "https://www.booking.com/hotel/br/exemplo.html", verificado_em: 2026-12-10 }
-  site:     { url: "https://exemplo.com.br/reservas", verificado_em: 2026-12-10, utm: true }  # guardado; canal desligado (ADR-0028)
-evidencias:
-  ev-site-luxo:     { tipo: url, url: "https://exemplo.com.br/quartos/luxo", print: r2://evidencias/…, em: 2026-12-10 }
+  standard: { nome: Standard, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: no, evidencia: ev-owner-0412 } } }
+  superior: { nome: Superior, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: no, evidencia: ev-owner-0412 } } }
+  luxo: { nome: Luxo, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: yes, evidencia: [ev-site-luxo, ev-owner-0412] } } }
+links:                              # canal: booking | airbnb | site | motor (site e motor ficam guardados, desligados — ADR-0028)
+  - { canal: booking, url: "https://www.booking.com/hotel/br/exemplo.html", verificado_em: 2026-12-10 }
+  - { canal: site, url: "https://exemplo.com.br/reservas", verificado_em: 2026-12-10, utm: true }
+evidencias:                         # tipo: url | listing | dataset | owner_message | site_visit | document
+  ev-site-luxo: { tipo: url, url: "https://exemplo.com.br/quartos/luxo", arquivo: "evidencias/exemplo/luxo.png", em: 2026-12-10 }
   ev-site-historia: { tipo: url, url: "https://exemplo.com.br/historia", em: 2026-12-10 }
-  ev-owner-0412:    { tipo: owner_message, resumo: "Proprietária confirmou: só o Luxo tem hidro; vaga para 6 carros", em: 2026-12-04 }
+  ev-owner-0412: { tipo: owner_message, resumo: "Proprietária confirmou: só o Luxo tem hidro; vaga para 6 carros", em: 2026-12-04 }
   ev-visita-2026-12: { tipo: site_visit, por: gabriel, em: 2026-12-08 }
 verificado_por: gabriel
 ```
@@ -745,7 +755,7 @@ verificado_por: gabriel
 ### 4.3 Contrato de fontes
 
 ```ts
-// packages/sources/contract.ts
+// packages/sources/src/contract.ts (resumo; o arquivo é a referência)
 export type CapabilityStatus = 'documented' | 'needs_approval' | 'to_validate' | 'unavailable';
 export type Access = 'oficial' | 'licenciado' | 'dado_aberto' | 'curadoria' | 'coleta_terceiro' | 'coleta_propria';
 export type Use = 'descobrir' | 'sugerir' | 'publicar_fato' | 'publicar_midia' | 'publicar_preco';
@@ -793,10 +803,11 @@ export interface ExternalRecord {
 
 A **proveniência por campo** sai de graça: cada campo de `fields` vira um `claim` (`source_id`, `external_ref_id`, `run_id`). Apagar tudo o que veio de uma fonte é `pnpm qe purge-source <fonte>`.
 
-A **precedência** fica em `packages/sources/precedence.ts`, por grupo de campo:
+A **precedência** fica em `packages/domain/src/precedence.ts` (regra pura, usada pelo resolvedor), por grupo de campo:
 
 ```ts
 export const precedence = {
+  nome:         ['curadoria', 'proprietario', 'booking_coleta', 'cadastur', 'overture', 'airbnb_coleta', 'google_places'],
   identidade:   ['curadoria', 'proprietario', 'cadastur', 'booking_coleta', 'overture', 'airbnb_coleta', 'google_places'],
   atributos:    ['curadoria', 'proprietario', 'site_oficial', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
   quartos:      ['curadoria', 'proprietario', 'booking_demand', 'booking_coleta', 'airbnb_coleta', 'site_oficial'],
@@ -804,6 +815,8 @@ export const precedence = {
   preco:        ['booking_demand', 'motor_oficial', 'proprietario'],   // adiado
   links:        ['curadoria', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
 } as const;
+// nome: o nome comercial do Booking vence o do Cadastur (razão social ou nome fantasia, ex.: "… Ltda");
+// CNPJ, tipo e demais campos de identidade continuam com o Cadastur à frente.
 // Regras: fonte de nível maior substitui e registra; mesmo nível em desacordo, ou automática
 // contradizendo curadoria dentro do prazo de reverificação → proposta, valor publicado mantido.
 // 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos e comodidades (ADR-0017).
@@ -842,20 +855,24 @@ export const precedence = {
   - Valor mudou → a observação anterior daquela fonte é encerrada (`valid_to`) e a nova fica vigente. O histórico fica completo, então A → B → A funciona.
   - Campo sumiu da fonte (ex.: comodidade fora do anúncio, fato apagado do YAML) → a observação daquela fonte é encerrada. O resolvedor usa a próxima fonte na precedência; sem nenhuma, o campo fica `unknown`, nunca `no`.
   - Ausente → `missing_revisions += 1`, **uma vez por revisão distinta da fonte** (competência do Cadastur, release do Overture), guardada em `last_missing_revision`. Reimportar a mesma revisão ou rodar o job de novo não conta. Depois de 2 revisões completas seguidas ausente, conta como um dos sinais de encerramento (§5.2). Sozinha, não muda nada: encerramento automático só com dois sinais independentes.
-- **Casar duplicatas** (`external_ref.match_method/score`, ADR-0029). Junção automática com **dois sinais independentes**:
+- **Casar duplicatas** (`property_merge.rule/score`, ADR-0029; regras puras em `packages/domain/src/matching.ts`, aplicadas por `packages/ingest`). Junção automática com **dois sinais independentes**:
   - nome normalizado (sem "pousada", acentos, stopwords) com similaridade ≥ 0,85 **e** distância ≤ 150 m;
   - **ou** mesmo domínio de site **e** distância ≤ 150 m;
-  - **ou** mesmo CNPJ **e** mesmo endereço normalizado.
+  - **ou** mesmo CNPJ **e** mesmo endereço normalizado;
+  - **ou** nome ≥ 0,85 **e** mesmo domínio, ou nome ≥ 0,85 **e** mesmo telefone, desde que as duas coordenadas exatas (se houver) não estejam a mais de 150 m. É como o Cadastur, que não tem coordenada, casa com as outras fontes;
+  - **ou** o site oficial aponta para o anúncio (link do site para o Booking/Airbnb);
+  - **ou** anúncios por quarto do mesmo anfitrião no Airbnb, com o mesmo nome no título e o grupo inteiro a até 1 km.
   - CNPJ sozinho não junta (rede ou mesmo dono). A coordenada do Airbnb é aproximada e não conta como distância.
-  - Qualquer outro par com score ≥ 0,6 → proposta.
-  - Toda junção vai para `property_merge` e pode ser desfeita. A taxa de junções desfeitas é a métrica de qualidade do casamento.
+  - Não junta automaticamente: duas hospedagens com fatos da curadoria (vira proposta); duas com vínculo da mesma fonte (dois anúncios do Booking são duas hospedagens; ponto duplicado do Overture não junta duas fichas), salvo quartos do mesmo anfitrião; par cuja junção já foi desfeita.
+  - Nome ≥ 0,85 com coordenada aproximada a até 500 m, ou nome ≥ 0,6 com outro sinal (domínio, telefone ou nome ≥ 0,85) e sem coordenadas a mais de 300 m → proposta. Proposta decidida não reabre; proposta aberta cujo par deixou de parecer igual fica `superseded`.
+  - Toda junção vai para `property_merge` e pode ser desfeita (`pnpm qe import:undo-merge`). A taxa de junções desfeitas é a métrica de qualidade do casamento.
   - Anúncios por quarto (comum no Airbnb) viram links do quarto na mesma hospedagem, nunca fichas separadas.
 
 ### 4.6 Idempotência, retries, reprocessamento, concorrência e falhas
 
 | Mecanismo | Como |
 |---|---|
-| Idempotência | **A garantia fica no Postgres**, não no Redis: `import_run` único por `(fonte, destino, revisão da fonte)`; upsert por `(source, external_id)`; observação única por `(sujeito, campo, fonte, revisão da fonte)`; medição atual única por alvo e válida só para as coordenadas usadas (ADR-0013); publicação com lock por destino. Reaplicar a mesma revisão (arquivo, release, coleta ou SHA) é no-op. O `jobId` determinístico só evita o mesmo job duas vezes **ao mesmo tempo**: o BullMQ esquece o id quando o job é limpo. O BullMQ não aceita `:` em id customizado; o separador é `__` (`import__cadastur__tiradentes__2026-12`, `sync__{sha}`, `measure__{property}__{alvo}`) |
+| Idempotência | **A garantia fica no Postgres**, não no Redis: `import_run` único por `(fonte, destino, revisão da fonte)`; upsert por `(source, external_id)`; observação única por `(sujeito, campo, fonte, registro externo, revisão da fonte)` (depois de uma junção, dois anúncios da mesma fonte na mesma hospedagem têm cada um a sua); medição atual única por alvo e válida só para as coordenadas usadas (ADR-0013); publicação com lock por destino. Reaplicar a mesma revisão (arquivo, release, coleta ou SHA) é no-op. O `jobId` determinístico só evita o mesmo job duas vezes **ao mesmo tempo**: o BullMQ esquece o id quando o job é limpo. O BullMQ não aceita `:` em id customizado; o separador é `__` (`import__cadastur__tiradentes__2026-12`, `sync__{sha}`, `measure__{property}__{alvo}`) |
 | Retries | Backoff exponencial, 3–5 tentativas conforme o job. Depois disso → `failed` + alerta no Slack |
 | Reprocessamento | `pnpm qe rerun <run-id>` reprocessa a partir de `raw.record` (dentro do TTL), sem buscar a fonte de novo |
 | Concorrência | Concorrência por fila e limitador por fonte (BullMQ); advisory lock do Postgres por destino em `sync` e `publish`; `updated_at` com checagem otimista no resolvedor |
@@ -951,7 +968,7 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | `ota.discover` | Busca por cidade no Booking e no Airbnb; candidata nova; hospedagem sem link | Semanal (cidade) + por evento + semanal para quem continua sem link | Fila própria; limite de taxa por fonte | Nada muda; tenta na próxima rodada |
 | `ota.verify` | Agendado | Semanal por link | Fila própria; limite de taxa por fonte | Falha da coleta não remove o link; sem verificação bem-sucedida há > 14 dias, o link sai do site |
 | `ota.rooms` | Vínculo novo; junto com `ota.verify` | Semanal | Idem | Valores publicados mantidos; nada muda |
-| `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 simultâneos | Ativo oculto até passar |
+| `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
 | `places.observation_expiry` | Agendado | Diário | — | Observação vencida some |
 | `publish.destination` | Mudanças pendentes no destino | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
@@ -1109,14 +1126,14 @@ PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destin
 | `filter_applied` | `filters[]`, `result_count`, `zero_results` | Uso de filtros por cidade; filtros que zeram resultados |
 | `collection_viewed` | `collection_slug`, `result_count` | Desempenho das seleções |
 | `property_viewed` | `property_id`, `from_list_type`, `from_list_slug`, `position` | Visualizações por hospedagem e origem |
-| `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb; site oficial quando habilitado), `page_type` (`property`, `catalog`, `facet`, `poi`, `collection`, `region`), `position`, `click_id` | Cliques de saída por destino, página, hospedagem e parceiro; cartão × ficha |
+| `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb; site oficial quando habilitado), `page_type` (`property`, `catalog`, `facet`, `poi`, `collection`, `region`; `unknown` quando o `/ir/` chega sem `?p=` válido), `page_slug` (último segmento do caminho de origem, só do próprio site), `position`, `click_id` | Cliques de saída por destino, página, hospedagem e parceiro; cartão × ficha |
 | `broken_link_reported` | `booking_link_id` | Qualidade dos links |
 
 - **IDs**: `property_id`, `booking_link_id` e afins são os IDs internos imutáveis, nunca o slug (ADR-0029).
 - **Do portal para o guia**: o `distinct_id` vai como parâmetro no CTA, para a jornada continuar entre domínios.
 - **LGPD**: modo sem cookies até haver consentimento.
 - **Search Console**: uma propriedade por domínio.
-- `outbound_click` também é gravado em `outbound_click` no banco, com `click_id` UUID, hash do user agent e flag de bot. É a fonte dos relatórios para pousadas. A tabela não tem chave estrangeira para `booking_link`: o clique continua valendo se o link for apagado ou movido numa junção.
+- `outbound_click` também é gravado em `outbound_click` no banco (modo `db`; no modo JSON fica só no log), com `click_id` UUID, hash do user agent e flag de bot. A gravação roda depois do 302 e uma falha vai só para o log. No banco, `position` guarda só a posição numérica do cartão; o link por quarto (`pos=room`) fica `null`, e o PostHog recebe o valor original. É a fonte dos relatórios para pousadas. A tabela não tem chave estrangeira para `booking_link`: o clique continua valendo se o link for apagado ou movido numa junção.
 - **Mesmo id nos dois lados**: o evento no PostHog usa o `click_id` como `uuid`. Reenvio não duplica, e banco × PostHog casam clique a clique.
 
 **Métrica central: saídas humanas válidas por 100 visitas**, por destino, página e canal. Uma saída conta se:
@@ -1187,6 +1204,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
   Os testes repetem esse caminho: rodam o mesmo script como superusuário e aplicam as migrações como `qe_migrate`. Uma migração que só funcione como superusuário quebra na CI.
 - **Build do web**: leva só MDX, `atributos.yaml` e `destino.yaml` (mais os JSON demo com `CATALOG_SOURCE=json`). Curadoria, evidências e `docs/` nunca entram. Rascunhos só pelo `@qe/catalog/diagnostics`, que o lint do web proíbe.
 - **Rede Vercel → Railway**: TLS, pool em modo transação, timeouts curtos, funções Node na região mais próxima do banco. Testar conexão fria e queda do banco no `/ir/`.
+- **Worker e CLI → banco**: conexão direta, sem PgBouncer, com prepared statements (`createDb(url, { prepare: true })`). Sem eles o postgres.js descreve cada consulta numa ida e volta separada e não usa pipelining. O importador e a resolução rodam registros e hospedagens em paralelo dentro da transação (`inWaves`). Da máquina de quem opera ou da Action do GitHub até o Railway (cerca de 200 ms), o Overture de Tiradentes caiu de mais de 25 minutos para 3.
 - **Backup**: restauração testada em staging antes do lançamento.
 - **Redis** (ADR-0007): `maxmemory-policy noeviction` e persistência AOF. O worker confere as duas na subida e não sobe se estiverem erradas (Redis que descarta chaves perde jobs em silêncio). Se o Redis for perdido, os agendamentos são recriados na subida e o `sweeper.reconcile` reenfileira o pendente a partir do banco.
 - **Mídia em dois buckets** (ADR-0009): `qe-media` público, só com fotos aprovadas e servido por domínio próprio (o `next/image` só aceita esse domínio); `qe-evidence` privado, com evidências e coleta bruta, sem acesso público, aberto pelo painel com link assinado de curta duração. Um erro de permissão num não expõe o outro.
@@ -1197,7 +1215,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 |---|---|
 | Código | typecheck, lint, testes unitários, testes de equivalência `CatalogReader` json × db, migração aplicada em banco efêmero (PGlite: Postgres + PostGIS em memória), schema TypeScript sem diferença para as migrações |
 | Página (MDX) | schema zod do frontmatter; atributos, pontos e slugs citados existem; critérios avaliados contra a versão publicada do staging (`qe_readonly`) com `min_results`; links; axe + Lighthouse no preview; comentário com as URLs afetadas |
-| Curadoria (YAML) | schema zod; **evidência obrigatória** por fato; `verificado_em` presente; prévia do diff do sync (o que muda no banco); páginas que seriam revalidadas; listas que cairiam abaixo do mínimo |
+| Curadoria (YAML) | schema zod; **evidência obrigatória** por fato; `verificado_em` presente; prévia do diff do sync (`curation:sync --dry-run`: o que muda no banco); páginas que seriam revalidadas; listas que cairiam abaixo do mínimo |
 | Destino (`data/destinos`, `sites`) | schema; referências a atributos globais existentes; regras de tipos conhecidos; domínio declarado |
 
 ### 5.11 Revisão de páginas em PR × validação de dados do pipeline
@@ -1346,7 +1364,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
 1. Monorepo, `packages/domain` (critérios, estados, validade), `packages/content` (schemas), `CatalogReader` em JSON e as páginas de Tiradentes com o JSON demo.
 2. `/ir/` e PostHog; staging fechado na Vercel.
-3. **Teste das fontes em Tiradentes, sem banco** (`tools/source-pilot`: `pnpm --filter @qe/source-pilot pilot all tiradentes`; resultado em `docs/research/piloto-de-fontes-tiradentes.md`). Quando `packages/sources` existir (passo 6), os coletores migram para lá e o piloto passa a só chamá-los, sem duas cópias. Um script roda as cinco fontes do ADR-0016 para a cidade e grava os resultados em `.pilot/` (fora do git); o relatório vai para `reports/`. Mede:
+3. **Teste das fontes em Tiradentes, sem banco** (`tools/source-pilot`: `pnpm --filter @qe/source-pilot pilot all tiradentes`; resultado em `docs/research/piloto-de-fontes-tiradentes.md`). Os coletores ficam em `packages/sources` (passo 6) e o piloto só os chama, sem duas cópias; grava em `tools/source-pilot/.data/` (fora do git). Mede:
    - quantas hospedagens o Booking e o Airbnb trazem e quantas casam com Cadastur e Overture;
    - custo da coleta por hospedagem e taxa de falha ou bloqueio (escolhe o fornecedor da coleta);
    - quantas passariam no portão e por que as outras não passam;
@@ -1354,8 +1372,16 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
    O formato real dos dados (quartos, comodidades, fotos) orienta o schema do passo seguinte.
 4. `packages/db` (schema e publicação versionada), `DbCatalogReader`, suíte de equivalência.
-5. `curation.sync` + CI de curadoria.
-6. Adaptadores Booking/Airbnb (coleta), Cadastur, Overture e site oficial; casamento de registros com desfazer (ADR-0029), `import_run`, portões de lote.
+5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. Falta a Action que roda o sync depois do merge e comenta a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas é o passo 9.
+6. Adaptadores Booking/Airbnb (coleta), Cadastur, Overture e site oficial; casamento de registros com desfazer (ADR-0029), `import_run`, portões de lote. Feito em `@qe/sources` (contrato, política por fonte, adaptadores) e `@qe/ingest` (`pnpm qe import <fonte> <destino>`, `import:promote`, `import:undo-merge`):
+   - cada lote grava o bruto com TTL, um `external_ref` por registro (com os sinais do casamento) e uma observação por campo e revisão. Registro parcial (página não lida) não apaga nada;
+   - hospedagem nova entra em rascunho; o site oficial só se liga à hospedagem que cita o domínio;
+   - comodidades viram atributos pelo mapa `data/fontes/comodidades.yaml`;
+   - portões do lote (incompleto, falhas > 20%, contagem caiu > 10%, campo esvaziado) retêm o lote, com `job_event`.
+
+   Fotos: `media.ingest` em `@qe/media` (`pnpm qe media:ingest <destino> [--limit n] [--dry-run]`). Lê a página de cada anúncio vinculado, confere, deduplica, envia ao R2 e aprova sozinho, com as regras do ADR-0009. Primeiras rodadas no staging (2026-12-21): 37 hospedagens com fotos, 356 aprovadas, cerca de 45 MB no R2; 27 já passam no mínimo de 3. O agendamento (por evento e semanal) chega com o worker.
+
+   Falta: quartos do Booking (só aparecem com datas), proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria), o `ota.verify` semanal agendado e a primeira importação no staging.
 7. ORS (âncoras + elevação), `measurement_effective`.
 8. Robô de PR de curadoria, `enrich.official_site` (sugere).
 9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`.

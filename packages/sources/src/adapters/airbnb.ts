@@ -1,0 +1,306 @@
+import { destinationArea, inArea, type DestinationArea } from "../area";
+import { contentHash, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
+import type { ExternalRecord, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
+import { Meter, fetchText, politePause } from "../http";
+import { POLICIES } from "../policies";
+
+/**
+ * Airbnb por coleta própria (ADR-0017): a busca e a página do anúncio trazem os dados em JSON
+ * embutido (`data-deferred-state-0`). Sem login e sem API paga. A coordenada é aproximada (o
+ * Airbnb desloca o pino de propósito) e nunca conta como distância no casamento (ADR-0029).
+ */
+
+const BASE = "https://www.airbnb.com.br";
+const PAGE_SIZE = 18;
+const MAX_PAGES = 15; // a busca para em ~270 resultados; acima disso, divide o mapa em 4
+
+type Bbox = DestinationArea["bbox"];
+type Json = Record<string, unknown>;
+
+function embeddedState(html: string): Json {
+  const m = html.match(/<script id="data-deferred-state-0"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m?.[1]) throw new Error("embedded JSON missing (page changed or blocked)");
+  return JSON.parse(m[1]) as Json;
+}
+
+const dig = (o: unknown, ...keys: (string | number)[]): unknown =>
+  keys.reduce<unknown>((acc, k) => (acc == null ? undefined : (acc as Record<string | number, unknown>)[k]), o);
+
+/** "RGVtYW5kU3RheUxpc3Rpbmc6MTIz" → "123". */
+const listingIdFrom = (base64: string) => Buffer.from(base64, "base64").toString("utf8").split(":").pop() ?? base64;
+
+export interface SearchHit {
+  id: string;
+  name: string;
+  title: string;
+  lat: number;
+  lng: number;
+}
+
+async function searchPage(b: Bbox, cursor: string | undefined, meter: Meter) {
+  const q = new URLSearchParams({
+    search_type: "user_map_move",
+    search_by_map: "true",
+    ne_lat: String(b.maxLat),
+    ne_lng: String(b.maxLng),
+    sw_lat: String(b.minLat),
+    sw_lng: String(b.minLng),
+    zoom_level: "14",
+  });
+  if (cursor) q.set("cursor", cursor);
+  const html = await fetchText(`${BASE}/s/homes?${q}`, meter);
+  const results = dig(embeddedState(html), "niobeClientData", 0, 1, "data", "presentation", "staysSearch", "results");
+  const list = (dig(results, "searchResults") as Json[] | undefined) ?? [];
+  const cursors = (dig(results, "paginationInfo", "pageCursors") as string[] | undefined) ?? [];
+  const hits = list
+    .map((r): SearchHit | null => {
+      const l = dig(r, "demandStayListing") as Json | undefined;
+      if (!l) return null;
+      return {
+        id: listingIdFrom(String(l.id)),
+        name: String(dig(l, "description", "name", "localizedStringWithTranslationPreference") ?? dig(r, "subtitle") ?? ""),
+        title: String(dig(r, "title") ?? ""),
+        lat: Number(dig(l, "location", "coordinate", "latitude")),
+        lng: Number(dig(l, "location", "coordinate", "longitude")),
+      };
+    })
+    .filter((x): x is SearchHit => x !== null);
+  return { hits, cursors };
+}
+
+/** Todas as páginas de um retângulo; se bater no teto da busca, divide em 4 (até a profundidade 3). */
+async function searchBbox(b: Bbox, meter: Meter, found: Map<string, SearchHit>, depth = 0): Promise<boolean> {
+  let cursors: string[] = [];
+  let total = 0;
+  let ok = true;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const cursor = page === 0 ? undefined : cursors[page];
+    if (page > 0 && !cursor) break;
+    try {
+      const r = await searchPage(b, cursor, meter);
+      if (page === 0) cursors = r.cursors;
+      for (const hit of r.hits) found.set(hit.id, hit);
+      total += r.hits.length;
+      if (r.hits.length < PAGE_SIZE) break;
+    } catch (e) {
+      meter.extractionFailed("search", e);
+      ok = false;
+      break;
+    }
+    await politePause(1200);
+  }
+  const hitCeiling = cursors.length >= MAX_PAGES && total >= PAGE_SIZE * (MAX_PAGES - 1);
+  if (hitCeiling && depth < 3) {
+    const midLat = (b.minLat + b.maxLat) / 2;
+    const midLng = (b.minLng + b.maxLng) / 2;
+    for (const q of [
+      { minLat: b.minLat, maxLat: midLat, minLng: b.minLng, maxLng: midLng },
+      { minLat: b.minLat, maxLat: midLat, minLng: midLng, maxLng: b.maxLng },
+      { minLat: midLat, maxLat: b.maxLat, minLng: b.minLng, maxLng: midLng },
+      { minLat: midLat, maxLat: b.maxLat, minLng: midLng, maxLng: b.maxLng },
+    ])
+      ok = (await searchBbox(q, meter, found, depth + 1)) && ok;
+  }
+  return ok;
+}
+
+/** Estacionamento pelas comodidades (disponíveis e explicitamente "não oferecidas"). Textos do site em pt-BR. */
+export function parkingFrom(available: string[], notOffered: string[]): NormalizedFields["parking"] {
+  const has = (list: string[], re: RegExp) => list.some((t) => re.test(t.toLowerCase()));
+  if (has(available, /estacionamento.*(no local|na propriedade)|garagem/)) return "on_site";
+  if (has(available, /estacionamento.*na rua/)) return "street_or_nearby";
+  if (has(notOffered, /estacionamento/)) return "none";
+  return undefined;
+}
+
+/** Detalhe lido da página do anúncio. Mesmo formato do cache do piloto (`airbnb.details.json`). */
+export interface ListingDetail {
+  fetchedAt?: string;
+  available: string[];
+  notOffered: string[];
+  photoCount: number;
+  spaceType: string;
+  propertyType: string;
+  propertyTypeLabel: string;
+  host?: { name: string; id: string };
+  exactLocation: boolean;
+  capacity?: number;
+}
+
+/** Detalhe que conta como leitura: tem o tipo de espaço, que toda página de anúncio traz. */
+const isComplete = (d: ListingDetail | undefined): d is ListingDetail => !!d?.spaceType;
+
+/** Lê o detalhe do HTML da página do anúncio `id`; lança erro se a página não for dele ou vier sem dados. */
+export function parseListingDetail(id: string, html: string): ListingDetail {
+  const node = dig(embeddedState(html), "niobeClientData", 0, 1, "data", "node") as Json | undefined;
+  // Página 200 sem os dados (anúncio removido, bloqueio, layout novo) ou de outro anúncio
+  // (redirecionamento) é falha de leitura: nunca renova a verificação.
+  if (!node) throw new Error(`listing ${id}: page without listing data`);
+  const pageId = typeof node.id === "string" ? listingIdFrom(node.id) : undefined;
+  if (pageId !== id) throw new Error(`listing ${id}: page belongs to listing ${pageId ?? "unknown"}`);
+  const pdp = dig(node, "pdpPresentation") as Json | undefined;
+  if (!pdp || !dig(node, "spaceType")) throw new Error(`listing ${id}: listing data incomplete`);
+  const groups = (dig(pdp, "amenities", "seeAllAmenitiesGroups") as Json[] | undefined) ?? [];
+  const available: string[] = [];
+  const notOffered: string[] = [];
+  for (const g of groups)
+    for (const a of (g.amenities as Json[]) ?? []) (a.available ? available : notOffered).push(String(a.title));
+  const stops = (dig(pdp, "mediaTour", "stops") as Json[] | undefined) ?? [];
+  const host = dig(pdp, "hostInfo", "passportData") as Json | undefined;
+  return {
+    fetchedAt: isoDay(),
+    available,
+    notOffered,
+    photoCount: stops.reduce((n, s) => n + ((s.items as unknown[]) ?? []).length, 0),
+    spaceType: String(dig(node, "spaceType") ?? ""),
+    propertyType: String(dig(node, "propertyType") ?? ""),
+    propertyTypeLabel: String(dig(pdp, "sharingConfig", "propertyType") ?? ""),
+    host: host ? { name: String(host.name ?? ""), id: String(host.userId ?? "") } : undefined,
+    exactLocation: Boolean(dig(pdp, "location", "isExactLocation")),
+    capacity: Number(dig(node, "personCapacity")) || undefined,
+  };
+}
+
+/**
+ * Fotos da página do anúncio `id`, na ordem do tour (agrupadas por cômodo). O download pede a versão
+ * de 1440 px de largura; a origem guardada é o endereço sem parâmetros.
+ */
+export function airbnbPhotos(id: string, html: string): PhotoRef[] {
+  const node = dig(embeddedState(html), "niobeClientData", 0, 1, "data", "node") as Json | undefined;
+  if (!node) throw new Error(`listing ${id}: page without listing data`);
+  const pageId = typeof node.id === "string" ? listingIdFrom(node.id) : undefined;
+  if (pageId !== id) throw new Error(`listing ${id}: page belongs to listing ${pageId ?? "unknown"}`);
+  const stops = dig(node, "pdpPresentation", "mediaTour", "stops") as Json[] | undefined;
+  if (!stops) throw new Error(`listing ${id}: photo tour missing`);
+  const out: PhotoRef[] = [];
+  const seen = new Set<string>();
+  for (const stop of stops)
+    for (const item of (stop.items as Json[] | undefined) ?? []) {
+      const uri = dig(item, "image", "uri");
+      if (typeof uri !== "string" || !uri.startsWith("https://")) continue;
+      const url = uri.split("?")[0]!;
+      if (seen.has(url)) continue;
+      seen.add(url);
+      const text = (k: string) => {
+        const v = dig(item, "image", k);
+        return typeof v === "string" && v.trim() ? v.trim() : undefined;
+      };
+      out.push({
+        url,
+        downloadUrl: `${url}?im_w=1440`,
+        caption: text("altText") ?? text("caption"),
+        area: typeof stop.name === "string" && stop.name.trim() ? stop.name.trim() : undefined,
+      });
+    }
+  return out;
+}
+
+async function airbnbMedia(): Promise<MediaReader> {
+  const meter = new Meter("airbnb");
+  let first = true;
+  return {
+    meter,
+    async photos(id) {
+      if (!first) await politePause(1500);
+      first = false;
+      const html = await fetchText(`${BASE}/rooms/${id}`, meter);
+      try {
+        return airbnbPhotos(id, html);
+      } catch (e) {
+        meter.extractionFailed(`listing ${id}`, e);
+        throw e;
+      }
+    },
+    close: async () => {},
+  };
+}
+
+const ROOM_SPACE = /PRIVATE_ROOM|SHARED_ROOM|HOTEL_ROOM/i;
+
+/** Registro de um anúncio. Sem detalhe lido dentro da validade, é parcial (ADR-0017). */
+export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, inside: boolean, asOf: Date): ExternalRecord {
+  const d = isComplete(detail) ? detail : undefined;
+  const roomListing = d ? ROOM_SPACE.test(d.spaceType) : /^quarto/i.test(hit.title);
+  const fields: NormalizedFields = {
+    name: hit.name || hit.title,
+    kind: kindFrom(d?.propertyTypeLabel || hit.title),
+    kindLabel: d?.propertyTypeLabel || hit.title || undefined,
+    location: { lat: hit.lat, lng: hit.lng, precision: "approx" },
+    inArea: inside,
+    ...(d
+      ? {
+          amenities: d.available,
+          parking: parkingFrom(d.available, d.notOffered),
+          photoCount: d.photoCount,
+          listing: { verifiedAt: d.fetchedAt, roomListing, hostId: d.host?.id || undefined, title: hit.title || undefined, capacity: d.capacity },
+        }
+      : { listing: { roomListing, title: hit.title || undefined } }),
+  };
+  return {
+    externalId: hit.id,
+    url: `${BASE}/rooms/${hit.id}`,
+    fetchedAt: (d?.fetchedAt ? new Date(`${d.fetchedAt}T12:00:00Z`) : asOf).toISOString(),
+    contentHash: contentHash(fields),
+    fields,
+    partial: !d || !isFresh(d.fetchedAt, asOf),
+    raw: { hit, spaceType: d?.spaceType, propertyType: d?.propertyType, notOffered: d?.notOffered, exactLocation: d?.exactLocation },
+  };
+}
+
+export const airbnb: SourceAdapter = {
+  key: "airbnb_coleta",
+  policy: POLICIES.airbnb_coleta,
+  mode: "discovery",
+  media: airbnbMedia,
+  async collect(destination, ctx) {
+    const meter = new Meter("airbnb");
+    const asOf = ctx.asOf ?? new Date();
+    const area = await destinationArea(destination, ctx.cacheDir);
+    const found = new Map<string, SearchHit>();
+    let complete = await searchBbox(area.bbox, meter, found);
+    if (found.size === 0) complete = false;
+    const searchRequests = meter.requests;
+
+    // Retoma de onde parou; detalhe fora da janela de validade é lido de novo.
+    const details = readCache<Record<string, ListingDetail>>(ctx.cacheDir, "airbnb.details.json") ?? {};
+    const inside = [...found.values()].filter((h) => inArea(area, h));
+    let done = 0;
+    for (const hit of inside) {
+      if (isComplete(details[hit.id]) && isFresh(details[hit.id]!.fetchedAt, asOf)) continue;
+      if (ctx.detailLimit !== undefined && done >= ctx.detailLimit) {
+        complete = false;
+        break;
+      }
+      try {
+        details[hit.id] = parseListingDetail(hit.id, await fetchText(`${BASE}/rooms/${hit.id}`, meter));
+      } catch (e) {
+        meter.extractionFailed(`listing ${hit.id}`, e);
+      }
+      done++;
+      if (done % 20 === 0) {
+        writeCache(ctx.cacheDir, "airbnb.details.json", details);
+        // O cache guarda também anúncios de coletas antigas: conta só os desta busca.
+        const ready = inside.filter((h) => isComplete(details[h.id]) && isFresh(details[h.id]!.fetchedAt, asOf)).length;
+        ctx.log?.(`  airbnb: ${ready}/${inside.length} listings detailed`);
+      }
+      await politePause(1500);
+    }
+    writeCache(ctx.cacheDir, "airbnb.details.json", details);
+
+    const records = inside.map((hit) => airbnbRecord(hit, details[hit.id], true, asOf));
+    return {
+      source: "airbnb_coleta",
+      destination,
+      revision: asOf.toISOString(),
+      mode: "discovery",
+      collectedAt: asOf.toISOString(),
+      complete,
+      meter: meter.summary(),
+      records,
+      notes: [
+        `Search: ${searchRequests} pages; ${found.size} unique listings in the bounding box, ${inside.length} inside the destination polygon.`,
+        `Details: ${records.filter((r) => !r.partial).length}/${inside.length} listing pages read within the validity window (embedded JSON).`,
+      ],
+    };
+  },
+};

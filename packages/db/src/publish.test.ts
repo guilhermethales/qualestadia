@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { loadDemoCatalog } from "@qe/content";
-import type { DestinationCatalog } from "@qe/domain";
+import type { DestinationCatalog, Property } from "@qe/domain";
 import { createTestDb } from "./testing";
 import { KEEP_PUBLICATIONS, publish, PublicationError, type AnyDatabase } from "./publish";
 import { publishDemoCatalog } from "./demo";
@@ -22,6 +22,16 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await client.close();
+});
+
+/** Documentos do demo como dados reais: links fictícios (example.com) trocados por URLs dos canais. */
+const asReal = (p: Property): Property => ({
+  ...p,
+  isDemo: false,
+  links: p.links.map((l) => ({
+    ...l,
+    url: l.channel === "airbnb" ? `https://www.airbnb.com.br/rooms/${l.id}` : l.channel === "booking" ? `https://www.booking.com/hotel/br/${p.slug}.html` : l.url,
+  })),
 });
 
 const published = () => demo.properties.filter((p) => p.status === "published");
@@ -67,6 +77,16 @@ describe("publish", () => {
     expect(await pointer()).toBe(before);
   });
 
+  it("link fora do domínio do canal barra a versão; example.com só no demo (ADR-0028)", async () => {
+    const before = await pointer();
+    const [first, ...rest] = published();
+    const golpe = { ...first!, links: first!.links.map((l) => ({ ...l, url: "https://booking.com.golpe.net/x" })) };
+    await expect(publish(db, input({ properties: [golpe, ...rest] }))).rejects.toThrow(/não é domínio do canal/);
+    const real = published().map((p) => ({ ...p, isDemo: false }));
+    await expect(publish(db, input({ isDemo: false, properties: real }))).rejects.toThrow(/example.com não é domínio/);
+    expect(await pointer()).toBe(before);
+  });
+
   it("erro no meio da transação mantém a versão anterior no ar", async () => {
     const before = await pointer();
     const count = (await db.select().from(s.publication)).length;
@@ -86,8 +106,7 @@ describe("publish", () => {
   });
 
   it("o demo nunca substitui uma versão com dados reais", async () => {
-    const real = published().map((p) => ({ ...p, isDemo: false }));
-    await publish(db, input({ isDemo: false, properties: real, reason: "coleta" }));
+    await publish(db, input({ isDemo: false, properties: published().map(asReal), reason: "coleta" }));
     await expect(publishDemoCatalog(db, demo, "Tiradentes")).rejects.toThrow(/dados reais/);
   });
 

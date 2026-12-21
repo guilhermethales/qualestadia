@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { createdAt, geoPoint, id, updatedAt } from "./columns";
@@ -158,7 +159,7 @@ export const bookingLink = pgTable(
 );
 
 /**
- * Foto (ADR-0009). Original no R2 (`qe-media`), origem registrada para poder retirar por fonte.
+ * Foto (ADR-0009). Original no R2 (`qe-media`; no staging, `qa-media-staging`), origem registrada para poder retirar por fonte.
  * Fotos do Google nunca entram.
  */
 export const mediaAsset = pgTable(
@@ -174,8 +175,16 @@ export const mediaAsset = pgTable(
     sourceId: uuid("source_id")
       .notNull()
       .references(() => source.id),
+    /**
+     * Anúncio de onde a foto veio. Desfazer uma junção devolve a foto com o anúncio, inclusive a
+     * coletada depois da junção (ADR-0029).
+     */
+    externalRefId: uuid("external_ref_id").references((): AnyPgColumn => externalRef.id),
     originUrl: text("origin_url"),
+    /** sha256 do arquivo: o mesmo arquivo não é aprovado duas vezes na hospedagem. */
     contentHash: text("content_hash"),
+    /** dHash de 64 bits (hex): pega a mesma foto recomprimida por outra fonte. */
+    perceptualHash: text("perceptual_hash"),
     width: integer("width"),
     height: integer("height"),
     alt: text("alt"),
@@ -183,13 +192,21 @@ export const mediaAsset = pgTable(
     credit: text("credit"),
     licenseValidUntil: date("license_valid_until"),
     status: mediaStatus("status").notNull().default("pending"),
+    /**
+     * Por que ficou oculto: `duplicate`, `too_small`, `too_large`; `merge_duplicate` = a junção
+     * trouxe a mesma foto que a sobrevivente já tinha aprovada (desfazer a aprova de novo). A origem
+     * fica, para não baixar de novo.
+     */
+    statusReason: text("status_reason"),
     position: smallint("position"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
-    unique().on(t.propertyId, t.contentHash),
+    // Só a aprovada é única: a repetida fica oculta com o hash, para a origem das duas ficar registrada.
+    uniqueIndex("media_approved_hash").on(t.propertyId, t.contentHash).where(sql`${t.status} = 'approved'`),
     index("media_property").on(t.propertyId, t.status),
+    index("media_external_ref").on(t.externalRefId),
     check("media_dimensions", sql`${t.width} > 0 AND ${t.height} > 0`),
     check(
       "media_approved_ready",

@@ -15,3 +15,6 @@ data/demo/*.generated.json
 tools/source-pilot/.data/
 # Local antigo da saída (antes de 1ba74f2): pode continuar em checkouts antigos
 .pilot/
+
+# Cache local dos adaptadores de fonte e lotes coletados pelo `pnpm qe import` (dados de terceiros)
+.cache/
