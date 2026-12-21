@@ -498,10 +498,10 @@ function extractCommit(sha: string): { root: string; fullSha: string } {
 }
 
 /** A revisão nova precisa descender da última sincronizada: commit antigo não volta a valer. */
-function assertDescends(fullSha: string) {
+function assertDescends(fullSha: string, gitRoot: string) {
   return (last: string) => {
     try {
-      execFileSync("git", ["merge-base", "--is-ancestor", last, fullSha], { cwd: repoRoot(), stdio: "ignore" });
+      execFileSync("git", ["merge-base", "--is-ancestor", last, fullSha], { cwd: gitRoot, stdio: "ignore" });
     } catch (e) {
       const code = (e as { status?: number }).status;
       throw new Error(
@@ -522,6 +522,8 @@ async function curationSync(sha: string, only: string | undefined, dryRun: boole
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("curation:sync exige DATABASE_URL (usuário qe_worker).");
   const { root, fullSha } = extractCommit(sha);
+  // O git roda no repositório de verdade: depois daqui, repoRoot() aponta para a cópia do commit.
+  const gitRoot = repoRoot();
   const prevRoot = process.env.QE_REPO_ROOT;
   process.env.QE_REPO_ROOT = root;
   // Conexão direta, sem PgBouncer: prepared statements ligados (pipelining; ver createDb).
@@ -553,7 +555,7 @@ async function curationSync(sha: string, only: string | undefined, dryRun: boole
         ...(geography ? { geography: { geography, config } } : {}),
         dryRun,
         // A prévia de um PR não grava nada: pode partir de um commit atrás da última revisão.
-        ...(dryRun ? {} : { assertAfter: assertDescends(fullSha) }),
+        ...(dryRun ? {} : { assertAfter: assertDescends(fullSha, gitRoot) }),
       });
       if (report.skipped) {
         console.log(`${dest}: ${fullSha} já sincronizado; nada a fazer.`);
