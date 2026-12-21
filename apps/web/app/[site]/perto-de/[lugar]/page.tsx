@@ -6,7 +6,7 @@ import { deLugar, effectiveMeasurement, minutes } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { PropertyList } from "@/components/property";
-import { getBundle, publishedGuides, rankByWalk } from "@/lib/data";
+import { getAnchorsIndex, getBundle, publishedGuides, rankByWalk } from "@/lib/data";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
 /** Páginas de ponto-âncora: "Hospedagens perto de X", ordenadas por tempo a pé (ADR-0020). */
@@ -22,13 +22,15 @@ export async function generateStaticParams() {
 export async function generateMetadata(props: PageProps<"/[site]/perto-de/[lugar]">): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { lugar } = await props.params;
-  const b = await getBundle(site.destination);
+  const [b, index] = await Promise.all([getBundle(site.destination), getAnchorsIndex(site.destination)]);
   const place = b.places.find((p) => p.slug === lugar && p.isAnchor);
   if (!place) return {};
   return {
     title: `Hospedagens perto ${deLugar(place)}`,
     description: `Hospedagens em ${b.config.name} da mais perto para a mais longe ${deLugar(place)}, com o tempo a pé medido pelo trajeto.`,
     alternates: { canonical: `/perto-de/${lugar}` },
+    // Portão por lista (§4.7): menos de 3 com tempo a pé medido → fora do índice e do sitemap.
+    ...(index.find((x) => x.slug === lugar)?.indexable ? {} : { robots: { index: false, follow: true } }),
   };
 }
 

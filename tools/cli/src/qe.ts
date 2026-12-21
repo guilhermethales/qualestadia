@@ -21,6 +21,14 @@
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe geo:regions <destino>    gera data/destinos/<destino>/regioes.geojson (contornos das
  *                                    regiões) a partir dos bairros do OSM listados no geografia.yaml
+ *   pnpm qe publish <destino> [--dry-run] [--force]
+ *                                    monta a versão publicada a partir do banco de DATABASE_URL
+ *                                    (qe_worker), aplica os portões e a põe no ar; revalida o site
+ *                                    se REVALIDATE_URL e REVALIDATE_SECRET estiverem definidos
+ *   pnpm qe publish:undo <destino> [versão]
+ *                                    volta a versão no ar para a anterior (ou para a indicada)
+ *   pnpm qe publish:list <destino>   versões guardadas, a no ar e o estado da revalidação
+ *   pnpm qe publish:revalidate       reenvia ao site as revalidações pendentes
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -35,6 +43,7 @@ import { syncCuration } from "@qe/curation";
 import { importCommand, promoteCommand, undoMergeCommand } from "./ingest";
 import { mediaIngestCommand } from "./media";
 import { geoRegionsCommand } from "./geo";
+import { publishCommand, publishListCommand, publishRevalidateCommand, publishUndoCommand } from "./publish";
 import {
   allMdxFiles,
   checkAmenityMap,
@@ -590,9 +599,13 @@ else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
+else if (cmd === "publish") await publishCommand(args);
+else if (cmd === "publish:undo") await publishUndoCommand(args);
+else if (cmd === "publish:list") await publishListCommand(args);
+else if (cmd === "publish:revalidate") await publishRevalidateCommand();
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | media:ingest <destino> [--limit n] [--dry-run] | geo:regions <destino>",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | media:ingest <destino> [--limit n] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate",
   );
   process.exit(cmd ? 1 : 0);
 }

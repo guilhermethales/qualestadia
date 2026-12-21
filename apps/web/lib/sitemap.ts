@@ -1,39 +1,102 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { getSite, guides, type Site } from "@qe/sites";
-import { findBundle, getArticles, getLanding, getSelectionsIndex, listProperties, publishedGuides } from "./data";
+import {
+  findBundle,
+  getAnchorsIndex,
+  getArticles,
+  getLanding,
+  getPortalDestination,
+  getRegionsIndex,
+  getSelectionsIndex,
+  latest,
+  listProperties,
+  publishedGuides,
+} from "./data";
+import { absoluteUrl } from "./site";
 
-/** Só entram páginas indexáveis que passaram nos portões (ADR-0019/0020). */
-export async function sitemapPaths(siteSlug: string): Promise<{ path: string; lastmod?: string }[]> {
+/**
+ * Sitemaps por host (§5.2): `sitemap.xml` é o índice e aponta para `sitemap-paginas.xml`,
+ * `sitemap-hospedagens.xml` e `sitemap-selecoes.xml` (o portal só tem páginas).
+ *
+ * Só entram páginas indexáveis que passaram nos portões (ADR-0019/0020): fichas reserváveis agora,
+ * facetas, seleções, regiões e pontos-âncora com o mínimo de resultados. `lastmod` = última mudança
+ * publicada que afeta o conteúdo visível (data da ficha; nas listas, a mais recente das fichas
+ * listadas e, nas seleções e artigos, a do texto).
+ */
+export const SITEMAP_KINDS = ["paginas", "hospedagens", "selecoes"] as const;
+export type SitemapKind = (typeof SITEMAP_KINDS)[number];
+
+export interface SitemapEntry {
+  path: string;
+  lastmod?: string;
+}
+
+export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promise<SitemapEntry[]> {
   "use cache";
   cacheLife("catalog");
   cacheTag(`sitemap:${siteSlug}`);
   const site = getSite(siteSlug) as Site;
   if (site.kind === "portal") {
+    if (kind !== "paginas") return [];
     for (const g of guides) tagDest(g.destination); // um guia que entra no ar muda o sitemap do portal
-    return [{ path: "/" }, ...(await publishedGuides()).map((g) => ({ path: `/destinos/${g.destination}` }))];
+    const live = await publishedGuides();
+    const pages = await Promise.all(live.map(async (g) => ({ path: `/destinos/${g.destination}`, lastmod: (await getPortalDestination(g.destination))?.frontmatter.updated })));
+    return [{ path: "/", lastmod: latest(...pages.map((p) => p.lastmod)) }, ...pages];
   }
   const dest = site.destination;
   tagDest(dest);
-  const [bundle, props, selections, articles] = await Promise.all([
-    findBundle(dest),
+  const bundle = await findBundle(dest);
+  if (!bundle) return []; // guia sem versão publicada: fora do ar
+
+  if (kind === "hospedagens") {
+    const props = await listProperties(dest);
+    return props.map((p) => ({ path: `/hospedagem/${p.slug}`, lastmod: p.updatedAt }));
+  }
+  if (kind === "selecoes") {
+    const selections = await getSelectionsIndex(dest);
+    return selections.filter((s) => s.indexable).map((s) => ({ path: `/selecoes/${s.slug}`, lastmod: s.lastmod }));
+  }
+  const [props, selections, articles, regions, anchors, landings] = await Promise.all([
     listProperties(dest),
     getSelectionsIndex(dest),
     getArticles(dest),
+    getRegionsIndex(dest),
+    getAnchorsIndex(dest),
+    Promise.all(bundle.config.landings.map((l) => getLanding(dest, l.slug))),
   ]);
-  if (!bundle) return []; // guia sem versão publicada: fora do ar
-  const landings = await Promise.all(bundle.config.landings.map((l) => getLanding(dest, l.slug)));
+  const catalog = latest(...props.map((p) => p.updatedAt));
   return [
-    { path: "/" },
-    { path: "/hospedagens" },
-    { path: "/selecoes" },
+    { path: "/", lastmod: catalog },
+    { path: "/hospedagens", lastmod: catalog },
+    { path: "/selecoes", lastmod: latest(...selections.filter((s) => s.indexable).map((s) => s.lastmod)) },
     { path: "/como-medimos" },
-    ...landings.filter((l) => l?.indexable).map((l) => ({ path: `/hospedagens/${l!.landing.slug}` })),
-    ...bundle.regions.map((r) => ({ path: `/regioes/${r.slug}` })),
-    ...bundle.places.filter((p) => p.isAnchor).map((p) => ({ path: `/perto-de/${p.slug}` })),
-    ...props.map((p) => ({ path: `/hospedagem/${p.slug}`, lastmod: p.updatedAt })),
-    ...selections.filter((s) => s.indexable).map((s) => ({ path: `/selecoes/${s.slug}` })),
+    ...landings.filter((l) => l?.indexable).map((l) => ({ path: `/hospedagens/${l!.landing.slug}`, lastmod: l!.lastmod })),
+    ...regions.filter((r) => r.indexable).map((r) => ({ path: `/regioes/${r.slug}`, lastmod: r.lastmod })),
+    ...anchors.filter((a) => a.indexable).map((a) => ({ path: `/perto-de/${a.slug}`, lastmod: a.lastmod })),
     ...articles.map((a) => ({ path: `/guia/${a.slug}`, lastmod: a.updated })),
   ];
+}
+
+/** Sitemaps do índice: os que têm alguma página, com a data mais recente de cada um. */
+export async function sitemapIndex(siteSlug: string): Promise<{ kind: SitemapKind; lastmod?: string }[]> {
+  const all = await Promise.all(SITEMAP_KINDS.map(async (kind) => ({ kind, entries: await sitemapEntries(siteSlug, kind) })));
+  return all.filter((s) => s.entries.length > 0).map((s) => ({ kind: s.kind, lastmod: latest(...s.entries.map((e) => e.lastmod)) }));
+}
+
+const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const xmlResponse = (body: string) => new Response(body, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
+
+export function urlsetResponse(site: Site, entries: SitemapEntry[]): Response {
+  const urls = entries.map((p) => `  <url><loc>${xmlEscape(absoluteUrl(site, p.path))}</loc>${p.lastmod ? `<lastmod>${p.lastmod}</lastmod>` : ""}</url>`);
+  return xmlResponse(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`);
+}
+
+export function indexResponse(site: Site, items: { kind: SitemapKind; lastmod?: string }[]): Response {
+  const maps = items.map(
+    (s) => `  <sitemap><loc>${xmlEscape(absoluteUrl(site, `/sitemap-${s.kind}.xml`))}</loc>${s.lastmod ? `<lastmod>${s.lastmod}</lastmod>` : ""}</sitemap>`,
+  );
+  return xmlResponse(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${maps.join("\n")}\n</sitemapindex>\n`);
 }
 
 function tagDest(dest: string) {

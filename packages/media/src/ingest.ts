@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { MAX_PHOTOS_PER_PROPERTY } from "@qe/domain";
 import { schema, tryLockPropertyMedia, type AnyDatabase } from "@qe/db";
 import { FetchError, Meter, POLICIES, fetchChecked, type MediaReader, type MeterSummary, type PhotoRef } from "@qe/sources";
 import { MAX_BYTES, NEAR_DUPLICATE_BITS, hammingDistance, inspectImage } from "./image";
@@ -18,8 +19,8 @@ import { storageKeyFor, type MediaStore } from "./store";
 export type MediaSourceKey = "booking_coleta" | "airbnb_coleta";
 const SOURCES: MediaSourceKey[] = ["booking_coleta", "airbnb_coleta"];
 
-/** Máximo de fotos aprovadas por hospedagem, somando as fontes (o portão pede 3). */
-export const MAX_PHOTOS_PER_PROPERTY = 15;
+/** Máximo de fotos aprovadas por hospedagem, somando as fontes (o portão pede 3). Regra em `@qe/domain`. */
+export { MAX_PHOTOS_PER_PROPERTY };
 
 const CREDIT: Record<MediaSourceKey, string> = {
   booking_coleta: "Foto: Booking.com",

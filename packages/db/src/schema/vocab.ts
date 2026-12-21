@@ -33,5 +33,8 @@ export type ProposalKind =
   | "broken_link"
   | "closure";
 
-/** O que motivou uma publicação. `demo` = carga dos dados fictícios (só banco local e testes). */
-export type PublicationReason = "coleta" | "curadoria" | "links" | "fotos" | "desfazer" | "demo";
+/**
+ * O que motivou uma publicação. `manual` = `pnpm qe publish`; `demo` = carga dos dados fictícios
+ * (só banco local e testes). Desfazer não cria publicação: só volta o ponteiro (`publish:undo`).
+ */
+export type PublicationReason = "coleta" | "curadoria" | "links" | "fotos" | "manual" | "demo";

@@ -43,7 +43,7 @@ Junção de duas hospedagens com fotos:
 - **Ativos:** a junção move os `media_asset` da absorvida para a sobrevivente.
 - **Mesma foto aprovada nas duas:** a da absorvida fica oculta (`merge_duplicate`), com hash e origem.
 - **Desfazer:** cada foto volta com o anúncio de onde veio, inclusive a coletada depois da junção, e a oculta por `merge_duplicate` volta a ser aprovada.
-- **Ainda em aberto:** a mesma foto recomprimida (dHash) e o limite de 15 depois da junção ficam para a montagem da versão publicada (passo 9).
+- **Na publicação:** a montagem da versão publicada (`@qe/publish`) ordena as fotos aprovadas pela precedência de mídia, descarta a mesma foto recomprimida vinda de outra fonte (dHash a até 4 bits) e corta em 15. A junção não precisa refazer a deduplicação: o que ela deixa passar não chega ao site.
 
 ## Revisitar quando
 Se a conta de otimização crescer: Cloudflare Images.

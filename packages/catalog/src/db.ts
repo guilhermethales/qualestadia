@@ -5,8 +5,9 @@ import { schema, type AnyDatabase } from "@qe/db";
 import { applyCriteria, catalogAsOf, isBookable, withCurrentLinks, type Criterion, type Property, type SortSpec } from "@qe/domain";
 import { isProductionEnv } from "./env";
 import type { CatalogReader, DestinationBundle } from "./index";
+import { nearbyOf, type CatalogRouting, type ClosedProperty } from "./routing";
 
-const { destination, pubBookingLink, pubProperty } = schema;
+const { destination, pubBookingLink, pubClosedProperty, pubProperty, pubRedirect } = schema;
 // `destination` e `pub.destination` têm o mesmo nome de tabela: sem alias, o join fica ambíguo.
 const pubDestination = alias(schema.pubDestination, "pub_destination");
 
@@ -130,5 +131,33 @@ export class DbCatalogReader implements CatalogReader {
     const property = withCurrentLinks(row.data, cur.asOf);
     const link = property.links.find((l) => l.id === linkId);
     return link ? { destination: dest, property, link } : null;
+  }
+
+  /** Redirects e encerradas da versão no ar: desfazer a publicação desfaz os dois junto. */
+  async routing(dest: string): Promise<CatalogRouting> {
+    const cur = await this.current(dest);
+    if (!cur) return { redirects: {}, closed: [] };
+    const [redirects, closed] = await Promise.all([
+      this.db.select({ from: pubRedirect.fromPath, to: pubRedirect.toPath }).from(pubRedirect).where(eq(pubRedirect.publicationId, cur.publicationId)),
+      this.db.select({ slug: pubClosedProperty.slug }).from(pubClosedProperty).where(eq(pubClosedProperty.publicationId, cur.publicationId)),
+    ]);
+    return { redirects: Object.fromEntries(redirects.map((r) => [r.from, r.to])), closed: closed.map((c) => c.slug).sort() };
+  }
+
+  async closedProperty(dest: string, slug: string): Promise<ClosedProperty | null> {
+    const cur = await this.current(dest);
+    if (!cur) return null;
+    const [row] = await this.db
+      .select()
+      .from(pubClosedProperty)
+      .where(and(eq(pubClosedProperty.publicationId, cur.publicationId), eq(pubClosedProperty.slug, slug)));
+    if (!row) return null;
+    const bookable = (await this.allPublished(dest)).filter(isBookable);
+    return {
+      slug: row.slug,
+      name: row.name,
+      closedAt: row.closedAt.toISOString().slice(0, 10),
+      nearby: nearbyOf(bookable, { location: row.location, regionSlug: row.regionSlug }),
+    };
   }
 }

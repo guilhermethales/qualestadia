@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle
 import type { AmenityMap } from "@qe/content";
 import { randomUUID } from "node:crypto";
 import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase } from "@qe/db";
-import { siteDomain, stripAccents, type PropertyKind } from "@qe/domain";
+import { siteDomain, slugify, type PropertyKind } from "@qe/domain";
 import { POLICIES, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 import { recordFacts, recordSignals, listingRoomSlug } from "./facts";
 import { batchCounts, batchGateFailures } from "./gates";
@@ -68,15 +68,8 @@ const EVIDENCE_KIND: Record<AdapterKey, "listing" | "dataset" | "url"> = {
   site_oficial: "url",
 };
 
-export function slugify(name: string): string {
-  return (
-    stripAccents(name.toLowerCase())
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60)
-      .replace(/-+$/, "") || "hospedagem"
-  );
-}
+/** Mantido aqui por compatibilidade: a regra é a de `@qe/domain`. */
+export { slugify };
 
 export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<ImportReport> {
   const { batch } = input;

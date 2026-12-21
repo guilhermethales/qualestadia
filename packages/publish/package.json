@@ -1,0 +1,29 @@
+{
+  "name": "@qe/publish",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "publish.destination (ADR-0005, ADR-0021): tabelas internas → portões → versão publicada (pub.*), redirects, desfazer e revalidação garantida",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qe/content": "workspace:*",
+    "@qe/db": "workspace:*",
+    "@qe/domain": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@qe/curation": "workspace:*",
+    "@qe/ingest": "workspace:*",
+    "@qe/sources": "workspace:*",
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^4",
+    "yaml": "^2.9.1"
+  }
+}
