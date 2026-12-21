@@ -613,14 +613,17 @@ regras:
 **Regras da medição (ADR-0013):**
 
 - **Coordenada mudou ≠ roteador fora.** Cada medição guarda `from_location` e `to_location`. Se a hospedagem ou o lugar se moverem mais de 25 m, a medição deixa de valer na hora e a página mostra "a confirmar" até o recálculo; não há fallback para outra medição do mesmo alvo. Se só o ORS falhar, a medição anterior continua valendo, porque as coordenadas não mudaram.
-- **Sem raio fixo.** Âncoras têm rota para todas as hospedagens do destino; filtros por tempo usam a própria medição (índice `measurement_rank`). Pré-filtro por linha reta, quando usado, tem raio derivado do critério: `max_min × 60 × velocidade máxima do perfil` (a pé: 6 km/h, com folga sobre os 5 km/h do ORS).
+- **Sem raio fixo.** Âncoras têm rota para todas as hospedagens do destino; filtros por tempo usam a própria medição (índice `measurement_rank`). Pré-filtro por linha reta, quando usado, tem raio derivado do critério: `max_min × 60 × velocidade máxima do perfil` (a pé: 6 km/h, com folga sobre os 4,5 km/h da duração).
 - **"Mais próximo" sem chute.** Ver §3.9 (c): depois das 5 primeiras rotas, toda candidata que ainda pode vencer também é roteada.
 - **Lugar novo numa regra** (praia vira "de banho", embarque novo): recalcula só as hospedagens a até `duração atual × velocidade máxima` dele em linha reta. Lugar que sai da regra: recalcula as hospedagens que apontam para ele.
 - **Desempate** fixo: menor duração, depois menor distância, depois `slug` do lugar. O resultado não oscila entre recálculos e não gera republicação à toa.
 - **Zero é medida válida** (hospedagem no próprio ponto): exibida como "1 min a pé". Só a ausência de duração deixa de virar texto.
 - **Rota absurda é descartada**: rota mais curta que a linha reta menos 30 m (erro de encaixe na rua) não vira medição; fica em `job_event`. Rota muito mais longa que a linha reta é legítima (rio, morro) e vale.
+- **Duração a 4,5 km/h**: a duração é a distância da rota dividida por 4,5 km/h, a velocidade que a ficha e a página "Como medimos" informam (`WALK_SPEED_MPS` em `@qe/domain`). A duração devolvida pelo ORS não é usada.
+- **Inclinação máxima**: o maior |desnível| ÷ distância horizontal entre dois pontos da rota a pelo menos 50 m um do outro (`maxGradePct` em `@qe/measure`). A elevação do ORS vem de um modelo de terreno com células de dezenas de metros, e em trechos mais curtos o desnível seria ruído. Subida e descida contam igual. A classe (plano, ladeira leve, ladeira forte) sai das faixas do destino (`inclinacao`).
+- **Varredura sem republicar à toa**: rota igual à medição atual, com as mesmas coordenadas, não grava linha nova.
 
-O ORS tem limites diários: no plano gratuito, cerca de 2.000 directions e 500 matrizes, mas os números atuais **precisam ser conferidos**. O job agrupa pares em matrizes de até 50×50 e só chama directions para obter o desnível dos pares que entram em âncoras. A atribuição "© openrouteservice.org · © colaboradores do OpenStreetMap" aparece na página "Como medimos".
+O ORS tem limites diários: no plano gratuito, 2.000 directions por dia (conferido em 2026-12-21 pelo cabeçalho `x-ratelimit-limit`, que volta a zero a cada 24 h), cerca de 500 matrizes e 40 chamadas por minuto. O endereço da API é `api.heigit.org/openrouteservice`; o antigo `api.openrouteservice.org` foi desligado em 2026. A página de restrições da API hospedada confirma o encaixe na rua a até 350 m e matrizes de até 3.500 pares (50×50). Âncoras usam uma chamada de directions com elevação por par (o desnível só vem do directions); a matriz fica para as regras de "mais próximo" (F3). O job chama uma vez por vez, a no máximo 40 por minuto; cota esgotada ou chave recusada param a rodada, e o resto fica para a próxima. Tiradentes: 157 hospedagens com localização exata × 3 âncoras = 471 chamadas (cerca de 12 min). A atribuição "© openrouteservice.org · © colaboradores do OpenStreetMap" aparece na página "Como medimos".
 
 ### 3.9 Consultas de referência
 
@@ -1401,8 +1404,16 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
    Fotos: `media.ingest` em `@qe/media` (`pnpm qe media:ingest <destino> [--limit n] [--dry-run]`). Lê a página de cada anúncio vinculado, confere, deduplica, envia ao R2 e aprova sozinho, com as regras do ADR-0009. Primeiras rodadas no staging (2026-12-21): 37 hospedagens com fotos, 356 aprovadas, cerca de 45 MB no R2; 27 já passam no mínimo de 3. O agendamento (por evento e semanal) chega com o worker.
 
-   Falta: quartos do Booking (só aparecem com datas), proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria), o `ota.verify` semanal agendado e a primeira importação no staging.
-7. ORS (âncoras + elevação), `measurement_effective`.
+   Primeira importação no staging em 2026-12-21: as cinco fontes, 424 hospedagens publicadas na versão 1.
+
+   Falta: quartos do Booking (só aparecem com datas), proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria) e o `ota.verify` semanal agendado.
+7. ORS (âncoras + elevação), `measurement_effective`. Feito em `@qe/measure` (`pnpm qe measure <destino> [--limit n] [--all] [--dry-run]`, ADR-0013, §3.8):
+   - rota a pé com elevação de cada hospedagem com localização exata (rascunho ou publicada) até cada âncora; mede o par sem medição e o par em que a hospedagem ou a âncora se moveu mais de 25 m; `--all` é a varredura mensal;
+   - duração a 4,5 km/h, subida, descida, inclinação máxima em trechos de 50 m e classe de ladeira pelas faixas do destino; trajeto e versão do grafo do ORS guardados;
+   - rota absurda e par sem rota ficam em `job_event`, sem medição; falha do ORS mantém a medição anterior; resultado igual não grava;
+   - o comando mostra a cobertura até a âncora principal (meta da F2: 80% das publicadas com Booking).
+
+   Falta: a primeira rodada no staging (precisa de `ORS_API_KEY`), seguida de `pnpm qe publish tiradentes`; o agendamento por evento e mensal (chega com o worker, passo 10); medição manual pela curadoria; regras de "mais próximo" com matriz (F3); linha reta gravada (`measure.straight_line`), que nada lê ainda.
 8. Robô de PR de curadoria, `enrich.official_site` (sugere).
 9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`. Feito:
    - regiões e lugares do destino no banco (9.1, `curation:sync` + `geo:regions`);

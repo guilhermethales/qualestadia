@@ -1,0 +1,24 @@
+{
+  "name": "@qe/measure",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "measure.route (ADR-0013): rota a pé com elevação (openrouteservice) de cada hospedagem até as âncoras do destino → measurement",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qe/db": "workspace:*",
+    "@qe/domain": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
+}

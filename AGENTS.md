@@ -14,6 +14,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `packages/curation` | `curation.sync`: curadoria (YAML) → afirmações por SHA → hospedagens resolvidas; catálogo de atributos e `collection_def`. O backend chama a mesma função. |
 | `packages/sources` | Contrato de fontes (§4.3) e os adaptadores do ADR-0016: coleta Booking/Airbnb, Cadastur, Overture e site oficial. Cada um devolve um lote normalizado; política de uso por fonte em `policies.ts` (ADR-0018). |
 | `packages/ingest` | Importador: lote → `import_run`, bruto (`raw.record`), `external_ref`, afirmações por revisão, portões de lote, casamento com desfazer (ADR-0029) e resolução. O backend chama as mesmas funções. |
+| `packages/measure` | `measure.route` (ADR-0013): rota a pé com elevação (openrouteservice) de cada hospedagem com localização exata até as âncoras → `measurement`, com duração a 4,5 km/h e classe de ladeira. |
 | `packages/media` | `media.ingest` (ADR-0009): fotos dos anúncios vinculados → conferência, deduplicação (sha256 e dHash), R2 e `media_asset` com origem e crédito. |
 | `packages/publish` | `publish.destination` (ADR-0005, ADR-0021): tabelas internas → documentos no formato publicado → portões → `pub.*`; slug que segue o nome com 301, encerradas com 410, desfazer e revalidação reenviada até o site confirmar. |
 | `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`; redirects e encerradas da versão no ar. Suíte de equivalência JSON × banco. |
@@ -41,6 +42,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Fato curado (hospedagem real):** copie `templates/curadoria.yaml` para `data/curadoria/<destino>/<hospedagem>.yaml` e leia `data/curadoria/AGENTS.md`. Todo fato cita evidência; para voltar a "a confirmar", apague o fato. Rode `pnpm validate`.
 - **Comodidade de anúncio → atributo:** `data/fontes/comodidades.yaml` (expressão regular → atributo da hospedagem ou do entorno). Comodidade listada vira `yes`; ausente não vira nada. Rode `pnpm validate`.
 - **Importar uma fonte:** `DATABASE_URL=… pnpm qe import <fonte> <destino>`. Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido; confira o motivo e rode `pnpm qe import:promote <run>`. Junção errada: `pnpm qe import:undo-merge <id>` (o par não volta a juntar sozinho).
+- **Medir tempo a pé:** `DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino>` mede o que falta (par novo ou coordenada que mudou > 25 m); `--all` mede tudo de novo e `--dry-run` só lista, sem chamar o ORS. Rota absurda e par sem rota ficam em `job_event`. Depois, `pnpm qe publish <destino>`.
 - **Publicar um destino:** `DATABASE_URL=… R2_MEDIA_PUBLIC_URL=… pnpm qe publish <destino> --dry-run` mostra o que entraria (publicadas, rascunhos por motivo, diferenças, slugs trocados, listas abaixo do mínimo); sem `--dry-run`, põe no ar e revalida o site se `REVALIDATE_URL` e `REVALIDATE_SECRET` estiverem definidos. Conteúdo igual ao no ar não cria versão.
 - **Desfazer uma publicação:** `pnpm qe publish:list <destino>` e `pnpm qe publish:undo <destino> [versão]`. Depois disso a publicação fica segura até você corrigir os dados e rodar `pnpm qe publish <destino> --force`.
 - **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`.
@@ -67,6 +69,7 @@ DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run]  # curadoria 
 DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
 DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
 DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--dry-run]       # fotos dos anúncios → R2 (qe_worker)
+DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino> [--limit n] [--all] [--dry-run]  # tempo a pé até as âncoras (qe_worker)
 DATABASE_URL=… pnpm qe publish <destino> [--dry-run] [--force]                     # monta e põe no ar a versão do destino (qe_worker)
 DATABASE_URL=… pnpm qe publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate
 pnpm qe geo:regions <destino>     # contornos das regiões (regioes.geojson) a partir dos bairros do OSM listados no geografia.yaml
