@@ -69,6 +69,23 @@ export function slopeClass(
   return "steep";
 }
 
+/**
+ * Velocidade da caminhada: 4,5 km/h, a mesma das páginas "Como medimos" e da ficha. A duração a pé
+ * é a distância da rota dividida por ela; a duração que o roteador devolve não é usada.
+ */
+export const WALK_SPEED_MPS = 1.25;
+
+/** Duração a pé, em segundos, de uma rota de `distanceM` metros. */
+export function walkDurationS(distanceM: number): number {
+  return Math.round(distanceM / WALK_SPEED_MPS);
+}
+
+/** A hospedagem ou o lugar se moveu mais que isso: a medição deixa de valer (ADR-0013, `measurement_effective`). */
+export const MEASUREMENT_MOVE_TOLERANCE_M = 25;
+
+/** Rota mais curta que a linha reta menos isso é erro de encaixe na rua e é descartada (ADR-0013). */
+export const ABSURD_ROUTE_MARGIN_M = 30;
+
 export const SLOPE_LABEL: Record<SlopeClass, string> = {
   flat: "plano",
   gentle: "ladeira leve",

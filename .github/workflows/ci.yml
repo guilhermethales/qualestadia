@@ -19,7 +19,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test
+      # Duas suítes por vez: cada uma cria bancos efêmeros (PGlite), que ocupam a CPU. Com todas
+      # juntas na máquina de 2 núcleos, o preparo passava de 80 s e estourava o limite dos testes.
+      - run: pnpm exec turbo run test --concurrency=2
       # O schema em TypeScript e as migrações SQL não podem divergir.
       - name: migrações em dia com o schema
         run: |

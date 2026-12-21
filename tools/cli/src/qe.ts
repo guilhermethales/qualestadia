@@ -19,6 +19,9 @@
  *   pnpm qe import:undo-merge <id>   desfaz uma junção automática (ADR-0029)
  *   pnpm qe media:ingest <destino> [--limit n] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
+ *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
+ *                                    rota a pé com elevação (ORS) de cada hospedagem com localização
+ *                                    exata até as âncoras do destino (ADR-0013); exige ORS_API_KEY
  *   pnpm qe geo:regions <destino>    gera data/destinos/<destino>/regioes.geojson (contornos das
  *                                    regiões) a partir dos bairros do OSM listados no geografia.yaml
  *   pnpm qe publish <destino> [--dry-run] [--force]
@@ -42,6 +45,7 @@ import { createDb, publishDemoCatalog } from "@qe/db";
 import { syncCuration } from "@qe/curation";
 import { importCommand, promoteCommand, undoMergeCommand } from "./ingest";
 import { mediaIngestCommand } from "./media";
+import { measureCommand } from "./measure";
 import { geoRegionsCommand } from "./geo";
 import { publishCommand, publishListCommand, publishRevalidateCommand, publishUndoCommand } from "./publish";
 import {
@@ -85,6 +89,8 @@ import {
   catalogAsOf,
   channelUrlProblem,
   withCurrentLinks,
+  slopeClass,
+  walkDurationS,
   type AttributeDefinition,
   type AttributeMap,
   type DestinationCatalog,
@@ -446,9 +452,9 @@ function generate(dest: string, count: number, seed: number) {
           method: "route_osm",
           state: "yes",
           distanceM: dist,
-          durationS: Math.round(dist / 1.25),
+          durationS: walkDurationS(dist),
           maxGradePct: grade,
-          slopeClass: grade <= config.slope.flatMaxPct ? "flat" : grade <= config.slope.gentleMaxPct ? "gentle" : "steep",
+          slopeClass: slopeClass(grade, config.slope),
           computedAt: "2026-12-18",
           note: "gerada",
         },
@@ -598,6 +604,7 @@ else if (cmd === "demo:generate") {
 else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
+else if (cmd === "measure") await measureCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
 else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
@@ -605,7 +612,7 @@ else if (cmd === "publish:list") await publishListCommand(args);
 else if (cmd === "publish:revalidate") await publishRevalidateCommand();
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | media:ingest <destino> [--limit n] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | media:ingest <destino> [--limit n] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate",
   );
   process.exit(cmd ? 1 : 0);
 }

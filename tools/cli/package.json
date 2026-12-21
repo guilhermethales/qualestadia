@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Monorepo CLI (pnpm qe): validate data/, content/ and templates/; demo data; curation sync; source imports; publication",
+  "description": "Monorepo CLI (pnpm qe): validate data/, content/ and templates/; demo data; curation sync; source imports; route measurements; publication",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
@@ -14,6 +14,7 @@
     "@qe/db": "workspace:*",
     "@qe/domain": "workspace:*",
     "@qe/ingest": "workspace:*",
+    "@qe/measure": "workspace:*",
     "@qe/media": "workspace:*",
     "@qe/publish": "workspace:*",
     "@qe/sources": "workspace:*",
