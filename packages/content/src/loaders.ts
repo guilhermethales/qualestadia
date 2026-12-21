@@ -16,6 +16,7 @@ import {
   selectionFrontmatter,
   toDestinationConfig,
 } from "./schemas";
+import { curationFileSchema, toCurationRecord, type CurationRecord } from "./curation";
 
 /** Raiz do monorepo: QE_REPO_ROOT ou o primeiro diretório acima que tenha pnpm-workspace.yaml. */
 export function repoRoot(): string {
@@ -107,6 +108,32 @@ export function loadDemoCatalog(slug: string): DestinationCatalog {
     }
     return catalog;
   });
+}
+
+/* -------------------------- curadoria ------------------------------ */
+
+/** Arquivos de curadoria do destino (`data/curadoria/<destino>/*.yaml`), em ordem. */
+export function curationFiles(destination: string): string[] {
+  const dir = path.join(repoRoot(), "data/curadoria", destination);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".yaml"))
+    .map((f) => path.join(dir, f))
+    .sort();
+}
+
+/** Lê e normaliza um arquivo de curadoria. O nome do arquivo precisa ser o slug da hospedagem. */
+export function loadCurationFile(destination: string, file: string): CurationRecord {
+  const r = curationFileSchema.safeParse(readYaml(file));
+  if (!r.success) fail(file, r.error);
+  if (path.basename(file, ".yaml") !== r.data.hospedagem)
+    fail(file, `hospedagem "${r.data.hospedagem}" diferente do nome do arquivo`);
+  return toCurationRecord(destination, r.data);
+}
+
+/** Todas as hospedagens curadas do destino. Sem cache: o sync lê o estado do commit. */
+export function loadCuration(destination: string): CurationRecord[] {
+  return curationFiles(destination).map((f) => loadCurationFile(destination, f));
 }
 
 /* ---------------------------- MDX ---------------------------------- */

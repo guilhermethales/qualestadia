@@ -4,13 +4,23 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadDemoCatalog } from "@qe/content";
 import { ensureDestination, publish, publishDemoCatalog, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
+import type { Property } from "@qe/domain";
 import { DbCatalogReader, DemoInProductionError } from "./db";
 
 let db: AnyDatabase;
 let client: Awaited<ReturnType<typeof createTestDb>>["client"];
 const demo = loadDemoCatalog("tiradentes");
 // Versão "real" (não fictícia) com os documentos do demo: aí a validade dos links segue o relógio.
-const real = demo.properties.filter((p) => p.status === "published").map((p) => ({ ...p, isDemo: false }));
+// Links fictícios (example.com) trocados por URLs dos canais: dado real só aceita o domínio do canal.
+const asReal = (p: Property): Property => ({
+  ...p,
+  isDemo: false,
+  links: p.links.map((l) => ({
+    ...l,
+    url: l.channel === "airbnb" ? `https://www.airbnb.com.br/rooms/${l.id}` : l.channel === "booking" ? `https://www.booking.com/hotel/br/${p.slug}.html` : l.url,
+  })),
+});
+const real = demo.properties.filter((p) => p.status === "published").map(asReal);
 const sobrado = "pousada-sobrado-das-forras";
 
 beforeAll(async () => {

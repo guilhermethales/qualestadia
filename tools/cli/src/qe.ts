@@ -6,17 +6,31 @@
  *   pnpm qe demo:generate <destino>  gera volume extra fictício (data/demo/<destino>.generated.json)
  *   pnpm qe demo:load [destino]      publica o catálogo fictício no banco de DATABASE_URL (só local);
  *                                    sem destino, publica todos
+ *   pnpm qe curation:sync <sha> [destino] [--dry-run]
+ *                                    leva data/curadoria, data/atributos.yaml e os critérios das
+ *                                    seleções DO COMMIT <sha> (não da árvore de trabalho) para o banco
+ *                                    de DATABASE_URL (qe_worker); recusa commit que não descende do
+ *                                    último sincronizado; --dry-run mostra o que mudaria e desfaz
  */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import matter from "gray-matter";
 import { parse as parseYaml } from "yaml";
 import { catalogSource, DbCatalogReader } from "@qe/catalog";
 import { createDb, publishDemoCatalog } from "@qe/db";
+import { syncCuration } from "@qe/curation";
 import {
   allMdxFiles,
+  checkCurationRecord,
   ContentError,
+  curationFileSchema,
+  curationFiles,
+  loadCuration,
+  loadCurationFile,
+  toCurationRecord,
   demoCatalogPath,
   listArticles,
   listDestinationSlugs,
@@ -42,6 +56,7 @@ import {
   tokenToCriterion,
   publishGate,
   catalogAsOf,
+  channelUrlProblem,
   withCurrentLinks,
   type AttributeDefinition,
   type AttributeMap,
@@ -191,6 +206,8 @@ function validateCatalog(slug: string, config: DestinationConfig, catalog: Desti
       if (linkIds.has(l.id)) err(w, `id de link repetido ${l.id}`);
       linkIds.add(l.id);
       if (l.roomType && !p.rooms.some((r) => r.slug === l.roomType)) err(w, `link ${l.id} aponta para quarto inexistente`);
+      const bad = channelUrlProblem(l.channel, l.url, { demo: p.isDemo });
+      if (bad) err(w, `link ${l.id}: ${bad}`);
     }
     const gate = publishGate(withCurrentLinks(p, catalogAsOf(catalog)), config);
     if (p.status === "published" && gate.length) err(w, `publicada mas reprovada no portão: ${gate.map((g) => g.reason).join(", ")}`);
@@ -248,6 +265,27 @@ function validateMdxCitations(byDest: Map<string, PublishedView | null | undefin
 }
 
 /**
+ * Curadoria (§5.10): schema, evidência por fato, atributos e escopos, quartos dos links. Só o
+ * formato e as referências; a prévia do que muda no banco é o `curation:sync --dry-run`.
+ */
+function validateCuration(defs: Map<string, AttributeDefinition>, destinations: string[]) {
+  const today = new Date().toISOString().slice(0, 10);
+  const root = path.join(repoRoot(), "data/curadoria");
+  if (existsSync(root))
+    for (const d of readdirSync(root, { withFileTypes: true }))
+      if (d.isDirectory() && !destinations.includes(d.name)) err(`data/curadoria/${d.name}`, "destino inexistente em data/destinos");
+  for (const dest of destinations)
+    for (const file of curationFiles(dest)) {
+      const where = path.relative(repoRoot(), file);
+      const rec = attempt(where, () => loadCurationFile(dest, file));
+      if (!rec) continue;
+      const r = checkCurationRecord(rec, defs, today);
+      for (const e of r.errors) err(where, e);
+      for (const w of r.warnings) warn(where, w);
+    }
+}
+
+/**
  * Os modelos de templates/ seguem os mesmos schemas do conteúdo real; um modelo desatualizado quebra a CI.
  * Só o formato é conferido: slugs e lugares dos modelos são exemplos.
  */
@@ -256,6 +294,11 @@ function validateTemplates() {
   const read = (name: string) => readFileSync(path.join(dir, name), "utf8");
   attempt("templates/hospedagem.yaml", () => propertySchema.parse(parseYaml(read("hospedagem.yaml"))));
   attempt("templates/destino.yaml", () => destinationFileSchema.parse(parseYaml(read("destino.yaml"))));
+  attempt("templates/curadoria.yaml", () => {
+    const rec = toCurationRecord("modelo", curationFileSchema.parse(parseYaml(read("curadoria.yaml"))));
+    const r = checkCurationRecord(rec, new Map(loadAttributeDefinitions().map((a) => [a.key, a])), "9999-12-31");
+    if (r.errors.length || r.warnings.length) throw new Error([...r.errors, ...r.warnings].join("; "));
+  });
   attempt("templates/selecao.mdx", () => {
     const { frontmatter } = readMdx(path.join(dir, "selecao.mdx"), selectionFrontmatter);
     parseCriteria(frontmatter.criteria);
@@ -286,6 +329,7 @@ async function validate() {
     }
   }
   validateMdxCitations(views);
+  if (defs) validateCuration(defs, listDestinationSlugs());
   validateTemplates();
   for (const w of warnings) console.log(w);
   for (const e of errors) console.error(e);
@@ -408,6 +452,93 @@ async function demoLoad(destinations: string[]) {
   }
 }
 
+/**
+ * Arquivos do commit pedido, não da árvore de trabalho: `data/` e `content/` extraídos com
+ * `git archive` numa pasta temporária, que vira a raiz lida pelos loaders (`QE_REPO_ROOT`).
+ * Devolve o SHA completo, que é a revisão gravada.
+ */
+function extractCommit(sha: string): { root: string; fullSha: string } {
+  const git = (...a: string[]) => execFileSync("git", a, { cwd: repoRoot(), maxBuffer: 1 << 30 });
+  let fullSha: string;
+  try {
+    fullSha = git("rev-parse", "--verify", `${sha}^{commit}`).toString().trim();
+  } catch {
+    throw new Error(`curation:sync: commit ${sha} não encontrado no repositório local`);
+  }
+  const root = mkdtempSync(path.join(tmpdir(), "qe-sync-"));
+  execFileSync("tar", ["-x", "-C", root], { input: git("archive", "--format=tar", fullSha, "data", "content") });
+  writeFileSync(path.join(root, "pnpm-workspace.yaml"), "");
+  return { root, fullSha };
+}
+
+/** A revisão nova precisa descender da última sincronizada: commit antigo não volta a valer. */
+function assertDescends(fullSha: string) {
+  return (last: string) => {
+    try {
+      execFileSync("git", ["merge-base", "--is-ancestor", last, fullSha], { cwd: repoRoot(), stdio: "ignore" });
+    } catch (e) {
+      const code = (e as { status?: number }).status;
+      throw new Error(
+        code === 1
+          ? `curation:sync recusado: ${fullSha} não descende de ${last}, a última revisão sincronizada`
+          : `curation:sync: não foi possível comparar ${fullSha} com ${last} (histórico incompleto? use fetch-depth: 0)`,
+      );
+    }
+  };
+}
+
+/**
+ * `curation.sync` (ADR-0011): roda depois do merge em `main`, com o SHA do commit. Lê a curadoria,
+ * o catálogo de atributos e as seleções DESSE commit. Antes de gravar, confere a curadoria com as
+ * mesmas regras do `validate`; arquivo com erro barra o destino inteiro.
+ */
+async function curationSync(sha: string, only: string | undefined, dryRun: boolean) {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("curation:sync exige DATABASE_URL (usuário qe_worker).");
+  const { root, fullSha } = extractCommit(sha);
+  const prevRoot = process.env.QE_REPO_ROOT;
+  process.env.QE_REPO_ROOT = root;
+  const { db, client } = createDb(url, { max: 1 });
+  try {
+    const destinations = only ? [only] : listDestinationSlugs();
+    const attributes = loadAttributeDefinitions();
+    const defs = new Map(attributes.map((a) => [a.key, a]));
+    const today = new Date().toISOString().slice(0, 10);
+    for (const dest of destinations) {
+      const records = loadCuration(dest);
+      const problems = records.flatMap((r) => checkCurationRecord(r, defs, today).errors.map((e) => `${r.slug}: ${e}`));
+      if (problems.length) throw new Error(`${dest}: curadoria com erro, nada foi gravado:\n- ${problems.join("\n- ")}`);
+      const report = await syncCuration(db, {
+        destination: dest,
+        destinationName: loadDestinationConfig(dest).name,
+        sha: fullSha,
+        records,
+        attributes,
+        selections: listSelections(dest).map((s) => ({
+          slug: s.slug,
+          criteria: s.criteria,
+          ...(s.sort ? { sort: s.sort } : {}),
+          minResults: s.frontmatter.min_results,
+        })),
+        dryRun,
+        // A prévia de um PR não grava nada: pode partir de um commit atrás da última revisão.
+        ...(dryRun ? {} : { assertAfter: assertDescends(fullSha) }),
+      });
+      if (report.skipped) {
+        console.log(`${dest}: ${fullSha} já sincronizado; nada a fazer.`);
+        continue;
+      }
+      console.log(`${dest}${dryRun ? " (prévia, nada gravado)" : ""}: ${report.changes.length} mudança(s)`);
+      for (const c of report.changes) console.log(`  ${c}`);
+    }
+  } finally {
+    await client.end();
+    if (prevRoot === undefined) delete process.env.QE_REPO_ROOT;
+    else process.env.QE_REPO_ROOT = prevRoot;
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "validate") await validate();
 else if (cmd === "demo:generate") {
@@ -416,7 +547,12 @@ else if (cmd === "demo:generate") {
   generate(dest, Number(args[1] ?? 80), Number(args[2] ?? 42));
 } else if (cmd === "demo:load") {
   await demoLoad(args[0] ? [args[0]] : listDestinationSlugs());
+} else if (cmd === "curation:sync") {
+  const dryRun = args.includes("--dry-run");
+  const [sha, dest] = args.filter((a) => a !== "--dry-run");
+  if (!sha) throw new Error("uso: pnpm qe curation:sync <sha> [destino] [--dry-run]");
+  await curationSync(sha, dest, dryRun);
 } else {
-  console.log("comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino]");
+  console.log("comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run]");
   process.exit(cmd ? 1 : 0);
 }

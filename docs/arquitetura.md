@@ -196,8 +196,9 @@ qualestadia/
 ├─ packages/
 │  ├─ db/                     schema Drizzle, migrações SQL, tabelas pub.* versionadas
 │  ├─ catalog/                CatalogReader (json | db), filtros, coleções, rankings
-│  ├─ domain/                 tipos e regras puras: precedência, elegibilidade, validade, portões
-│  ├─ sources/                contrato + adaptadores + precedence.ts
+│  ├─ curation/               curation.sync: curadoria → afirmações → valores resolvidos
+│  ├─ domain/                 tipos e regras puras: precedência (precedence.ts), elegibilidade, validade, portões
+│  ├─ sources/                contrato + adaptadores
 │  ├─ content/                schemas zod de MDX/YAML, loaders, validadores de CI
 │  └─ ui/                     componentes compartilhados + temas por site
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
@@ -206,9 +207,9 @@ qualestadia/
 │  ├─ destinos/<slug>/        destino.yaml (filtros, âncoras, regras)
 │  ├─ curadoria/<slug>/       <hospedagem>.yaml (fatos + evidências)
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
-├─ templates/                 hospedagem.yaml, selecao.mdx, artigo.mdx, destino.yaml (validados pelo `pnpm validate`)
+├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, artigo.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
-│  ├─ cli/                    `pnpm qe`: validate, demo:generate
+│  ├─ cli/                    `pnpm qe`: validate, demo:generate, demo:load, curation:sync
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
 ├─ docs/                      arquitetura.md, adr/, research/ (pesquisas e pilotos), runbooks/
 ├─ AGENTS.md                  (+ AGENTS.md por pasta)
@@ -715,29 +716,33 @@ flowchart TB
 | Google Places (**sob demanda**, ADR-0016) | `place_id` e coordenada temporária para desempatar conflito de localização | Nunca vira conteúdo publicado |
 | Booking / Airbnb (coleta) | Automático: descobre as hospedagens da cidade, acha o anúncio de cada candidata, verifica o link toda semana, traz quartos e comodidades (ADR-0017) | Link: automático se o casamento for certo, senão proposta. Quartos e comodidades: `accepted` direto (ausente no anúncio = `unknown`, nunca `no`) |
 
-Exemplo de arquivo de curadoria (`templates/hospedagem.yaml`):
+Exemplo de arquivo de curadoria (`templates/curadoria.yaml`; regras em `data/curadoria/AGENTS.md`):
 
 ```yaml
-hospedagem: pousada-exemplo-das-forras        # slug estável
+# Modelo de arquivo de CURADORIA: data/curadoria/<destino>/<hospedagem>.yaml (ADR-0011, docs/arquitetura.md §4.2).
+# O nome do arquivo é o slug da hospedagem. Todo fato cita uma ou mais evidências declaradas em `evidencias`.
+# Estados: yes | no | not_applicable. Para voltar a "a confirmar", apague o fato (ausência nunca vira "não").
+hospedagem: pousada-exemplo-das-forras
 identidade:
   nome: Pousada Exemplo das Forras
-  cnpj: "00.000.000/0001-00"
-  refs: { cadastur: "00000000000100", overture: "08f-exemplo", booking: "hotel/br/exemplo" }
-  coordenada: { lat: -21.1105, lng: -44.1770, precisao: entrance, evidencia: ev-visita-2026-12 }
+  tipo: pousada                     # pousada | hotel | chale | hostel | casa
+  evidencia: ev-visita-2026-12
+  coordenada: { lat: -21.1105, lng: -44.1770, precisao: entrance, evidencia: ev-visita-2026-12 }   # entrance (portão) | rooftop
+resumo: Casarão de dois andares a uma quadra do Largo das Forras, com café servido no quintal.   # texto editorial, sem superlativos
 atributos:
   casarao_colonial_original: { estado: yes, evidencia: ev-site-historia }
-  estacionamento_proximo:   { valor: na_propriedade, evidencia: ev-owner-0412 }
+  estacionamento: { valor: na_propriedade, evidencia: ev-owner-0412 }       # enum: valor implica estado yes
 quartos:
-  standard: { nome: Standard, atributos: { banheira_hidromassagem: { estado: no,  evidencia: ev-owner-0412 } } }
-  superior: { nome: Superior, atributos: { banheira_hidromassagem: { estado: no,  evidencia: ev-owner-0412 } } }
-  luxo:     { nome: Luxo,     atributos: { banheira_hidromassagem: { estado: yes, evidencia: [ev-site-luxo, ev-owner-0412] } } }
-links:
-  booking:  { url: "https://www.booking.com/hotel/br/exemplo.html", verificado_em: 2026-12-10 }
-  site:     { url: "https://exemplo.com.br/reservas", verificado_em: 2026-12-10, utm: true }  # guardado; canal desligado (ADR-0028)
-evidencias:
-  ev-site-luxo:     { tipo: url, url: "https://exemplo.com.br/quartos/luxo", print: r2://evidencias/…, em: 2026-12-10 }
+  standard: { nome: Standard, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: no, evidencia: ev-owner-0412 } } }
+  superior: { nome: Superior, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: no, evidencia: ev-owner-0412 } } }
+  luxo: { nome: Luxo, capacidade: 2, evidencia: ev-owner-0412, atributos: { banheira_hidromassagem: { estado: yes, evidencia: [ev-site-luxo, ev-owner-0412] } } }
+links:                              # canal: booking | airbnb | site | motor (site e motor ficam guardados, desligados — ADR-0028)
+  - { canal: booking, url: "https://www.booking.com/hotel/br/exemplo.html", verificado_em: 2026-12-10 }
+  - { canal: site, url: "https://exemplo.com.br/reservas", verificado_em: 2026-12-10, utm: true }
+evidencias:                         # tipo: url | listing | dataset | owner_message | site_visit | document
+  ev-site-luxo: { tipo: url, url: "https://exemplo.com.br/quartos/luxo", arquivo: "evidencias/exemplo/luxo.png", em: 2026-12-10 }
   ev-site-historia: { tipo: url, url: "https://exemplo.com.br/historia", em: 2026-12-10 }
-  ev-owner-0412:    { tipo: owner_message, resumo: "Proprietária confirmou: só o Luxo tem hidro; vaga para 6 carros", em: 2026-12-04 }
+  ev-owner-0412: { tipo: owner_message, resumo: "Proprietária confirmou: só o Luxo tem hidro; vaga para 6 carros", em: 2026-12-04 }
   ev-visita-2026-12: { tipo: site_visit, por: gabriel, em: 2026-12-08 }
 verificado_por: gabriel
 ```
@@ -793,7 +798,7 @@ export interface ExternalRecord {
 
 A **proveniência por campo** sai de graça: cada campo de `fields` vira um `claim` (`source_id`, `external_ref_id`, `run_id`). Apagar tudo o que veio de uma fonte é `pnpm qe purge-source <fonte>`.
 
-A **precedência** fica em `packages/sources/precedence.ts`, por grupo de campo:
+A **precedência** fica em `packages/domain/src/precedence.ts` (regra pura, usada pelo resolvedor), por grupo de campo:
 
 ```ts
 export const precedence = {
@@ -1197,7 +1202,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 |---|---|
 | Código | typecheck, lint, testes unitários, testes de equivalência `CatalogReader` json × db, migração aplicada em banco efêmero (PGlite: Postgres + PostGIS em memória), schema TypeScript sem diferença para as migrações |
 | Página (MDX) | schema zod do frontmatter; atributos, pontos e slugs citados existem; critérios avaliados contra a versão publicada do staging (`qe_readonly`) com `min_results`; links; axe + Lighthouse no preview; comentário com as URLs afetadas |
-| Curadoria (YAML) | schema zod; **evidência obrigatória** por fato; `verificado_em` presente; prévia do diff do sync (o que muda no banco); páginas que seriam revalidadas; listas que cairiam abaixo do mínimo |
+| Curadoria (YAML) | schema zod; **evidência obrigatória** por fato; `verificado_em` presente; prévia do diff do sync (`curation:sync --dry-run`: o que muda no banco); páginas que seriam revalidadas; listas que cairiam abaixo do mínimo |
 | Destino (`data/destinos`, `sites`) | schema; referências a atributos globais existentes; regras de tipos conhecidos; domínio declarado |
 
 ### 5.11 Revisão de páginas em PR × validação de dados do pipeline
@@ -1354,7 +1359,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
    O formato real dos dados (quartos, comodidades, fotos) orienta o schema do passo seguinte.
 4. `packages/db` (schema e publicação versionada), `DbCatalogReader`, suíte de equivalência.
-5. `curation.sync` + CI de curadoria.
+5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. Falta a Action que roda o sync depois do merge e comenta a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas é o passo 9.
 6. Adaptadores Booking/Airbnb (coleta), Cadastur, Overture e site oficial; casamento de registros com desfazer (ADR-0029), `import_run`, portões de lote.
 7. ORS (âncoras + elevação), `measurement_effective`.
 8. Robô de PR de curadoria, `enrich.official_site` (sugere).

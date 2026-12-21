@@ -8,7 +8,7 @@
 Não adicionar sistemas novos no MVP; manter revisão e histórico.
 
 ## Decisão
-Fatos curados e dados de proprietários em `data/curadoria/<destino>/<hospedagem>.yaml`, com evidência por fato. O pipeline gera propostas e um robô abre ou atualiza um PR de curadoria por destino. Depois do merge, a Action chama `/internal/curation/sync {sha}`. Mudanças sem conflito e de baixo risco seguem automáticas.
+Fatos curados e dados de proprietários em `data/curadoria/<destino>/<hospedagem>.yaml`, com evidência por fato. O pipeline gera propostas e um robô abre ou atualiza um PR de curadoria por destino. Depois do merge, a Action chama `/internal/curation/sync {sha}`; até o backend existir, roda `pnpm qe curation:sync <sha>`, que usa a mesma função (`@qe/curation`). Mudanças sem conflito e de baixo risco seguem automáticas.
 
 ## Alternativas consideradas
 Directus como painel; admin próprio; Google Sheets.

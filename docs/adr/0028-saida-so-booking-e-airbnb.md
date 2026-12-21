@@ -14,6 +14,7 @@ O plano original previa botões para Booking, Airbnb, site oficial/motor de rese
 - **Site oficial e motor de reservas** continuam no modelo (`official_site`, `booking_engine`), podem ser cadastrados e ficam guardados, mas estão **desligados**: não aparecem e `/ir/` responde 404 para eles.
 - O portão de publicação conta só canais habilitados: toda hospedagem publicada precisa de pelo menos um link `ok` de Booking ou Airbnb.
 - O interruptor é `ENABLED_CHANNELS` em `packages/domain/src/rules.ts`.
+- **A URL precisa ser do canal:** HTTPS e domínio do Booking ou do Airbnb (`CHANNEL_DOMAINS`, mesmo arquivo). Conferido na entrada (curadoria, publicação, catálogo demo) e na saída (botões e `/ir/`). Só os dados fictícios aceitam `example.com`.
 
 ## Alternativas consideradas
 Manter todos os canais; manter site oficial ligado desde o início.

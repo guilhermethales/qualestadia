@@ -7,6 +7,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -116,6 +117,23 @@ export const claim = pgTable(
     index("claim_run").on(t.runId),
     check("claim_validity", sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
   ],
+);
+
+/**
+ * Todas as evidências de uma afirmação (a curadoria pode citar várias: site e proprietária).
+ * `claim.evidence_id` guarda a principal, a primeira citada.
+ */
+export const claimEvidence = pgTable(
+  "claim_evidence",
+  {
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => claim.id, { onDelete: "cascade" }),
+    evidenceId: uuid("evidence_id")
+      .notNull()
+      .references(() => evidence.id),
+  },
+  (t) => [primaryKey({ columns: [t.claimId, t.evidenceId] }), index("claim_evidence_evidence").on(t.evidenceId)],
 );
 
 /** Histórico de junções com desfazer (ADR-0029). */

@@ -15,7 +15,7 @@ export function publishGate(property: Property, config: DestinationConfig): Gate
   const out: GateFailure[] = [];
   // `approx` (só no Airbnb) publica, sem tempo a pé; conflito de localização fica no pipeline (ADR-0019).
   if (property.locationPrecision === "unknown") out.push({ reason: "location_unknown" });
-  const channels = property.links.filter(isOutboundAllowed).length;
+  const channels = property.links.filter((l) => isOutboundAllowed(l, property.isDemo)).length;
   if (channels < config.publishMinimum.channels)
     out.push({ reason: "few_channels", have: channels, need: config.publishMinimum.channels });
   const photos = property.media.length;
@@ -76,6 +76,55 @@ export function joinPt(items: string[]): string {
  */
 export const ENABLED_CHANNELS: ReadonlySet<BookingChannel> = new Set<BookingChannel>(["booking", "airbnb"]);
 
+/**
+ * Domínios aceitos por canal (ADR-0028): um link rotulado como Booking ou Airbnb só pode levar
+ * ao Booking ou ao Airbnb. Vale o domínio e os subdomínios dele. Site oficial e motor de reservas
+ * aceitam qualquer domínio (estão desligados). Domínio novo do Airbnb entra nesta lista.
+ */
+export const CHANNEL_DOMAINS: Partial<Record<BookingChannel, readonly string[]>> = {
+  booking: ["booking.com"],
+  airbnb: [
+    "airbnb.com",
+    "airbnb.com.br",
+    "airbnb.pt",
+    "airbnb.com.ar",
+    "airbnb.cl",
+    "airbnb.mx",
+    "airbnb.co.uk",
+    "airbnb.es",
+    "airbnb.fr",
+    "airbnb.de",
+    "airbnb.it",
+    "airbnb.ca",
+    "airbnb.com.au",
+  ],
+};
+
+/** Domínio reservado (RFC 2606) dos links fictícios do demo; nunca vale para dado real. */
+const DEMO_DOMAIN = "example.com";
+
+const inDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+
+/**
+ * Por que a URL não serve para o canal, ou `null` se serve: precisa ser HTTPS e, em Booking e
+ * Airbnb, de um domínio do canal. `demo`: aceita também `example.com` (só dados fictícios).
+ */
+export function channelUrlProblem(channel: BookingChannel, url: string, opts: { demo?: boolean } = {}): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return "URL inválida";
+  }
+  if (u.protocol !== "https:") return "a URL precisa ser https";
+  const host = u.hostname.toLowerCase();
+  if (opts.demo && inDomain(host, DEMO_DOMAIN)) return null;
+  const domains = CHANNEL_DOMAINS[channel];
+  if (domains && !domains.some((d) => inDomain(host, d)))
+    return `${host} não é domínio do canal ${channel} (aceitos: ${domains.join(", ")})`;
+  return null;
+}
+
 const CHANNEL_ORDER: BookingChannel[] = ["booking", "airbnb", "booking_engine", "official_site"];
 
 export const CHANNEL_LABEL: Record<BookingChannel, string> = {
@@ -133,9 +182,14 @@ export function catalogAsOf(catalog: { isDemo: boolean; generatedAt: string }, n
   return catalog.isDemo ? new Date(`${catalog.generatedAt}T12:00:00Z`) : now;
 }
 
-/** Link que pode ser exibido e seguido: verificado, dentro da validade e de canal habilitado. */
-export function isOutboundAllowed(link: BookingLink): boolean {
-  return link.status === "ok" && ENABLED_CHANNELS.has(link.channel);
+/**
+ * Link que pode ser exibido e seguido: verificado, dentro da validade, de canal habilitado e com
+ * URL do domínio do canal. `isDemo` vem da hospedagem: só o demo aceita `example.com`.
+ */
+export function isOutboundAllowed(link: BookingLink, isDemo = false): boolean {
+  return (
+    link.status === "ok" && ENABLED_CHANNELS.has(link.channel) && channelUrlProblem(link.channel, link.url, { demo: isDemo }) === null
+  );
 }
 
 /**
@@ -144,7 +198,7 @@ export function isOutboundAllowed(link: BookingLink): boolean {
  * `noindex`, e sai das listas até o link voltar (ADR-0020).
  */
 export function isBookable(property: Property): boolean {
-  return property.links.some(isOutboundAllowed);
+  return property.links.some((l) => isOutboundAllowed(l, property.isDemo));
 }
 
 /**
@@ -153,20 +207,20 @@ export function isBookable(property: Property): boolean {
  * sozinha não basta, porque um anúncio do Booking sem pino também pode deixá-la aproximada.
  */
 export function isAirbnbOnly(property: Property): boolean {
-  const channels = property.links.filter(isOutboundAllowed).map((l) => l.channel);
+  const channels = property.links.filter((l) => isOutboundAllowed(l, property.isDemo)).map((l) => l.channel);
   return channels.length > 0 && channels.every((c) => c === "airbnb");
 }
 
 /** Botões principais; links por quarto ficam fora (ver roomChannels). */
 export function orderedChannels(property: Property): BookingLink[] {
   return property.links
-    .filter((l) => isOutboundAllowed(l) && !l.roomType)
+    .filter((l) => isOutboundAllowed(l, property.isDemo) && !l.roomType)
     .sort((a, b) => CHANNEL_ORDER.indexOf(a.channel) - CHANNEL_ORDER.indexOf(b.channel));
 }
 
 /** Links de uma categoria de quarto (ex.: anúncio do Airbnb por quarto). */
 export function roomChannels(property: Property): BookingLink[] {
-  return property.links.filter((l) => isOutboundAllowed(l) && !!l.roomType);
+  return property.links.filter((l) => isOutboundAllowed(l, property.isDemo) && !!l.roomType);
 }
 
 export function isKnown(v: AttributeValue | undefined): boolean {

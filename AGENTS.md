@@ -11,6 +11,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. | Guilherme |
 | `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. | Guilherme |
 | `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. | Guilherme |
+| `packages/curation` | `curation.sync`: curadoria (YAML) → afirmações por SHA → hospedagens resolvidas; catálogo de atributos e `collection_def`. O backend chama a mesma função. | Guilherme |
 | `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`. Suíte de equivalência JSON × banco. | Guilherme |
 | `sites/` | Um registro por site: domínio, tema, navegação. | os dois |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. | os dois |
@@ -33,6 +34,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 ## Como fazer as tarefas comuns
 
 - **Nova seleção editorial:** copie `templates/selecao.mdx` para `content/<site>/selecoes/<slug>.mdx`. Os critérios usam o formato de `packages/content/src/schemas.ts` (`parseCriteria`). Rode `pnpm validate`: ele confere atributos, lugares e o mínimo de resultados.
+- **Fato curado (hospedagem real):** copie `templates/curadoria.yaml` para `data/curadoria/<destino>/<hospedagem>.yaml` e leia `data/curadoria/AGENTS.md`. Todo fato cita evidência; para voltar a "a confirmar", apague o fato. Rode `pnpm validate`.
 - **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`.
 - **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
 - **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
@@ -51,6 +53,7 @@ pnpm --filter @qe/db db:generate  # nova migração a partir do schema (nunca ed
 pnpm --filter @qe/db db:up        # Postgres + PostGIS local em Docker (porta 5433)
 pnpm qe demo:load [destino]       # publica o JSON fictício no banco de DATABASE_URL (só local); sem destino, todos
 CATALOG_SOURCE=db DATABASE_URL=… pnpm validate  # confere o conteúdo contra a versão no ar do banco
+DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run]  # curadoria DO COMMIT → banco (qe_worker); recusa commit antigo
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.

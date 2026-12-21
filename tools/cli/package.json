@@ -10,6 +10,7 @@
   "dependencies": {
     "@qe/catalog": "workspace:*",
     "@qe/content": "workspace:*",
+    "@qe/curation": "workspace:*",
     "@qe/db": "workspace:*",
     "@qe/domain": "workspace:*",
     "gray-matter": "^4.0.3",

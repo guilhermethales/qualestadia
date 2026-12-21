@@ -16,8 +16,9 @@ export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) 
   // Só links de hospedagens deste guia; a validade (14 dias) é avaliada agora, no momento do clique.
   const found = await getCatalogReader().findLink(site.destination, linkId);
   const noStore = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
-  // Canal desabilitado (ADR-0028), link vencido ou quebrado se comportam como link inexistente.
-  if (!found || !isOutboundAllowed(found.link)) {
+  // Canal desabilitado ou URL fora do domínio do canal (ADR-0028), link vencido ou quebrado se
+  // comportam como link inexistente.
+  if (!found || !isOutboundAllowed(found.link, found.property.isDemo)) {
     return new Response("Link indisponível.", { status: 404, headers: noStore });
   }
 
