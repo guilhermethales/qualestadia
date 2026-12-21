@@ -1413,7 +1413,9 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
    - rota absurda e par sem rota ficam em `job_event`, sem medição; falha do ORS mantém a medição anterior; resultado igual não grava;
    - o comando mostra a cobertura até a âncora principal (meta da F2: 80% das publicadas com Booking).
 
-   Falta: a primeira rodada no staging (precisa de `ORS_API_KEY`), seguida de `pnpm qe publish tiradentes`; o agendamento por evento e mensal (chega com o worker, passo 10); medição manual pela curadoria; regras de "mais próximo" com matriz (F3); linha reta gravada (`measure.straight_line`), que nada lê ainda.
+   Primeira rodada no staging em 2026-12-21: 471 medições (157 hospedagens × 3 âncoras), sem rota absurda nem falha; as 126 publicadas com Booking têm tempo a pé até o Largo das Forras (versão 2).
+
+   Falta: calibrar a classe de ladeira. Até o Largo, 58 de 126 saíram "ladeira forte"; os mesmos valores se repetem em muitas rotas (trechos compartilhados decidem a classe) e o perfil de elevação do ORS tem ruído. Conferir algumas rotas no local e então escolher entre trechos de 100 m e o maior trecho contínuo de subida (exige `--all`). Também falta o agendamento por evento e mensal (chega com o worker, passo 10); medição manual pela curadoria; regras de "mais próximo" com matriz (F3); linha reta gravada (`measure.straight_line`), que nada lê ainda.
 8. Robô de PR de curadoria, `enrich.official_site` (sugere).
 9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`. Feito:
    - regiões e lugares do destino no banco (9.1, `curation:sync` + `geo:regions`);
