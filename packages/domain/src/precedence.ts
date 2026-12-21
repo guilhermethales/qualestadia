@@ -3,12 +3,14 @@
  * substitui a de nível menor. Fonte fora da lista do grupo nunca vence (ex.: a IA só sugere).
  *
  * Chaves de campo das afirmações (`claim.field_key`):
- * - `core:name`, `core:kind`, `core:location`, `core:summary` → identidade
+ * - `core:name` → nome (o nome comercial do anúncio vence a razão/nome fantasia do Cadastur)
+ * - `core:kind`, `core:location`, `core:summary`, `core:cnpj` → identidade
  * - `room` (sujeito: categoria de quarto) → quartos
  * - `attr:<atributo>` → atributos
  * - `link:<canal>` ou `link:<canal>:<quarto>` → links
  */
 export const PRECEDENCE = {
+  nome: ["curadoria", "proprietario", "booking_coleta", "cadastur", "overture", "airbnb_coleta", "google_places"],
   identidade: ["curadoria", "proprietario", "cadastur", "booking_coleta", "overture", "airbnb_coleta", "google_places"],
   atributos: ["curadoria", "proprietario", "site_oficial", "booking_demand", "booking_coleta", "airbnb_coleta"],
   quartos: ["curadoria", "proprietario", "booking_demand", "booking_coleta", "airbnb_coleta", "site_oficial"],
@@ -19,6 +21,7 @@ export const PRECEDENCE = {
 export type FieldGroup = keyof typeof PRECEDENCE;
 
 export function fieldGroup(fieldKey: string): FieldGroup {
+  if (fieldKey === "core:name") return "nome";
   if (fieldKey.startsWith("core:")) return "identidade";
   if (fieldKey === "room") return "quartos";
   if (fieldKey.startsWith("attr:")) return "atributos";

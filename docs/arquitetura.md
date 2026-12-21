@@ -807,6 +807,7 @@ A **precedência** fica em `packages/domain/src/precedence.ts` (regra pura, usad
 
 ```ts
 export const precedence = {
+  nome:         ['curadoria', 'proprietario', 'booking_coleta', 'cadastur', 'overture', 'airbnb_coleta', 'google_places'],
   identidade:   ['curadoria', 'proprietario', 'cadastur', 'booking_coleta', 'overture', 'airbnb_coleta', 'google_places'],
   atributos:    ['curadoria', 'proprietario', 'site_oficial', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
   quartos:      ['curadoria', 'proprietario', 'booking_demand', 'booking_coleta', 'airbnb_coleta', 'site_oficial'],
@@ -814,6 +815,8 @@ export const precedence = {
   preco:        ['booking_demand', 'motor_oficial', 'proprietario'],   // adiado
   links:        ['curadoria', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
 } as const;
+// nome: o nome comercial do Booking vence o do Cadastur (razão social ou nome fantasia, ex.: "… Ltda");
+// CNPJ, tipo e demais campos de identidade continuam com o Cadastur à frente.
 // Regras: fonte de nível maior substitui e registra; mesmo nível em desacordo, ou automática
 // contradizendo curadoria dentro do prazo de reverificação → proposta, valor publicado mantido.
 // 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos e comodidades (ADR-0017).
