@@ -1,4 +1,4 @@
-import type { BookingLink, Property } from "@qe/domain";
+import { PAGE_TYPES, type BookingLink, type PageType, type Property } from "@qe/domain";
 
 /** Monta a URL final da saída: UTM em sites oficiais que aceitam (quando o canal for habilitado). */
 export function buildTargetUrl(link: BookingLink, property: Property, siteHost: string): string {
@@ -19,4 +19,48 @@ export const isBot = (ua: string | null) => !!ua && BOT.test(ua);
 export async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
+
+/** `?p=` do `/ir/`: tipo de página conhecido ou `unknown` (o clique vale do mesmo jeito). */
+export function parsePageType(p: string | null): PageType {
+  return (PAGE_TYPES as readonly string[]).includes(p ?? "") ? (p as PageType) : "unknown";
+}
+
+/** `?pos=` do `/ir/`: posição do cartão (1, 2, …). `room` (link por quarto) e lixo viram `null`. */
+export function parsePosition(pos: string | null): number | null {
+  if (!pos || !/^\d{1,4}$/.test(pos)) return null;
+  const n = Number(pos);
+  return n >= 1 ? n : null;
+}
+
+/**
+ * `page_slug` (§5.5): último segmento do caminho da página de origem, só quando o `Referer` é do
+ * próprio site (`/hospedagem/pousada-x` → `pousada-x`, `/selecoes/hidro` → `hidro`).
+ */
+export function pageSlugFromReferer(referer: string | null, siteHost: string): string | null {
+  if (!referer) return null;
+  let url: URL;
+  try {
+    url = new URL(referer);
+  } catch {
+    return null;
+  }
+  if (url.host !== siteHost) return null;
+  const last = url.pathname.split("/").filter(Boolean).at(-1);
+  if (!last) return null;
+  try {
+    return decodeURIComponent(last).slice(0, 200);
+  } catch {
+    return null;
+  }
+}
+
+/** Host do `Referer`, sem quebrar com cabeçalho malformado. */
+export function refererHost(referer: string | null): string | null {
+  if (!referer) return null;
+  try {
+    return new URL(referer).host;
+  } catch {
+    return null;
+  }
 }

@@ -1109,14 +1109,14 @@ PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destin
 | `filter_applied` | `filters[]`, `result_count`, `zero_results` | Uso de filtros por cidade; filtros que zeram resultados |
 | `collection_viewed` | `collection_slug`, `result_count` | Desempenho das seleções |
 | `property_viewed` | `property_id`, `from_list_type`, `from_list_slug`, `position` | Visualizações por hospedagem e origem |
-| `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb; site oficial quando habilitado), `page_type` (`property`, `catalog`, `facet`, `poi`, `collection`, `region`), `position`, `click_id` | Cliques de saída por destino, página, hospedagem e parceiro; cartão × ficha |
+| `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb; site oficial quando habilitado), `page_type` (`property`, `catalog`, `facet`, `poi`, `collection`, `region`; `unknown` quando o `/ir/` chega sem `?p=` válido), `page_slug` (último segmento do caminho de origem, só do próprio site), `position`, `click_id` | Cliques de saída por destino, página, hospedagem e parceiro; cartão × ficha |
 | `broken_link_reported` | `booking_link_id` | Qualidade dos links |
 
 - **IDs**: `property_id`, `booking_link_id` e afins são os IDs internos imutáveis, nunca o slug (ADR-0029).
 - **Do portal para o guia**: o `distinct_id` vai como parâmetro no CTA, para a jornada continuar entre domínios.
 - **LGPD**: modo sem cookies até haver consentimento.
 - **Search Console**: uma propriedade por domínio.
-- `outbound_click` também é gravado em `outbound_click` no banco, com `click_id` UUID, hash do user agent e flag de bot. É a fonte dos relatórios para pousadas. A tabela não tem chave estrangeira para `booking_link`: o clique continua valendo se o link for apagado ou movido numa junção.
+- `outbound_click` também é gravado em `outbound_click` no banco (modo `db`; no modo JSON fica só no log), com `click_id` UUID, hash do user agent e flag de bot. A gravação roda depois do 302 e uma falha vai só para o log. No banco, `position` guarda só a posição numérica do cartão; o link por quarto (`pos=room`) fica `null`, e o PostHog recebe o valor original. É a fonte dos relatórios para pousadas. A tabela não tem chave estrangeira para `booking_link`: o clique continua valendo se o link for apagado ou movido numa junção.
 - **Mesmo id nos dois lados**: o evento no PostHog usa o `click_id` como `uuid`. Reenvio não duplica, e banco × PostHog casam clique a clique.
 
 **Métrica central: saídas humanas válidas por 100 visitas**, por destino, página e canal. Uma saída conta se:

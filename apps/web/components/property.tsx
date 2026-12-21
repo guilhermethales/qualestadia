@@ -11,6 +11,7 @@ import {
   roomChannels,
   ateLugar,
   type BookingLink,
+  type PageType,
   type PlaceName,
   type Property,
   type Region,
@@ -35,7 +36,7 @@ export function WalkFact({ property, anchor, anchorPlace }: { property: Property
 }
 
 /** Tipo de página da lista, enviado ao /ir/ e ao PostHog (`page_type`). */
-export type ListPageType = "catalog" | "facet" | "poi" | "collection" | "region";
+export type ListPageType = Exclude<PageType, "property" | "unknown">;
 
 /** Links de saída de uma hospedagem: gerais (Booking > Airbnb); só por quarto quando não há geral. */
 function outboundLinks(property: Property) {
@@ -165,7 +166,7 @@ export function PropertyList({
  * Bloco "Onde reservar": Booking > Airbnb (ADR-0028). Todo clique passa por /ir/.
  * Se a hospedagem só tem anúncio por quarto, ele vira o botão principal, com o quarto no rótulo.
  */
-export function ChannelButtons({ property, pageType }: { property: Property; pageType: string }) {
+export function ChannelButtons({ property, pageType }: { property: Property; pageType: PageType }) {
   const { primary, secondary } = outboundLinks(property);
   if (primary.length === 0) return null;
   const roomName = (l: BookingLink) => roomLabel(property, l);

@@ -115,6 +115,13 @@ export type BookingChannel =
   | "official_site"
   | "booking_engine";
 
+/**
+ * Página de onde saiu o clique de reserva (`page_type` do `/ir/`, §5.5). `unknown`: o `/ir/` foi
+ * aberto sem `?p=` válido (link copiado, por exemplo); o clique vale do mesmo jeito.
+ */
+export const PAGE_TYPES = ["property", "catalog", "facet", "poi", "collection", "region", "unknown"] as const;
+export type PageType = (typeof PAGE_TYPES)[number];
+
 export interface BookingLink {
   /** ID interno imutável (uuid, ADR-0029), usado em /ir/{id}. */
   id: string;

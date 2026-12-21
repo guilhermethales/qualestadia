@@ -7,6 +7,7 @@ import type {
   MeasurementMode,
   MeasurementState,
   MediaAsset,
+  PageType,
   PlaceKind,
   Place,
   PropertyKind,
@@ -107,4 +108,7 @@ export const evidenceKind = pgEnum("evidence_kind", [
 
 export const proposalStatus = pgEnum("proposal_status", ["open", "accepted", "rejected", "superseded"]);
 export const runStatus = pgEnum("run_status", ["running", "completed", "failed", "held", "promoted"]);
-export const pageType = pgEnum("page_type", ["property", "catalog", "facet", "poi", "collection", "region"]);
+export const pageType = pgEnum(
+  "page_type",
+  sameAs<PageType>()(["property", "catalog", "facet", "poi", "collection", "region", "unknown"]),
+);
