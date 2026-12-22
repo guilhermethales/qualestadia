@@ -10,6 +10,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `source-booking` | `ota.verify` | Todo dia às 04:00 e na subida | Relê os anúncios do Booking com checagem de 6 dias ou mais (`verifyListings`) |
 | `source-booking` | `media.ingest` | Depois de uma importação, todo dia às 05:00 e na subida | Fotos de quem está abaixo do mínimo (`ingestMedia` de `@qe/media`); quem já teve anúncio lido espera 7 dias. Só com o R2 configurado |
 | `source-airbnb` | `ota.discover`, `ota.verify` | 02:00 e 04:30, e na subida | O mesmo para o Airbnb |
+| `source-airbnb` | `price.collect` | Todo dia às 06:00 e na subida, uma vez por dia | 3 buscas com datas em rodízio por ocupação do destino (ADR-0027, `collectPrices` de `@qe/ingest`): grava as amostras de preço dos anúncios vinculados e apaga as vencidas há mais de 7 dias. Cerca de 95 páginas e 4 min por busca em Tiradentes. Nenhum preço lido é erro (vira alerta depois das tentativas) |
 | `datasets` | `import.discover` | Todo dia às 01:00 e na subida | Confere a revisão publicada do Cadastur e do Overture e só baixa e importa revisão nova |
 | `measure` | `measure.route` | Depois de uma importação ou `ota.verify` com mudança, todo dia às 05:30 e na subida; varredura completa no dia 1 às 03:00 | Rotas a pé que faltam (`measureDestination` de `@qe/measure`). Só com `ORS_API_KEY` |
 | `publish` | `publish.destination` | 15 min depois da primeira mudança e todo dia às 06:30 (conferência) | Publica o destino (`publishDestination`) e revalida o site. Sem mudança, não cria versão |
@@ -21,12 +22,13 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 - **Encadeamento por evento:**
   - importação promovida pede medição, fotos e publicação do destino;
   - `ota.verify` com mudança pede medição e publicação (a releitura pode mover o pino);
-  - medição ou foto nova pede publicação.
+  - medição, foto ou amostra de preço nova pede publicação.
 
   Cada job olha o destino inteiro e calcula, a partir do banco, o que falta. Pedidos seguidos caem no mesmo job, com 2 min de janela para medição e fotos e 15 min para a publicação.
 - **Recuperação pela idade, não pela subida:** o worker sobe de novo a cada merge na `main`, e a rodada de recuperação só faz o que está vencido.
   - A descoberta (cerca de 30 a 45 min por fonte) só coleta quando a última tem 6 dias ou mais. Assim ela fica semanal, no mesmo dia da semana, e uma semana perdida é recuperada no dia seguinte.
   - O Cadastur e o Overture só baixam revisão que o destino ainda não tem.
+  - Os preços só são coletados uma vez por dia (dia de Brasília).
 - Cada link é relido uma vez por semana. Se a leitura falhar, o worker tenta de novo nos dias seguintes, bem antes dos 14 dias de validade (ADR-0017).
 - **Agendamentos:** recriados a cada subida para os destinos que têm configuração em `data/destinos/` e já existem no banco. Agendamento fora do plano é removido (destino que saiu, medição sem `ORS_API_KEY`, fotos sem R2). As filas antigas `ota-verify-*` são esvaziadas na subida.
 - **Alertas (ADR-0024):** job que esgota as tentativas (ou falha com erro que não admite nova tentativa) vira alerta. O alerta é gravado em `ops_alert` antes do envio; se o Telegram falhar, vai no envio seguinte. O mesmo problema (fila, job, fonte e destino) soma ocorrências e só é reavisado depois de 24 h. A tentativa que ainda vai ser repetida fica só no log. As falhas da própria fila `ops` não viram alerta (seria um laço); ficam no log.

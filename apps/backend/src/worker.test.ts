@@ -11,7 +11,7 @@ import type { Router } from "@qe/measure";
 import { memoryStore } from "@qe/media";
 import type { PublishReport } from "@qe/publish";
 import type { AlertInput, Notifier } from "@qe/ops";
-import { contentHash, type ExternalRecord, type ListingReader, type NormalizedFields, type SourceBatch } from "@qe/sources";
+import { contentHash, type ExternalRecord, type ListingReader, type NormalizedFields, type PriceReader, type SourceBatch } from "@qe/sources";
 import { DEFAULT_PUBLISH_DELAY_MS, loadWorkerConfig, type WorkerConfig } from "./config";
 import { AirbnbSourceProcessor, BookingSourceProcessor, DatasetsProcessor, OpsProcessor, PublishProcessor } from "./processors";
 import {
@@ -21,6 +21,7 @@ import {
   MEASURE_REFRESH_CRON,
   NOTIFY_EVERY_MS,
   NOTIFY_SCHEDULER_ID,
+  PRICE_CRON,
   QUEUES,
   QUEUE_STUCK_MS,
   REVALIDATE_SCHEDULER_ID,
@@ -37,6 +38,8 @@ import {
   mediaJob,
   mediaSchedulerId,
   notifyJob,
+  priceCatchUpId,
+  priceSchedulerId,
   publishDailySchedulerId,
   publishDedupId,
   publishJob,
@@ -55,6 +58,7 @@ import {
   NotifyService,
   OtaDiscoverService,
   OtaVerifyService,
+  PriceService,
   SchedulesService,
   SweeperService,
   schedulePlan,
@@ -122,6 +126,8 @@ describe("filas", () => {
       verifyCatchUpId("airbnb_coleta", "tiradentes"),
       discoverSchedulerId("booking_coleta", "tiradentes"),
       discoverCatchUpId("airbnb_coleta", "tiradentes"),
+      priceSchedulerId("airbnb_coleta", "tiradentes"),
+      priceCatchUpId("airbnb_coleta", "tiradentes"),
       datasetSchedulerId("cadastur", "tiradentes"),
       datasetCatchUpId("overture", "tiradentes"),
       mediaSchedulerId("tiradentes"),
@@ -182,10 +188,16 @@ describe("fila parada", () => {
 describe("plano de agendamentos", () => {
   const ids = (plan: ReturnType<typeof schedulePlan>, queue: string) => plan.schedulers[queue]!.map((s) => s.id);
 
-  it("por destino: descoberta e verify por fonte, listas completas, publicação; medição e fotos só com ORS e R2", () => {
+  it("por destino: descoberta e verify por fonte, preços no Airbnb, listas completas, publicação; medição e fotos só com ORS e R2", () => {
     const off = schedulePlan(["tiradentes"], { media: false, measure: false });
     expect(ids(off, QUEUES.sourceBooking)).toEqual([verifySchedulerId("booking_coleta", "tiradentes"), discoverSchedulerId("booking_coleta", "tiradentes")]);
-    expect(ids(off, QUEUES.sourceAirbnb)).toEqual([verifySchedulerId("airbnb_coleta", "tiradentes"), discoverSchedulerId("airbnb_coleta", "tiradentes")]);
+    expect(ids(off, QUEUES.sourceAirbnb)).toEqual([
+      verifySchedulerId("airbnb_coleta", "tiradentes"),
+      discoverSchedulerId("airbnb_coleta", "tiradentes"),
+      priceSchedulerId("airbnb_coleta", "tiradentes"),
+    ]);
+    expect(off.schedulers[QUEUES.sourceAirbnb]!.at(-1)).toMatchObject({ repeat: { pattern: PRICE_CRON, tz: TIMEZONE }, template: { name: JOBS.priceCollect, data: { source: "airbnb_coleta", destination: "tiradentes" } } });
+    expect(off.catchUps[QUEUES.sourceAirbnb]!.map((j) => j.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify, JOBS.priceCollect]);
     expect(ids(off, QUEUES.datasets)).toEqual([datasetSchedulerId("cadastur", "tiradentes"), datasetSchedulerId("overture", "tiradentes")]);
     expect(ids(off, QUEUES.measure)).toEqual([]);
     expect(ids(off, QUEUES.publish)).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
@@ -278,6 +290,9 @@ describe("jobs do worker em banco efêmero", () => {
   };
   const deps = (over: Partial<WorkerDeps> = {}): WorkerDeps => ({
     listings: async () => reader({}),
+    prices: async () => {
+      throw new Error("prices not expected");
+    },
     collect: async () => {
       throw new Error("collect not expected");
     },
@@ -450,6 +465,53 @@ describe("jobs do worker em banco efêmero", () => {
       revision = "2027-01-21.0";
       expect(await service.run({ source: "overture", destination: "tiradentes" })).toMatchObject({ status: "promoted", revision: "2027-01-21.0" });
       expect(collected).toEqual(["overture", "overture"]);
+    });
+  });
+
+  describe("price.collect", () => {
+    const priceReader = (answer: (checkin: string) => { externalId: string; total: number }[], searched: string[] = []): PriceReader => ({
+      search: async (q) => {
+        searched.push(`${q.checkin}/${q.adults}`);
+        return { reads: answer(q.checkin).map((r) => ({ ...r, taxesIncluded: "unknown" as const })), complete: true };
+      },
+      meter: { summary: () => meter() },
+      close: async () => {},
+    });
+
+    it("uma coleta por dia; amostra nova pede publicação; nenhum preço lido é erro", async () => {
+      reset();
+      const searched: string[] = [];
+      const now = new Date();
+      // O anúncio do Airbnb vinculado na descoberta acima; o outro, a descoberta não conhece.
+      const service = new PriceService(
+        database(),
+        base,
+        deps({ prices: async () => priceReader(() => [{ externalId: "98765", total: 98_000 }, { externalId: "desconhecido", total: 50_000 }], searched) }),
+        followUps(base),
+      );
+      const r = await service.run({ source: "airbnb_coleta", destination: "tiradentes" }, { now });
+      expect(r).toMatchObject({ status: "collected", linked: 1, written: 3, aborted: false, empty: false });
+      // Ocupação padrão do destino: 2 adultos.
+      expect(searched.map((x) => x.split("/")[1])).toEqual(["2", "2", "2"]);
+      expect(requested().publish).toEqual(["precos"]);
+      const rows = await db.select().from(schema.priceQuote);
+      expect(rows).toHaveLength(3);
+      expect(rows.every((x) => x.amountMin === 98_000 && x.per === "total" && x.taxesIncluded === "unknown")).toBe(true);
+
+      // Mesmo dia (agendamento depois da recuperação da subida): não busca de novo.
+      reset();
+      expect(await service.run({ source: "airbnb_coleta", destination: "tiradentes" }, { now: new Date(now.getTime() + 60_000) })).toEqual({ status: "fresh" });
+      expect(searched).toHaveLength(3);
+      expect(requested().publish).toEqual([]);
+      await service.run({ source: "airbnb_coleta", destination: "tiradentes" }, { now: new Date(now.getTime() + 60_000), retry: true });
+      expect(requested().publish).toEqual(["precos"]);
+
+      // No dia seguinte, a busca não traz preço nenhum: erro (o job tenta de novo e vira alerta); nada apagado.
+      reset();
+      const blocked = new PriceService(database(), base, deps({ prices: async () => priceReader(() => []) }), followUps(base));
+      await expect(blocked.run({ source: "airbnb_coleta", destination: "tiradentes" }, { now: new Date(now.getTime() + 86_400_000) })).rejects.toThrow(/no price read in 3 searches/);
+      expect(requested().publish).toEqual([]);
+      expect(await db.select().from(schema.priceQuote)).toHaveLength(3);
     });
   });
 
@@ -679,6 +741,7 @@ describe("processadores", () => {
       verify: svc(JOBS.otaVerify) as unknown as OtaVerifyService,
       discover: svc(JOBS.otaDiscover) as unknown as OtaDiscoverService,
       media: svc(JOBS.mediaIngest) as unknown as MediaService,
+      prices: { run: async (data: unknown, opts: unknown) => (calls.push({ job: JOBS.priceCollect, data, opts }), { status: "fresh" }) } as unknown as PriceService,
       datasets: svc(JOBS.importDiscover) as unknown as DatasetImportService,
     };
   };
@@ -686,16 +749,19 @@ describe("processadores", () => {
 
   it("a fila da fonte despacha pelo nome do job e avisa quando é nova tentativa", async () => {
     const s = services();
-    const booking = new BookingSourceProcessor(s.verify, s.discover, s.media, noAlerts);
+    const booking = new BookingSourceProcessor(s.verify, s.discover, s.media, s.prices, noAlerts);
     await booking.process(job(JOBS.otaVerify));
     await booking.process(job(JOBS.otaDiscover, 2));
     await booking.process(job(JOBS.mediaIngest));
+    const airbnb = new AirbnbSourceProcessor(s.verify, s.discover, s.media, s.prices, noAlerts);
+    expect(await airbnb.process(job(JOBS.priceCollect, 2))).toEqual({ status: "fresh" });
     expect(s.calls.map((c) => [c.job, c.opts])).toEqual([
       [JOBS.otaVerify, { retry: false }],
       [JOBS.otaDiscover, { retry: true }],
       [JOBS.mediaIngest, { retry: false }],
+      [JOBS.priceCollect, { retry: true }],
     ]);
-    await expect(new AirbnbSourceProcessor(s.verify, s.discover, s.media, noAlerts).process(job("outro"))).rejects.toThrow(/source-airbnb: outro/);
+    await expect(airbnb.process(job("outro"))).rejects.toThrow(/source-airbnb: outro/);
     const datasets = new DatasetsProcessor(s.datasets, noAlerts);
     await datasets.process(job(JOBS.importDiscover, 3));
     expect(s.calls.at(-1)).toMatchObject({ job: JOBS.importDiscover, opts: { retry: true } });
@@ -739,7 +805,7 @@ describe("processadores", () => {
   it("verify guarda no job só as contagens do lote", async () => {
     const verify = { run: async () => ({ planned: 1, import: { status: "promoted", runId: "r", gateFailures: [], counts: {}, changes: ["muito texto"] } }) as unknown as VerifyReport } as unknown as OtaVerifyService;
     const s = services();
-    const r = await new BookingSourceProcessor(verify, s.discover, s.media, noAlerts).process(job(JOBS.otaVerify));
+    const r = await new BookingSourceProcessor(verify, s.discover, s.media, s.prices, noAlerts).process(job(JOBS.otaVerify));
     expect(r).toEqual({ planned: 1, import: { status: "promoted", runId: "r", gateFailures: [] } });
   });
 });

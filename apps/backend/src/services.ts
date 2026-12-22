@@ -5,7 +5,7 @@ import { and, desc, eq, notLike } from "drizzle-orm";
 import { listDestinationSlugs, loadAmenityMap, loadDestinationConfig } from "@qe/content";
 import { createDb, schema, type AnyDatabase } from "@qe/db";
 import type { PublicationReason } from "@qe/db/schema";
-import { importBatch, verifyListings, type ImportReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
+import { collectPrices, importBatch, pricesCollectedToday, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
 import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
 import {
@@ -22,7 +22,7 @@ import {
   type Notifier,
 } from "@qe/ops";
 import { lostPublishRequests, publishDestination, requestPublication, sendPendingRevalidations, type PublishReport, type RevalidateReport } from "@qe/publish";
-import { ADAPTERS, VERIFY_REVISION_PREFIX, airbnb, booking, type CollectContext, type ListingReader, type SourceBatch } from "@qe/sources";
+import { ADAPTERS, VERIFY_REVISION_PREFIX, airbnb, booking, type CollectContext, type ListingReader, type PriceReader, type SourceBatch } from "@qe/sources";
 import { sourceCacheDir, type WorkerConfig } from "./config";
 import {
   DATASETS_CRON,
@@ -40,6 +40,8 @@ import {
   MEDIA_CRON,
   NOTIFY_EVERY_MS,
   NOTIFY_SCHEDULER_ID,
+  PRICE_CRON,
+  PRICE_SOURCES,
   PUBLISH_DAILY_CRON,
   PUBLISH_DAILY_OPTS,
   QUEUES,
@@ -61,6 +63,8 @@ import {
   mediaJob,
   mediaSchedulerId,
   notifyJob,
+  priceCatchUpId,
+  priceSchedulerId,
   publishDailySchedulerId,
   publishJob,
   stuckQueueAlert,
@@ -86,7 +90,7 @@ type Log = (line: string) => void;
 /**
  * O que o worker usa de fora (páginas das fontes, R2, ORS). Nos testes, falsos.
  *
- * - `listings`: leitor de anúncios do `ota.verify`.
+ * - `listings`: leitor de anúncios do `ota.verify`; `prices`: busca com datas do `price.collect`.
  * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
  * - `media`: leitores de fotos e o R2; `router`: o ORS.
  * - `notifier`: canal dos alertas (Telegram; sem ele, o log).
@@ -94,6 +98,7 @@ type Log = (line: string) => void;
  */
 export interface WorkerDeps {
   listings(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<ListingReader>;
+  prices(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<PriceReader>;
   collect(source: VerifiableSource | DatasetSource, destination: string, ctx: CollectContext): Promise<SourceBatch>;
   latestRevision(source: DatasetSource): Promise<string>;
   media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
@@ -113,6 +118,11 @@ export const realDeps: WorkerDeps = {
     const a = adapter(source);
     if (!a.listings) throw new Error(`source ${source} does not re-read listings`);
     return a.listings(destination, ctx);
+  },
+  prices(source, destination, ctx) {
+    const a = adapter(source);
+    if (!a.prices) throw new Error(`source ${source} has no dated search`);
+    return a.prices(destination, ctx);
   },
   collect: (source, destination, ctx) => adapter(source).collect(destination, ctx, undefined),
   latestRevision(source) {
@@ -271,6 +281,50 @@ export class OtaVerifyService {
     // A releitura não traz anúncio novo (fotos ficam com a descoberta), mas pode mover o pino.
     if (r.changed || retry) await this.followUps.afterChange(destination, "links", { media: false });
     return r;
+  }
+}
+
+export type PriceResult = { status: "fresh" } | ({ status: "collected" } & Omit<PriceCollectReport, "meter">);
+
+/**
+ * `price.collect` (ADR-0027): busca com datas em rodízio e grava as amostras de preço dos anúncios
+ * vinculados; amostra nova pede publicação. Uma coleta por dia (de Brasília): o agendamento e a
+ * recuperação da subida não repetem as buscas. Nenhum preço lido em nenhuma busca (bloqueio, página
+ * nova) é erro: o job tenta de novo e, esgotadas as tentativas, vira alerta. As amostras anteriores
+ * continuam valendo até vencer.
+ */
+@Injectable()
+export class PriceService {
+  private readonly logger = new Logger("price.collect");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+  ) {}
+
+  async run({ source, destination }: SourceJobData, { retry = false, now = new Date() }: { retry?: boolean; now?: Date } = {}): Promise<PriceResult> {
+    if (await pricesCollectedToday(this.database.db, source, destination, now)) {
+      // Nova tentativa depois de gravar: o pedido de publicação pode ter se perdido.
+      if (retry) await this.followUps.publish(destination, "precos");
+      return { status: "fresh" };
+    }
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const { meter: _meter, ...r } = await collectPrices(this.database.db, {
+      destination,
+      source,
+      occupancies: loadDestinationConfig(destination).prices.occupancies,
+      openReader: () => this.deps.prices(source, destination, { cacheDir: sourceCacheDir(this.config, destination), log }),
+      now,
+      log,
+    });
+    const summary = `${source} em ${destination}: ${r.linked} anúncios vinculados, ${r.searches.length} buscas, ${r.written} amostras gravadas, ${r.expired} vencidas apagadas`;
+    if (r.empty) throw new Error(`price.collect ${source} in ${destination}: no price read in ${r.searches.length} searches${r.aborted ? " (search interrupted)" : ""}; likely blocked or the search page changed`);
+    if (r.aborted) this.logger.warn(`${summary}; interrompida no meio (provável bloqueio)`);
+    else this.logger.log(summary);
+    if (r.written > 0 || retry) await this.followUps.publish(destination, "precos");
+    return { status: "collected", ...r };
   }
 }
 
@@ -490,7 +544,7 @@ export interface SchedulePlan {
  * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2.
  *
  * Recuperação na subida: `ota.verify` (só relê links vencendo), `ota.discover` (só coleta se a última
- * tem 6 dias ou mais), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
+ * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
 export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean }): SchedulePlan {
@@ -512,6 +566,12 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
         { name: JOBS.otaDiscover, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: discoverCatchUpId(source, destination) } } },
         { name: JOBS.otaVerify, data, opts: { ...VERIFY_JOB_OPTS, deduplication: { id: verifyCatchUpId(source, destination) } } },
       );
+    }
+    for (const source of PRICE_SOURCES) {
+      const q = SOURCE_QUEUE[source];
+      const data: SourceJobData = { source, destination };
+      plan.schedulers[q]!.push({ id: priceSchedulerId(source, destination), repeat: cron(PRICE_CRON), template: { name: JOBS.priceCollect, data, opts: VERIFY_JOB_OPTS } });
+      plan.catchUps[q]!.push({ name: JOBS.priceCollect, data, opts: { ...VERIFY_JOB_OPTS, deduplication: { id: priceCatchUpId(source, destination) } } });
     }
     for (const source of DATASET_SOURCES) {
       const data: DatasetJobData = { source, destination };

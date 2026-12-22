@@ -1093,6 +1093,82 @@
           "observedAt": "2026-12-10"
         }
       ],
+      "priceSamples": [
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "channel": "airbnb",
+          "checkin": "2026-12-25",
+          "checkout": "2026-12-27",
+          "adults": 2,
+          "total": 112000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-12T09:00:00.000Z",
+          "validUntil": "2026-12-25T03:00:00.000Z"
+        },
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "channel": "airbnb",
+          "checkin": "2027-01-01",
+          "checkout": "2027-01-03",
+          "adults": 2,
+          "total": 124000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-15T09:00:00.000Z",
+          "validUntil": "2026-12-29T09:00:00.000Z"
+        },
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "channel": "airbnb",
+          "checkin": "2027-01-08",
+          "checkout": "2027-01-10",
+          "adults": 2,
+          "total": 96000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-18T09:00:00.000Z",
+          "validUntil": "2027-01-01T09:00:00.000Z"
+        },
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "channel": "airbnb",
+          "checkin": "2026-12-20",
+          "checkout": "2026-12-22",
+          "adults": 2,
+          "total": 68000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-12T09:00:00.000Z",
+          "validUntil": "2026-12-20T03:00:00.000Z"
+        },
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "channel": "airbnb",
+          "checkin": "2026-12-21",
+          "checkout": "2026-12-23",
+          "adults": 2,
+          "total": 64000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-12T09:00:00.000Z",
+          "validUntil": "2026-12-21T03:00:00.000Z"
+        },
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "channel": "airbnb",
+          "checkin": "2027-01-04",
+          "checkout": "2027-01-06",
+          "adults": 2,
+          "total": 76000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-16T09:00:00.000Z",
+          "validUntil": "2026-12-30T09:00:00.000Z"
+        }
+      ],
+      "priceLevels": [
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "level": 2,
+          "adults": 2,
+          "children": 0
+        }
+      ],
       "media": [
         {
           "src": "/demo/varanda.svg",
@@ -1856,6 +1932,107 @@
             }
           ],
           "observedAt": "2026-12-10"
+        }
+      ],
+      "priceSamples": [
+        {
+          "linkId": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+          "channel": "airbnb",
+          "checkin": "2026-12-25",
+          "checkout": "2026-12-27",
+          "adults": 2,
+          "total": 178000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-11T09:00:00.000Z",
+          "validUntil": "2026-12-25T03:00:00.000Z"
+        },
+        {
+          "linkId": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+          "channel": "airbnb",
+          "checkin": "2027-01-01",
+          "checkout": "2027-01-03",
+          "adults": 2,
+          "total": 198000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-14T09:00:00.000Z",
+          "validUntil": "2026-12-28T09:00:00.000Z"
+        },
+        {
+          "linkId": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+          "channel": "airbnb",
+          "checkin": "2027-01-15",
+          "checkout": "2027-01-17",
+          "adults": 2,
+          "total": 156000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-17T09:00:00.000Z",
+          "validUntil": "2026-12-31T09:00:00.000Z"
+        },
+        {
+          "linkId": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+          "channel": "airbnb",
+          "checkin": "2026-12-28",
+          "checkout": "2026-12-30",
+          "adults": 2,
+          "total": 122000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-14T09:00:00.000Z",
+          "validUntil": "2026-12-28T03:00:00.000Z"
+        },
+        {
+          "linkId": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+          "channel": "airbnb",
+          "checkin": "2027-01-05",
+          "checkout": "2027-01-07",
+          "adults": 2,
+          "total": 118000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-17T09:00:00.000Z",
+          "validUntil": "2026-12-31T09:00:00.000Z"
+        },
+        {
+          "linkId": "d4d60636-2599-542e-ba60-660d1fd0ee19",
+          "channel": "airbnb",
+          "checkin": "2026-12-25",
+          "checkout": "2026-12-27",
+          "adults": 2,
+          "roomType": "chale-rio",
+          "total": 90000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-11T09:00:00.000Z",
+          "validUntil": "2026-12-25T03:00:00.000Z"
+        },
+        {
+          "linkId": "d4d60636-2599-542e-ba60-660d1fd0ee19",
+          "channel": "airbnb",
+          "checkin": "2027-01-08",
+          "checkout": "2027-01-10",
+          "adults": 2,
+          "roomType": "chale-rio",
+          "total": 84000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-15T09:00:00.000Z",
+          "validUntil": "2026-12-29T09:00:00.000Z"
+        },
+        {
+          "linkId": "d4d60636-2599-542e-ba60-660d1fd0ee19",
+          "channel": "airbnb",
+          "checkin": "2027-01-15",
+          "checkout": "2027-01-17",
+          "adults": 2,
+          "roomType": "chale-rio",
+          "total": 82000,
+          "taxesIncluded": "unknown",
+          "collectedAt": "2026-12-17T09:00:00.000Z",
+          "validUntil": "2026-12-31T09:00:00.000Z"
+        }
+      ],
+      "priceLevels": [
+        {
+          "linkId": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+          "level": 4,
+          "adults": 2,
+          "children": 0
         }
       ],
       "media": [

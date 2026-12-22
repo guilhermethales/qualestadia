@@ -8,16 +8,20 @@ import {
   formatWalk,
   isNotApplicable,
   orderedChannels,
+  priceRanges,
   roomChannels,
+  stayToday,
   ateLugar,
   type BookingLink,
   type ListingRating,
+  type PriceBand,
+  type PriceRange,
   type PageType,
   type PlaceName,
   type Property,
   type Region,
 } from "@qe/domain";
-import { formatDate, plural } from "@/lib/format";
+import { formatBRL, formatDate, formatDay, plural } from "@/lib/format";
 import { OutboundLink } from "./analytics";
 
 export function WalkFact({ property, anchor, anchorPlace }: { property: Property; anchor?: string; anchorPlace?: PlaceName }) {
@@ -150,6 +154,129 @@ export function RatingsSection({ property }: { property: Property }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Preço (ADR-0027): faixa por noite de estadias coletadas, por fonte  */
+/* ------------------------------------------------------------------ */
+
+const CHANNEL_ORDER = { booking: 0, airbnb: 1 } as const;
+
+const occupancyLabel = (r: Pick<PriceRange, "adults" | "children">) =>
+  `${plural(r.adults, "adulto", "adultos")}${r.children ? ` e ${plural(r.children, "criança", "crianças")}` : ""}`;
+
+const bandText = (b: PriceBand) => (b.min === b.max ? formatBRL(b.min) : `${formatBRL(b.min)} a ${formatBRL(b.max)}`);
+
+const TAXES_TEXT: Record<PriceRange["taxesIncluded"], string> = { yes: "Taxas incluídas", no: "Taxas não incluídas", unknown: "Taxas a confirmar" };
+
+/** Dia da coleta em Brasília (dd/mm). */
+const collectedDay = (iso: string) => formatDay(stayToday(new Date(iso)));
+
+const levelSigns = (level: number) => "$".repeat(level);
+
+function levelOf(property: Property, r: PriceRange) {
+  return property.priceLevels?.find((l) => l.linkId === r.linkId && l.adults === r.adults && l.children === r.children)?.level;
+}
+
+/** Faixas na ordem dos canais (Booking, depois Airbnb); `generalOnly`: sem os anúncios por quarto. */
+function rangesOf(property: Property, { generalOnly = false } = {}) {
+  const roomOf = (r: PriceRange) => property.links.find((l) => l.id === r.linkId)?.roomType ?? r.roomType;
+  return priceRanges(property)
+    .filter((r) => !generalOnly || !roomOf(r))
+    .sort((a, b) => CHANNEL_ORDER[a.channel] - CHANNEL_ORDER[b.channel])
+    .map((r) => ({ range: r, room: roomOf(r) }));
+}
+
+/**
+ * Linha de preço do cartão: o nível e o menor preço de fim de semana do primeiro anúncio da
+ * hospedagem inteira que tenha faixa de fim de semana, com a fonte, a ocupação e a data da coleta.
+ */
+function CardPrice({ property }: { property: Property }) {
+  const hit = rangesOf(property, { generalOnly: true }).find(({ range }) => range.weekend);
+  if (!hit) return null;
+  const r = hit.range;
+  const level = levelOf(property, r);
+  const source = RATING_SOURCE[r.channel];
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+      {level && (
+        <span className="font-semibold text-ink" title={`Nível de preço ${level} de 4, comparado com as outras hospedagens do guia no ${source}`}>
+          {levelSigns(level)}
+          <span className="sr-only"> (nível de preço {level} de 4 no {source})</span>
+        </span>
+      )}
+      <span>
+        <span className="text-muted">Fim de semana a partir de</span> <span className="font-semibold text-ink">{formatBRL(r.weekend!.min)}</span>
+        <span className="text-muted">/noite no {source}</span>
+      </span>
+      <span className="text-xs text-muted">
+        {occupancyLabel(r)} · coletado até {collectedDay(r.collected.to)}
+      </span>
+    </p>
+  );
+}
+
+/**
+ * Bloco de preço da ficha, em "Onde reservar": um por anúncio e ocupação, com as faixas de fim de
+ * semana e de dia de semana, o nível, as datas, a coleta e as taxas. Nunca junta Booking e Airbnb.
+ */
+export function PriceSection({ property, destinationName, pageType }: { property: Property; destinationName: string; pageType: PageType }) {
+  const rs = rangesOf(property);
+  if (!rs.length) return null;
+  return (
+    <div className="space-y-3 border-t border-line pt-4">
+      {rs.map(({ range: r, room }) => {
+        const level = levelOf(property, r);
+        const source = RATING_SOURCE[r.channel];
+        const roomName = room ? property.rooms.find((x) => x.slug === room)?.name ?? room : undefined;
+        return (
+          <section key={`${r.linkId}|${r.adults}|${r.children}`} className="space-y-2 text-sm">
+            <h3 className="font-semibold text-ink">
+              Preço por noite no {source}
+              {roomName && `, quarto ${roomName}`}, {occupancyLabel(r)}
+            </h3>
+            <dl className="space-y-1">
+              {r.weekend && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted">Fim de semana</dt>
+                  <dd className="font-medium text-ink">{bandText(r.weekend)}</dd>
+                </div>
+              )}
+              {r.weekday && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted">Dia de semana</dt>
+                  <dd className="font-medium text-ink">{bandText(r.weekday)}</dd>
+                </div>
+              )}
+              {level && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted">Nível de preço</dt>
+                  <dd className="font-medium text-ink">
+                    {levelSigns(level)}
+                    <span className="text-muted"> de $$$$</span>
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {level && <p className="text-xs text-muted">Nível comparado com as outras hospedagens de {destinationName} no {source}, no fim de semana.</p>}
+            <p className="text-xs text-muted">
+              Estadias de 2 noites ({plural(r.samples, "data", "datas")} entre {formatDay(r.stays.from)} e {formatDay(r.stays.to)}), coletadas{" "}
+              {collectedDay(r.collected.from) === collectedDay(r.collected.to)
+                ? `em ${collectedDay(r.collected.to)}`
+                : `de ${collectedDay(r.collected.from)} a ${collectedDay(r.collected.to)}`}{" "}
+              no {source}.{r.weekend ? " Fim de semana: sexta a domingo." : ""} {TAXES_TEXT[r.taxesIncluded]}.
+            </p>
+            <OutboundLink
+              href={`/ir/${r.linkId}?p=${pageType}&pos=price`}
+              className="block rounded-lg border border-line bg-paper px-4 py-2 text-center font-medium text-ink"
+            >
+              Ver preço para as suas datas
+            </OutboundLink>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 export function PropertyCard({
   property,
   regions,
@@ -202,6 +329,7 @@ export function PropertyCard({
           )}
         </div>
         <CardRatings property={property} />
+        <CardPrice property={property} />
         {extra}
         {access && <p className="text-xs text-muted">Acesso ao quarto: {access}</p>}
         <div className="flex flex-wrap justify-end gap-2">

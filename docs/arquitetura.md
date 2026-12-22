@@ -1004,8 +1004,8 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `sweeper.reconcile` | Relógio do próprio worker (não um agendamento do Redis, que ele precisa poder recriar) e na subida | 15 min | Fila `ops`, deduplicado (os dois contêineres de um deploy caem no mesmo job) | Manda `/fail` ao vigia externo; a próxima rodada vem em 15 min |
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
-| `price.collect` | Agendado por fonte e destino | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
-| `price.expire` | Agendado | Diário | — | Apaga amostras vencidas há mais de 7 dias; as vencidas já saem do site na leitura |
+| `price.collect` | Agendado por fonte e destino (hoje só o Airbnb); na subida, se ainda não coletou no dia | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
+| `price.expire` | Dentro do `price.collect` | Diário, antes das buscas | — | Apaga amostras da fonte no destino vencidas há mais de 7 dias; as vencidas já saem do site na leitura |
 | `describe.property` | Entradas da hospedagem mudaram (hash); guia ou exemplos mudaram; diário para conferência | Por evento + diário | Fila `describe`; limite de taxa do provedor de IA | Reprovou na conferência 3 vezes: sem descrição, `job_event` e alerta; falha do provedor mantém a descrição anterior |
 
 **Filas e encadeamento no worker** (`apps/backend`):
@@ -1400,7 +1400,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 - **Quando chegam amostras**: o `price.collect` das 6h busca Tiradentes no Airbnb com datas (um fim de semana e dois dias de semana dos próximos 60 dias, 2 adultos) e grava, para a Casa X, "R$ 1.034 para 08–10/01", com `valid_until` 14 dias depois (ou no check-in, se vier antes). A publicação seguinte leva as amostras, e a ficha recalcula a faixa: "Fim de semana: R$ 480 a R$ 560 por noite, em 6 datas".
 - **Quando uma amostra vence**:
   - o leitor do catálogo descarta a amostra vencida na leitura e recalcula a faixa; com menos de 3, a linha some;
-  - o job diário `price.expire` apaga as vencidas há mais de 7 dias;
+  - o `price.expire`, no começo de cada `price.collect`, apaga as vencidas há mais de 7 dias;
   - o teto ISR de 24 h regenera a página mesmo se a revalidação falhar.
 - **Se a coleta falhar**: as amostras anteriores valem até `valid_until`, nunca além; zero amostras numa rodada vira alerta.
 

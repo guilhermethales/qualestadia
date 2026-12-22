@@ -23,6 +23,7 @@ import {
   NotifyService,
   OtaDiscoverService,
   OtaVerifyService,
+  PriceService,
   PublishService,
   SweeperService,
 } from "./services";
@@ -71,12 +72,13 @@ export abstract class AlertingProcessor extends WorkerHost {
   }
 }
 
-/** Fila de uma fonte coletada: descoberta, `ota.verify` e (na do Booking) fotos. */
+/** Fila de uma fonte coletada: descoberta, `ota.verify`, preços e (na do Booking) fotos. */
 abstract class SourceProcessor extends AlertingProcessor {
   constructor(
     private readonly verify: OtaVerifyService,
     private readonly discover: OtaDiscoverService,
     private readonly media: MediaService,
+    private readonly prices: PriceService,
     alerts: AlertService,
   ) {
     super(alerts);
@@ -87,6 +89,10 @@ abstract class SourceProcessor extends AlertingProcessor {
     if (job.name === JOBS.otaVerify) return summarizeVerify(await this.verify.run(job.data as SourceJobData, { retry }));
     if (job.name === JOBS.otaDiscover) return this.discover.run(job.data as SourceJobData, { retry });
     if (job.name === JOBS.mediaIngest) return this.media.run(job.data as DestinationJobData, { retry });
+    if (job.name === JOBS.priceCollect) {
+      const r = await this.prices.run(job.data as SourceJobData, { retry });
+      return r.status === "collected" ? { ...r, searches: r.searches.length } : r;
+    }
     throw unknownJob(this.queue, job);
   }
 }
@@ -99,9 +105,10 @@ export class BookingSourceProcessor extends SourceProcessor {
     @Inject(OtaVerifyService) verify: OtaVerifyService,
     @Inject(OtaDiscoverService) discover: OtaDiscoverService,
     @Inject(MediaService) media: MediaService,
+    @Inject(PriceService) prices: PriceService,
     @Inject(AlertService) alerts: AlertService,
   ) {
-    super(verify, discover, media, alerts);
+    super(verify, discover, media, prices, alerts);
   }
 }
 
@@ -113,9 +120,10 @@ export class AirbnbSourceProcessor extends SourceProcessor {
     @Inject(OtaVerifyService) verify: OtaVerifyService,
     @Inject(OtaDiscoverService) discover: OtaDiscoverService,
     @Inject(MediaService) media: MediaService,
+    @Inject(PriceService) prices: PriceService,
     @Inject(AlertService) alerts: AlertService,
   ) {
-    super(verify, discover, media, alerts);
+    super(verify, discover, media, prices, alerts);
   }
 }
 

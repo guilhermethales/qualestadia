@@ -19,7 +19,7 @@ import {
 } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { ChannelButtons, RatingsSection } from "@/components/property";
+import { ChannelButtons, PriceSection, RatingsSection } from "@/components/property";
 import { getBundle, getProperty, publishedGuides, type Bundle } from "@/lib/data";
 import { formatDate, KIND_LABEL, plural } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
@@ -200,7 +200,10 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
           <div className="rounded-xl border border-line bg-paper p-4">
             <h2 className="mb-3 font-semibold">Onde reservar</h2>
             {isBookable(p) ? (
-              <ChannelButtons property={p} pageType="property" />
+              <div className="space-y-4">
+                <ChannelButtons property={p} pageType="property" />
+                <PriceSection property={p} destinationName={bundle.config.name} pageType="property" />
+              </div>
             ) : (
               <p className="text-sm text-muted">Reserva indisponível no momento.</p>
             )}

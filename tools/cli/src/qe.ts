@@ -52,7 +52,7 @@ import { parse as parseYaml } from "yaml";
 import { catalogSource, DbCatalogReader } from "@qe/catalog";
 import { createDb, publishDemoCatalog } from "@qe/db";
 import { syncCuration } from "@qe/curation";
-import { importCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
+import { importCommand, pricesCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { mediaIngestCommand } from "./media";
 import { measureCommand } from "./measure";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
@@ -640,6 +640,7 @@ else if (cmd === "demo:generate") {
 else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "verify") await verifyCommand(args);
+else if (cmd === "prices") await pricesCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
@@ -651,7 +652,7 @@ else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
 else if (cmd === "ops:check") await opsCheckCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino]",
   );
   process.exit(cmd ? 1 : 0);
 }

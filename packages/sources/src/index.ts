@@ -7,7 +7,7 @@ export { canonical, contentHash, htmlToText, isFresh, isoDay, kindFrom, readCach
 export { cadastur, quarterOf } from "./adapters/cadastur";
 export { overture } from "./adapters/overture";
 export { booking, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, type HotelDetail } from "./adapters/booking";
-export { airbnb, airbnbDescription, airbnbPhotos, airbnbRating, airbnbRecord, listingHit, parseListingDetail, type ListingDetail, type SearchHit } from "./adapters/airbnb";
+export { airbnb, airbnbDescription, airbnbPhotos, airbnbRating, airbnbStayPrice, brlToCents, airbnbRecord, listingHit, parseListingDetail, type ListingDetail, type SearchHit } from "./adapters/airbnb";
 export { site, siteRecord, readSite, jsonLdTypes, type SiteInput, type SiteProbe } from "./adapters/site";
 
 import type { AdapterKey, SourceAdapter } from "./contract";

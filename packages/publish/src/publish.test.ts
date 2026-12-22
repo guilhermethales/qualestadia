@@ -25,7 +25,7 @@ import { createTestDb } from "@qe/db/testing";
 import { syncCuration } from "@qe/curation";
 import { importBatch } from "@qe/ingest";
 import { contentHash, type ExternalRecord, type NormalizedFields, type SourceBatch } from "@qe/sources";
-import { quoteValidUntil, type Property } from "@qe/domain";
+import { priceSampleValidUntil, type Property } from "@qe/domain";
 import { publishDestination, type PublishDestinationInput } from "./publish";
 import { listPublications, undoPublication } from "./undo";
 import { sendPendingRevalidations } from "./revalidate";
@@ -426,7 +426,7 @@ describe("sendPendingRevalidations", () => {
 });
 
 describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () => {
-  it("nota, cotações e descrição gerada: só do anúncio publicado, dentro da validade; a curadoria vence a descrição", async () => {
+  it("nota, amostras de preço e descrição gerada: só do anúncio publicado, dentro da validade; a curadoria vence a descrição", async () => {
     const p = await prop("pousada-do-largo-2");
     const [link] = await db
       .select({ id: schema.bookingLink.id, externalRefId: schema.bookingLink.externalRefId })
@@ -450,14 +450,14 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
       per: "total" as const,
       taxesIncluded: "yes" as const,
       collectedAt,
-      validUntil: quoteValidUntil(collectedAt, checkin),
+      validUntil: priceSampleValidUntil(collectedAt, checkin),
     });
     await db.insert(schema.priceQuote).values([
       quote(at(27, 6), "2027-01-15", "2027-01-17", 100_000),
       // Mesma estadia, coleta mais nova: vence a anterior.
       quote(at(28, 6), "2027-01-15", "2027-01-17", 98_000),
-      // Vencida (48 h depois da coleta): não vai ao ar.
-      quote(at(25, 6), "2027-01-22", "2027-01-24", 90_000),
+      // Vencida (o check-in já passou): não vai ao ar.
+      quote(at(25, 6), "2026-12-27", "2026-12-29", 90_000),
     ]);
     const generated = { status: "approved" as const, text: "Casa térrea com quintal.", model: "m", guideHash: "g", inputHash: "i", generatedAt: at(27) };
     await db.insert(schema.propertyDescription).values([
@@ -472,21 +472,22 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
     expect(doc.ratings).toEqual([
       { linkId: link!.id, channel: "booking", score: 9.2, scale: 10, reviewCount: 312, subscores: [{ key: "limpeza", label: "Limpeza", score: 9.5 }], observedAt: "2026-12-27" },
     ]);
-    expect(doc.priceQuotes).toEqual([
+    expect(doc.priceSamples).toEqual([
       {
         linkId: link!.id,
         channel: "booking",
         checkin: "2027-01-15",
         checkout: "2027-01-17",
         adults: 2,
-        amountMin: 98_000,
-        per: "total",
-        currency: "BRL",
+        total: 98_000,
         taxesIncluded: "yes",
         collectedAt: at(28, 6).toISOString(),
-        validUntil: at(30, 6).toISOString(),
+        // 14 dias depois da coleta (antes do check-in).
+        validUntil: new Date(at(28, 6).getTime() + 14 * 86_400_000).toISOString(),
       },
     ]);
+    // Menos de 20 anúncios com faixa na fonte: sem nível de preço.
+    expect(doc.priceLevels).toBeUndefined();
     expect(doc.description).toEqual({ text: "Casa térrea com quintal.", generatedAt: "2026-12-27" });
     // Hospedagem com resumo da curadoria: a descrição gerada não entra.
     expect(d.get(CURATED)!.description).toBeUndefined();
@@ -499,6 +500,6 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
     const after = (await docs()).get("pousada-do-largo-2")!;
     expect(after.ratings).toBeUndefined();
     expect(after.description).toBeUndefined();
-    expect(after.priceQuotes).toHaveLength(1);
+    expect(after.priceSamples).toHaveLength(1);
   });
 });

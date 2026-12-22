@@ -8,7 +8,7 @@ import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
  * separador: o BullMQ não aceita `:`.
  *
  * - Uma fila por fonte coletada (Booking, Airbnb), com tudo que abre páginas dela: descoberta,
- *   `ota.verify` e, na do Booking, as fotos (que também abrem o Chrome). Um job por vez: a pausa
+ *   `ota.verify`, preços (`price.collect`, onde a fonte tem busca com datas) e, na do Booking, as fotos (que também abrem o Chrome). Um job por vez: a pausa
  *   entre páginas vale para todo o tráfego da fonte, e o Booking e o Airbnb não esperam um pelo outro.
  * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
  * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
@@ -45,6 +45,7 @@ export const DATASET_SOURCES: DatasetSource[] = ["cadastur", "overture"];
 export const JOBS = {
   otaDiscover: "ota.discover",
   otaVerify: "ota.verify",
+  priceCollect: "price.collect",
   mediaIngest: "media.ingest",
   importDiscover: "import.discover",
   measureRoute: "measure.route",
@@ -98,6 +99,14 @@ export const VERIFY_CRON: Record<VerifiableSource, string> = {
  */
 export const DISCOVER_CRON = "0 2 * * *";
 export const DISCOVER_EVERY_DAYS = 6;
+
+/**
+ * `price.collect` (ADR-0027): 3 buscas com datas por dia e por ocupação, depois do `ota.verify` e das
+ * fotos e antes da publicação de conferência. Só as fontes com busca com datas que funciona (hoje, o
+ * Airbnb: a do Booking é bloqueada). A recuperação na subida não coleta duas vezes no mesmo dia.
+ */
+export const PRICE_CRON = "0 6 * * *";
+export const PRICE_SOURCES: VerifiableSource[] = ["airbnb_coleta"];
 
 /** Cadastur e Overture: consulta diária da revisão publicada (barata); só baixa revisão nova. */
 export const DATASETS_CRON = "0 1 * * *";
@@ -153,6 +162,8 @@ export const verifySchedulerId = (source: VerifiableSource, destination: string)
 export const verifyCatchUpId = (source: VerifiableSource, destination: string) => `${verifySchedulerId(source, destination)}__catchup`;
 export const discoverSchedulerId = (source: VerifiableSource, destination: string) => `discover__${source}__${destination}`;
 export const discoverCatchUpId = (source: VerifiableSource, destination: string) => `${discoverSchedulerId(source, destination)}__catchup`;
+export const priceSchedulerId = (source: VerifiableSource, destination: string) => `price__${source}__${destination}`;
+export const priceCatchUpId = (source: VerifiableSource, destination: string) => `${priceSchedulerId(source, destination)}__catchup`;
 export const datasetSchedulerId = (source: DatasetSource, destination: string) => `dataset__${source}__${destination}`;
 export const datasetCatchUpId = (source: DatasetSource, destination: string) => `${datasetSchedulerId(source, destination)}__catchup`;
 export const mediaSchedulerId = (destination: string) => `media__daily__${destination}`;

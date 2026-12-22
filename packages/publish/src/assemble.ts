@@ -4,7 +4,7 @@ import {
   channelUrlProblem,
   ENABLED_CHANNELS,
   isNearDuplicate,
-  isQuoteCurrent,
+  isPriceSampleCurrent,
   isRatingShown,
   MAX_PHOTOS_PER_PROPERTY,
   PRECEDENCE,
@@ -16,7 +16,8 @@ import {
   type MediaAsset,
   type Measurement,
   type Place,
-  type PriceQuote,
+  type PriceSample,
+  priceLevels,
   type Property,
   type Region,
   type RoomType,
@@ -39,7 +40,8 @@ type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
  * - links verificados (`ok`) de canal habilitado e com URL do domínio do canal (ADR-0028);
  * - fotos aprovadas na ordem da precedência de mídia, sem a mesma foto recomprimida vinda de outra
  *   fonte (dHash) e com no máximo 15 (ADR-0009: o que a junção deixou para a publicação);
- * - nota e cotações válidas de cada anúncio com link publicado (ADR-0017, ADR-0027);
+ * - nota e amostras de preço válidas de cada anúncio com link publicado, e o nível de preço calculado
+ *   com o destino inteiro (ADR-0017, ADR-0027);
  * - descrição gerada aprovada, só quando não há `summary` da curadoria (ADR-0015).
  */
 export interface AssembleInput {
@@ -285,9 +287,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
         adults: pq.adults,
         children: pq.children,
         amountMin: pq.amountMin,
-        amountMax: pq.amountMax,
         per: pq.per,
-        currency: pq.currency,
         taxesIncluded: pq.taxesIncluded,
         collectedAt: pq.collectedAt,
         validUntil: pq.validUntil,
@@ -440,7 +440,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 
     const outLinks: BookingLink[] = [];
     const outRatings: ListingRating[] = [];
-    const outQuotes: PriceQuote[] = [];
+    const outSamples: PriceSample[] = [];
     for (const l of (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id))) {
       if (!ENABLED_CHANNELS.has(l.channel) || !l.verifiedAt) continue;
       if (channelUrlProblem(l.channel, l.url)) continue;
@@ -469,38 +469,41 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
         if (isRatingShown(rating, now)) outRatings.push(rating);
       }
 
-      // Cotações válidas do anúncio (ADR-0027); quarto que a fonte deixou de listar não é cotado.
+      // Amostras de preço válidas do anúncio (ADR-0027); quarto que a fonte deixou de listar fica fora.
       for (const q of quotesByRef.get(l.externalRefId) ?? []) {
         const qRoom = q.roomTypeId ? roomById.get(q.roomTypeId) : undefined;
-        if (q.roomTypeId && !qRoom) continue;
-        const quote: PriceQuote = {
+        if ((q.roomTypeId && !qRoom) || q.per !== "total") continue;
+        const sample: PriceSample = {
           linkId: l.id,
           channel,
           checkin: q.checkin,
           checkout: q.checkout,
           adults: q.adults,
-          amountMin: q.amountMin,
-          per: q.per,
-          currency: q.currency,
+          total: q.amountMin,
           taxesIncluded: q.taxesIncluded,
           collectedAt: q.collectedAt.toISOString(),
           validUntil: q.validUntil.toISOString(),
         };
-        if (q.children) quote.children = q.children;
-        if (qRoom) quote.roomType = qRoom.slug;
-        if (q.amountMax !== null) quote.amountMax = q.amountMax;
-        if (isQuoteCurrent(quote, now)) outQuotes.push(quote);
+        if (q.children) sample.children = q.children;
+        if (qRoom) sample.roomType = qRoom.slug;
+        if (isPriceSampleCurrent(sample, now)) outSamples.push(sample);
       }
     }
     // A coleta mais recente de cada estadia (anúncio, quarto, datas e ocupação) vence as anteriores.
-    const latestQuotes = new Map<string, PriceQuote>();
-    for (const q of outQuotes) {
+    const latestSamples = new Map<string, PriceSample>();
+    for (const q of outSamples) {
       const k = [q.linkId, q.roomType ?? "", q.checkin, q.checkout, q.adults, q.children ?? 0].join("|");
-      const cur = latestQuotes.get(k);
-      if (!cur || q.collectedAt > cur.collectedAt) latestQuotes.set(k, q);
+      const cur = latestSamples.get(k);
+      if (!cur || q.collectedAt > cur.collectedAt) latestSamples.set(k, q);
     }
-    const priceQuotes = [...latestQuotes.values()].sort(
-      (a, b) => a.checkin.localeCompare(b.checkin) || a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId) || (a.roomType ?? "").localeCompare(b.roomType ?? ""),
+    const priceSamples = [...latestSamples.values()].sort(
+      (a, b) =>
+        a.checkin.localeCompare(b.checkin) ||
+        a.channel.localeCompare(b.channel) ||
+        a.linkId.localeCompare(b.linkId) ||
+        (a.roomType ?? "").localeCompare(b.roomType ?? "") ||
+        a.adults - b.adults ||
+        (a.children ?? 0) - (b.children ?? 0),
     );
     outRatings.sort((a, b) => a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId));
 
@@ -588,10 +591,21 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       if (d?.text) doc.description = { text: d.text, generatedAt: day(d.generatedAt) };
     }
     if (outRatings.length) doc.ratings = outRatings;
-    if (priceQuotes.length) doc.priceQuotes = priceQuotes;
+    if (priceSamples.length) doc.priceSamples = priceSamples;
     if (x.editorialNote) doc.editorialNote = x.editorialNote;
     if (x.sponsored) doc.sponsored = true;
     docs.set(x.id, doc);
+  }
+
+  // Nível de preço (ADR-0027): depende do destino inteiro, na primeira ocupação do destino.
+  const occupancy = config.prices.occupancies[0];
+  if (occupancy) {
+    const levels = priceLevels([...docs.values()], occupancy);
+    const byLink = new Map(levels.map((l) => [l.linkId, l]));
+    for (const doc of docs.values()) {
+      const own = doc.links.map((l) => byLink.get(l.id)).filter((l) => l !== undefined);
+      if (own.length) doc.priceLevels = own;
+    }
   }
 
   return { properties: internal, docs, regions: outRegions, places: outPlaces };

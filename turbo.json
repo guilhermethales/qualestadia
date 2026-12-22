@@ -11,6 +11,6 @@
     "dev": { "cache": false, "persistent": true },
     "typecheck": { "dependsOn": ["^typecheck"] },
     "lint": {},
-    "test": {}
+    "test": { "dependsOn": ["^typecheck"], "inputs": ["$TURBO_DEFAULT$", "../../content/**", "../../data/**", "../../sites/**", "../../templates/**"] }
   }
 }

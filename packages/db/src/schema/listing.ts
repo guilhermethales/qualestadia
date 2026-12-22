@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uuid, date } from "drizzle-orm/pg-core";
-import type { ListingRating, PriceQuote } from "@qe/domain";
+import type { ListingRating, PriceSample } from "@qe/domain";
 import { id, updatedAt } from "./columns";
 import { importRun } from "./ops";
 import { property, roomType } from "./property";
@@ -35,9 +35,10 @@ export const listingRating = pgTable(
 );
 
 /**
- * Cotação de preço para datas e ocupação definidas (ADR-0027, §4.8), lida na busca com datas do
- * `price.collect`. Cada coleta grava linhas novas; o `price.expire` apaga as vencidas há mais tempo.
- * `observed_range` (faixa informada pela pousada) fica prevista e não é gravada agora.
+ * Amostra de preço (ADR-0027, §4.8): o total de uma estadia para uma ocupação, lido na busca com
+ * datas do `price.collect`. Cada coleta grava linhas novas; a ficha mostra a faixa por noite calculada
+ * das amostras válidas. O `price.collect` apaga as vencidas há mais de 7 dias. `observed_range`
+ * (faixa informada pela pousada) fica prevista e não é gravada agora.
  */
 export const priceQuote = pgTable(
   "price_quote",
@@ -56,13 +57,13 @@ export const priceQuote = pgTable(
     /** Em centavos. */
     amountMin: integer("amount_min").notNull(),
     amountMax: integer("amount_max"),
-    per: text("per").$type<PriceQuote["per"]>().notNull(),
-    currency: text("currency").$type<PriceQuote["currency"]>().notNull().default("BRL"),
-    taxesIncluded: text("taxes_included").$type<PriceQuote["taxesIncluded"]>().notNull().default("unknown"),
+    per: text("per").$type<"total" | "night">().notNull(),
+    currency: text("currency").$type<"BRL">().notNull().default("BRL"),
+    taxesIncluded: text("taxes_included").$type<PriceSample["taxesIncluded"]>().notNull().default("unknown"),
     /** Taxas informadas à parte pela fonte (limpeza, serviço), em centavos. */
     fees: jsonb("fees").$type<{ label: string; amount: number }[]>(),
     collectedAt: timestamp("collected_at", { withTimezone: true }).notNull(),
-    /** 48 h depois da coleta, nunca depois do check-in (`quoteValidUntil` em `@qe/domain`). */
+    /** 14 dias depois da coleta, nunca depois do check-in (`priceSampleValidUntil` em `@qe/domain`). */
     validUntil: timestamp("valid_until", { withTimezone: true }).notNull(),
     runId: uuid("run_id").references(() => importRun.id),
   },

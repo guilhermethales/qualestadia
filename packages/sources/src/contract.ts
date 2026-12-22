@@ -145,6 +145,34 @@ export interface SourceAdapter<Input = void> {
   media?(ctx: { log?: (line: string) => void }): Promise<MediaReader>;
   /** Releitura de anúncios já conhecidos, um por vez (`ota.verify`, ADR-0017). */
   listings?(destination: string, ctx: ListingContext): Promise<ListingReader>;
+  /** Busca com datas: o total de cada anúncio para uma estadia e ocupação (`price.collect`, ADR-0027). */
+  prices?(destination: string, ctx: ListingContext): Promise<PriceReader>;
+}
+
+/** Estadia e ocupação de uma busca de preço. Datas AAAA-MM-DD. */
+export interface PriceQuery {
+  checkin: string;
+  checkout: string;
+  adults: number;
+  children: number;
+}
+
+/** Preço de um anúncio na busca com datas. */
+export interface PriceRead {
+  externalId: string;
+  /** Total da estadia em centavos, já com desconto. */
+  total: number;
+  taxesIncluded: "yes" | "no" | "unknown";
+  /** Como a fonte mostrou o preço (para conferir depois). */
+  raw?: unknown;
+}
+
+/** Leitor de preços de uma fonte. Uma instância serve a várias buscas, com pausa entre as páginas. */
+export interface PriceReader {
+  /** `complete = false`: a busca parou no meio (erro, bloqueio). O que veio vale, mas falta o resto. */
+  search(query: PriceQuery): Promise<{ reads: PriceRead[]; complete: boolean }>;
+  meter: { summary(): MeterSummary };
+  close(): Promise<void>;
 }
 
 export interface ListingContext {

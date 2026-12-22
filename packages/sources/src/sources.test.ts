@@ -1,6 +1,6 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
-import { airbnbPhotos, airbnbRecord, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
+import { airbnbPhotos, airbnbRecord, airbnbStayPrice, brlToCents, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
 import { bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
@@ -196,6 +196,35 @@ describe("Airbnb", () => {
     };
     expect(parseListingDetail("123", page("123", n)).rating).toBeUndefined();
     expect(parseListingDetail("123", page("123", node("123"))).rating).toBeUndefined();
+  });
+  it("preço da busca com datas: valor em reais vira centavos", () => {
+    expect(brlToCents("R$\u00a01.034,00")).toBe(103_400);
+    expect(brlToCents("R$ 883")).toBe(88_300);
+    expect(brlToCents("R$ 706,3")).toBe(70_630);
+    expect(brlToCents("-R$\u00a0176,58")).toBeUndefined();
+    expect(brlToCents(null)).toBeUndefined();
+  });
+  it("preço da busca com datas: total da estadia, com desconto, como a busca mostra", () => {
+    const lines = (...items: [string, string][]) => ({ priceDetails: [{ items: items.map(([description, priceString]) => ({ description, priceString })) }] });
+    // Preço cheio, uma linha.
+    expect(
+      airbnbStayPrice({ displayPriceStyle: "REGULATED_TOTAL", primaryLine: { price: "R$ 1.034" }, explanationData: lines(["2 noites x R$\u00a0517,00", "R$\u00a01.034,00"]) }),
+    ).toMatchObject({ total: 103_400, taxesIncluded: "unknown" });
+    // Desconto na diária: a linha principal tem o preço riscado e o com desconto.
+    expect(
+      airbnbStayPrice({ primaryLine: { originalPrice: "R$ 1.016", discountedPrice: "R$ 846" }, explanationData: lines(["2 noites x R$\u00a0423,00", "R$\u00a0846,00"]) })?.total,
+    ).toBe(84_600);
+    // Oferta especial em linha à parte: vale a linha "Total".
+    expect(
+      airbnbStayPrice({
+        primaryLine: { originalPrice: "R$ 883", discountedPrice: "R$ 707" },
+        explanationData: lines(["2 noites x R$\u00a0441,45", "R$\u00a0882,90"], ["Oferta especial", "-R$\u00a0176,58"], ["Total", "R$\u00a0706,32"]),
+      })?.total,
+    ).toBe(70_632);
+    // Sem detalhe: a linha principal.
+    expect(airbnbStayPrice({ primaryLine: { price: "R$ 2.520" } })?.total).toBe(252_000);
+    expect(airbnbStayPrice({ primaryLine: {} })).toBeUndefined();
+    expect(airbnbStayPrice(undefined)).toBeUndefined();
   });
   it("página de outro anúncio ou sem dados nunca conta como leitura", () => {
     expect(() => parseListingDetail("123", page("456", node("456")))).toThrow(/belongs to listing 456/);

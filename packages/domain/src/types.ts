@@ -183,11 +183,12 @@ export interface ListingRating {
 }
 
 /**
- * Cotação de preço para datas e ocupação definidas, lida na busca com datas da coleta (ADR-0027).
- * Nunca é "o preço da hospedagem": sempre aparece com as datas, a ocupação, a fonte e a hora da coleta.
+ * Amostra de preço: o total de uma estadia de 2 noites, para uma ocupação, lido na busca com datas
+ * da coleta (ADR-0027). Nunca aparece sozinha: a ficha mostra a faixa por noite calculada das amostras
+ * (`priceRanges`), com a fonte, a ocupação, a quantidade de datas e o período da coleta.
  */
-export interface PriceQuote {
-  /** Link publicado do anúncio cotado (`BookingLink.id`). */
+export interface PriceSample {
+  /** Link publicado do anúncio (`BookingLink.id`): a amostra sai do site junto com ele. */
   linkId: string;
   channel: ListingChannel;
   /** Datas da estadia (AAAA-MM-DD). */
@@ -195,17 +196,22 @@ export interface PriceQuote {
   checkout: string;
   adults: number;
   children?: number;
-  /** Categoria de quarto cotada; ausente = unidade inteira ou a mais barata do anúncio. */
+  /** Quarto do anúncio por quarto; ausente = unidade inteira ou a opção mais barata do anúncio. */
   roomType?: string;
-  /** Em centavos. `amountMax` só quando a fonte dá uma faixa. */
-  amountMin: number;
-  amountMax?: number;
-  per: "total" | "night";
-  currency: "BRL";
+  /** Total da estadia em centavos, já com desconto. */
+  total: number;
   taxesIncluded: "yes" | "no" | "unknown";
-  /** Instantes ISO com fuso: a ficha mostra a hora da coleta; a cotação some depois de `validUntil`. */
+  /** Instantes ISO com fuso. A amostra sai da faixa depois de `validUntil` (14 dias, nunca depois do check-in). */
   collectedAt: string;
   validUntil: string;
+}
+
+/** Nível de preço de um anúncio no destino, de 1 ($) a 4 ($$$$), por fonte e para uma ocupação (ADR-0027). */
+export interface PriceLevel {
+  linkId: string;
+  level: 1 | 2 | 3 | 4;
+  adults: number;
+  children: number;
 }
 
 /**
@@ -254,8 +260,10 @@ export interface Property {
   media: MediaAsset[];
   /** Notas dos anúncios publicados, uma por anúncio (ADR-0017). Ausente = nenhuma nota publicável. */
   ratings?: ListingRating[];
-  /** Cotações válidas dos anúncios publicados (ADR-0027). Ausente = sem preço: só o CTA. */
-  priceQuotes?: PriceQuote[];
+  /** Amostras de preço válidas dos anúncios publicados (ADR-0027). Ausente = sem preço: só o CTA. */
+  priceSamples?: PriceSample[];
+  /** Nível de preço por anúncio, calculado na publicação com o destino inteiro (ADR-0027). */
+  priceLevels?: PriceLevel[];
   /** Slot pago — sempre sinalizado; nunca muda a ordem de uma seleção editorial. */
   sponsored?: boolean;
   updatedAt: string;

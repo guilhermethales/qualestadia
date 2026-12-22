@@ -24,7 +24,7 @@ Preço aparece como **faixa por noite, calculada a partir de estadias reais cole
 - `price.expire`, diário, apaga as amostras vencidas há mais de 7 dias.
 
 **Fontes**
-- **Airbnb:** a busca do mapa com datas. As taxas ficam `unknown` ("taxas a confirmar") até a coleta comparar o total da busca com o total do anúncio aberto com as mesmas datas e confirmar o que ele inclui.
+- **Airbnb:** a busca do mapa com datas. As taxas ficam `unknown` ("taxas a confirmar"). Na conferência de 22/12/2026, o total da busca era igual ao "Total" do anúncio aberto com as mesmas datas, e o detalhamento do anúncio trazia só "2 noites x R$ 326,50", sem taxa de serviço, limpeza ou imposto em linha separada. O valor final só aparece no checkout, que pede login; por isso as taxas continuam a confirmar.
 - **Booking:** fica **sem preço** enquanto a busca com datas estiver bloqueada. Antes de desistir, uma tentativa com prazo: Chrome com janela (Xvfb no worker) em vez de headless. Se passar, entra com as mesmas regras, e a mesma busca traz as categorias de quarto (ADR-0017). Se não passar, este ADR registra o resultado, e o Booking espera a Demand API ou o afiliado.
 
 **Exibição**
@@ -52,7 +52,7 @@ Preço aparece como **faixa por noite, calculada a partir de estadias reais cole
 - **Juntar Booking e Airbnb num número só:** anúncios e taxas diferentes, comparação enganosa.
 
 ## Consequências
-- 3 buscas com datas por dia, por fonte e por ocupação. No Airbnb de Tiradentes, de 100 a 150 páginas por dia (a busca divide o mapa quando passa de ~270 resultados).
+- 3 buscas com datas por dia, por fonte e por ocupação. No Airbnb de Tiradentes, cerca de 95 páginas por busca (a busca divide o mapa quando passa de ~270 resultados; com datas, ~730 anúncios na área): ~280 páginas, ~250 MB e ~12 min por dia, na fila do Airbnb.
 - Feriados e eventos entram na faixa como qualquer data. Se distorcerem demais, as datas de evento do destino passam a ficar fora da faixa e ganham exibição própria.
 - O site é publicado de novo todo dia depois da coleta. Amostras vencidas saem na leitura, sem esperar a publicação.
 - Política de uso: `publicar_preco` ligado para `booking_coleta` e `airbnb_coleta` (ADR-0018). Mais páginas lidas por dia: mais risco de bloqueio e de atrito com o futuro afiliado do Booking (mesmo risco aceito no ADR-0017).
