@@ -16,9 +16,9 @@
 | [0012](0012-modelo-de-atributos.md) | Modelo de atributos em três camadas | Aceita |
 | [0013](0013-medicoes-geograficas.md) | Medições: linha reta, rota e manual | Aceita |
 | [0014](0014-lugares-caracteristicas-condicoes.md) | Lugares: características, sazonalidade e observações | Aceita |
-| [0015](0015-precedencia-e-ia.md) | Precedência por grupo de campo; a IA só sugere; coleta de OTA publica comodidades | Aceita |
+| [0015](0015-precedencia-e-ia.md) | Precedência por grupo de campo; a IA só sugere, exceto a descrição conferida; coleta de OTA publica comodidades | Aceita |
 | [0016](0016-fontes-de-hospedagens.md) | Fontes de hospedagens: Booking, Airbnb, Cadastur, Overture e site oficial; Google de reserva | Aceita (ODbL pendente de parecer) |
-| [0017](0017-booking-airbnb-coleta.md) | Booking e Airbnb: coleta para achar anúncio, verificar link e publicar quartos e comodidades | Aceita |
+| [0017](0017-booking-airbnb-coleta.md) | Booking e Airbnb: coleta para achar anúncio, verificar link e publicar quartos, comodidades e notas | Aceita |
 | [0018](0018-politica-de-uso-por-fonte.md) | Política de uso por fonte; coleta ligada para Booking e Airbnb | Aceita |
 | [0019](0019-portoes-de-publicacao.md) | Três portões de publicação | Aceita |
 | [0020](0020-urls-e-indexacao.md) | Padrão de URLs e indexação de filtros | Aceita |
@@ -28,6 +28,6 @@
 | [0024](0024-observabilidade.md) | Observabilidade sem painel próprio | Aceita |
 | [0025](0025-ci-codeowners-ambientes.md) | CI por tipo de PR, CODEOWNERS e ambientes | Aceita |
 | [0026](0026-dados-ficticios-json.md) | Dados fictícios em JSON atrás do CatalogReader | Aceita |
-| [0027](0027-preco-adiado.md) | Preço: decisão adiada | Adiada |
+| [0027](0027-preco.md) | Preço: cotação coletada por data, sempre datada | Aceita |
 | [0028](0028-saida-so-booking-e-airbnb.md) | Saída para reserva: só Booking e Airbnb no lançamento | Aceita |
 | [0029](0029-identidade-e-juncao.md) | Identidade da hospedagem e junção automática com desfazer | Aceita |

@@ -34,7 +34,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
 4. **Dados fictícios não vão para produção.** O web lê só o publicado; rascunhos só via `@qe/catalog/diagnostics`, proibido no `apps/web`. Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. No modo banco, em produção, versão fictícia no ar também derruba o build, as leituras e o `pnpm validate`. Na Vercel, `QE_ENV` é obrigatório.
 5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino. Site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
-6. **Preço** está adiado. Não invente campos ou textos de preço.
+6. **Preço e nota** só vêm da coleta e aparecem pelos componentes, sempre com fonte e data: preço é cotação para datas e ocupação definidas (ADR-0027); notas do Booking e do Airbnb lado a lado, nunca juntas (ADR-0017). Nunca em texto escrito à mão ou gerado por IA.
 7. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
 
 ## Como fazer as tarefas comuns

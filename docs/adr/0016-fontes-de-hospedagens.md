@@ -29,7 +29,7 @@ Fora das fontes de hospedagens, mas parte do sistema: **OpenStreetMap + OpenRout
 - **Receita Federal via BrasilAPI** — sinal de CNPJ baixado. Gatilho: hospedagens fechadas com anúncio ainda ativo.
 
 ## Alternativas consideradas
-OpenStreetMap como fonte de hospedagens (40 pontos nomeados em Tiradentes, contra 313 do Overture; segue como base de rotas); Google Places como fonte ativa de descoberta (termos impedem guardar nome, endereço e fotos); formulário do proprietário e guias locais (manuais); APIs de distribuição e preço (preço adiado, saída só Booking/Airbnb); bases de avaliações e de inteligência de mercado (fora do produto).
+OpenStreetMap como fonte de hospedagens (40 pontos nomeados em Tiradentes, contra 313 do Overture; segue como base de rotas); Google Places como fonte ativa de descoberta (termos impedem guardar nome, endereço e fotos); formulário do proprietário e guias locais (manuais); APIs de distribuição e preço (o preço vem da busca com datas do Booking e do Airbnb, ADR-0027; saída só Booking/Airbnb); bases de avaliações (as notas vêm do Booking e do Airbnb, ADR-0017) e de inteligência de mercado (fora do produto).
 
 ## Consequências
 Atribuição ODbL do Cadastur e avisos de licença do Overture; a obrigação de compartilhar base derivada do Cadastur **precisa de parecer jurídico** antes do lançamento. Booking e Airbnb concentram descoberta e conteúdo: falha ou bloqueio da coleta afeta mais de uma etapa (ver ADR-0017). Overture traz muitos pontos duplicados e fora de escopo; ele alimenta a fila de candidatas, não a publicação direta.
