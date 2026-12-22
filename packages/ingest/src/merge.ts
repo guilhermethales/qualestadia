@@ -85,6 +85,8 @@ export async function mergeProperties(ctx: MatchContext, survivorId: string, abs
     return tx.update(schema.roomType).set({ propertyId: survivorId, slug, updatedAt: now }).where(eq(schema.roomType.id, r.id));
   });
   await Promise.all(roomMoves);
+  // Chegaram anúncios: a sobrevivente volta à próxima rodada de fotos, sem esperar os 7 dias.
+  if (refs.length) await tx.update(schema.property).set({ mediaCheckedAt: null }).where(eq(schema.property.id, survivorId));
   const [m] = await tx
     .insert(schema.propertyMerge)
     .values({ survivorId, absorbedId, rule, score: score === null ? null : String(score), moved, mergedAt: now })

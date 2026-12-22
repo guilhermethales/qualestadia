@@ -170,13 +170,18 @@ describe("ingestMedia", () => {
     expect(await mediaCoverage(db, "tiradentes", 3)).toEqual({ linked: 1, ready: 1 });
   });
 
-  it("quem já tem o mínimo não é lido de novo; abaixo do mínimo, foto já registrada não é baixada de novo", async () => {
+  it("quem já tem o mínimo não é lido de novo; abaixo do mínimo, espera 7 dias e não baixa de novo a foto já registrada", async () => {
     const p = await property("chale-serra", "Chalé da Serra", [["booking_coleta", "chale-serra"]]);
     files.set("https://c/1.jpg?k=a", await photo(20));
     const pages: Record<string, PhotoRef[]> = { "chale-serra": [{ url: "https://c/1.jpg", downloadUrl: "https://c/1.jpg?k=a" }] };
     const booking = fakeSource(pages);
     const first = await ingestMedia(db, { destination: "tiradentes", minimum: 3, readers: { booking_coleta: booking.open }, store: memoryStore(), download });
     expect(first.properties.map((x) => x.name)).toEqual(["Chalé da Serra"]); // a Pousada do Largo já tem 3
+    expect(booking.reads).toEqual(["chale-serra"]);
+
+    // Anúncio lido e ainda abaixo do mínimo: a rodada seguinte (outro disparo no mesmo dia) não o relê.
+    const soon = await ingestMedia(db, { destination: "tiradentes", minimum: 3, readers: { booking_coleta: booking.open }, store: memoryStore(), download });
+    expect(soon).toMatchObject({ candidates: 0, waiting: 1, properties: [] });
     expect(booking.reads).toEqual(["chale-serra"]);
 
     const fetched: string[] = [];
@@ -188,6 +193,7 @@ describe("ingestMedia", () => {
       readers: { booking_coleta: booking.open },
       store: memoryStore(),
       download: (u) => (fetched.push(u), download(u)),
+      now: () => new Date(Date.now() + 7 * 86_400_000),
     });
     expect(fetched).toEqual(["https://c/2.jpg?k=a"]);
     expect(second.properties[0]).toMatchObject({ before: 1, after: 2 });
@@ -208,9 +214,24 @@ describe("ingestMedia", () => {
     expect(store.objects.size).toBe(0);
     expect(await assets(p.id)).toEqual([]);
 
+    const checkedAt = async () => (await db.select({ at: schema.property.mediaCheckedAt }).from(schema.property).where(eq(schema.property.id, p.id)))[0]!.at;
+    expect(await checkedAt()).toBeNull();
+
     const real = await ingestMedia(db, { destination: "tiradentes", minimum: 3, limit: 1, readers: { booking_coleta: booking.open, airbnb_coleta: airbnb.open }, store, download });
     expect(real.properties[0]).toMatchObject({ approved: 1 });
     expect((await assets(p.id)).map((a) => [a.originUrl, a.status])).toEqual([["https://h/1.jpg", "approved"]]);
+    // O Airbnb foi lido: a hospedagem espera os 7 dias.
+    expect(await checkedAt()).not.toBeNull();
+  });
+
+  it("nenhum anúncio lido (bloqueio): a hospedagem volta na próxima rodada", async () => {
+    await db.update(schema.property).set({ status: "closed", closedAt: new Date() }).where(eq(schema.property.destinationId, destinationId));
+    await property("pousada-bloqueada", "Pousada Bloqueada", [["booking_coleta", "pousada-bloqueada"]]);
+    const booking = fakeSource({ "pousada-bloqueada": new Error("redirected to the city page (blocked)") });
+    const run = () => ingestMedia(db, { destination: "tiradentes", minimum: 3, readers: { booking_coleta: booking.open }, store: memoryStore(), download });
+    expect((await run()).properties.map((x) => x.name)).toEqual(["Pousada Bloqueada"]);
+    expect((await run()).properties.map((x) => x.name)).toEqual(["Pousada Bloqueada"]);
+    expect(booking.reads).toEqual(["pousada-bloqueada", "pousada-bloqueada"]);
   });
 
   it(`para em ${MAX_PHOTOS_PER_PROPERTY} fotos aprovadas por hospedagem`, async () => {

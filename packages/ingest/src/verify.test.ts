@@ -190,6 +190,11 @@ describe("verifyListings", () => {
 
     // A checagem de hoje (sucesso ou quebrado) tira os dois da próxima rodada.
     expect(await planVerification(db, { destination: "tiradentes", source: "booking_coleta", now: NOW })).toEqual([]);
+
+    // A releitura anda com o last_seen_at, não com o last_discovered_at (denominador da cobertura).
+    const [ref] = await db.select().from(schema.externalRef).where(eq(schema.externalRef.externalId, "pousada-a"));
+    expect(day(ref!.lastSeenAt)).toBe("2026-12-21");
+    expect(day(ref!.lastDiscoveredAt)).toBe("2026-12-10");
   });
 
   it("reimportar a leitura antiga não desfaz o quebrado nem a verificação mais nova", async () => {
@@ -322,5 +327,51 @@ describe("portões do lote do ota.verify", () => {
     const next = await importBatch(db, { batch: verifyBatch(recs(20, { amenities: [] })), destinationName: "Tiradentes", amenities, now: tick() });
     expect(next.status).toBe("held");
     expect(next.gateFailures).toEqual([expect.stringMatching(/^field_emptied: amenities/)]);
+  });
+});
+
+describe("nota do anúncio (ADR-0017)", () => {
+  const rated = (day: string, rating?: NormalizedFields["rating"], over: Partial<ExternalRecord> = {}) => ({
+    ...booking("nota-a", "Pousada Nota", 60_000, day, { rating }),
+    ...over,
+  });
+  const importVerify = (records: ExternalRecord[]) =>
+    importBatch(db, { batch: { ...discovery(records), mode: "verify", revision: `verify:${tick().toISOString()}` }, destinationName: "Tiradentes", amenities, now: tick() });
+  async function ratingOf(externalId: string) {
+    const [r] = await db
+      .select({ rating: schema.listingRating })
+      .from(schema.listingRating)
+      .innerJoin(schema.externalRef, eq(schema.externalRef.id, schema.listingRating.externalRefId))
+      .where(eq(schema.externalRef.externalId, externalId));
+    return r?.rating;
+  }
+  const nine = { score: 9.4, scale: 10 as const, reviewCount: 171, subscores: [{ key: "hotel_clean", label: "Limpeza", score: 9.5 }] };
+
+  it("página lida com nota grava uma linha por anúncio, com a data da leitura", async () => {
+    expect((await importVerify([rated("2026-12-21", nine)])).status).toBe("promoted");
+    const r = await ratingOf("nota-a");
+    expect(r).toMatchObject({ score: "9.40", scale: 10, reviewCount: 171, subscores: nine.subscores });
+    expect(r!.observedAt.toISOString()).toBe("2026-12-21T09:00:00.000Z");
+    // Ler de novo com uma avaliação a mais atualiza a mesma linha.
+    await importVerify([rated("2026-12-22", { ...nine, reviewCount: 172 })]);
+    expect(await ratingOf("nota-a")).toMatchObject({ reviewCount: 172 });
+  });
+
+  it("leitura mais antiga (cache da descoberta) ou parcial não muda a nota", async () => {
+    await importVerify([rated("2026-12-15", { ...nine, score: 7 })]);
+    await importVerify([rated("2026-12-15")]);
+    await importVerify([rated("2026-12-23", undefined, { partial: true })]);
+    expect(await ratingOf("nota-a")).toMatchObject({ score: "9.40", reviewCount: 172 });
+  });
+
+  it("página lida sem nota apaga a anterior", async () => {
+    await importVerify([rated("2026-12-23")]);
+    expect(await ratingOf("nota-a")).toBeUndefined();
+  });
+
+  it("nota sumindo de todas as páginas retém o lote (layout novo)", () => {
+    const previous = { seen: 100, filled_name: 100, filled_location: 100, filled_verified: 100, filled_amenities: 95, filled_rating: 80 };
+    const recs = Array.from({ length: 12 }, (_, i) => booking(`r-${i}`, `R ${i}`, i * 300, "2026-12-21"));
+    expect(batchGateFailures({ ...discovery(recs), mode: "verify" }, previous)).toEqual([expect.stringMatching(/^field_emptied: rating/)]);
   });
 });

@@ -20,7 +20,7 @@
  *   pnpm qe verify <destino> [booking_coleta|airbnb_coleta] [--limit n] [--all] [--dry-run]
  *                                    ota.verify (ADR-0017): relê os anúncios vinculados com checagem
  *                                    de 6 dias ou mais e importa; 404/410 deixa o link quebrado
- *   pnpm qe media:ingest <destino> [--limit n] [--dry-run]
+ *   pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
  *                                    rota a pé com elevação (ORS) de cada hospedagem com localização
@@ -35,6 +35,12 @@
  *                                    volta a versão no ar para a anterior (ou para a indicada)
  *   pnpm qe publish:list <destino>   versões guardadas, a no ar e o estado da revalidação
  *   pnpm qe publish:revalidate       reenvia ao site as revalidações pendentes
+ *   pnpm qe ops:alert-test [--db]    confere o envio dos alertas ao Telegram (TELEGRAM_BOT_TOKEN e
+ *                                    TELEGRAM_CHAT_ID); --db grava um alerta no banco de DATABASE_URL
+ *                                    e envia os pendentes, como o worker
+ *   pnpm qe ops:check [destino]      o que o sweeper.reconcile abriria como alerta de estado agora e os
+ *                                    pedidos de publicação sem atendimento, no banco de DATABASE_URL
+ *                                    (só lê; qe_readonly serve). A fila parada só o worker confere
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -46,9 +52,10 @@ import { parse as parseYaml } from "yaml";
 import { catalogSource, DbCatalogReader } from "@qe/catalog";
 import { createDb, publishDemoCatalog } from "@qe/db";
 import { syncCuration } from "@qe/curation";
-import { importCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
+import { importCommand, pricesCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { mediaIngestCommand } from "./media";
 import { measureCommand } from "./measure";
+import { opsAlertTestCommand, opsCheckCommand } from "./ops";
 import { geoRegionsCommand } from "./geo";
 import { publishCommand, publishListCommand, publishRevalidateCommand, publishUndoCommand } from "./publish";
 import {
@@ -103,7 +110,7 @@ import {
   publishGate,
   catalogAsOf,
   channelUrlProblem,
-  withCurrentLinks,
+  withCurrentListingData,
   slopeClass,
   walkDurationS,
   type AttributeDefinition,
@@ -276,7 +283,7 @@ function validateCatalog(slug: string, config: DestinationConfig, catalog: Desti
       const bad = channelUrlProblem(l.channel, l.url, { demo: p.isDemo });
       if (bad) err(w, `link ${l.id}: ${bad}`);
     }
-    const gate = publishGate(withCurrentLinks(p, catalogAsOf(catalog)), config);
+    const gate = publishGate(withCurrentListingData(p, catalogAsOf(catalog)), config);
     if (p.status === "published" && gate.length) err(w, `publicada mas reprovada no portão: ${gate.map((g) => g.reason).join(", ")}`);
     if (p.status === "draft") warn(w, `rascunho (portão: ${gate.map((g) => g.reason).join(", ") || "ok"})`);
   }
@@ -761,6 +768,7 @@ else if (cmd === "demo:generate") {
 else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "verify") await verifyCommand(args);
+else if (cmd === "prices") await pricesCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
@@ -768,9 +776,11 @@ else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
 else if (cmd === "publish:list") await publishListCommand(args);
 else if (cmd === "publish:revalidate") await publishRevalidateCommand();
+else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
+else if (cmd === "ops:check") await opsCheckCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | media:ingest <destino> [--limit n] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino]",
   );
   process.exit(cmd ? 1 : 0);
 }

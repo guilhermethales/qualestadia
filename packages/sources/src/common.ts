@@ -44,10 +44,37 @@ export function canonical(v: unknown): string {
 
 export const sha256 = (v: unknown) => createHash("sha256").update(typeof v === "string" ? v : canonical(v)).digest("hex");
 
-/** Hash dos campos normalizados, sem a data de leitura (ler de novo sem mudança = mesmo hash). */
+/**
+ * Hash dos campos normalizados, sem a data de leitura nem a nota (ler de novo sem mudança = mesmo
+ * hash). A nota muda a cada avaliação nova: é leitura, não mudança do anúncio.
+ */
 export function contentHash(fields: NormalizedFields): string {
-  const { listing, ...rest } = fields;
+  const { listing, rating: _rating, ...rest } = fields;
   return sha256({ ...rest, listing: listing ? { ...listing, verifiedAt: undefined } : undefined });
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * Trecho de HTML de uma página de anúncio → texto corrido: `<br>` e fim de parágrafo viram quebra de
+ * linha, as outras tags somem e as entidades voltam a ser caracteres. Usado no texto da descrição.
+ */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6])>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+      if (e[0] === "#") {
+        const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+      }
+      return ENTITIES[e.toLowerCase()] ?? m;
+    })
+    .replace(/[ \t\u00a0]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 const LOWER = new Set(["de", "da", "do", "das", "dos", "e", "em", "a", "o"]);

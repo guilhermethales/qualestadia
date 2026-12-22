@@ -133,7 +133,7 @@ export interface BookingLink {
   roomType?: string;
   /** Data da última verificação bem-sucedida (ISO). */
   verifiedAt: string;
-  /** `expired` é calculado na leitura: `ok` com verificação fora da validade (ver withCurrentLinks). */
+  /** `expired` é calculado na leitura: `ok` com verificação fora da validade (ver withCurrentListingData). */
   status: "ok" | "broken" | "unknown" | "expired";
   /** Acrescentar utm_* ao sair (só sites oficiais que aceitam). */
   utm?: boolean;
@@ -161,6 +161,69 @@ export interface ServiceOffering {
   included: TriState;
 }
 
+/** Canais de onde vêm notas e cotações: só os anúncios lidos pela coleta (ADR-0017, ADR-0027). */
+export type ListingChannel = Extract<BookingChannel, "booking" | "airbnb">;
+
+/**
+ * Nota de um anúncio publicado (ADR-0017), na escala da fonte: Booking de 0 a 10, Airbnb de 0 a 5.
+ * Cada anúncio tem a sua; as notas nunca se juntam numa só. Só é publicada com `reviewCount` no
+ * mínimo e com leitura do anúncio dentro da validade dos links (ver `isRatingShown`).
+ */
+export interface ListingRating {
+  /** Link publicado do anúncio (`BookingLink.id`): a nota sai do site junto com ele. */
+  linkId: string;
+  channel: ListingChannel;
+  score: number;
+  scale: 5 | 10;
+  reviewCount: number;
+  /** Notas por tema, quando a fonte informa (Booking: limpeza, localização…). */
+  subscores?: { key: string; label: string; score: number }[];
+  /** Data da leitura do anúncio que trouxe a nota (AAAA-MM-DD). */
+  observedAt: string;
+}
+
+/**
+ * Amostra de preço: o total de uma estadia de 2 noites, para uma ocupação, lido na busca com datas
+ * da coleta (ADR-0027). Nunca aparece sozinha: a ficha mostra a faixa por noite calculada das amostras
+ * (`priceRanges`), com a fonte, a ocupação, a quantidade de datas e o período da coleta.
+ */
+export interface PriceSample {
+  /** Link publicado do anúncio (`BookingLink.id`): a amostra sai do site junto com ele. */
+  linkId: string;
+  channel: ListingChannel;
+  /** Datas da estadia (AAAA-MM-DD). */
+  checkin: string;
+  checkout: string;
+  adults: number;
+  children?: number;
+  /** Quarto do anúncio por quarto; ausente = unidade inteira ou a opção mais barata do anúncio. */
+  roomType?: string;
+  /** Total da estadia em centavos, já com desconto. */
+  total: number;
+  taxesIncluded: "yes" | "no" | "unknown";
+  /** Instantes ISO com fuso. A amostra sai da faixa depois de `validUntil` (14 dias, nunca depois do check-in). */
+  collectedAt: string;
+  validUntil: string;
+}
+
+/** Nível de preço de um anúncio no destino, de 1 ($) a 4 ($$$$), por fonte e para uma ocupação (ADR-0027). */
+export interface PriceLevel {
+  linkId: string;
+  level: 1 | 2 | 3 | 4;
+  adults: number;
+  children: number;
+}
+
+/**
+ * Descrição da ficha escrita por IA no guia de escrita do projeto e aprovada na conferência
+ * automática (ADR-0015). Só é publicada quando a hospedagem não tem `summary` da curadoria.
+ */
+export interface GeneratedDescription {
+  /** Parágrafos separados por linha em branco. Sem preço, nota, tempo a pé nem comodidade não confirmada. */
+  text: string;
+  generatedAt: string;
+}
+
 export type PropertyKind = "pousada" | "hotel" | "chale" | "hostel" | "casa";
 
 export type LocationPrecision = "entrance" | "rooftop" | "listing" | "approx" | "unknown";
@@ -183,8 +246,10 @@ export interface Property {
    * `unknown` = não publica.
    */
   locationPrecision: LocationPrecision;
-  /** Texto editorial da curadoria. Ausente na maioria das hospedagens que vêm só das fontes. */
+  /** Texto editorial da curadoria (`resumo` no YAML). Quando existe, vence a descrição gerada. */
   summary?: string;
+  /** Descrição escrita por IA e conferida (ADR-0015); ausente quando há `summary` ou quando reprovou. */
+  description?: GeneratedDescription;
   editorialNote?: string;
   highlights: { label: string; detail?: string }[];
   attributes: AttributeMap;
@@ -193,6 +258,12 @@ export interface Property {
   measurements: Measurement[];
   links: BookingLink[];
   media: MediaAsset[];
+  /** Notas dos anúncios publicados, uma por anúncio (ADR-0017). Ausente = nenhuma nota publicável. */
+  ratings?: ListingRating[];
+  /** Amostras de preço válidas dos anúncios publicados (ADR-0027). Ausente = sem preço: só o CTA. */
+  priceSamples?: PriceSample[];
+  /** Nível de preço por anúncio, calculado na publicação com o destino inteiro (ADR-0027). */
+  priceLevels?: PriceLevel[];
   /** Slot pago — sempre sinalizado; nunca muda a ordem de uma seleção editorial. */
   sponsored?: boolean;
   updatedAt: string;

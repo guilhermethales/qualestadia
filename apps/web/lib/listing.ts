@@ -18,6 +18,7 @@ import {
   type Region,
 } from "@qe/domain";
 import { KIND_LABEL } from "./format";
+import { cardPrice, cardRatings, type CardPrice, type CardRatings } from "./listing-facts";
 import { coverPhoto, median, walkSeconds } from "./guide-overview";
 
 /**
@@ -50,6 +51,10 @@ export interface CardData {
   note?: string;
   sponsored?: boolean;
   channels: { id: string; label: string }[];
+  /** Notas dos anúncios da hospedagem inteira, lado a lado (ADR-0017). */
+  ratings?: CardRatings;
+  /** Nível e menor preço de fim de semana por noite (ADR-0027). */
+  price?: CardPrice;
 }
 
 export function cardData(p: Property, position: number, ctx: { anchor?: string; regions: Region[]; config: DestinationConfig; note?: string }): CardData {
@@ -72,8 +77,12 @@ export function cardData(p: Property, position: number, ctx: { anchor?: string; 
     ...(ctx.note ? { note: ctx.note } : {}),
     ...(p.sponsored ? { sponsored: true } : {}),
     channels,
+    ...withDefined("ratings", cardRatings(p)),
+    ...withDefined("price", cardPrice(p)),
   };
 }
+
+const withDefined = <K extends string, V>(key: K, value: V | undefined) => (value === undefined ? {} : ({ [key]: value } as Record<K, V>));
 
 function walkText(p: Property, anchor: string): string {
   if (isNotApplicable(p, { place: anchor }, "walk")) return "Não se aplica";

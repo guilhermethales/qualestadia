@@ -65,8 +65,8 @@ export class JsonCatalogReader implements CatalogReader {
     };
   }
 
+  /** Destino sem JSON fictício = sem versão publicada: listas e fichas vazias, como no leitor do banco. */
   private published(dest: string) {
-    // Cidade só com conteúdo: sem hospedagens, como no leitor do banco.
     if (!existsSync(demoCatalogPath(dest))) return [];
     return loadDemoProperties(dest).filter((p) => p.status === "published");
   }

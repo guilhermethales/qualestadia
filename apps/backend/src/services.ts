@@ -1,43 +1,142 @@
 import { InjectQueue } from "@nestjs/bullmq";
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
-import type { Queue } from "bullmq";
+import { Queue, type JobsOptions, type RepeatOptions } from "bullmq";
+import { and, desc, eq, notLike } from "drizzle-orm";
 import { listDestinationSlugs, loadAmenityMap, loadDestinationConfig } from "@qe/content";
 import { createDb, schema, type AnyDatabase } from "@qe/db";
-import { verifyListings, type VerifiableSource, type VerifyReport } from "@qe/ingest";
-import { publishDestination, sendPendingRevalidations, type PublishReport, type RevalidateReport } from "@qe/publish";
-import { ADAPTERS, type ListingReader } from "@qe/sources";
+import type { PublicationReason } from "@qe/db/schema";
+import { collectPrices, importBatch, pricesCollectedToday, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
+import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
+import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
+import {
+  alertKey,
+  dispatchAlerts,
+  logNotifier,
+  pingHealthcheck,
+  raiseAlert,
+  runStateChecks,
+  syncStateAlerts,
+  telegramNotifier,
+  type AlertInput,
+  type DispatchReport,
+  type Notifier,
+} from "@qe/ops";
+import { lostPublishRequests, publishDestination, requestPublication, sendPendingRevalidations, type PublishReport, type RevalidateReport } from "@qe/publish";
+import { ADAPTERS, VERIFY_REVISION_PREFIX, airbnb, booking, type CollectContext, type ListingReader, type PriceReader, type SourceBatch } from "@qe/sources";
 import { sourceCacheDir, type WorkerConfig } from "./config";
 import {
+  DATASETS_CRON,
+  DATASET_SOURCES,
+  DISCOVER_CRON,
+  DISCOVER_EVERY_DAYS,
+  COLLECT_JOB_OPTS,
+  FOLLOW_UP_JOB_OPTS,
+  GLOBAL_SCHEDULERS,
   JOBS,
+  LEGACY_QUEUES,
+  LOST_PUBLISH_GRACE_MS,
+  MEASURE_CRON,
+  MEASURE_REFRESH_CRON,
+  MEDIA_CRON,
+  NOTIFY_EVERY_MS,
+  NOTIFY_SCHEDULER_ID,
+  PRICE_CRON,
+  PRICE_SOURCES,
   PUBLISH_DAILY_CRON,
   PUBLISH_DAILY_OPTS,
   QUEUES,
   REVALIDATE_EVERY_MS,
   REVALIDATE_SCHEDULER_ID,
+  SOURCE_QUEUE,
+  SWEEP_EVERY_MS,
   TIMEZONE,
   VERIFIABLE_SOURCES,
   VERIFY_CRON,
   VERIFY_JOB_OPTS,
-  VERIFY_QUEUE,
+  datasetCatchUpId,
+  datasetSchedulerId,
+  discoverCatchUpId,
+  discoverSchedulerId,
+  measureJob,
+  measureRefreshSchedulerId,
+  measureSchedulerId,
+  mediaJob,
+  mediaSchedulerId,
+  notifyJob,
+  priceCatchUpId,
+  priceSchedulerId,
   publishDailySchedulerId,
   publishJob,
+  stuckQueueAlert,
+  sweeperJob,
   verifyCatchUpId,
   verifySchedulerId,
+  type DatasetJobData,
+  type DatasetSource,
+  type DestinationJobData,
+  type MeasureJobData,
   type PublishJobData,
-  type VerifyJobData,
+  type QueuedJob,
+  type SourceJobData,
 } from "./queues";
+import { bullConnection } from "./redis";
 
 /** Tokens de injeção. O tsx não emite os tipos dos parâmetros: toda injeção é explícita. */
 export const CONFIG = Symbol("WorkerConfig");
-export const READERS = Symbol("ListingReaders");
+export const DEPS = Symbol("WorkerDeps");
 
-/** Abre o leitor de anúncios de uma fonte (nos testes, um falso). */
-export type OpenListingReader = (source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: (l: string) => void }) => Promise<ListingReader>;
+type Log = (line: string) => void;
 
-export const adapterReaders: OpenListingReader = (source, destination, ctx) => {
-  const adapter = ADAPTERS[source];
-  if (!adapter?.listings) throw new Error(`fonte ${source} não relê anúncios`);
-  return adapter.listings(destination, ctx);
+/**
+ * O que o worker usa de fora (páginas das fontes, R2, ORS). Nos testes, falsos.
+ *
+ * - `listings`: leitor de anúncios do `ota.verify`; `prices`: busca com datas do `price.collect`.
+ * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
+ * - `media`: leitores de fotos e o R2; `router`: o ORS.
+ * - `notifier`: canal dos alertas (Telegram; sem ele, o log).
+ * - `heartbeat`: sinal de vida ao vigia externo (Healthchecks.io); nunca lança.
+ */
+export interface WorkerDeps {
+  listings(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<ListingReader>;
+  prices(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<PriceReader>;
+  collect(source: VerifiableSource | DatasetSource, destination: string, ctx: CollectContext): Promise<SourceBatch>;
+  latestRevision(source: DatasetSource): Promise<string>;
+  media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
+  router(apiKey: string, log: Log): Router;
+  notifier(config: WorkerConfig, log: Log): Notifier;
+  heartbeat(url: string, status: "ok" | "fail", body: string): Promise<{ ok: boolean; error?: string }>;
+}
+
+const adapter = (source: string) => {
+  const a = ADAPTERS[source as keyof typeof ADAPTERS];
+  if (!a) throw new Error(`no adapter for ${source}`);
+  return a;
+};
+
+export const realDeps: WorkerDeps = {
+  listings(source, destination, ctx) {
+    const a = adapter(source);
+    if (!a.listings) throw new Error(`source ${source} does not re-read listings`);
+    return a.listings(destination, ctx);
+  },
+  prices(source, destination, ctx) {
+    const a = adapter(source);
+    if (!a.prices) throw new Error(`source ${source} has no dated search`);
+    return a.prices(destination, ctx);
+  },
+  collect: (source, destination, ctx) => adapter(source).collect(destination, ctx, undefined),
+  latestRevision(source) {
+    const a = adapter(source);
+    if (!a.latestRevision) throw new Error(`source ${source} has no revision probe`);
+    return a.latestRevision();
+  },
+  media(config, log) {
+    if (!config.r2) throw new Error("media.ingest without R2 configuration (R2_*)");
+    return { store: r2Store(config.r2), readers: { booking_coleta: () => booking.media!({ log }), airbnb_coleta: () => airbnb.media!({ log }) } };
+  },
+  router: (apiKey, log) => orsRouter({ apiKey, log }),
+  notifier: (config, log) => (config.telegram ? telegramNotifier(config.telegram) : logNotifier(log)),
+  heartbeat: (url, status, body) => pingHealthcheck(url, status, body),
 };
 
 /** Banco do worker (`qe_worker`), conexão direta com prepared statements (ver `createDb`). */
@@ -57,7 +156,98 @@ export class DatabaseService implements OnApplicationShutdown {
   }
 }
 
-/** `ota.verify` de uma fonte num destino; se algo mudou, pede a publicação do destino. */
+/**
+ * Alertas (ADR-0024): grava no banco e pede o envio. Se o pedido se perder (Redis fora do ar), o
+ * envio agendado a cada minuto leva o alerta; se a gravação falhar, o erro fica no log.
+ */
+@Injectable()
+export class AlertService {
+  private readonly logger = new Logger("alert");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @InjectQueue(QUEUES.ops) private readonly opsQueue: Queue,
+  ) {}
+
+  async raise(input: AlertInput): Promise<void> {
+    const line = `${input.destination ? `${input.destination} ` : ""}${input.title}${input.body ? `: ${input.body}` : ""}`;
+    if (input.level === "error") this.logger.error(line);
+    else this.logger.warn(line);
+    await raiseAlert(this.database.db, input);
+    try {
+      const job = notifyJob();
+      await this.opsQueue.add(job.name, job.data, job.opts);
+    } catch (e) {
+      this.logger.warn(`pedido de envio não entrou na fila (vai no envio agendado): ${(e as Error).message}`);
+    }
+  }
+}
+
+/** `ops.notify`: envia os alertas pendentes pelo canal configurado. */
+@Injectable()
+export class NotifyService {
+  private readonly logger = new Logger("ops.notify");
+  private readonly notifier: Notifier;
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) deps: WorkerDeps,
+  ) {
+    this.notifier = deps.notifier(config, (line) => this.logger.log(line));
+  }
+
+  async run(): Promise<DispatchReport> {
+    const r = await dispatchAlerts(this.database.db, { notifier: this.notifier, env: this.config.env });
+    if (r.error) this.logger.warn(`${r.sent} alerta(s) enviados; ${r.pending} ficam para o próximo envio (${this.notifier.channel}): ${r.error}`);
+    else if (r.sent) this.logger.log(`${r.sent} alerta(s) enviados em ${r.messages} mensagem(ns) (${this.notifier.channel})`);
+    return r;
+  }
+}
+
+/**
+ * Encadeamento depois de uma mudança gravada no destino (§4.9, "por evento"): mede o que falta,
+ * busca as fotos que faltam e publica. Cada job olha o destino inteiro e calcula o que fazer a partir
+ * do banco, então pedir de novo é barato; as mudanças de uma janela caem no mesmo job. Medição e
+ * fotos só entram com o ORS e o R2 configurados.
+ */
+@Injectable()
+export class FollowUpService {
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @InjectQueue(QUEUES.publish) private readonly publishQueue: Queue,
+    @InjectQueue(QUEUES.measure) private readonly measureQueue: Queue,
+    @InjectQueue(QUEUES.sourceBooking) private readonly mediaQueue: Queue,
+  ) {}
+
+  async afterChange(destination: string, reason: PublicationReason, { measure = true, media = true }: { measure?: boolean; media?: boolean } = {}) {
+    if (measure && this.config.orsApiKey) {
+      const job = measureJob(destination);
+      await this.measureQueue.add(job.name, job.data, job.opts);
+    }
+    if (media && this.config.r2) {
+      const job = mediaJob(destination);
+      await this.mediaQueue.add(job.name, job.data, job.opts);
+    }
+    await this.publish(destination, reason);
+  }
+
+  /**
+   * O pedido fica gravado no banco antes de entrar na fila: se a fila falhar (Redis fora do ar), o
+   * `sweeper.reconcile` encontra o pedido sem atendimento e pede de novo (`requestPublication`).
+   */
+  async publish(destination: string, reason: PublicationReason) {
+    await requestPublication(this.database.db, destination);
+    const job = publishJob(destination, reason, this.config.publishDelayMs);
+    await this.publishQueue.add(job.name, job.data, job.opts);
+  }
+}
+
+/** Resumo de um lote importado, para o log e o resultado do job (sem a lista de mudanças). */
+const importSummary = (r: ImportReport) => ({ status: r.status, runId: r.runId ?? null, gateFailures: r.gateFailures, counts: r.counts });
+
+/** `ota.verify` de uma fonte num destino; se algo mudou, mede de novo o que se moveu e publica. */
 @Injectable()
 export class OtaVerifyService {
   private readonly logger = new Logger("ota.verify");
@@ -65,8 +255,8 @@ export class OtaVerifyService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CONFIG) private readonly config: WorkerConfig,
-    @Inject(READERS) private readonly openReader: OpenListingReader,
-    @InjectQueue(QUEUES.publish) private readonly publishQueue: Queue,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
   ) {}
 
   /**
@@ -74,24 +264,229 @@ export class OtaVerifyService {
    * gravado as mudanças e perdido o pedido de publicação; esta não as vê mais (os links já foram
    * relidos). Por isso pede a publicação de qualquer jeito: sem mudança, ela não cria versão.
    */
-  async run({ source, destination }: VerifyJobData, { retry = false }: { retry?: boolean } = {}): Promise<VerifyReport> {
+  async run({ source, destination }: SourceJobData, { retry = false }: { retry?: boolean } = {}): Promise<VerifyReport> {
     const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
     const r = await verifyListings(this.database.db, {
       destination,
       destinationName: loadDestinationConfig(destination).name,
       source,
       amenities: loadAmenityMap(),
-      openReader: () => this.openReader(source, destination, { cacheDir: sourceCacheDir(this.config, destination), log }),
+      openReader: () => this.deps.listings(source, destination, { cacheDir: sourceCacheDir(this.config, destination), log }),
       log,
     });
     const rd = r.read;
     const summary = `${source} em ${destination}: ${r.planned} a reler; lidos ${rd.ok}, fora do ar ${rd.gone} (${r.broken} quebrados), sem leitura ${rd.unavailable}`;
     if (r.aborted || r.goneSuspicious || r.import?.status === "held") this.logger.warn(`${summary}; interrompida=${r.aborted} suspeita=${r.goneSuspicious} lote=${r.import?.status}`);
     else this.logger.log(summary);
-    if (r.changed || retry) {
-      const job = publishJob(destination, "links", this.config.publishDelayMs);
-      await this.publishQueue.add(job.name, job.data, job.opts);
+    // A releitura não traz anúncio novo (fotos ficam com a descoberta), mas pode mover o pino.
+    if (r.changed || retry) await this.followUps.afterChange(destination, "links", { media: false });
+    return r;
+  }
+}
+
+export type PriceResult = { status: "fresh" } | ({ status: "collected" } & Omit<PriceCollectReport, "meter">);
+
+/**
+ * `price.collect` (ADR-0027): busca com datas em rodízio e grava as amostras de preço dos anúncios
+ * vinculados; amostra nova pede publicação. Uma coleta por dia (de Brasília): o agendamento e a
+ * recuperação da subida não repetem as buscas. Nenhum preço lido em nenhuma busca (bloqueio, página
+ * nova) é erro: o job tenta de novo e, esgotadas as tentativas, vira alerta. As amostras anteriores
+ * continuam valendo até vencer.
+ */
+@Injectable()
+export class PriceService {
+  private readonly logger = new Logger("price.collect");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+  ) {}
+
+  async run({ source, destination }: SourceJobData, { retry = false, now = new Date() }: { retry?: boolean; now?: Date } = {}): Promise<PriceResult> {
+    if (await pricesCollectedToday(this.database.db, source, destination, now)) {
+      // Nova tentativa depois de gravar: o pedido de publicação pode ter se perdido.
+      if (retry) await this.followUps.publish(destination, "precos");
+      return { status: "fresh" };
     }
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const { meter: _meter, ...r } = await collectPrices(this.database.db, {
+      destination,
+      source,
+      occupancies: loadDestinationConfig(destination).prices.occupancies,
+      openReader: () => this.deps.prices(source, destination, { cacheDir: sourceCacheDir(this.config, destination), log }),
+      now,
+      log,
+    });
+    const summary = `${source} em ${destination}: ${r.linked} anúncios vinculados, ${r.searches.length} buscas, ${r.written} amostras gravadas, ${r.expired} vencidas apagadas`;
+    if (r.empty) throw new Error(`price.collect ${source} in ${destination}: no price read in ${r.searches.length} searches${r.aborted ? " (search interrupted)" : ""}; likely blocked or the search page changed`);
+    if (r.aborted) this.logger.warn(`${summary}; interrompida no meio (provável bloqueio)`);
+    else this.logger.log(summary);
+    if (r.written > 0 || retry) await this.followUps.publish(destination, "precos");
+    return { status: "collected", ...r };
+  }
+}
+
+export type DiscoverResult =
+  | { status: "fresh"; lastDiscoveryAt: string }
+  | (ReturnType<typeof importSummary> & { records: number; complete: boolean });
+
+/**
+ * `ota.discover` (ADR-0017): busca por cidade no Booking ou no Airbnb e importa o lote. Roda quando
+ * a última descoberta da fonte no destino (lote promovido ou retido) tem `DISCOVER_EVERY_DAYS` dias ou
+ * mais; antes disso, o job termina sem coletar. Assim o agendamento diário e a rodada de recuperação
+ * da subida não repetem a coleta (~30 a 45 min por fonte) a cada deploy.
+ */
+@Injectable()
+export class OtaDiscoverService {
+  private readonly logger = new Logger("ota.discover");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+  ) {}
+
+  /** Início da última descoberta (não `ota.verify`) da fonte no destino, retida ou promovida. */
+  async lastDiscovery(source: VerifiableSource, destination: string): Promise<Date | null> {
+    const [row] = await this.database.db
+      .select({ at: schema.importRun.startedAt })
+      .from(schema.importRun)
+      .innerJoin(schema.source, eq(schema.source.id, schema.importRun.sourceId))
+      .innerJoin(schema.destination, eq(schema.destination.id, schema.importRun.destinationId))
+      .where(and(eq(schema.source.key, source), eq(schema.destination.slug, destination), notLike(schema.importRun.sourceRevision, `${VERIFY_REVISION_PREFIX}%`)))
+      .orderBy(desc(schema.importRun.startedAt))
+      .limit(1);
+    return row?.at ?? null;
+  }
+
+  async run({ source, destination }: SourceJobData, { retry = false, now = new Date() }: { retry?: boolean; now?: Date } = {}): Promise<DiscoverResult> {
+    const last = await this.lastDiscovery(source, destination);
+    if (last && now.getTime() - last.getTime() < DISCOVER_EVERY_DAYS * 86_400_000) {
+      // Nova tentativa depois de importar: o pedido de medição, fotos e publicação pode ter se perdido.
+      if (retry) await this.followUps.afterChange(destination, "coleta");
+      return { status: "fresh", lastDiscoveryAt: last.toISOString() };
+    }
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const batch = await this.deps.collect(source, destination, { cacheDir: sourceCacheDir(this.config, destination), log });
+    const r = await importBatch(this.database.db, { batch, destinationName: loadDestinationConfig(destination).name, amenities: loadAmenityMap() });
+    const head = `${source} em ${destination}: ${batch.records.length} registros, lote ${r.status}`;
+    if (r.status === "held") this.logger.warn(`${head}, retido por: ${r.gateFailures.join("; ")}. Depois de conferir: pnpm qe import:promote ${r.runId}`);
+    else this.logger.log(`${head} · ${Object.entries(r.counts).map(([k, v]) => `${k}=${v}`).join(" ")}`);
+    if (r.status === "promoted") await this.followUps.afterChange(destination, "coleta");
+    return { ...importSummary(r), records: batch.records.length, complete: batch.complete };
+  }
+}
+
+export type DatasetResult = { status: "current"; revision: string } | (ReturnType<typeof importSummary> & { revision: string; records: number });
+
+/**
+ * `import.discover` do Cadastur e do Overture (listas completas): confere a revisão publicada (barato)
+ * e só baixa e importa revisão que o destino ainda não tem (§4.9: arquivo trimestral, release mensal).
+ */
+@Injectable()
+export class DatasetImportService {
+  private readonly logger = new Logger("import.discover");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+  ) {}
+
+  async imported(source: DatasetSource, destination: string, revision: string): Promise<boolean> {
+    const [row] = await this.database.db
+      .select({ id: schema.importRun.id })
+      .from(schema.importRun)
+      .innerJoin(schema.source, eq(schema.source.id, schema.importRun.sourceId))
+      .innerJoin(schema.destination, eq(schema.destination.id, schema.importRun.destinationId))
+      .where(and(eq(schema.source.key, source), eq(schema.destination.slug, destination), eq(schema.importRun.sourceRevision, revision)))
+      .limit(1);
+    return !!row;
+  }
+
+  async run({ source, destination }: DatasetJobData, { retry = false }: { retry?: boolean } = {}): Promise<DatasetResult> {
+    const revision = await this.deps.latestRevision(source);
+    if (await this.imported(source, destination, revision)) {
+      if (retry) await this.followUps.afterChange(destination, "coleta");
+      return { status: "current", revision };
+    }
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    log(`${source}: revisão nova ${revision}`);
+    const batch = await this.deps.collect(source, destination, { cacheDir: sourceCacheDir(this.config, destination), log });
+    const r = await importBatch(this.database.db, { batch, destinationName: loadDestinationConfig(destination).name, amenities: loadAmenityMap() });
+    const head = `${source} ${batch.revision} em ${destination}: ${batch.records.length} registros, lote ${r.status}`;
+    if (r.status === "held") this.logger.warn(`${head}, retido por: ${r.gateFailures.join("; ")}. Depois de conferir: pnpm qe import:promote ${r.runId}`);
+    else this.logger.log(head);
+    if (r.status === "promoted") await this.followUps.afterChange(destination, "coleta");
+    return { ...importSummary(r), revision: batch.revision, records: batch.records.length };
+  }
+}
+
+export interface MediaResult {
+  candidates: number;
+  waiting: number;
+  processed: number;
+  approved: number;
+  uploads: number;
+  megabytes: number;
+}
+
+/** `media.ingest` (ADR-0009): fotos de quem está abaixo do mínimo; foto aprovada pede publicação. */
+@Injectable()
+export class MediaService {
+  private readonly logger = new Logger("media.ingest");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+  ) {}
+
+  async run({ destination }: DestinationJobData, { retry = false }: { retry?: boolean } = {}): Promise<MediaResult> {
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const r = await ingestMedia(this.database.db, {
+      destination,
+      minimum: loadDestinationConfig(destination).publishMinimum.photos,
+      ...this.deps.media(this.config, log),
+      log,
+    });
+    const approved = r.properties.reduce((n, p) => n + p.approved, 0);
+    const failed = r.properties.filter((p) => p.failures.length).length;
+    const summary = `${destination}: ${r.properties.length} hospedagens lidas (${r.waiting} esperando os 7 dias), ${approved} fotos aprovadas, ${r.megabytes} MB`;
+    if (failed) this.logger.warn(`${summary}; ${failed} com falha de leitura ou envio (voltam na próxima rodada)`);
+    else this.logger.log(summary);
+    if (approved > 0 || retry) await this.followUps.publish(destination, "fotos");
+    return { candidates: r.candidates, waiting: r.waiting, processed: r.properties.length, approved, uploads: r.uploads, megabytes: r.megabytes };
+  }
+}
+
+/** `measure.route` (ADR-0013): rotas que faltam (ou todas, na varredura); medição nova pede publicação. */
+@Injectable()
+export class MeasureService {
+  private readonly logger = new Logger("measure.route");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+  ) {}
+
+  async run({ destination, refresh = false }: MeasureJobData, { retry = false }: { retry?: boolean } = {}): Promise<Omit<MeasureReport, "anchors">> {
+    if (!this.config.orsApiKey) throw new Error("measure.route without ORS_API_KEY");
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const { anchors: _anchors, ...r } = await measureDestination(this.database.db, { destination, router: this.deps.router(this.config.orsApiKey, log), refresh, log });
+    const p = r.planned;
+    const summary = `${destination}${refresh ? " (varredura)" : ""}: ${p.new + p.moved + p.refresh} pares a medir; ${r.written} medições gravadas, ${r.unchanged} iguais, ${r.absurd} absurdas, ${r.noRoute} sem rota, ${r.failed} falhas`;
+    // Cota do ORS esgotada ou chave recusada: o resto fica para o próximo disparo (diário ou por mudança).
+    if (r.stopped) this.logger.warn(`${summary}; parou: ${r.stopped} (${r.remaining} pares ficam para depois)`);
+    else this.logger.log(summary);
+    if (r.written > 0 || retry) await this.followUps.publish(destination, "medicoes");
     return r;
   }
 }
@@ -132,22 +527,130 @@ export class PublishService {
   }
 }
 
+interface JobTemplate {
+  name: string;
+  data: unknown;
+  opts?: JobsOptions;
+}
+
+/** O que cada fila deve ter: agendamentos (recriados na subida) e jobs de recuperação. */
+export interface SchedulePlan {
+  schedulers: Record<string, { id: string; repeat: Omit<RepeatOptions, "key">; template: JobTemplate }[]>;
+  /** Rodadas já na subida (o worker pode ter ficado fora no horário). Cada uma decide sozinha se há o que fazer. */
+  catchUps: Record<string, JobTemplate[]>;
+}
+
 /**
- * Agendamentos na subida (os do BullMQ ficam no Redis; recriá-los a cada subida cobre a perda do
- * Redis, ADR-0007): `ota.verify` diário por fonte e destino, publicação diária de conferência por
- * destino, revalidação a cada 10 min e uma rodada de recuperação já (o worker pode ter ficado fora no
- * horário). Agendamento de destino que saiu é removido.
+ * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2.
+ *
+ * Recuperação na subida: `ota.verify` (só relê links vencendo), `ota.discover` (só coleta se a última
+ * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
+ * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
+ */
+export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean }): SchedulePlan {
+  const plan: SchedulePlan = { schedulers: {}, catchUps: {} };
+  for (const q of Object.values(QUEUES)) {
+    plan.schedulers[q] = [];
+    plan.catchUps[q] = [];
+  }
+  const cron = (pattern: string) => ({ pattern, tz: TIMEZONE });
+  for (const destination of destinations) {
+    for (const source of VERIFIABLE_SOURCES) {
+      const q = SOURCE_QUEUE[source];
+      const data: SourceJobData = { source, destination };
+      plan.schedulers[q]!.push(
+        { id: verifySchedulerId(source, destination), repeat: cron(VERIFY_CRON[source]), template: { name: JOBS.otaVerify, data, opts: VERIFY_JOB_OPTS } },
+        { id: discoverSchedulerId(source, destination), repeat: cron(DISCOVER_CRON), template: { name: JOBS.otaDiscover, data, opts: COLLECT_JOB_OPTS } },
+      );
+      plan.catchUps[q]!.push(
+        { name: JOBS.otaDiscover, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: discoverCatchUpId(source, destination) } } },
+        { name: JOBS.otaVerify, data, opts: { ...VERIFY_JOB_OPTS, deduplication: { id: verifyCatchUpId(source, destination) } } },
+      );
+    }
+    for (const source of PRICE_SOURCES) {
+      const q = SOURCE_QUEUE[source];
+      const data: SourceJobData = { source, destination };
+      plan.schedulers[q]!.push({ id: priceSchedulerId(source, destination), repeat: cron(PRICE_CRON), template: { name: JOBS.priceCollect, data, opts: VERIFY_JOB_OPTS } });
+      plan.catchUps[q]!.push({ name: JOBS.priceCollect, data, opts: { ...VERIFY_JOB_OPTS, deduplication: { id: priceCatchUpId(source, destination) } } });
+    }
+    for (const source of DATASET_SOURCES) {
+      const data: DatasetJobData = { source, destination };
+      plan.schedulers[QUEUES.datasets]!.push({ id: datasetSchedulerId(source, destination), repeat: cron(DATASETS_CRON), template: { name: JOBS.importDiscover, data, opts: COLLECT_JOB_OPTS } });
+      plan.catchUps[QUEUES.datasets]!.push({ name: JOBS.importDiscover, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: datasetCatchUpId(source, destination) } } });
+    }
+    if (features.media) {
+      const data: DestinationJobData = { destination };
+      plan.schedulers[QUEUES.sourceBooking]!.push({ id: mediaSchedulerId(destination), repeat: cron(MEDIA_CRON), template: { name: JOBS.mediaIngest, data, opts: FOLLOW_UP_JOB_OPTS } });
+      plan.catchUps[QUEUES.sourceBooking]!.push(mediaJob(destination, 0));
+    }
+    if (features.measure) {
+      plan.schedulers[QUEUES.measure]!.push(
+        { id: measureSchedulerId(destination), repeat: cron(MEASURE_CRON), template: { name: JOBS.measureRoute, data: { destination } satisfies MeasureJobData, opts: FOLLOW_UP_JOB_OPTS } },
+        {
+          id: measureRefreshSchedulerId(destination),
+          repeat: cron(MEASURE_REFRESH_CRON),
+          template: { name: JOBS.measureRoute, data: { destination, refresh: true } satisfies MeasureJobData, opts: FOLLOW_UP_JOB_OPTS },
+        },
+      );
+      plan.catchUps[QUEUES.measure]!.push(measureJob(destination, 0));
+    }
+    plan.schedulers[QUEUES.publish]!.push({
+      id: publishDailySchedulerId(destination),
+      repeat: cron(PUBLISH_DAILY_CRON),
+      template: { name: JOBS.publishDestination, data: { destination, reason: "rotina" } satisfies PublishJobData, opts: PUBLISH_DAILY_OPTS },
+    });
+  }
+  plan.schedulers[QUEUES.publish]!.push({ id: REVALIDATE_SCHEDULER_ID, repeat: { every: REVALIDATE_EVERY_MS }, template: { name: JOBS.publishRevalidate, data: {} } });
+  // Alertas: a cada minuto e na subida (o que ficou pendente com o worker fora).
+  const notify = notifyJob();
+  plan.schedulers[QUEUES.ops]!.push({ id: NOTIFY_SCHEDULER_ID, repeat: { every: NOTIFY_EVERY_MS }, template: { name: notify.name, data: notify.data, opts: { removeOnComplete: notify.opts.removeOnComplete, removeOnFail: notify.opts.removeOnFail } } });
+  plan.catchUps[QUEUES.ops]!.push(notify);
+  return plan;
+}
+
+export interface ScheduleReport {
+  destinations: string[];
+  /** Agendamentos que não estavam no Redis, por fila (na subida, inclui os novos do deploy). */
+  missing: Record<string, string[]>;
+  removed: Record<string, string[]>;
+}
+
+/**
+ * Agendamentos (os do BullMQ ficam no Redis, ADR-0007), concorrência global 1 em cada fila e as
+ * rodadas de recuperação.
+ *
+ * - Na subida: grava todos os agendamentos do plano (o template pode ter mudado no deploy), remove o
+ *   que não está mais no plano (destino que saiu, job desligado) e roda a recuperação de cada fila.
+ * - No `sweeper.reconcile` (a cada 15 min): só recria o que falta (Redis que perdeu os dados, destino
+ *   novo no banco) e roda a recuperação da fila onde faltava algo. Não remove nada: no deploy, o
+ *   contêiner antigo ainda pode rodar uma rodada com o plano anterior.
  */
 @Injectable()
 export class SchedulesService implements OnApplicationBootstrap {
   private readonly logger = new Logger("schedules");
+  readonly queues: Record<string, Queue>;
+  /** Subida terminada neste processo; antes disso, o sweeper não mexe nos agendamentos. */
+  ready = false;
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
-    @InjectQueue(QUEUES.verifyBooking) private readonly verifyBooking: Queue,
-    @InjectQueue(QUEUES.verifyAirbnb) private readonly verifyAirbnb: Queue,
-    @InjectQueue(QUEUES.publish) private readonly publishQueue: Queue,
-  ) {}
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @InjectQueue(QUEUES.sourceBooking) sourceBooking: Queue,
+    @InjectQueue(QUEUES.sourceAirbnb) sourceAirbnb: Queue,
+    @InjectQueue(QUEUES.datasets) datasets: Queue,
+    @InjectQueue(QUEUES.measure) measure: Queue,
+    @InjectQueue(QUEUES.publish) publish: Queue,
+    @InjectQueue(QUEUES.ops) ops: Queue,
+  ) {
+    this.queues = {
+      [QUEUES.sourceBooking]: sourceBooking,
+      [QUEUES.sourceAirbnb]: sourceAirbnb,
+      [QUEUES.datasets]: datasets,
+      [QUEUES.measure]: measure,
+      [QUEUES.publish]: publish,
+      [QUEUES.ops]: ops,
+    };
+  }
 
   /** Destinos com configuração no repositório e já criados no banco (por uma importação). */
   async destinations(): Promise<string[]> {
@@ -156,40 +659,211 @@ export class SchedulesService implements OnApplicationBootstrap {
     return listDestinationSlugs().filter((d) => inDb.has(d));
   }
 
-  async onApplicationBootstrap() {
+  async apply({ boot }: { boot: boolean }): Promise<ScheduleReport> {
     const destinations = await this.destinations();
-    const queues: Record<VerifiableSource, Queue> = { booking_coleta: this.verifyBooking, airbnb_coleta: this.verifyAirbnb };
-    for (const source of VERIFIABLE_SOURCES) {
-      const queue = queues[source];
-      const wanted = new Set<string>();
-      for (const destination of destinations) {
-        const data: VerifyJobData = { source, destination };
-        const id = verifySchedulerId(source, destination);
-        wanted.add(id);
-        await queue.upsertJobScheduler(id, { pattern: VERIFY_CRON[source], tz: TIMEZONE }, { name: JOBS.otaVerify, data, opts: VERIFY_JOB_OPTS });
-        await queue.add(JOBS.otaVerify, data, { ...VERIFY_JOB_OPTS, deduplication: { id: verifyCatchUpId(source, destination) } });
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey });
+    const report: ScheduleReport = { destinations, missing: {}, removed: {} };
+    for (const [name, queue] of Object.entries(this.queues)) {
+      await queue.setGlobalConcurrency(1);
+      const existing = new Set((await queue.getJobSchedulers()).map((s) => s.key));
+      const wanted = plan.schedulers[name] ?? [];
+      const missing = wanted.filter((s) => !existing.has(s.id));
+      for (const s of boot ? wanted : missing) await queue.upsertJobScheduler(s.id, s.repeat, s.template);
+      if (missing.length) report.missing[name] = missing.map((s) => s.id);
+      if (boot) {
+        const ids = new Set(wanted.map((s) => s.id));
+        for (const key of existing)
+          if (!ids.has(key)) {
+            await queue.removeJobScheduler(key);
+            (report.removed[name] ??= []).push(key);
+            this.logger.log(`agendamento removido: ${key} (${name})`);
+          }
       }
-      for (const s of await queue.getJobSchedulers())
-        if (!wanted.has(s.key)) {
-          await queue.removeJobScheduler(s.key);
-          this.logger.log(`agendamento removido: ${s.key} (${VERIFY_QUEUE[source]})`);
-        }
+      if (boot || missing.length) for (const job of plan.catchUps[name] ?? []) await queue.add(job.name, job.data, job.opts);
     }
-    const wantedPublish = new Set([REVALIDATE_SCHEDULER_ID]);
-    for (const destination of destinations) {
-      const id = publishDailySchedulerId(destination);
-      wantedPublish.add(id);
-      const data: PublishJobData = { destination, reason: "rotina" };
-      await this.publishQueue.upsertJobScheduler(id, { pattern: PUBLISH_DAILY_CRON, tz: TIMEZONE }, { name: JOBS.publishDestination, data, opts: PUBLISH_DAILY_OPTS });
+    return report;
+  }
+
+  async onApplicationBootstrap() {
+    const { destinations } = await this.apply({ boot: true });
+    this.ready = true;
+    const off = [
+      !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
+      !this.config.r2 && "fotos (sem as variáveis R2_*)",
+      !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",
+      !this.config.healthcheckUrl && "vigia externo (sem HEALTHCHECK_PING_URL)",
+    ].filter(Boolean);
+    this.logger.log(`agendado para ${destinations.join(", ") || "nenhum destino"}${off.length ? `; desligado: ${off.join(", ")}` : ""} (${TIMEZONE})`);
+  }
+}
+
+export interface SweepReport {
+  /** Agendamentos recriados, por fila (`null`: a subida deste processo ainda não terminou). */
+  recreated: Record<string, string[]> | null;
+  /** Destinos cujo pedido de publicação se perdeu e foi feito de novo. */
+  republished: string[];
+  /** Alertas de estado abertos agora, abertos nesta rodada e resolvidos nesta rodada. */
+  open: number;
+  opened: string[];
+  resolved: string[];
+}
+
+/**
+ * `sweeper.reconcile` (§4.9): confere o que nenhum job confere. Uma rodada a cada 15 min, disparada
+ * por um relógio do processo (não pelo Redis) e rodada na fila `ops`:
+ *
+ * 1. Agendamentos: recria o que sumiu do Redis. Se sumiu um agendamento que existe desde a subida
+ *    (`GLOBAL_SCHEDULERS`), o Redis perdeu os dados: vira alerta.
+ * 2. Publicação: pedido gravado no banco e não atendido depois da janela (o pedido se perdeu entre o
+ *    banco e a fila) é feito de novo.
+ * 3. Alertas de estado (`@qe/ops`, ADR-0024): lote retido, erro registrado por um job, revalidação sem
+ *    confirmação, publicação parada depois de um desfazer, listas abaixo do mínimo, links envelhecendo
+ *    e fila parada. Abre o que apareceu e resolve o que acabou.
+ * 4. Vigia: manda o sinal de vida ao Healthchecks.io; rodada que falhou manda `/fail`. Como o sinal sai
+ *    no fim da rodada, ele prova o ciclo inteiro: relógio, Redis, consumidor e banco.
+ */
+@Injectable()
+export class SweeperService implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger("sweeper.reconcile");
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(SchedulesService) private readonly schedules: SchedulesService,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+    @Inject(AlertService) private readonly alerts: AlertService,
+  ) {}
+
+  onApplicationBootstrap() {
+    void this.enqueue();
+    this.timer = setInterval(() => void this.enqueue(), SWEEP_EVERY_MS);
+    this.timer.unref();
+  }
+
+  onApplicationShutdown() {
+    clearInterval(this.timer);
+  }
+
+  /** Pede uma rodada. Redis fora do ar: fica no log, e o vigia avisa pela falta do sinal. */
+  async enqueue() {
+    try {
+      const job = sweeperJob();
+      await this.schedules.queues[QUEUES.ops]!.add(job.name, job.data, job.opts);
+    } catch (e) {
+      this.logger.warn(`rodada não entrou na fila: ${(e as Error).message}`);
     }
-    await this.publishQueue.upsertJobScheduler(REVALIDATE_SCHEDULER_ID, { every: REVALIDATE_EVERY_MS }, { name: JOBS.publishRevalidate, data: {} });
-    for (const s of await this.publishQueue.getJobSchedulers())
-      if (!wantedPublish.has(s.key)) {
-        await this.publishQueue.removeJobScheduler(s.key);
-        this.logger.log(`agendamento removido: ${s.key} (${QUEUES.publish})`);
+  }
+
+  async run(now = new Date()): Promise<SweepReport> {
+    try {
+      const report = await this.reconcile(now);
+      const parts = [
+        `${report.open} alerta(s) de estado aberto(s)`,
+        report.opened.length && `${report.opened.length} novo(s)`,
+        report.resolved.length && `${report.resolved.length} resolvido(s)`,
+        report.republished.length && `publicação pedida de novo: ${report.republished.join(", ")}`,
+        report.recreated && Object.keys(report.recreated).length && `agendamentos recriados: ${Object.values(report.recreated).flat().length}`,
+      ].filter(Boolean);
+      const summary = parts.join("; ");
+      if (report.opened.length || report.resolved.length || report.republished.length) this.logger.log(summary);
+      await this.heartbeat("ok", summary);
+      return report;
+    } catch (e) {
+      await this.heartbeat("fail", `rodada falhou: ${(e as Error).message}`);
+      throw e;
+    }
+  }
+
+  private async heartbeat(status: "ok" | "fail", body: string) {
+    if (!this.config.healthcheckUrl) return;
+    const r = await this.deps.heartbeat(this.config.healthcheckUrl, status, `[${this.config.env}] ${body}`);
+    if (!r.ok) this.logger.warn(`sinal ao vigia não foi (${status}): ${r.error}`);
+  }
+
+  private async reconcile(now: Date): Promise<SweepReport> {
+    const db = this.database.db;
+    // 1. Agendamentos.
+    let recreated: SweepReport["recreated"] = null;
+    if (this.schedules.ready) {
+      recreated = (await this.schedules.apply({ boot: false })).missing;
+      const lost = Object.values(recreated).flat();
+      if (lost.length) this.logger.warn(`agendamentos recriados: ${lost.join(", ")}`);
+      const global = lost.filter((id) => GLOBAL_SCHEDULERS.includes(id));
+      if (global.length)
+        await this.alerts.raise({
+          key: alertKey("schedules_lost"),
+          level: "warn",
+          title: "Agendamentos recriados: o Redis perdeu os dados",
+          body: `${lost.length} agendamento(s) recriado(s) pelo sweeper, com as rodadas de recuperação. Confira o AOF e o volume do Redis (ADR-0007).`,
+          data: { recreated },
+        });
+    }
+
+    // 2. Pedido de publicação perdido.
+    const republished: string[] = [];
+    for (const lost of await lostPublishRequests(db, { now, olderThanMs: this.config.publishDelayMs + LOST_PUBLISH_GRACE_MS })) {
+      this.logger.warn(`${lost.destination}: pedido de publicação de ${lost.requestedAt.toISOString()} sem atendimento; pedindo de novo`);
+      await this.followUps.publish(lost.destination, "rotina");
+      republished.push(lost.destination);
+    }
+
+    // 3. Alertas de estado.
+    const state = await runStateChecks(db, { now });
+    for (const f of state.failed) this.logger.error(`checagem ${f.check} falhou: ${f.error}`);
+    const queues = await this.queueAlerts(now);
+    const sync = await syncStateAlerts(db, { alerts: [...state.alerts, ...queues], checks: [...state.checked, "queue_stuck"], now });
+    if (sync.opened.length) {
+      try {
+        const job = notifyJob();
+        await this.schedules.queues[QUEUES.ops]!.add(job.name, job.data, job.opts);
+      } catch (e) {
+        this.logger.warn(`pedido de envio não entrou na fila (vai no envio agendado): ${(e as Error).message}`);
       }
-    this.logger.log(
-      `ota.verify agendado para ${destinations.join(", ") || "nenhum destino"} (Booking ${VERIFY_CRON.booking_coleta}, Airbnb ${VERIFY_CRON.airbnb_coleta}, publicação de conferência ${PUBLISH_DAILY_CRON}, ${TIMEZONE})`,
-    );
+    }
+    if (state.failed.length) throw new Error(`checagens que falharam: ${state.failed.map((f) => `${f.check} (${f.error})`).join("; ")}`);
+    return { recreated, republished, open: state.alerts.length + queues.length, opened: sync.opened, resolved: sync.resolved };
+  }
+
+  /** Fila parada: job rodando há mais de 3 h, ou pronto e esperando há mais de 3 h. */
+  private async queueAlerts(now: Date): Promise<AlertInput[]> {
+    const out: AlertInput[] = [];
+    for (const [name, queue] of Object.entries(this.schedules.queues)) {
+      const [active, waiting] = await Promise.all([queue.getJobs(["active"], 0, 19, true), queue.getJobs(["waiting", "prioritized"], 0, 49, true)]);
+      const alert = stuckQueueAlert(name, { active: active as QueuedJob[], waiting: waiting as QueuedJob[] }, now);
+      if (alert) out.push(alert);
+    }
+    return out;
+  }
+}
+
+/**
+ * Esvazia as filas de antes da fila por fonte (`ota-verify-*`): tira os agendamentos e os jobs à
+ * espera, que não têm mais consumidor. O job em andamento no contêiner antigo (deploy) termina lá.
+ * Pode sair depois que o staging subir com esta versão (produção ainda não existe).
+ */
+@Injectable()
+export class LegacyQueuesCleanup implements OnApplicationBootstrap {
+  private readonly logger = new Logger("schedules");
+
+  constructor(@Inject(CONFIG) private readonly config: WorkerConfig) {}
+
+  async onApplicationBootstrap() {
+    for (const name of LEGACY_QUEUES) {
+      const queue = new Queue(name, { connection: bullConnection(this.config.redisUrl), prefix: "qe" });
+      try {
+        const schedulers = await queue.getJobSchedulers();
+        for (const s of schedulers) await queue.removeJobScheduler(s.key);
+        const waiting = await queue.getJobCountByTypes("waiting", "delayed", "prioritized");
+        if (!schedulers.length && !waiting) continue;
+        await queue.drain(true);
+        this.logger.log(`fila antiga ${name} esvaziada: ${schedulers.length} agendamento(s), ${waiting} job(s) à espera`);
+      } catch (e) {
+        this.logger.warn(`fila antiga ${name}: ${(e as Error).message}`);
+      } finally {
+        await queue.close();
+      }
+    }
   }
 }

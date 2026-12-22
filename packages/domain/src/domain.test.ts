@@ -21,8 +21,20 @@ import {
   parseFilterParams,
   publishGate,
   slopeClass,
-  withCurrentLinks,
+  withCurrentListingData,
+  isPriceSampleCurrent,
+  isRatingShown,
+  nightlyPrice,
+  pickPriceStays,
+  priceLevels,
+  priceRanges,
+  priceSampleValidUntil,
+  priceStayCandidates,
+  stayKind,
+  stayToday,
   type BookingLink,
+  type ListingRating,
+  type PriceSample,
   type Measurement,
   type DestinationConfig,
   type Property,
@@ -88,6 +100,7 @@ const config: DestinationConfig = {
   landings: [],
   rules: [],
   publishMinimum: { photos: 1, channels: 1, requiredAttributes: ["estacionamento"] },
+  prices: { occupancies: [{ adults: 2, children: 0 }] },
 };
 
 describe("critérios", () => {
@@ -229,7 +242,7 @@ describe("validade dos links (ADR-0017)", () => {
   it("link `ok` vencido vira `expired`: some dos botões e não conta no portão", () => {
     const media = [1, 2, 3].map(() => ({ src: "x", alt: "x", width: 1, height: 1, license: "demo" as const }));
     const attributes = { estacionamento: { state: "yes" as const, value: "na_propriedade" } };
-    const p = withCurrentLinks(mk({ media, attributes, links: [link("2026-11-01")] }), asOf);
+    const p = withCurrentListingData(mk({ media, attributes, links: [link("2026-11-01")] }), asOf);
     expect(p.links[0]!.status).toBe("expired");
     expect(isOutboundAllowed(p.links[0]!)).toBe(false);
     expect(orderedChannels(p)).toEqual([]);
@@ -238,13 +251,171 @@ describe("validade dos links (ADR-0017)", () => {
 
   it("não mexe em links quebrados nem nos que estão em dia", () => {
     const p = mk({ links: [link("2026-11-01", { id: "lnk_x", status: "broken" }), link("2026-12-10")] });
-    expect(withCurrentLinks(p, asOf)).toBe(p);
+    expect(withCurrentListingData(p, asOf)).toBe(p);
   });
 
   it("dados fictícios usam a data de geração; dados reais, o relógio", () => {
     const now = new Date("2027-03-01T00:00:00Z");
     expect(catalogAsOf({ isDemo: true, generatedAt: "2026-12-18" }, now).toISOString()).toBe("2026-12-18T12:00:00.000Z");
     expect(catalogAsOf({ isDemo: false, generatedAt: "2026-12-18" }, now)).toBe(now);
+  });
+});
+
+describe("validade de notas e amostras de preço (ADR-0017, ADR-0027)", () => {
+  const asOf = new Date("2026-12-18T12:00:00Z");
+  const link: BookingLink = { id: "lnk_b", channel: "airbnb", url: "https://example.com/b", verifiedAt: "2026-12-17", status: "ok" };
+  const rating = (extra: Partial<ListingRating> = {}): ListingRating => ({
+    linkId: "lnk_b",
+    channel: "airbnb",
+    score: 4.8,
+    scale: 5,
+    reviewCount: 30,
+    observedAt: "2026-12-17",
+    ...extra,
+  });
+  const sample = (extra: Partial<PriceSample> = {}): PriceSample => ({
+    linkId: "lnk_b",
+    channel: "airbnb",
+    checkin: "2027-01-15",
+    checkout: "2027-01-17",
+    adults: 2,
+    total: 98_000,
+    taxesIncluded: "unknown",
+    collectedAt: "2026-12-18T09:00:00.000Z",
+    validUntil: "2027-01-01T09:00:00.000Z",
+    ...extra,
+  });
+
+  it("nota: pelo menos 5 avaliações e leitura do anúncio há até 14 dias", () => {
+    expect(isRatingShown(rating(), asOf)).toBe(true);
+    expect(isRatingShown(rating({ reviewCount: 4 }), asOf)).toBe(false);
+    expect(isRatingShown(rating({ observedAt: "2026-12-04" }), asOf)).toBe(true);
+    expect(isRatingShown(rating({ observedAt: "2026-12-03" }), asOf)).toBe(false);
+  });
+
+  it("amostra vale 14 dias depois da coleta e nunca depois do check-in (meia-noite de Brasília)", () => {
+    expect(priceSampleValidUntil(new Date("2026-12-18T09:00:00Z"), "2027-01-15").toISOString()).toBe("2027-01-01T09:00:00.000Z");
+    expect(priceSampleValidUntil(new Date("2026-12-18T09:00:00Z"), "2026-12-25").toISOString()).toBe("2026-12-25T03:00:00.000Z");
+    expect(isPriceSampleCurrent(sample(), asOf)).toBe(true);
+    expect(isPriceSampleCurrent(sample(), new Date("2027-01-01T09:00:00Z"))).toBe(false);
+  });
+
+  it("nota e amostra saem com o link vencido ou com a própria validade vencida", () => {
+    const p = mk({ links: [link], ratings: [rating()], priceSamples: [sample()] });
+    expect(withCurrentListingData(p, asOf)).toBe(p);
+
+    const linkExpired = withCurrentListingData(mk({ ...p, links: [{ ...link, verifiedAt: "2026-11-01" }] }), asOf);
+    expect(linkExpired.links[0]!.status).toBe("expired");
+    expect(linkExpired.ratings).toBeUndefined();
+    expect(linkExpired.priceSamples).toBeUndefined();
+
+    const later = withCurrentListingData({ ...p, links: [{ ...link, verifiedAt: "2026-12-30" }], ratings: [rating({ observedAt: "2026-12-30" })] }, new Date("2027-01-02T12:00:00Z"));
+    expect(later.priceSamples).toBeUndefined();
+    expect(later.ratings).toHaveLength(1);
+  });
+});
+
+describe("preço: faixa por noite a partir de estadias coletadas (ADR-0027)", () => {
+  const link: BookingLink = { id: "lnk_a", channel: "airbnb", url: "https://example.com/a", verifiedAt: "2026-12-17", status: "ok" };
+  // 08/01/2027 é sexta; 10/01, domingo; 12/01, terça; 14/01, quinta.
+  const s = (checkin: string, checkout: string, total: number, extra: Partial<PriceSample> = {}): PriceSample => ({
+    linkId: "lnk_a",
+    channel: "airbnb",
+    checkin,
+    checkout,
+    adults: 2,
+    total,
+    taxesIncluded: "unknown",
+    collectedAt: "2026-12-18T09:00:00.000Z",
+    validUntil: "2027-01-01T09:00:00.000Z",
+    ...extra,
+  });
+
+  it("fim de semana é sexta a domingo; dia de semana, check-in de domingo a quarta; o resto não conta", () => {
+    expect(stayKind("2027-01-08", "2027-01-10")).toBe("weekend");
+    expect(stayKind("2027-01-10", "2027-01-12")).toBe("weekday");
+    expect(stayKind("2027-01-13", "2027-01-15")).toBe("weekday");
+    expect(stayKind("2027-01-14", "2027-01-16")).toBeUndefined();
+    expect(stayKind("2027-01-09", "2027-01-11")).toBeUndefined();
+    expect(stayKind("2027-01-08", "2027-01-11")).toBeUndefined();
+  });
+
+  it("preço por noite: total ÷ noites, em reais", () => {
+    expect(nightlyPrice(s("2027-01-08", "2027-01-10", 103_400))).toBe(517);
+    expect(nightlyPrice(s("2027-01-08", "2027-01-10", 70_632))).toBe(353);
+  });
+
+  it("faixa: menor e maior por noite com 3 amostras ou mais; por estadia vale a coleta mais nova", () => {
+    const samples = [
+      s("2027-01-08", "2027-01-10", 100_000),
+      s("2027-01-15", "2027-01-17", 120_000),
+      s("2027-01-22", "2027-01-24", 96_000),
+      // Coletada de novo depois, mais cara: substitui a de 22/01.
+      s("2027-01-22", "2027-01-24", 110_000, { collectedAt: "2026-12-19T09:00:00.000Z" }),
+      s("2027-01-10", "2027-01-12", 60_000),
+      s("2027-01-12", "2027-01-14", 64_000),
+      // Quinta a sábado: fora.
+      s("2027-01-14", "2027-01-16", 200_000),
+    ];
+    const [r, ...rest] = priceRanges({ links: [link], priceSamples: samples });
+    expect(rest).toEqual([]);
+    expect(r).toMatchObject({
+      linkId: "lnk_a",
+      adults: 2,
+      children: 0,
+      weekend: { min: 500, max: 600, samples: 3 },
+      samples: 3,
+      stays: { from: "2027-01-08", to: "2027-01-24" },
+      collected: { from: "2026-12-18T09:00:00.000Z", to: "2026-12-19T09:00:00.000Z" },
+      taxesIncluded: "unknown",
+    });
+    // Só 2 amostras de dia de semana: a linha não aparece.
+    expect(r!.weekday).toBeUndefined();
+    expect(priceRanges({ links: [link], priceSamples: samples.slice(0, 2) })).toEqual([]);
+  });
+
+  it("nível de preço: quartis da mediana de fim de semana, por fonte, com 20 anúncios ou mais", () => {
+    const props = Array.from({ length: 20 }, (_, i) => {
+      const id = `lnk_${i}`;
+      return {
+        links: [{ ...link, id }],
+        priceSamples: ["2027-01-08", "2027-01-15", "2027-01-22"].map((d) =>
+          s(d, `2027-01-${String(Number(d.slice(8)) + 2).padStart(2, "0")}`, (300 + i * 10) * 200, { linkId: id }),
+        ),
+      };
+    });
+    const levels = priceLevels(props, { adults: 2, children: 0 });
+    expect(levels).toHaveLength(20);
+    const of = (i: number) => levels.find((l) => l.linkId === `lnk_${i}`)!.level;
+    expect([of(0), of(5), of(6), of(10), of(11), of(14), of(15), of(19)]).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+    // 19 anúncios: sem nível. Outra ocupação: sem amostras, sem nível.
+    expect(priceLevels(props.slice(1), { adults: 2, children: 0 })).toEqual([]);
+    expect(priceLevels(props, { adults: 4, children: 0 })).toEqual([]);
+  });
+
+  it("nível sai quando a faixa de fim de semana do anúncio deixa de existir", () => {
+    const p = mk({
+      links: [link],
+      priceSamples: [s("2027-01-08", "2027-01-10", 100_000), s("2027-01-15", "2027-01-17", 100_000), s("2027-01-22", "2027-01-24", 100_000, { validUntil: "2026-12-20T00:00:00.000Z" })],
+      priceLevels: [{ linkId: "lnk_a", level: 2, adults: 2, children: 0 }],
+    });
+    const after = withCurrentListingData(p, new Date("2026-12-21T12:00:00Z"));
+    expect(after.priceSamples).toHaveLength(2);
+    expect(after.priceLevels).toBeUndefined();
+  });
+
+  it("rodízio: próximos 60 dias, as datas com menos amostras primeiro, a mais próxima desempata", () => {
+    expect(stayToday(new Date("2026-12-22T02:00:00Z"))).toBe("2026-12-21");
+    const candidates = priceStayCandidates("2026-12-22");
+    // 22/12/2026 é terça: a primeira estadia (a partir de depois de amanhã) é a de sexta, 25/12.
+    expect(candidates[0]).toEqual({ checkin: "2026-12-25", checkout: "2026-12-27", kind: "weekend" });
+    expect(candidates.find((c) => c.kind === "weekday")).toEqual({ checkin: "2026-12-27", checkout: "2026-12-29", kind: "weekday" });
+    expect(candidates.at(-1)!.checkout <= "2027-02-20").toBe(true);
+    expect(candidates.every((c) => c.kind === stayKind(c.checkin, c.checkout))).toBe(true);
+    const first = pickPriceStays(candidates, new Map());
+    expect(first.map((c) => c.checkin)).toEqual(["2026-12-25", "2026-12-27", "2026-12-28"]);
+    const counts = new Map(first.map((c) => [`${c.checkin}/${c.checkout}`, 1]));
+    expect(pickPriceStays(candidates, counts).map((c) => c.checkin)).toEqual(["2026-12-29", "2026-12-30", "2027-01-01"]);
   });
 });
 

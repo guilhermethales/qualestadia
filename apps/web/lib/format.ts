@@ -3,6 +3,17 @@ export function formatDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
+/** Dia e mês (dd/mm) de uma data AAAA-MM-DD. */
+export function formatDay(iso: string): string {
+  const [, m, d] = iso.slice(0, 10).split("-");
+  return `${d}/${m}`;
+}
+
+/** Reais inteiros: "R$ 1.480". */
+export function formatBRL(reais: number): string {
+  return `R$ ${reais.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
+}
+
 export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }

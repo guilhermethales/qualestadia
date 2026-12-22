@@ -18,7 +18,7 @@ import {
   slugMatchesName,
   tokenToCriterion,
   uniqueSlug,
-  withCurrentLinks,
+  withCurrentListingData,
   type DestinationConfig,
   type Property,
 } from "@qe/domain";
@@ -49,6 +49,9 @@ const pubDestination = alias(schema.pubDestination, "pub_destination");
  * 7. Conteúdo igual ao da versão no ar não cria versão nova. Nenhuma hospedagem aprovada também não
  *    (um guia vazio nunca vai ao ar). Senão, grava `pub.*`, troca o ponteiro e registra a
  *    revalidação pendente (`writePublication`).
+ *
+ * Fora a prévia e a publicação recente demais (que volta para a fila), toda execução grava
+ * `destination.publish_checked_at = now`: os pedidos de publicação anteriores estão atendidos.
  *
  * Qualquer erro desfaz tudo e a versão anterior continua no ar.
  */
@@ -111,8 +114,18 @@ class DryRun extends Error {
 /** Lista curta no relatório e em `publication.counts`. */
 const cap = <T>(xs: T[], n = 50) => xs.slice(0, n);
 
-/** Conteúdo visível de uma ficha, para decidir se ela mudou (a data de verificação do link não conta). */
-const visible = (p: Property) => canonical({ ...p, updatedAt: undefined, links: p.links.map((l) => ({ ...l, verifiedAt: undefined })) });
+/**
+ * Conteúdo visível de uma ficha, para decidir se ela mudou: a data de verificação do link e a data
+ * de leitura da nota não contam (mudam a cada `ota.verify`); a hora da coleta de uma cotação conta,
+ * porque a ficha a exibe.
+ */
+const visible = (p: Property) =>
+  canonical({
+    ...p,
+    updatedAt: undefined,
+    links: p.links.map((l) => ({ ...l, verifiedAt: undefined })),
+    ratings: p.ratings?.map((r) => ({ ...r, observedAt: undefined })),
+  });
 
 export async function publishDestination(db: AnyDatabase, input: PublishDestinationInput): Promise<PublishReport> {
   const now = input.now ?? new Date();
@@ -136,8 +149,11 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
         drafts: [],
         invalid: [],
       });
+      if (!input.force && input.minIntervalMs && latest && dest.currentPublicationId === latest.id && now.getTime() - latest.generatedAt.getTime() < input.minIntervalMs)
+        return empty("too_soon");
+      // Daqui em diante, o pedido de publicação feito antes de `now` está atendido (ver `requestPublication`).
+      if (!input.dryRun) await tx.update(schema.destination).set({ publishCheckedAt: now }).where(eq(schema.destination.id, dest.id));
       if (!input.force && latest && dest.currentPublicationId !== latest.id) return empty("held_after_undo");
-      if (!input.force && input.minIntervalMs && latest && now.getTime() - latest.generatedAt.getTime() < input.minIntervalMs) return empty("too_soon");
 
       const live = dest.currentPublicationId ? await liveVersion(tx, dest.currentPublicationId) : null;
       const liveDocs = live && !live.isDemo ? live.docs : new Map<string, Property>();
@@ -354,7 +370,7 @@ async function renameSlugs(tx: Tx, destinationId: string, curated: Set<string>):
  * destino, pontos-âncora (com tempo a pé medido) e regiões abaixo do mínimo.
  */
 async function listGate(tx: Tx, destinationId: string, config: DestinationConfig, published: Property[], regions: string[], now: Date): Promise<ListBelowMinimum[]> {
-  const bookable = published.map((p) => withCurrentLinks(p, now)).filter(isBookable);
+  const bookable = published.map((p) => withCurrentListingData(p, now)).filter(isBookable);
   const out: ListBelowMinimum[] = [];
   const collections = await tx.select().from(schema.collectionDef).where(eq(schema.collectionDef.destinationId, destinationId));
   for (const c of collections.sort((a, b) => a.slug.localeCompare(b.slug))) {
