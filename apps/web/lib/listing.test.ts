@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadDemoCatalog, loadDestinationConfig } from "@qe/content";
 import type { AttributeDefinition, Place, Property } from "@qe/domain";
 import { cardData, compareTable, listingQuestions, nearby, profileScores } from "./listing";
+import { sourcesNote } from "./listing-facts";
 
 const base = loadDemoCatalog("tiradentes").properties[0]!;
 const config = loadDestinationConfig("tiradentes");
@@ -69,16 +70,22 @@ describe("cartão das listas: notas e preço", () => {
   const demo = loadDemoCatalog("tiradentes");
   const card = (slug: string) => cardData(demo.properties.find((p) => p.slug === slug)!, 1, { regions: demo.regions, config });
 
-  it("notas da hospedagem inteira lado a lado; nível e menor preço de fim de semana, com fonte e coleta", () => {
+  it("notas da hospedagem inteira lado a lado; menor preço de fim de semana, com a fonte", () => {
     const c = card("pousada-quintal-da-serra");
     expect(c.ratings).toEqual({
       items: [
         { key: expect.any(String), label: "Booking", score: "9,1", scale: 10, reviews: "214 avaliações" },
         { key: expect.any(String), label: "Airbnb", score: "4,86", scale: 5, reviews: "97 avaliações" },
       ],
-      readOn: "10/12/2026",
+      readDay: "2026-12-10",
     });
-    expect(c.price).toEqual({ level: 2, from: "R$ 480", source: "Airbnb", occupancy: "2 adultos", collectedUntil: "18/12" });
+    expect(c.price).toEqual({ from: "R$ 480", source: "Airbnb", occupancy: "2 adultos", collectedDay: "2026-12-18" });
+  });
+
+  it("topo da lista: fonte, ocupação e data uma vez só, com a leitura e a coleta mais recentes", () => {
+    const cards = demo.properties.filter((p) => p.status === "published").map((p, i) => cardData(p, i + 1, { regions: demo.regions, config }));
+    expect(sourcesNote(cards)).toMatch(/^Notas do Booking e do Airbnb lidas até \d\d\/12\. Preço: o menor por noite no fim de semana \(sexta a domingo\), para 2 adultos, coletado até 18\/12\.$/);
+    expect(sourcesNote([card("pousada-pedra-do-chafariz")])).toBeUndefined();
   });
 
   it("sem nota nem amostra, o cartão não ganha os campos", () => {
