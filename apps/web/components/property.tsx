@@ -8,7 +8,7 @@ import {
   type Property,
 } from "@qe/domain";
 import { formatDate, formatDay, plural } from "@/lib/format";
-import { SOURCE_NAME, TAXES_TEXT, bandText, collectedDay, formatScore, levelOf, levelSigns, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { SOURCE_NAME, TAXES_TEXT, bandText, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
 import { Check, CircleHelp, X } from "lucide-react";
 import { amenitySummaryOf } from "@/lib/amenities";
 import { AmenityList } from "./amenities";
@@ -193,7 +193,7 @@ export function PriceSection({ property, destinationName, pageType }: { property
             <dl className="space-y-1">
               {r.weekend && (
                 <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Fim de semana</dt>
+                  <dt className="text-muted">Fim de semana (sex–dom)</dt>
                   <dd className="font-medium text-ink">{bandText(r.weekend)}</dd>
                 </div>
               )}
@@ -205,18 +205,14 @@ export function PriceSection({ property, destinationName, pageType }: { property
               )}
               {level && (
                 <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Nível de preço</dt>
-                  <dd className="font-medium text-ink">
-                    {levelSigns(level)}
-                    <span className="text-muted"> de $$$$</span>
-                  </dd>
+                  <dt className="text-muted">Em {destinationName}</dt>
+                  <dd className="font-medium text-ink">{LEVEL_TEXT[level]}</dd>
                 </div>
               )}
             </dl>
-            {level && <p className="text-xs text-muted">Nível comparado com as outras hospedagens de {destinationName} no {source}, no fim de semana.</p>}
             <p className="text-xs text-muted">
-              Estadias de 2 noites ({plural(r.samples, "data", "datas")} entre {formatDay(r.stays.from)} e {formatDay(r.stays.to)}), coletadas{" "}
-              {from === to ? `em ${to}` : `de ${from} a ${to}`} no {source}.{r.weekend ? " Fim de semana: sexta a domingo." : ""} {TAXES_TEXT[r.taxesIncluded]}.
+              {plural(r.samples, "estadia", "estadias")} de 2 noites, de {formatDay(r.stays.from)} a {formatDay(r.stays.to)}, coletadas{" "}
+              {from === to ? `em ${to}` : `de ${from} a ${to}`}. {TAXES_TEXT[r.taxesIncluded]}.
             </p>
             <OutboundLink
               href={`/ir/${r.linkId}?p=${pageType}&pos=price`}

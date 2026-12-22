@@ -1,5 +1,5 @@
 import { priceRanges, stayToday, type ListingRating, type PriceBand, type PriceRange, type Property } from "@qe/domain";
-import { formatBRL, formatDate, formatDay, plural } from "./format";
+import { formatBRL, formatDay, plural } from "./format";
 
 /**
  * Notas dos anúncios (ADR-0017) e preço (ADR-0027) prontos para exibir, na ficha e no cartão das
@@ -31,8 +31,8 @@ export function ratingsOf(property: Property, { generalOnly = false } = {}) {
 
 export interface CardRatings {
   items: { key: string; label: string; score: string; scale: number; reviews: string }[];
-  /** Leitura mais antiga entre as exibidas (dd/mm/aaaa): todas foram lidas nesse dia ou depois. */
-  readOn: string;
+  /** Dia da leitura mais recente entre as exibidas (AAAA-MM-DD), para a data no topo da lista. */
+  readDay: string;
 }
 
 /** Notas do cartão: só os anúncios da hospedagem inteira, lado a lado. */
@@ -47,7 +47,7 @@ export function cardRatings(property: Property): CardRatings | undefined {
       scale: rating.scale,
       reviews: plural(rating.reviewCount, "avaliação", "avaliações"),
     })),
-    readOn: formatDate(rs.map((r) => r.rating.observedAt).sort()[0]!),
+    readDay: rs.map((r) => r.rating.observedAt.slice(0, 10)).sort().at(-1)!,
   };
 }
 
@@ -61,7 +61,13 @@ export const TAXES_TEXT: Record<PriceRange["taxesIncluded"], string> = { yes: "T
 /** Dia da coleta em Brasília (dd/mm). */
 export const collectedDay = (iso: string) => formatDay(stayToday(new Date(iso)));
 
-export const levelSigns = (level: number) => "$".repeat(level);
+/** Nível de preço (1 a 4, quartis do fim de semana) em palavras: posição entre as hospedagens do guia na mesma fonte. */
+export const LEVEL_TEXT: Record<number, string> = {
+  1: "Entre as mais baratas",
+  2: "Abaixo da média",
+  3: "Acima da média",
+  4: "Entre as mais caras",
+};
 
 export function levelOf(property: Property, r: PriceRange) {
   return property.priceLevels?.find((l) => l.linkId === r.linkId && l.adults === r.adults && l.children === r.children)?.level;
@@ -80,29 +86,45 @@ export function rangesOf(property: Property, { generalOnly = false } = {}) {
 }
 
 export interface CardPrice {
-  /** 1 a 4, comparado com o destino na mesma fonte. */
-  level?: number;
   /** Menor preço por noite de fim de semana ("R$ 480"). */
   from: string;
   source: string;
+  /** Ocupação e dia da última coleta (AAAA-MM-DD): vão uma vez só, no topo da lista. */
   occupancy: string;
-  /** Última coleta (dd/mm). */
-  collectedUntil: string;
+  collectedDay: string;
 }
 
 /**
- * Preço do cartão: o nível e o menor preço de fim de semana do primeiro anúncio da hospedagem
- * inteira com faixa de fim de semana, com a fonte, a ocupação e a data da coleta.
+ * Preço do cartão: o menor preço de fim de semana do primeiro anúncio da hospedagem inteira com faixa
+ * de fim de semana, com a fonte. A comparação (nível) fica só na ficha.
  */
 export function cardPrice(property: Property): CardPrice | undefined {
   const r = rangesOf(property, { generalOnly: true }).find(({ range }) => range.weekend)?.range;
   if (!r) return undefined;
-  const level = levelOf(property, r);
   return {
-    ...(level ? { level } : {}),
     from: formatBRL(r.weekend!.min),
     source: SOURCE_NAME[r.channel],
     occupancy: occupancyLabel(r),
-    collectedUntil: collectedDay(r.collected.to),
+    collectedDay: stayToday(new Date(r.collected.to)),
   };
+}
+
+const dayMonth = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+
+/**
+ * Fonte, ocupação e data das notas e dos preços, uma vez só para a lista (cada cartão mostra só a
+ * plataforma). Data: a leitura ou coleta mais recente entre os cartões.
+ */
+export function sourcesNote(cards: { ratings?: CardRatings; price?: CardPrice }[]): string | undefined {
+  const rated = cards.filter((c) => c.ratings);
+  const priced = cards.filter((c) => c.price);
+  if (!rated.length && !priced.length) return undefined;
+  const latest = (days: string[]) => dayMonth(days.sort().at(-1)!);
+  const parts: string[] = [];
+  if (rated.length) parts.push(`Notas do Booking e do Airbnb lidas até ${latest(rated.map((c) => c.ratings!.readDay))}.`);
+  if (priced.length) {
+    const occupancies = [...new Set(priced.map((c) => c.price!.occupancy))].join(" ou ");
+    parts.push(`Preço: o menor por noite no fim de semana (sexta a domingo), para ${occupancies}, coletado até ${latest(priced.map((c) => c.price!.collectedDay))}.`);
+  }
+  return parts.join(" ");
 }
