@@ -6,14 +6,14 @@ import { loadAmenityMap, loadAttributeDefinitions } from "@qe/content";
 import { syncAttributeCatalog } from "@qe/curation";
 import { schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
-import { importBatch } from "@qe/ingest";
+import { importBatch, type VerifyReport } from "@qe/ingest";
 import type { PublishReport } from "@qe/publish";
 import { contentHash, type ExternalRecord, type ListingReader, type NormalizedFields } from "@qe/sources";
 import { DEFAULT_PUBLISH_DELAY_MS, loadWorkerConfig, type WorkerConfig } from "./config";
-import { PublishProcessor } from "./processors";
-import { JOBS, publishDedupId, publishJob, VERIFY_CRON, verifyCatchUpId, verifySchedulerId } from "./queues";
+import { BookingVerifyProcessor, PublishProcessor } from "./processors";
+import { JOBS, PUBLISH_DAILY_CRON, publishDailySchedulerId, publishDedupId, publishJob, TIMEZONE, VERIFY_CRON, verifyCatchUpId, verifySchedulerId } from "./queues";
 import { redisDurabilityProblems } from "./redis";
-import { OtaVerifyService, type DatabaseService, type PublishService } from "./services";
+import { OtaVerifyService, SchedulesService, type DatabaseService, type PublishService } from "./services";
 
 describe("configuração", () => {
   const base = { DATABASE_URL: "postgres://w@db/qe", REDIS_URL: "redis://default:x@redis.railway.internal:6379", QE_SOURCE_CACHE_ROOT: "/tmp/qe" };
@@ -41,7 +41,8 @@ describe("checagem do Redis (ADR-0007)", () => {
 
 describe("filas", () => {
   it("ids sem dois-pontos (o BullMQ recusa) e agendamento diário por fonte", () => {
-    for (const id of [verifySchedulerId("booking_coleta", "tiradentes"), verifyCatchUpId("airbnb_coleta", "tiradentes"), publishDedupId("tiradentes")]) expect(id).not.toContain(":");
+    for (const id of [verifySchedulerId("booking_coleta", "tiradentes"), verifyCatchUpId("airbnb_coleta", "tiradentes"), publishDedupId("tiradentes"), publishDailySchedulerId("tiradentes")])
+      expect(id).not.toContain(":");
     expect(VERIFY_CRON.booking_coleta).not.toBe(VERIFY_CRON.airbnb_coleta);
   });
   it("publicação: a primeira mudança abre a janela; as seguintes caem no mesmo job", () => {
@@ -68,18 +69,23 @@ describe("ota.verify → publicação", () => {
     close: async () => {},
   });
 
-  beforeAll(async () => {
-    ({ db, client } = await createTestDb());
-    await db.transaction((tx) => syncAttributeCatalog(tx, loadAttributeDefinitions(), () => {}).then(() => undefined));
-    await client.exec("SET ROLE qe_worker");
+  /** Descoberta de 10 dias atrás: o link já está na janela de releitura. */
+  const importOld = (slugs: string[]) => {
     const old = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
     const t = new Date(Date.now() - 10 * 86_400_000).toISOString();
-    await importBatch(db, {
-      batch: { source: "booking_coleta", destination: "tiradentes", revision: t, mode: "discovery", collectedAt: t, complete: true, meter: reader({}).meter.summary(), records: [rec("pousada-a", old)], notes: [] },
+    return importBatch(db, {
+      batch: { source: "booking_coleta", destination: "tiradentes", revision: t, mode: "discovery", collectedAt: t, complete: true, meter: reader({}).meter.summary(), records: slugs.map((s) => rec(s, old)), notes: [] },
       destinationName: "Tiradentes",
       amenities: loadAmenityMap(),
       now: new Date(t),
     });
+  };
+
+  beforeAll(async () => {
+    ({ db, client } = await createTestDb());
+    await db.transaction((tx) => syncAttributeCatalog(tx, loadAttributeDefinitions(), () => {}).then(() => undefined));
+    await client.exec("SET ROLE qe_worker");
+    await importOld(["pousada-a"]);
   }, 60_000);
   afterAll(async () => {
     await client.close();
@@ -97,6 +103,60 @@ describe("ota.verify → publicação", () => {
     const again = await service.run({ source: "booking_coleta", destination: "tiradentes" });
     expect(again).toMatchObject({ planned: 0, changed: false });
     expect(added).toHaveLength(1);
+  });
+
+  it("se a fila falha depois de gravar, a nova tentativa pede a publicação", async () => {
+    await importOld(["pousada-b"]);
+    const today = new Date().toISOString().slice(0, 10);
+    let down = true;
+    const flaky = {
+      add: async (name: string, data: unknown, opts: unknown) => {
+        if (down) {
+          down = false;
+          throw new Error("Redis fora do ar");
+        }
+        added.push({ name, data, opts });
+      },
+    } as unknown as Queue;
+    const service = new OtaVerifyService({ db } as DatabaseService, config, async () => reader({ "pousada-b": rec("pousada-b", today) }), flaky);
+    const n = added.length;
+    await expect(service.run({ source: "booking_coleta", destination: "tiradentes" })).rejects.toThrow(/Redis/);
+    // A primeira tentativa gravou: a nova não tem mais o que reler, mas pede a publicação.
+    const retry = await service.run({ source: "booking_coleta", destination: "tiradentes" }, { retry: true });
+    expect(retry).toMatchObject({ planned: 0, changed: false });
+    expect(added.slice(n)).toEqual([{ name: JOBS.publishDestination, data: { destination: "tiradentes", reason: "links" }, opts: expect.objectContaining({ delay: 1000 }) }]);
+  });
+
+  it("o processador avisa o serviço quando o job é nova tentativa", async () => {
+    const calls: unknown[] = [];
+    const verify = { run: async (_d: unknown, o: unknown) => (calls.push(o), { import: null } as unknown as VerifyReport) } as unknown as OtaVerifyService;
+    const p = new BookingVerifyProcessor(verify);
+    const data = { source: "booking_coleta", destination: "tiradentes" };
+    await p.process({ data, attemptsStarted: 1 } as unknown as Job);
+    await p.process({ data, attemptsStarted: 2 } as unknown as Job);
+    expect(calls).toEqual([{ retry: false }, { retry: true }]);
+  });
+
+  it("agendamentos: publicação de conferência diária por destino; a de destino que saiu é removida", async () => {
+    const fakeQueue = (existing: string[] = []) => {
+      const q = {
+        upserts: [] as { id: string; repeat: unknown; template: unknown }[],
+        removed: [] as string[],
+        upsertJobScheduler: async (id: string, repeat: unknown, template: unknown) => void q.upserts.push({ id, repeat, template }),
+        add: async () => {},
+        getJobSchedulers: async () => [...existing, ...q.upserts.map((u) => u.id)].map((key) => ({ key })),
+        removeJobScheduler: async (id: string) => void q.removed.push(id),
+      };
+      return q;
+    };
+    const publish = fakeQueue([publishDailySchedulerId("cidade-que-saiu")]);
+    const service = new SchedulesService({ db } as DatabaseService, fakeQueue() as unknown as Queue, fakeQueue() as unknown as Queue, publish as unknown as Queue);
+    await service.onApplicationBootstrap();
+    expect(publish.upserts.find((u) => u.id === publishDailySchedulerId("tiradentes"))).toMatchObject({
+      repeat: { pattern: PUBLISH_DAILY_CRON, tz: TIMEZONE },
+      template: { name: JOBS.publishDestination, data: { destination: "tiradentes", reason: "rotina" } },
+    });
+    expect(publish.removed).toEqual([publishDailySchedulerId("cidade-que-saiu")]);
   });
 });
 

@@ -989,7 +989,7 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
 | `places.observation_expiry` | Agendado | Diário | — | Observação vencida some |
-| `publish.destination` | Mudanças pendentes no destino | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
+| `publish.destination` | Mudanças pendentes no destino; conferência diária às 06:30 | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
 | `publish.revalidate` | `pending_revalidation` sem confirmação | Logo após cada publicação; reenvio com backoff | Singleton | Reenvia até confirmar; teto ISR de 24 h garante convergência |
 | `publish.prune` | Agendado | Diário | — | Mantém as últimas 10 publicações por destino |
 | `sweeper.reconcile` | Agendado | 15 min | Singleton | Alerta se backlog crescer |
@@ -1411,9 +1411,9 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
    `ota.verify` (ADR-0017) em `@qe/ingest` (`verifyListings`; `pnpm qe verify <destino> [fonte] [--limit n] [--all] [--dry-run]`), agendado no worker:
    - relê a página de cada anúncio vinculado (link com `external_ref`) de hospedagem em rascunho ou publicada cuja última checagem tem 6 dias ou mais, os mais antigos primeiro, pelo leitor da fonte (`listings` no contrato: Chrome no Booking, página do anúncio no Airbnb);
-   - página lida e do mesmo anúncio entra num lote `verify` (revisão `verify:<instante>`) pelo mesmo importador: renova o `verified_at`, atualiza comodidades e quartos (comodidade que sumiu volta a "a confirmar") e grava o cache de detalhes da coleta. O lote só passa pelo portão de campo esvaziado (com pelo menos 10 páginas), comparado com o último lote da fonte; a descoberta não se compara com ele;
-   - 404/410 deixa o link `broken` (sai na próxima publicação), com `job_event`. Mais de 3 anúncios e mais de 20% da rodada fora do ar de uma vez não quebram nada: vira `job_event` de erro (suspeita de bloqueio);
-   - erro, bloqueio ou página de outro anúncio não mudam nada; 10 leituras seguidas sem sucesso param a rodada, e o resto fica para o dia seguinte.
+   - página lida e do mesmo anúncio entra num lote `verify` (revisão `verify:<instante>`) pelo mesmo importador: renova o `verified_at`, atualiza comodidades e quartos (comodidade que sumiu volta a "a confirmar") e grava o cache de detalhes da coleta. Página do Booking sem id do hotel, coordenada ou bloco de comodidades (desafio anti-robô, layout novo) não conta como leitura. O lote só passa pelo portão de campo esvaziado (com pelo menos 10 páginas), comparado com o último lote da fonte que também tinha pelo menos 10; a descoberta não se compara com ele;
+   - 404/410 deixa o link `broken` (sai na próxima publicação), com `job_event`, desde que o link continue o mesmo do início da rodada (mesmo anúncio, sem checagem nova no meio). Mais de 3 anúncios e mais de 20% da rodada fora do ar de uma vez não quebram nada: vira `job_event` de erro (suspeita de bloqueio);
+   - erro, bloqueio ou página de outro anúncio não mudam nada; 10 leituras seguidas sem sucesso param a rodada, e o resto fica para o dia seguinte. O lote só é gravado no fim da rodada: rodada interrompida (deploy, queda) é relida inteira na nova tentativa.
 
    Falta no `ota.verify`: proposta quando o anúncio muda de nome ou de lugar (hoje o lote só atualiza o valor) e verificação dos links que só vieram da curadoria (sem `external_ref`).
 7. ORS (âncoras + elevação), `measurement_effective`. Feito em `@qe/measure` (`pnpm qe measure <destino> [--limit n] [--all] [--dry-run]`, ADR-0013, §3.8):
@@ -1433,11 +1433,13 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
    - `@qe/publish` (§5.4): montagem a partir das tabelas internas, portões por hospedagem e por lista, slug que segue o nome com 301, encerradas com 410, versões com desfazer e revalidação reenviada até confirmar; comandos `pnpm qe publish*`;
    - site: 301 e 410 no `proxy.ts`, sitemaps em índice, `noindex` de regiões e pontos-âncora abaixo do mínimo, `BreadcrumbList` em toda trilha, `LodgingBusiness` com endereço, `ItemList` nas regiões, `Article` completo, fotos do R2 no `next/image`.
 
-   Falta: marcar o encerramento pelos dois sinais (hoje `closed` só entra por comando no banco). O worker (passo 10) já junta as mudanças numa publicação a cada 15 min e reenvia as revalidações; por enquanto, só o `ota.verify` pede publicação.
+   Falta: marcar o encerramento pelos dois sinais (hoje `closed` só entra por comando no banco). O worker (passo 10) já junta as mudanças numa publicação a cada 15 min, publica todo dia às 06:30 para conferência e reenvia as revalidações; por enquanto, só o `ota.verify` pede publicação.
 10. Worker e observabilidade. Feito: `apps/backend` (`main.worker.ts`, NestJS + BullMQ), com imagem em `apps/backend/Dockerfile`:
     - confere o Redis na subida (AOF e `noeviction`, ADR-0007) e não sobe sem eles;
-    - recria os agendamentos a cada subida: `ota.verify` diário por fonte e destino (destinos com configuração no repositório e já no banco) e `publish.revalidate` a cada 10 min; na subida, roda uma rodada de recuperação do `ota.verify`;
-    - `ota.verify` que mudou algo pede `publish.destination`: a primeira mudança abre uma janela de 15 min e as seguintes caem no mesmo job (deduplicação do BullMQ); mudança durante a publicação gera mais uma no fim. Publicação recente demais volta para a fila; depois de publicar, revalida o site.
+    - recria os agendamentos a cada subida: `ota.verify` diário por fonte e destino (destinos com configuração no repositório e já no banco), `publish.destination` diário de conferência por destino (06:30) e `publish.revalidate` a cada 10 min; na subida, roda uma rodada de recuperação do `ota.verify`;
+    - `ota.verify` que mudou algo pede `publish.destination`: a primeira mudança abre uma janela de 15 min e as seguintes caem no mesmo job (deduplicação do BullMQ); mudança durante a publicação gera mais uma no fim. Publicação recente demais volta para a fila; depois de publicar, revalida o site;
+    - o pedido de publicação não se perde: o banco é gravado antes de o pedido entrar na fila, então a nova tentativa de um `ota.verify` (falhou ou o worker caiu) pede a publicação mesmo sem mudança nova, e a publicação diária de conferência leva ao site o que ainda faltar. Sem mudança, nenhuma das duas cria versão;
+    - no staging (Railway, us-west2): serviços `Redis` e `worker`, ligado à `main`, com deploy só depois da CI.
 
     Falta: levar ao worker importação (descoberta), curadoria, medições e fotos, com os agendamentos da §4.9; `sweeper.reconcile`; migrações no deploy; `main.api.ts` com health e Bull Board; Sentry, `ops_*` e resumo no Slack.
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.

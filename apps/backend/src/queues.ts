@@ -51,6 +51,14 @@ export const VERIFY_CRON: Record<VerifiableSource, string> = {
   airbnb_coleta: "30 4 * * *",
 };
 
+/**
+ * Publicação de conferência, todo dia depois do `ota.verify`: leva ao site a mudança cujo pedido de
+ * publicação se perdeu (fila fora do ar logo depois de gravar no banco, tentativas esgotadas). Sem
+ * mudança, não cria versão.
+ */
+export const PUBLISH_DAILY_CRON = "30 6 * * *";
+export const publishDailySchedulerId = (destination: string) => `publish__daily__${destination}`;
+
 /** Reenvio das revalidações pendentes (cada uma respeita a própria espera entre tentativas). */
 export const REVALIDATE_EVERY_MS = 10 * 60_000;
 export const REVALIDATE_SCHEDULER_ID = "revalidate";
@@ -83,3 +91,6 @@ export function publishJob(destination: string, reason: PublicationReason, delay
     } satisfies JobsOptions,
   };
 }
+
+/** Job da publicação diária de conferência (sem janela: o agendamento já é o horário). */
+export const PUBLISH_DAILY_OPTS: JobsOptions = { ...keep, attempts: 5, backoff: { type: "exponential", delay: 60_000 } };

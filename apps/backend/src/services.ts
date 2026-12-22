@@ -9,6 +9,8 @@ import { ADAPTERS, type ListingReader } from "@qe/sources";
 import { sourceCacheDir, type WorkerConfig } from "./config";
 import {
   JOBS,
+  PUBLISH_DAILY_CRON,
+  PUBLISH_DAILY_OPTS,
   QUEUES,
   REVALIDATE_EVERY_MS,
   REVALIDATE_SCHEDULER_ID,
@@ -17,6 +19,7 @@ import {
   VERIFY_CRON,
   VERIFY_JOB_OPTS,
   VERIFY_QUEUE,
+  publishDailySchedulerId,
   publishJob,
   verifyCatchUpId,
   verifySchedulerId,
@@ -66,7 +69,12 @@ export class OtaVerifyService {
     @InjectQueue(QUEUES.publish) private readonly publishQueue: Queue,
   ) {}
 
-  async run({ source, destination }: VerifyJobData): Promise<VerifyReport> {
+  /**
+   * `retry`: o job já tinha começado antes (falhou ou o worker caiu). A tentativa anterior pode ter
+   * gravado as mudanças e perdido o pedido de publicação; esta não as vê mais (os links já foram
+   * relidos). Por isso pede a publicação de qualquer jeito: sem mudança, ela não cria versão.
+   */
+  async run({ source, destination }: VerifyJobData, { retry = false }: { retry?: boolean } = {}): Promise<VerifyReport> {
     const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
     const r = await verifyListings(this.database.db, {
       destination,
@@ -80,7 +88,7 @@ export class OtaVerifyService {
     const summary = `${source} em ${destination}: ${r.planned} a reler; lidos ${rd.ok}, fora do ar ${rd.gone} (${r.broken} quebrados), sem leitura ${rd.unavailable}`;
     if (r.aborted || r.goneSuspicious || r.import?.status === "held") this.logger.warn(`${summary}; interrompida=${r.aborted} suspeita=${r.goneSuspicious} lote=${r.import?.status}`);
     else this.logger.log(summary);
-    if (r.changed) {
+    if (r.changed || retry) {
       const job = publishJob(destination, "links", this.config.publishDelayMs);
       await this.publishQueue.add(job.name, job.data, job.opts);
     }
@@ -126,9 +134,9 @@ export class PublishService {
 
 /**
  * Agendamentos na subida (os do BullMQ ficam no Redis; recriá-los a cada subida cobre a perda do
- * Redis, ADR-0007): `ota.verify` diário por fonte e destino, revalidação a cada 10 min e uma rodada
- * de recuperação já (o worker pode ter ficado fora no horário). Agendamento de destino que saiu é
- * removido.
+ * Redis, ADR-0007): `ota.verify` diário por fonte e destino, publicação diária de conferência por
+ * destino, revalidação a cada 10 min e uma rodada de recuperação já (o worker pode ter ficado fora no
+ * horário). Agendamento de destino que saiu é removido.
  */
 @Injectable()
 export class SchedulesService implements OnApplicationBootstrap {
@@ -167,7 +175,21 @@ export class SchedulesService implements OnApplicationBootstrap {
           this.logger.log(`agendamento removido: ${s.key} (${VERIFY_QUEUE[source]})`);
         }
     }
+    const wantedPublish = new Set([REVALIDATE_SCHEDULER_ID]);
+    for (const destination of destinations) {
+      const id = publishDailySchedulerId(destination);
+      wantedPublish.add(id);
+      const data: PublishJobData = { destination, reason: "rotina" };
+      await this.publishQueue.upsertJobScheduler(id, { pattern: PUBLISH_DAILY_CRON, tz: TIMEZONE }, { name: JOBS.publishDestination, data, opts: PUBLISH_DAILY_OPTS });
+    }
     await this.publishQueue.upsertJobScheduler(REVALIDATE_SCHEDULER_ID, { every: REVALIDATE_EVERY_MS }, { name: JOBS.publishRevalidate, data: {} });
-    this.logger.log(`ota.verify agendado para ${destinations.join(", ") || "nenhum destino"} (Booking ${VERIFY_CRON.booking_coleta}, Airbnb ${VERIFY_CRON.airbnb_coleta}, ${TIMEZONE})`);
+    for (const s of await this.publishQueue.getJobSchedulers())
+      if (!wantedPublish.has(s.key)) {
+        await this.publishQueue.removeJobScheduler(s.key);
+        this.logger.log(`agendamento removido: ${s.key} (${QUEUES.publish})`);
+      }
+    this.logger.log(
+      `ota.verify agendado para ${destinations.join(", ") || "nenhum destino"} (Booking ${VERIFY_CRON.booking_coleta}, Airbnb ${VERIFY_CRON.airbnb_coleta}, publicação de conferência ${PUBLISH_DAILY_CRON}, ${TIMEZONE})`,
+    );
   }
 }

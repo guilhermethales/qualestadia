@@ -1,7 +1,7 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
 import { airbnbPhotos, airbnbRecord, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
-import { bookingPhotos, bookingRecord, bookingSlugOf, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { bookingPhotos, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
 import { contentHash, isFresh, kindFrom, tidyName } from "./common";
@@ -74,6 +74,12 @@ describe("Booking", () => {
     expect(bookingSlugOf("https://www.booking.com/hotel/br/pousada-do-largo.html")).toBe("pousada-do-largo");
     expect(bookingSlugOf("https://www.booking.com/hotel/br/outro-hotel.pt-br.html")).toBe("outro-hotel");
     expect(bookingSlugOf("https://www.booking.com/city/br/tiradentes.pt-br.html")).toBeUndefined();
+  });
+  it("página sem os dados do hotel (desafio anti-robô, layout novo) não conta como leitura", () => {
+    expect(missingHotelData({ ...detail, hotelId: "123" })).toEqual([]);
+    // "Just a moment": 200 na URL certa, título no lugar do nome, nada do hotel.
+    expect(missingHotelData({ facilities: [] })).toEqual(["hotel id", "coordinates", "facilities"]);
+    expect(missingHotelData({ ...detail, hotelId: "123", facilities: [] })).toEqual(["facilities"]);
   });
 });
 

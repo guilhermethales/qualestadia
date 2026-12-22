@@ -43,6 +43,7 @@ export interface VerifyPlanItem {
   propertyId: string;
   status: "ok" | "broken" | "unknown";
   verifiedAt: Date | null;
+  checkedAt: Date | null;
 }
 
 export interface PlanInput {
@@ -81,6 +82,7 @@ export async function planVerification(db: AnyDatabase, input: PlanInput): Promi
       propertyId: bl.propertyId,
       status: bl.status,
       verifiedAt: bl.verifiedAt,
+      checkedAt: bl.checkedAt,
     })
     .from(bl)
     .innerJoin(er, eq(er.id, bl.externalRefId))
@@ -126,6 +128,11 @@ export interface VerifyReport {
   /** Algo mudou nas tabelas internas: a próxima publicação do destino leva ao site. */
   changed: boolean;
   errors: string[];
+}
+
+/** Mesmo instante (em ms, a precisão do JS) ou os dois nulos. Data como texto: ver `planVerification`. */
+function sameInstant(column: typeof schema.bookingLink.verifiedAt | typeof schema.bookingLink.checkedAt, at: Date | null) {
+  return at ? sql`date_trunc('milliseconds', ${column}) = ${at.toISOString()}::timestamptz` : isNull(column);
 }
 
 export async function verifyListings(db: AnyDatabase, input: VerifyInput): Promise<VerifyReport> {
@@ -213,25 +220,35 @@ export async function verifyListings(db: AnyDatabase, input: VerifyInput): Promi
       });
     } else if (gone.length) {
       await lockDestination(tx, input.destination);
-      const marked = await tx
-        .update(schema.bookingLink)
-        .set({ status: "broken", checkedAt: now, updatedAt: now })
-        .where(inArray(schema.bookingLink.id, gone.map((g) => g.linkId)))
-        .returning({ id: schema.bookingLink.id });
+      // Só marca o link que ainda é o do plano: se durante a rodada ele trocou de anúncio (curadoria,
+      // resolução) ou foi checado de novo, o 404 lido é de outra coisa e não vale para ele.
+      const bl = schema.bookingLink;
+      const marked: typeof gone = [];
+      for (const g of gone) {
+        const [row] = await tx
+          .update(bl)
+          .set({ status: "broken", checkedAt: now, updatedAt: now })
+          .where(and(eq(bl.id, g.linkId), eq(bl.externalRefId, g.externalRefId), sameInstant(bl.verifiedAt, g.verifiedAt), sameInstant(bl.checkedAt, g.checkedAt)))
+          .returning({ id: bl.id });
+        if (row) marked.push(g);
+      }
       report.broken = marked.length;
       if (marked.length) report.changed = true;
-      await tx.insert(schema.jobEvent).values(
-        gone.map((g) => ({
-          runId,
-          job: "ota.verify",
-          level: "warn",
-          subjectType: "booking_link",
-          subjectId: g.linkId,
-          message: `anúncio fora do ar: ${input.source}:${g.externalId}`,
-          data: { reason: g.reason, propertyId: g.propertyId, previousStatus: g.status },
-          createdAt: now,
-        })),
-      );
+      if (marked.length < gone.length)
+        log(`  ${input.source}: ${gone.length - marked.length} link(s) mudaram durante a rodada; o 404 não vale para eles`);
+      if (marked.length)
+        await tx.insert(schema.jobEvent).values(
+          marked.map((g) => ({
+            runId,
+            job: "ota.verify",
+            level: "warn",
+            subjectType: "booking_link",
+            subjectId: g.linkId,
+            message: `anúncio fora do ar: ${input.source}:${g.externalId}`,
+            data: { reason: g.reason, propertyId: g.propertyId, previousStatus: g.status },
+            createdAt: now,
+          })),
+        );
     }
     await tx.insert(schema.jobEvent).values({
       runId,

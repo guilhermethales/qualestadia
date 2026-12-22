@@ -34,7 +34,8 @@ export type ProposalKind =
   | "closure";
 
 /**
- * O que motivou uma publicação. `manual` = `pnpm qe publish`; `demo` = carga dos dados fictícios
- * (só banco local e testes). Desfazer não cria publicação: só volta o ponteiro (`publish:undo`).
+ * O que motivou uma publicação. `manual` = `pnpm qe publish`; `rotina` = publicação diária de
+ * conferência do worker; `demo` = carga dos dados fictícios (só banco local e testes). Desfazer não
+ * cria publicação: só volta o ponteiro (`publish:undo`).
  */
-export type PublicationReason = "coleta" | "curadoria" | "links" | "fotos" | "manual" | "demo";
+export type PublicationReason = "coleta" | "curadoria" | "links" | "fotos" | "manual" | "rotina" | "demo";

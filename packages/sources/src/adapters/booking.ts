@@ -91,6 +91,9 @@ export function parkingFrom(text: string | undefined): NormalizedFields["parking
   return undefined;
 }
 
+/** Bloco "Comodidades" da página do hotel. */
+const FACILITIES = '[data-testid="property-facilities-block-container"]';
+
 /** A página do hotel não existe mais (404/410): resultado sobre o anúncio, não falha da coleta. */
 class HotelGone extends Error {}
 
@@ -98,11 +101,24 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
   const res = await page.goto(`${BASE}/hotel/br/${slug}.pt-br.html`, { waitUntil: "domcontentloaded" });
   if (res && (res.status() === 404 || res.status() === 410)) throw new HotelGone(`HTTP ${res.status()}`);
   if (!res || res.status() >= 400) throw new Error(`HTTP ${res?.status()}`);
-  await page.waitForTimeout(2000);
-  // O bloco de comodidades só é preenchido quando entra na tela.
-  await page.locator('[data-testid="property-facilities-block-container"]').scrollIntoViewIfNeeded().catch(() => {});
-  await page.mouse.wheel(0, 4000);
-  await page.waitForTimeout(2500);
+  // 202 = desafio do AWS WAF (página de 3 KB): o script dele resolve e carrega a página do hotel
+  // sozinho em alguns segundos. Espera o id do hotel aparecer; se não aparecer, a conferência abaixo
+  // recusa a página.
+  await page.waitForFunction("/b_hotel_id/.test(document.documentElement.innerHTML)", undefined, { timeout: 20_000, polling: 500 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  // O bloco de comodidades só é montado quando o lugar dele entra na tela, e a página o redesenha
+  // enquanto carrega (rolar demais de uma vez passa por cima): desce a página aos poucos, volta até
+  // o bloco e espera ter texto.
+  for (let i = 0; i < 10; i++) {
+    await page.mouse.wheel(0, 800);
+    await page.waitForTimeout(200);
+  }
+  const filled = page.locator(FACILITIES).filter({ hasText: /\S/ }).first();
+  for (let i = 0; i < 3; i++) {
+    await page.locator(FACILITIES).first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+    if (await filled.waitFor({ state: "attached", timeout: 4000 }).then(() => true, () => false)) break;
+    await page.mouse.wheel(0, 600);
+  }
   if (/\/city\/br\//.test(page.url())) throw new Error("redirected to the city page (blocked)");
   // Redirecionado para outro hotel: os dados não são deste anúncio (o leitor de fotos confere igual).
   const landed = bookingSlugOf(page.url());
@@ -110,7 +126,7 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
   const html = await page.content();
   meter.ok(html.length);
   const [lat, lng] = (html.match(/data-atlas-latlng="([^"]+)"/)?.[1] ?? "").split(",").map(Number);
-  const facilitiesText = (await page.locator('[data-testid="property-facilities-block-container"]').innerText().catch(() => "")) ?? "";
+  const facilitiesText = (await page.locator(FACILITIES).first().innerText().catch(() => "")) ?? "";
   const iParking = facilitiesText.search(/Estacionamento\n/);
   const name =
     (await page.locator("h2.pp-header__title, #hp_hotel_name h2").first().textContent({ timeout: 2000 }).catch(() => null))?.trim() ??
@@ -122,7 +138,7 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
       .textContent({ timeout: 2000 })
       .catch(() => null)
   )?.trim();
-  return {
+  const detail: HotelDetail = {
     fetchedAt: isoDay(),
     name,
     hotelId: html.match(/b_hotel_id[^0-9]{1,6}(\d+)/)?.[1],
@@ -134,6 +150,23 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
     parkingText: iParking >= 0 ? facilitiesText.slice(iParking + 15, iParking + 200).split("\n")[0] : undefined,
     facilities: [...new Set(facilitiesText.split("\n").map((s) => s.trim()).filter((s) => s.length > 2 && s.length < 80))],
   };
+  const missing = missingHotelData(detail);
+  if (missing.length) throw new Error(`hotel data missing (blocked or page changed): ${missing.join(", ")}`);
+  return detail;
+}
+
+/**
+ * O que falta para a página contar como leitura do hotel. Página 200 na URL certa sem os dados
+ * (desafio anti-robô, como "Just a moment", ou layout novo) não pode renovar o link nem trocar o
+ * nome e as comodidades: id do hotel, coordenada e o bloco de comodidades aparecem em toda página
+ * real (181 de 181 no cache de Tiradentes, com 8 comodidades ou mais).
+ */
+export function missingHotelData(d: Pick<HotelDetail, "hotelId" | "lat" | "lng" | "facilities">): string[] {
+  const out: string[] = [];
+  if (!d.hotelId) out.push("hotel id");
+  if (d.lat === undefined || d.lng === undefined) out.push("coordinates");
+  if (!d.facilities.length) out.push("facilities");
+  return out;
 }
 
 /**

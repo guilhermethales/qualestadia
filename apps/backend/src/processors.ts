@@ -17,7 +17,7 @@ export class BookingVerifyProcessor extends WorkerHost {
   }
 
   async process(job: Job<VerifyJobData>) {
-    return summarize(await this.verify.run(job.data));
+    return summarize(await this.verify.run(job.data, { retry: job.attemptsStarted > 1 }));
   }
 }
 
@@ -28,7 +28,7 @@ export class AirbnbVerifyProcessor extends WorkerHost {
   }
 
   async process(job: Job<VerifyJobData>) {
-    return summarize(await this.verify.run(job.data));
+    return summarize(await this.verify.run(job.data, { retry: job.attemptsStarted > 1 }));
   }
 }
 

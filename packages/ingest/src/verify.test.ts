@@ -251,6 +251,37 @@ describe("verifyListings", () => {
     const [err] = await db.select().from(schema.jobEvent).where(and(eq(schema.jobEvent.job, "ota.verify"), eq(schema.jobEvent.level, "error")));
     expect(err?.message).toMatch(/suspeita de bloqueio/);
   });
+
+  it("o 404 não vale para o link que mudou durante a rodada", async () => {
+    const later = new Date("2026-12-29T10:00:00Z");
+    const d = await linkOf("pousada-d");
+    const e = await linkOf("pousada-e");
+    const bl = schema.bookingLink;
+    // Ordem da rodada: D, E, F, G (checados no dia 10). A, B e C foram checados no dia 28.
+    const { run } = verify(
+      {},
+      {
+        now: later,
+        openReader: async () => ({
+          meter: { summary: () => meter(4) },
+          async read(id): Promise<ListingRead> {
+            // Enquanto a rodada lia: D passou para outro anúncio (curadoria) e E foi checado de novo.
+            if (id === "pousada-d") await db.update(bl).set({ externalRefId: null }).where(eq(bl.id, d.id));
+            if (id === "pousada-e") await db.update(bl).set({ checkedAt: new Date("2026-12-29T09:00:00Z") }).where(eq(bl.id, e.id));
+            return id === "pousada-d" || id === "pousada-e" ? { status: "gone", reason: "HTTP 404" } : { status: "unavailable", reason: "timeout" };
+          },
+          async close() {},
+        }),
+      },
+    );
+    const r = await run;
+    expect(r).toMatchObject({ planned: 4, read: { gone: 2, unavailable: 2 }, goneSuspicious: false, broken: 0, changed: false });
+    const [dAfter] = await db.select().from(bl).where(eq(bl.id, d.id));
+    const [eAfter] = await db.select().from(bl).where(eq(bl.id, e.id));
+    expect(dAfter!.status).toBe("ok");
+    expect(eAfter!.status).toBe("ok");
+    expect(eAfter!.checkedAt?.toISOString()).toBe("2026-12-29T09:00:00.000Z");
+  });
 });
 
 describe("portões do lote do ota.verify", () => {
@@ -282,5 +313,14 @@ describe("portões do lote do ota.verify", () => {
     const d = await importDiscovery(base);
     expect(d.gateFailures).toEqual([]);
     expect(d.status).toBe("promoted");
+  });
+
+  it("lote pequeno do ota.verify não vira a referência do próximo", async () => {
+    // Referência: o lote de 20 com comodidades (a descoberta de 5 também é amostra pequena).
+    const small = await importBatch(db, { batch: verifyBatch(recs(1, { amenities: [] })), destinationName: "Tiradentes", amenities, now: tick() });
+    expect(small.status).toBe("promoted");
+    const next = await importBatch(db, { batch: verifyBatch(recs(20, { amenities: [] })), destinationName: "Tiradentes", amenities, now: tick() });
+    expect(next.status).toBe("held");
+    expect(next.gateFailures).toEqual([expect.stringMatching(/^field_emptied: amenities/)]);
   });
 });

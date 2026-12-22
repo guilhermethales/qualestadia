@@ -5,7 +5,7 @@ import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase }
 import { siteDomain, slugify, type PropertyKind } from "@qe/domain";
 import { POLICIES, VERIFY_REVISION_PREFIX, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 import { recordFacts, recordSignals, listingRoomSlug } from "./facts";
-import { batchCounts, batchGateFailures } from "./gates";
+import { BATCH_GATE_LIMITS, batchCounts, batchGateFailures } from "./gates";
 import { matchDestination } from "./merge";
 
 /**
@@ -135,7 +135,8 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
 
       // 3. Portões do lote, contra o último lote promovido da fonte no destino. A descoberta não se
       // compara com o `ota.verify` (que só traz as páginas relidas); o `ota.verify` se compara com o
-      // último lote de qualquer tipo (os dois leem a mesma página do anúncio).
+      // último lote de qualquer tipo (os dois leem a mesma página do anúncio) com amostra suficiente:
+      // lote pequeno passa sem o portão de campo esvaziado e não pode virar a referência do próximo.
       const verify = batch.mode === "verify";
       const [previous] = await tx
         .select({ counts: schema.importRun.counts })
@@ -146,7 +147,9 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
             eq(schema.importRun.destinationId, destinationId),
             eq(schema.importRun.status, "promoted"),
             ne(schema.importRun.id, runId),
-            verify ? undefined : notLike(schema.importRun.sourceRevision, `${VERIFY_REVISION_PREFIX}%`),
+            verify
+              ? sql`coalesce((${schema.importRun.counts}->>'seen')::int, 0) >= ${BATCH_GATE_LIMITS.minVerifySample}`
+              : notLike(schema.importRun.sourceRevision, `${VERIFY_REVISION_PREFIX}%`),
           ),
         )
         .orderBy(desc(schema.importRun.finishedAt))
