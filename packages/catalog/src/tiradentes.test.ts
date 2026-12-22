@@ -107,6 +107,15 @@ describe.each(readers)("canais de saída no catálogo demo, ADR-0028 (%s)", (_, 
   });
 });
 
+describe("JsonCatalogReader: cidade só com conteúdo", () => {
+  it("destino sem JSON fictício: sem bundle, listas e fichas vazias, como no banco", async () => {
+    expect(await json.destination("paraty")).toBeNull();
+    expect(await json.listProperties("paraty")).toEqual([]);
+    expect(await json.getProperty("paraty", "qualquer")).toBeNull();
+    expect(await json.findLink("paraty", "qualquer")).toBeNull();
+  });
+});
+
 describe("trava de produção", () => {
   const keys = ["QE_ENV", "VERCEL_ENV"] as const;
   const prev = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
