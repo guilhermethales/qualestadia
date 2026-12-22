@@ -1,0 +1,32 @@
+# Só conteúdo por enquanto: as hospedagens entram com a importação e o primeiro `pnpm qe publish ouro-preto`.
+# Mariana fica fora do município: os passeios de lá estão no texto do guia, sem ponto no mapa.
+destino: ouro-preto
+nome: Ouro Preto
+municipios:
+  - { uf: MG, nome: Ouro Preto }
+inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
+ancoras: [praca-tiradentes]
+
+filtros:
+  - { chave: no_centro_historico, slug: no-centro-historico, rotulo: "No Centro Histórico", grupo: "Localização", escopo: location, tipo: toggle }
+  - { chave: casarao_colonial_original, slug: casarao-colonial, rotulo: "Casarão colonial original", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: jardim, slug: jardim, rotulo: "Jardim", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: cafe_da_manha_incluso, slug: cafe-da-manha, rotulo: "Café da manhã incluso", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: lareira_no_quarto, slug: lareira-no-quarto, rotulo: "Lareira no quarto", grupo: "Quarto", escopo: room_type, tipo: toggle }
+  - { chave: banheira_hidromassagem, slug: hidromassagem, rotulo: "Banheira de hidromassagem", grupo: "Quarto", escopo: room_type, tipo: toggle }
+  - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
+      opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
+
+filtros_tempo:
+  - { ancora: praca-tiradentes, opcoes_min: [5, 10, 15] }
+
+regras: []
+
+landings:
+  - { slug: com-piscina, titulo: "Pousadas com piscina em Ouro Preto", descricao: "Pousadas com piscina em Ouro Preto, com a região e a caminhada até a Praça Tiradentes.", filtro: piscina }
+
+publicacao_minima:
+  fotos: 3
+  canais: 1
+  atributos_obrigatorios: [estacionamento]

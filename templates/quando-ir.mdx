@@ -51,8 +51,9 @@ meses:
   - { <<: *mes, mes: dezembro }
 
 # Só o que muda o movimento da cidade. `ate` é o último dia desta edição: passada a data, o validate pede a próxima.
+# de e ate: só com data certa. Com os dois, o evento também sai em dados estruturados para os buscadores.
 eventos:
-  - { nome: <Festival>, meses: [julho], quando: 10 a 15 de julho de 2027, ate: 2027-07-15, efeito: O que muda para quem vai nessa data., url: "https://example.com/festival" }
+  - { nome: <Festival>, meses: [julho], quando: 10 a 15 de julho de 2027, de: 2027-07-10, ate: 2027-07-15, efeito: O que muda para quem vai nessa data., url: "https://example.com/festival" }
   - { nome: Réveillon, meses: [dezembro], quando: 31 de dezembro, efeito: O que muda para quem vai nessa data. }
 
 # Opcional: um cartão por objetivo de viagem.

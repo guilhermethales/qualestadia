@@ -5,6 +5,7 @@ import { defaultSort, mainAnchor } from "@qe/domain";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { getRegionsIndex, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
+import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
@@ -25,13 +26,13 @@ export async function generateMetadata(props: PageProps<"/[site]/regioes/[regiao
   const [b, index] = await Promise.all([getStaysBundle(site.destination), getRegionsIndex(site.destination)]);
   const r = b.regions.find((x) => x.slug === regiao);
   if (!r) return {};
-  return {
+  return pageMetadata(site, {
     title: `Onde ficar: ${r.name}, ${b.config.name}`,
     description: r.description ?? `Hospedagens na região ${r.name} em ${b.config.name}.`,
-    alternates: { canonical: `/regioes/${regiao}` },
+    path: `/regioes/${regiao}`,
     // Portão por lista (§4.7): menos de 3 reserváveis → fora do índice e do sitemap.
-    ...(index.find((x) => x.slug === regiao)?.indexable ? {} : { robots: { index: false, follow: true } }),
-  };
+    indexable: !!index.find((x) => x.slug === regiao)?.indexable,
+  });
 }
 
 export default async function RegionPage(props: PageProps<"/[site]/regioes/[regiao]">) {

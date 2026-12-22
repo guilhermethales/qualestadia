@@ -389,8 +389,6 @@ export const selectionFrontmatter = z
   })
   .strict();
 
-export const articleFrontmatter = z.object({ ...baseFrontmatter }).strict();
-
 /** Foto da cidade em `apps/web/public/fotos/<destino>/`, sempre com autor, licença e página de origem. */
 const cityPhoto = z
   .object({
@@ -406,8 +404,46 @@ const cityPhoto = z
   })
   .strict();
 
-const questions = z.array(z.object({ pergunta: z.string().endsWith("?"), resposta: z.string().min(20) }).strict());
-const sources = z.array(z.object({ titulo: z.string().min(3), url: z.url() }).strict());
+const source = z.object({ titulo: z.string().min(3), url: z.url() }).strict();
+/** `fonte`: de onde saiu aquela resposta, quando ela tem um dado que o leitor pode querer conferir. */
+const questions = z.array(z.object({ pergunta: z.string().endsWith("?"), resposta: z.string().min(20), fonte: source.optional() }).strict());
+const sources = z.array(source);
+
+/** Tabela "em dados": um fato por linha, cada um com a sua fonte. */
+const facts = z.array(z.object({ rotulo: z.string().min(3).max(60), valor: z.string().min(1).max(200), fonte: source }).strict()).max(12);
+
+/** Páginas que falam da mesma coisa (Wikidata, Wikipédia): vira `sameAs` no schema.org. */
+const sameAs = z.array(z.url()).max(5);
+
+const PERIODS = ["manha", "tarde", "noite"] as const;
+
+/** Roteiro por dia. `passeios` são slugs de `passeios/`: a página põe o link para a ficha de cada um. */
+const itineraryDay = z
+  .object({
+    titulo: z.string().min(5).max(80),
+    periodos: z
+      .array(z.object({ quando: z.enum(PERIODS), texto: z.string().min(20).max(500), passeios: z.array(slug).max(4).default([]) }).strict())
+      .min(1)
+      .max(3)
+      .refine((ps) => ps.every((p, i) => i === 0 || PERIODS.indexOf(p.quando) > PERIODS.indexOf(ps[i - 1]!.quando)), "períodos na ordem manha, tarde, noite, sem repetir"),
+  })
+  .strict();
+
+/** Artigo (`guia/*.mdx`). Só o básico é obrigatório; os blocos ausentes somem da página. */
+export const articleFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    resposta: z.string().min(80).max(600).optional(),
+    foto: cityPhoto.optional(),
+    roteiro: z.array(itineraryDay).min(1).max(5).optional(),
+    /** Levantamento da caminhada até um lugar: a resposta e as tabelas são calculadas dos dados publicados. */
+    levantamento: z.object({ lugar: slug }).strict().optional(),
+    dados: facts.default([]),
+    perguntas: questions.default([]),
+    fontes: sources.default([]),
+  })
+  .strict()
+  .refine((a) => !(a.levantamento && a.resposta), { path: ["resposta"], message: "com levantamento, a resposta sai dos dados: apague o campo" });
 
 /**
  * Home do guia. Só `headline` e `intro` são obrigatórios: cada bloco opcional ausente some da página
@@ -428,15 +464,20 @@ export const guideHomeFrontmatter = z
       .max(4)
       .optional(),
     regioes: z.array(z.object({ slug, para_quem: z.string(), texto: z.string() }).strict()).default([]),
+    /** A cidade em números, com a fonte de cada linha. */
+    dados: facts.default([]),
+    mesmo_que: sameAs.default([]),
     perguntas: questions.default([]),
+    /** Perguntas da página /o-que-fazer, depois das que as fichas dos passeios já respondem. */
+    perguntas_passeios: questions.default([]),
     fontes: sources.default([]),
   })
   .strict();
 
 /**
- * Comparação entre dois lados (`comparacoes/*.mdx`). O texto traz o que só quem conhece sabe; os números
+ * Comparação entre dois lados ou mais (`comparacoes/*.mdx`). O texto traz o que só quem conhece sabe; os números
  * de hospedagem saem dos critérios de cada lado. Lado sem `criterios` fica fora do guia (outra cidade):
- * aparece só com texto.
+ * aparece só com texto. Com três lados ou mais, a comparação é só de texto e `assunto` dá nome ao conjunto.
  */
 export const comparisonFrontmatter = z
   .object({
@@ -445,18 +486,29 @@ export const comparisonFrontmatter = z
     resposta: z.string().min(80).max(600),
     lados: z
       .array(z.object({ nome: z.string().min(3).max(40), escolha_se: z.array(z.string().min(10)).min(2).max(5), criterios: z.unknown().optional() }).strict())
-      .length(2, "uma comparação tem exatamente 2 lados"),
+      .min(2)
+      .max(6),
+    /** Nome do conjunto comparado ("Piscinas naturais de Milagres"). Obrigatório com três lados ou mais. */
+    assunto: z.string().min(5).max(60).optional(),
     /** Linhas escritas da tabela, um valor por lado, na ordem de `lados`. */
-    linhas: z.array(z.object({ criterio: z.string().min(3).max(40), valores: z.array(z.string().min(3)).length(2) }).strict()).min(3),
+    linhas: z.array(z.object({ criterio: z.string().min(3).max(40), valores: z.array(z.string().min(3)) }).strict()).min(3),
     foto: cityPhoto.optional(),
     perguntas: questions.default([]),
     fontes: sources.min(1),
     min_results: z.number().int().positive().default(3),
   })
-  .strict();
+  .strict()
+  .superRefine((c, ctx) => {
+    c.linhas.forEach((l, i) => {
+      if (l.valores.length !== c.lados.length) ctx.addIssue({ code: "custom", path: ["linhas", i, "valores"], message: `precisa de ${c.lados.length} valores, um por lado` });
+    });
+    if (c.lados.length === 2) return;
+    if (!c.assunto) ctx.addIssue({ code: "custom", path: ["assunto"], message: "obrigatório com três lados ou mais" });
+    if (c.lados.some((l) => l.criterios !== undefined)) ctx.addIssue({ code: "custom", path: ["lados"], message: "`criterios` só em comparação de dois lados" });
+  });
 
 /** Tipos de passeio, na ordem em que aparecem em /o-que-fazer. */
-export const TOUR_KINDS = ["caminhada", "igreja", "museu", "monumento", "trem", "praia", "natureza", "bate_volta", "trilha"] as const;
+export const TOUR_KINDS = ["caminhada", "igreja", "museu", "monumento", "trem", "praia", "natureza", "bate_volta", "motorizado", "trilha"] as const;
 export type TourKind = (typeof TOUR_KINDS)[number];
 
 /** Passeio (`passeios/*.mdx`). Trilha é um passeio com dados de segurança obrigatórios. */
@@ -501,6 +553,8 @@ export const tourFrontmatter = z
       .strict()
       .optional(),
     foto: cityPhoto.optional(),
+    dados: facts.default([]),
+    mesmo_que: sameAs.default([]),
     perguntas: questions.default([]),
     fontes: sources.min(2, "um passeio precisa de ao menos 2 fontes"),
   })
@@ -665,6 +719,8 @@ export const seasonFrontmatter = z
             meses: z.array(month).min(1).max(3),
             /** Como aparece na página: "22 a 30 de janeiro de 2027". */
             quando: z.string().min(4).max(80),
+            /** Primeiro dia. Só em evento com data certa: com `ate`, vira `Event` no schema.org. */
+            de: isoDate.optional(),
             /** Último dia desta edição: passada a data, o `validate` pede a próxima. */
             ate: isoDate.optional(),
             efeito: z.string().min(10).max(220),

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
 import { getCatalogReader } from "@qe/catalog";
 import {
@@ -22,7 +21,13 @@ import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { ChannelButtons } from "@/components/property";
 import { type Bundle, getProperty, getStaysBundle, guidesWithStays } from "@/lib/data";
 import { formatDate, KIND_LABEL, plural } from "@/lib/format";
+import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
+
+/** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
+export const ensureStatic = "navigation";
+/** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
+export const instant = false;
 
 export async function generateStaticParams() {
   const reader = getCatalogReader();
@@ -37,21 +42,8 @@ export async function generateMetadata(props: PageProps<"/[site]/hospedagem/[slu
   const { slug } = await props.params;
   const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getStaysBundle(site.destination)]);
   if (!p) return {};
-  return {
-    title: p.name,
-    description: (p.summary ?? fallbackDescription(p, bundle)).slice(0, 160),
-    alternates: { canonical: `/hospedagem/${slug}` },
-    // Sem link válido agora: a ficha fica no ar, mas fora do índice até o link voltar (ADR-0020).
-    ...(isBookable(p) ? {} : { robots: { index: false, follow: true } }),
-  };
-}
-
-export default function PropertyPage(props: PageProps<"/[site]/hospedagem/[slug]">) {
-  return (
-    <Suspense fallback={<p className="text-muted">Carregando hospedagem…</p>}>
-      <PropertyDetail params={props.params} />
-    </Suspense>
-  );
+  // Sem link válido agora: a ficha fica no ar, mas fora do índice até o link voltar (ADR-0020).
+  return pageMetadata(site, { title: p.name, description: (p.summary ?? fallbackDescription(p, bundle)).slice(0, 160), path: `/hospedagem/${slug}`, indexable: isBookable(p) });
 }
 
 function valueLabel(def: AttributeDefinition | undefined, v: AttributeValue): string {
@@ -62,9 +54,9 @@ function valueLabel(def: AttributeDefinition | undefined, v: AttributeValue): st
   return "Sim";
 }
 
-async function PropertyDetail({ params }: { params: Promise<{ slug: string }> }) {
+export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/[slug]">) {
   const site = requireGuide(await siteParam());
-  const { slug } = await params;
+  const { slug } = await props.params;
   const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getStaysBundle(site.destination)]);
   if (!p) notFound();
   const defs = new Map(bundle.attributes.map((a) => [a.key, a]));

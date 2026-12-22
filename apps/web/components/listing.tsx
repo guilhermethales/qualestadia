@@ -6,7 +6,7 @@ import {
   type Place,
   type Property,
 } from "@qe/domain";
-import { getAnchorsIndex, getComparisonsIndex, getLanding, getOpenSections, getRegionsIndex, latest, type Bundle } from "@/lib/data";
+import { getAnchorsIndex, getArticles, getComparisonsIndex, getLanding, getOpenSections, getRegionsIndex, latest, type Bundle } from "@/lib/data";
 import { formatDate, plural } from "@/lib/format";
 import { amenityBars, kindBars, mapPoints, regionOverview, walkBands, type Bar } from "@/lib/guide-overview";
 import { cardData, compareTable, listingQuestions, metrics, profileScores, type CompareTable, type Metric, type ProfileScore } from "@/lib/listing";
@@ -296,18 +296,20 @@ function trimEmptyTail(bars: Bar[]): Bar[] {
 /** Links para as outras listas do guia: só as que passam do mínimo de resultados. */
 export async function RelatedPages({ bundle, dest, path }: { bundle: Bundle; dest: string; path: string }) {
   const { config } = bundle;
-  const [anchors, regions, landings, comparisons, open] = await Promise.all([
+  const [anchors, regions, landings, comparisons, open, articles] = await Promise.all([
     getAnchorsIndex(dest),
     getRegionsIndex(dest),
     Promise.all(config.landings.map((l) => getLanding(dest, l.slug))),
     getComparisonsIndex(dest),
     getOpenSections(dest),
+    getArticles(dest),
   ]);
   const links = [
     ...bundle.places.filter((p) => anchors.some((a) => a.slug === p.slug && a.indexable)).map((p) => ({ href: `/perto-de/${p.slug}`, label: `Hospedagens perto ${deLugar(p)}` })),
     ...landings.flatMap((l) => (l?.indexable ? [{ href: `/hospedagens/${l.landing.slug}`, label: l.landing.title }] : [])),
     ...bundle.regions.filter((r) => regions.some((x) => x.slug === r.slug && x.indexable)).map((r) => ({ href: `/regioes/${r.slug}`, label: `Região ${r.name}` })),
-    ...comparisons.filter((c) => c.indexable).map((c) => ({ href: `/comparacoes/${c.slug}`, label: c.sides.map((s) => s.name).join(" ou ") })),
+    ...comparisons.filter((c) => c.indexable).map((c) => ({ href: `/comparacoes/${c.slug}`, label: c.label })),
+    ...articles.map((a) => ({ href: `/guia/${a.slug}`, label: a.title })),
     ...(open.season ? [{ href: "/quando-ir", label: `Quando ir a ${config.name}` }] : []),
     ...(open.tours ? [{ href: "/o-que-fazer", label: `O que fazer em ${config.name}` }] : []),
     ...(open.arrival ? [{ href: "/como-chegar", label: `Como chegar a ${config.name}` }] : []),

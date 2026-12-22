@@ -19,6 +19,11 @@ pnpm dev
 - Guia de São Miguel dos Milagres: http://milagres.localhost:3000
 - Guia de Paraty: http://paraty.localhost:3000
 - Guia de Gramado e Canela: http://gramado.localhost:3000
+- Guia de Ouro Preto: http://ouropreto.localhost:3000
+- Guia de Morro de São Paulo: http://morro.localhost:3000
+- Guia de Angra dos Reis: http://angra.localhost:3000
+- Guia da Ilha Grande: http://ilhagrande.localhost:3000
+- Guia de Ilhabela: http://ilhabela.localhost:3000
 - Sem DNS para `*.localhost`? Use `http://localhost:3000/?__site=tiradentes`.
 
 Uma faixa no topo avisa que os dados são fictícios. A produção recusa `CATALOG_SOURCE=json`.

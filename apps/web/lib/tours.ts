@@ -11,6 +11,7 @@ export const TOUR_KIND_LABEL: Record<TourKind, string> = {
   praia: "Praia",
   natureza: "Natureza",
   bate_volta: "Bate-volta",
+  motorizado: "Bugre ou 4x4",
   trilha: "Trilha",
 };
 

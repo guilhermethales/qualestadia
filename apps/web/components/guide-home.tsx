@@ -233,13 +233,26 @@ export function BarTable({ title, note, unit, bars }: { title: string; note: str
   );
 }
 
-export function QuestionList({ items }: { items: { question: string; answer: string }[] }) {
+export interface Question {
+  question: string;
+  answer: string;
+  source?: { titulo: string; url: string };
+}
+
+/** Do frontmatter para a página. */
+export const toQuestions = (items: { pergunta: string; resposta: string; fonte?: { titulo: string; url: string } }[]): Question[] =>
+  items.map((q) => ({ question: q.pergunta, answer: q.resposta, ...(q.fonte ? { source: q.fonte } : {}) }));
+
+export function QuestionList({ items }: { items: Question[] }) {
   return (
     <dl className="grid gap-x-10 gap-y-6 md:grid-cols-2">
       {items.map((q) => (
         <div key={q.question} className="space-y-1">
           <dt className="font-semibold">{q.question}</dt>
-          <dd className="text-muted">{q.answer}</dd>
+          <dd className="text-muted">
+            {q.answer}
+            {q.source && <span className="mt-1 block text-xs">Fonte: <a href={q.source.url} className="underline">{q.source.titulo}</a></span>}
+          </dd>
         </div>
       ))}
     </dl>

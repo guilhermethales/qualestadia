@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { GuideSite } from "@qe/sites";
 import { formatDate } from "@/lib/format";
+import { publisherEntity, websiteEntity } from "@/lib/entities";
 import { absoluteUrl } from "@/lib/site";
 import { PhotoCredit, type CityPhoto } from "./guide-home";
 
@@ -65,9 +66,30 @@ export function FactTable({ caption, columns, rows, minWidth }: { caption: strin
   );
 }
 
+/** Um fato por linha, com a fonte ao lado: o formato mais fácil de conferir e de citar. */
+export function FactSheet({ caption, items }: { caption: string; items: { rotulo: string; valor: string; fonte: { titulo: string; url: string } }[] }) {
+  return (
+    <FactTable
+      caption={caption}
+      minWidth="560px"
+      columns={["Dado", "Valor", "Fonte"]}
+      rows={items.map((f) => ({ key: f.rotulo, head: f.rotulo, cells: [f.valor, <a key="f" href={f.fonte.url} className="underline">{f.fonte.titulo}</a>] }))}
+    />
+  );
+}
+
+export function faqGraph(questions: { question: string; answer: string }[]) {
+  return questions.length > 0
+    ? [{ "@type": "FAQPage", mainEntity: questions.map((q) => ({ "@type": "Question", name: q.question, acceptedAnswer: { "@type": "Answer", text: q.answer } })) }]
+    : [];
+}
+
 /** Artigo + perguntas para os robôs. */
 export function articleGraph(site: GuideSite, path: string, a: { title: string; description: string; updated: string; photo?: CityPhoto; sources: { url: string }[]; questions: { question: string; answer: string }[]; about: unknown }) {
+  const publisher = publisherEntity(site);
   return [
+    publisher,
+    websiteEntity(site),
     {
       "@type": "Article",
       headline: a.title,
@@ -79,11 +101,10 @@ export function articleGraph(site: GuideSite, path: string, a: { title: string; 
       ...(a.photo ? { image: { "@type": "ImageObject", contentUrl: absoluteUrl(site, a.photo.arquivo), creditText: a.photo.credito, license: a.photo.licenca_url, acquireLicensePage: a.photo.fonte } } : {}),
       about: a.about,
       citation: a.sources.map((s) => s.url),
-      author: { "@type": "Organization", name: "Qual Estadia" },
-      publisher: { "@type": "Organization", name: "Qual Estadia" },
+      isPartOf: { "@id": websiteEntity(site)["@id"] },
+      author: { "@id": publisher["@id"] },
+      publisher: { "@id": publisher["@id"] },
     },
-    ...(a.questions.length > 0
-      ? [{ "@type": "FAQPage", mainEntity: a.questions.map((q) => ({ "@type": "Question", name: q.question, acceptedAnswer: { "@type": "Answer", text: q.answer } })) }]
-      : []),
+    ...faqGraph(a.questions),
   ];
 }

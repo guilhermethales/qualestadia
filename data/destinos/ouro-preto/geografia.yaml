@@ -1,0 +1,82 @@
+# Regiões e lugares de Ouro Preto. Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions ouro-preto` e suba o regioes.geojson junto.
+# Mariana fica fora do município: os passeios de lá estão no texto do guia, sem ponto no mapa.
+contorno_raio_m: 1100
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: centro-historico
+    nome: Centro Histórico
+    tipo: centro_historico
+    descricao: Praça Tiradentes, Rua São José, Antônio Dias, Pilar e Rosário.
+    bairros_osm: [Pilar, Antônio Dias, Lajes]
+  - slug: barra
+    nome: Barra e Vila Aparecida
+    tipo: bairro
+    bairros_osm: [Barra, Vila Aparecida]
+  - slug: alto-da-cruz
+    nome: Alto da Cruz e Padre Faria
+    tipo: bairro
+    bairros_osm: [Alto da Cruz, Padre Faria, Santa Cruz, Piedade, Taquaral, Morro da Queimada, Morro Santana]
+  - slug: cabecas
+    nome: Cabeças e São Francisco
+    tipo: bairro
+    bairros_osm: [Cabeças, São Francisco]
+  - slug: morro-sao-sebastiao
+    nome: Morro São Sebastião
+    tipo: bairro
+    bairros_osm: [Morro São Sebastião]
+  - slug: bauxita
+    nome: Bauxita e Saramenha
+    tipo: bairro
+    bairros_osm: [Bauxita, Saramenha, Vila dos Engenheiros, Vila Operária]
+  - slug: lavras-novas
+    nome: Lavras Novas
+    tipo: bairro
+    bairros_osm: [Lavras Novas]
+  - slug: sao-bartolomeu
+    nome: São Bartolomeu
+    tipo: bairro
+    bairros_osm: [São Bartolomeu]
+  - slug: cachoeira-do-campo
+    nome: Cachoeira do Campo
+    tipo: bairro
+    bairros_osm: [Cachoeira do Campo]
+  - slug: arredores
+    nome: Outros distritos e zona rural
+    tipo: arredores
+    descricao: Parque do Itacolomi, Parque das Andorinhas e os outros distritos do município.
+    resto: true
+
+# Praias: o ponto é o do OSM (meio da areia ou nome da praia), não o acesso.
+lugares:
+  - { slug: praca-tiradentes, nome: Praça Tiradentes, tipo: praca, lat: -20.38541, lng: -43.50363, precisao: exact, osm: way/192370199, ancora: true, artigo: a }
+  - { slug: museu-da-inconfidencia, nome: Museu da Inconfidência, tipo: outro, lat: -20.38616, lng: -43.50371, precisao: exact, osm: relation/7025589, artigo: o }
+  - { slug: igreja-sao-francisco-de-assis, nome: Igreja de São Francisco de Assis, tipo: igreja, lat: -20.38690, lng: -43.50274, precisao: exact, osm: way/182626848, artigo: a }
+  - { slug: feira-de-pedra-sabao, nome: Feira de Pedra-Sabão, tipo: outro, lat: -20.38603, lng: -43.50263, precisao: exact, osm: way/193939980, artigo: a }
+  - { slug: igreja-do-carmo, nome: Igreja do Carmo, tipo: igreja, lat: -20.38613, lng: -43.50424, precisao: exact, osm: way/182626926, artigo: a }
+  - { slug: museu-do-oratorio, nome: Museu do Oratório, tipo: outro, lat: -20.38640, lng: -43.50435, precisao: exact, osm: way/193939974, artigo: o }
+  - { slug: matriz-da-conceicao, nome: Matriz de Nossa Senhora da Conceição, tipo: igreja, lat: -20.38631, lng: -43.50104, precisao: exact, osm: way/182626846, artigo: a }
+  - { slug: igreja-merces-e-perdoes, nome: Igreja das Mercês e Perdões, tipo: igreja, lat: -20.38777, lng: -43.50204, precisao: exact, osm: way/192370204, artigo: a }
+  - { slug: basilica-do-pilar, nome: Basílica do Pilar, tipo: igreja, lat: -20.38680, lng: -43.50751, precisao: exact, osm: way/193045630, artigo: a }
+  - { slug: igreja-do-rosario, nome: Igreja do Rosário, tipo: igreja, lat: -20.38356, lng: -43.51016, precisao: exact, osm: way/194416472, artigo: a }
+  - { slug: igreja-de-santa-efigenia, nome: Igreja de Santa Efigênia, tipo: igreja, lat: -20.38815, lng: -43.49546, precisao: exact, osm: way/194635101, artigo: a }
+  - { slug: capela-do-padre-faria, nome: Capela do Padre Faria, tipo: igreja, lat: -20.38811, lng: -43.49146, precisao: exact, osm: way/195106335, artigo: a }
+  - { slug: casa-dos-contos, nome: Museu Casa dos Contos, tipo: outro, lat: -20.38433, lng: -43.50602, precisao: exact, osm: way/264975251, artigo: o }
+  - { slug: horto-dos-contos, nome: Horto dos Contos, tipo: outro, lat: -20.38249, lng: -43.50600, precisao: exact, osm: way/194474035, artigo: o }
+  - { slug: museu-casa-guignard, nome: Museu Casa Guignard, tipo: outro, lat: -20.38527, lng: -43.50473, precisao: exact, osm: node/4537761557, artigo: o }
+  - { slug: museu-boulieu, nome: Museu Boulieu, tipo: outro, lat: -20.38123, lng: -43.50518, precisao: exact, osm: way/1099722443, artigo: o }
+  - { slug: mina-chico-rei, nome: Mina do Chico Rei, tipo: outro, lat: -20.38627, lng: -43.49925, precisao: exact, osm: node/2687180785, artigo: a }
+  - { slug: mina-do-jeje, nome: Mina do Jeje, tipo: outro, lat: -20.38598, lng: -43.49527, precisao: exact, osm: node/6319445381, artigo: a }
+  - { slug: mina-du-veloso, nome: Mina Du Veloso, tipo: outro, lat: -20.37618, lng: -43.51594, precisao: exact, osm: node/4181931989, artigo: a }
+  - { slug: mina-do-palacio-velho, nome: Mina do Palácio Velho, tipo: outro, lat: -20.38588, lng: -43.49892, precisao: exact, osm: node/4576235390, artigo: a }
+  - { slug: mirante-sao-sebastiao, nome: Mirante do Morro São Sebastião, tipo: mirante, lat: -20.38122, lng: -43.50258, precisao: exact, osm: node/2049885651, artigo: o }
+  - { slug: mirante-das-lajes, nome: Mirante das Lajes, tipo: mirante, lat: -20.38381, lng: -43.49950, precisao: exact, osm: node/4423672391, artigo: o }
+  - { slug: mirante-morro-da-forca, nome: Mirante do Morro da Forca, tipo: mirante, lat: -20.38943, lng: -43.50547, precisao: exact, osm: node/11503171520, artigo: o }
+  - { slug: parque-das-andorinhas, nome: Parque das Andorinhas, tipo: outro, lat: -20.36043, lng: -43.48776, precisao: exact, osm: node/3226622333, artigo: o }
+  - { slug: rodoviaria-de-ouro-preto, nome: Rodoviária de Ouro Preto, tipo: outro, lat: -20.38076, lng: -43.50764, precisao: exact, osm: node/4498879789, artigo: a }
+  - { slug: igreja-de-lavras-novas, nome: Igreja de Nossa Senhora dos Prazeres, tipo: igreja, lat: -20.47731, lng: -43.51601, precisao: exact, osm: relation/5551009, artigo: a }
+  - { slug: cachoeira-dos-namorados, nome: Cachoeira dos Namorados, tipo: outro, lat: -20.47283, lng: -43.48229, precisao: exact, osm: node/4351630360, artigo: a }
+  - { slug: cachoeira-tres-pingos, nome: Cachoeira Três Pingos, tipo: outro, lat: -20.47629, lng: -43.49581, precisao: exact, osm: node/1474721177, artigo: a }
+  - { slug: mirante-do-custodio, nome: Mirante do Custódio, tipo: mirante, lat: -20.45841, lng: -43.50328, precisao: exact, osm: node/13378686774, artigo: o }
+  - { slug: matriz-de-sao-bartolomeu, nome: Matriz de São Bartolomeu, tipo: igreja, lat: -20.31482, lng: -43.57823, precisao: exact, osm: way/384838436, artigo: a }

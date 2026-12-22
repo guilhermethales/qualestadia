@@ -39,6 +39,8 @@ import {
 } from "@qe/domain";
 
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
+import { comparisonLabel } from "./comparison";
+import { walkSurvey } from "./survey";
 import { nearby } from "./listing";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
@@ -261,6 +263,7 @@ export async function getComparisonsIndex(dest: string) {
       description: c.frontmatter.description,
       answer: c.frontmatter.resposta,
       photo: c.frontmatter.foto,
+      label: comparisonLabel(sides.map((s) => s.name), c.frontmatter.assunto),
       places: sides.flatMap((s) => (s.criteria ? criteriaReferences(s.criteria).places : [])),
       sides: sides.map((s) => ({ name: s.name, count: s.properties?.length })),
       indexable: enoughOnEachSide(sides, c.frontmatter.min_results),
@@ -315,14 +318,37 @@ export async function getArticle(dest: string, slug: string) {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
-  return loadArticle(dest, slug);
+  const a = loadArticle(dest, slug);
+  const place = a?.frontmatter.levantamento?.lugar;
+  return place && !(await getWalkSurvey(dest, place)) ? null : a;
 }
 
 export async function getArticles(dest: string) {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
-  return listArticles(dest).map((a) => ({ slug: a.slug, ...a.frontmatter }));
+  const all = await Promise.all(
+    listArticles(dest).map(async ({ slug, frontmatter: f }) => {
+      const survey = f.levantamento && (await getWalkSurvey(dest, f.levantamento.lugar));
+      // Levantamento sem medidas suficientes: a página não existe, e nada aponta para ela.
+      return f.levantamento && !survey ? [] : [{ slug, ...f, lastmod: latest(f.updated, survey?.updated)! }];
+    }),
+  );
+  return all.flat();
+}
+
+/** Levantamento da caminhada até um lugar, com a data do dado mais novo; `null` se há poucas medidas. */
+export async function getWalkSurvey(dest: string, place: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b?.hasStays) return null;
+  const props = await getCatalogReader().listProperties(dest);
+  const anchors = b.config.anchors.flatMap((a) => b.places.find((p) => p.slug === a) ?? []);
+  const target = b.places.find((p) => p.slug === place);
+  const survey = target && walkSurvey(props, b.regions, anchors, place);
+  return survey ? { ...survey, place: target, updated: latest(...props.map((p) => p.updatedAt)) } : null;
 }
 
 export async function getGuideHome(dest: string) {

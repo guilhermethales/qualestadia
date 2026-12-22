@@ -7,6 +7,7 @@ import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { getAnchorsIndex, getStaysBundle, guidesWithStays, listNearby, listProperties } from "@/lib/data";
 import { NEAR_MIN } from "@/lib/listing";
+import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
 /** Páginas de ponto-âncora: "Hospedagens perto de X", só as a até 10 min a pé, da mais perto para a mais longe (ADR-0020). */
@@ -30,13 +31,13 @@ export async function generateMetadata(props: PageProps<"/[site]/perto-de/[lugar
   const [b, index] = await Promise.all([getStaysBundle(site.destination), getAnchorsIndex(site.destination)]);
   const place = b.places.find((p) => p.slug === lugar && p.isAnchor);
   if (!place) return {};
-  return {
+  return pageMetadata(site, {
     title: `Hospedagens perto ${deLugar(place)}, ${b.config.name}`,
     description: `Hospedagens a até ${NEAR_MIN} min a pé ${deLugar(place)}, em ${b.config.name}: tempo a pé medido na rua, mapa, estacionamento e para quem cada uma serve.`,
-    alternates: { canonical: `/perto-de/${lugar}` },
+    path: `/perto-de/${lugar}`,
     // Portão por lista (§4.7): menos de 3 a até 10 min a pé → fora do índice e do sitemap.
-    ...(index.find((x) => x.slug === lugar)?.indexable ? {} : { robots: { index: false, follow: true } }),
-  };
+    indexable: !!index.find((x) => x.slug === lugar)?.indexable,
+  });
 }
 
 export default async function NearPage(props: PageProps<"/[site]/perto-de/[lugar]">) {

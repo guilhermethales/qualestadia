@@ -10,6 +10,7 @@ import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
 import { getSelection, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
 import { formatDate } from "@/lib/format";
+import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
@@ -26,12 +27,7 @@ export async function generateMetadata(props: PageProps<"/[site]/selecoes/[slug]
   const { slug } = await props.params;
   const s = await getSelection(site.destination, slug);
   if (!s) return {};
-  return {
-    title: s.frontmatter.title,
-    description: s.frontmatter.description,
-    alternates: { canonical: `/selecoes/${slug}` },
-    robots: s.indexable ? undefined : { index: false, follow: true },
-  };
+  return pageMetadata(site, { title: s.frontmatter.title, description: s.frontmatter.description, path: `/selecoes/${slug}`, indexable: s.indexable });
 }
 
 export default async function SelectionPage(props: PageProps<"/[site]/selecoes/[slug]">) {

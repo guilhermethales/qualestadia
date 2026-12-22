@@ -67,6 +67,7 @@ import {
   toCurationRecord,
   demoCatalogPath,
   listArticles,
+  MIN_SURVEY,
   listComparisons,
   listTours,
   readComparison,
@@ -95,6 +96,7 @@ import {
 } from "@qe/content";
 import {
   applyCriteria,
+  effectiveMeasurement,
   criteriaReferences,
   knownTokens,
   tokenToCriterion,
@@ -353,6 +355,20 @@ function validateTours(slug: string, knownPlaces: Set<string>) {
   }
 }
 
+function validateArticles(slug: string, places: Set<string>, published: Property[]) {
+  const tours = new Set((attempt(`content/${slug}/passeios`, () => listTours(slug)) ?? []).map((t) => t.slug));
+  for (const a of attempt(`content/${slug}/guia`, () => listArticles(slug)) ?? []) {
+    const w = `content/${slug}/guia/${a.slug}.mdx`;
+    const { foto, roteiro = [], levantamento } = a.frontmatter;
+    checkPhoto(w, foto);
+    for (const t of roteiro.flatMap((d) => d.periodos.flatMap((p) => p.passeios))) if (!tours.has(t)) err(w, `roteiro: passeio desconhecido "${t}"`);
+    if (!levantamento) continue;
+    if (!places.has(levantamento.lugar)) err(w, `levantamento: lugar desconhecido "${levantamento.lugar}"`);
+    const n = published.filter((p) => effectiveMeasurement(p, { place: levantamento.lugar }, "walk")?.durationS !== undefined).length;
+    if (n < MIN_SURVEY) warn(w, `levantamento: ${n} caminhada(s) medida(s) < ${MIN_SURVEY}: a página não é publicada`);
+  }
+}
+
 function validateArrival(slug: string, config: DestinationConfig, knownPlaces: Set<string>) {
   const w = `content/${slug}/como-chegar.mdx`;
   const doc = attempt(w, () => loadArrival(slug));
@@ -378,6 +394,7 @@ function validateSeason(slug: string) {
   if (conferido_em > updated) err(w, "conferido_em é depois de updated");
   const today = new Date().toISOString().slice(0, 10);
   for (const e of eventos) if (e.ate && e.ate < today) warn(w, `evento "${e.nome}" já passou (${e.ate}): atualize com a próxima edição`);
+  for (const e of eventos) if (e.de && e.ate && e.de > e.ate) err(w, `evento "${e.nome}": começa (${e.de}) depois de terminar (${e.ate})`);
   const age = (Date.now() - Date.parse(conferido_em)) / 86_400_000;
   if (age > 180) warn(w, `calendário conferido há ${Math.floor(age)} dias: confira de novo nas fontes`);
 }
@@ -391,7 +408,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
 
   validateGuideHome(slug, { places, regions, attrs, rules }, published);
   attempt(`content/${slug}/destino.mdx`, () => loadPortalDestination(slug));
-  attempt(`content/${slug}/guia`, () => listArticles(slug));
+  validateArticles(slug, places, published);
   const selections = attempt(`content/${slug}/selecoes`, () => listSelections(slug)) ?? [];
   for (const s of selections) {
     const w = `content/${slug}/selecoes/${s.slug}.mdx`;

@@ -1017,12 +1017,13 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | Ponto-âncora | `<guia>/perto-de/largo-das-forras` | sim, se ≥ 3 a até 10 min a pé (a página só lista essas) |
 | Ficha | `<guia>/hospedagem/pousada-exemplo-das-forras` | sim, se `published` |
 | Seleção editorial | `<guia>/selecoes/hidro-a-15-min-do-largo-das-forras` | sim, se ≥ `min_results` |
-| Comparação | `<guia>/comparacoes/largo-das-forras-ou-matriz` | sim, se cada lado com critérios tem ≥ `min_results` |
+| Comparação | `<guia>/comparacoes/largo-das-forras-ou-matriz` | sim, se cada lado com critérios tem ≥ `min_results`; de 3 a 6 lados, só texto, com `assunto` |
 | Passeio ou trilha | `<guia>/o-que-fazer/maria-fumaca` | sim |
 | Índices `/comparacoes` e `/o-que-fazer` | `<guia>/o-que-fazer` | sim, com 3 páginas ou mais na seção (abaixo disso, fora do menu e do sitemap) |
 | Quando ir | `<guia>/quando-ir` | sim, se a cidade tem `quando-ir.mdx` (sem o arquivo: 404, fora do menu e do sitemap) |
 | Como chegar | `<guia>/como-chegar` | sim, se a cidade tem `como-chegar.mdx` (sem o arquivo: 404, fora do menu e do sitemap) |
 | Artigo do guia | `<guia>/guia/onde-ficar-em-tiradentes` | sim |
+| Levantamento de caminhada (artigo com `levantamento`) | `<guia>/guia/pousadas-a-pe-do-largo-das-forras` | sim, com 20 medidas ou mais; senão, 404 |
 | Como medimos / Sobre / Outros destinos | `<guia>/como-medimos`, `/sobre`, `/outros-destinos` | sim |
 | Saída | `<guia>/ir/{link-id}` | não; `X-Robots-Tag: noindex`, `rel="nofollow sponsored"` no link |
 
@@ -1068,9 +1069,15 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
   - `ItemList` em seleções, facetas e pontos-âncora;
   - `Place` nos pontos;
   - `BreadcrumbList`;
-  - `Article` nos guias.
+  - `Article` nos guias, comparações, passeios, "Quando ir" e "Como chegar", com `citation` das fontes e `FAQPage` das perguntas visíveis;
+  - `TouristAttraction` nos passeios, com `sameAs` (`mesmo_que`) e `isAccessibleForFree`;
+  - `Event` em "Quando ir", só para evento com `de` e `ate`;
+  - `TouristDestination`, `Organization` e `WebSite` com o mesmo `@id` em todas as páginas (`apps/web/lib/entities.ts`).
   - **Sem** `AggregateRating`, porque não guardamos avaliações, e **sem** `Offer` até haver cotação real.
 - **Consistência de entidades**: o mesmo nome e endereço da hospedagem em todas as páginas e no `schema.org`. Slugs estáveis e datas de atualização visíveis.
+- **Trecho que se explica sozinho**: resposta direta no topo, título de seção com o nome do lugar, `id` em cada título do texto e fonte ao lado do dado (`dados` e `perguntas[].fonte`). Texto inteiro no HTML, sem depender de JavaScript.
+- **Título, resumo, canonical e cartão de compartilhamento**: sempre por `pageMetadata` (`apps/web/lib/metadata.ts`).
+- **Sem `llms.txt`**: o Google informa que não usa, e não há prova de ganho em outros buscadores com IA.
 - **Conteúdo próprio**: "Nossa opinião" na ficha e no artigo. Nada copiado de OTAs.
 
 **Listas que convertem** (catálogo, região, landing, seleção, "perto de"):

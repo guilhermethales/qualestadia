@@ -5,18 +5,20 @@ import { site as siteParam } from "next/root-params";
 import { listTours } from "@qe/content";
 import { deLugar, mainAnchor } from "@qe/domain";
 import { Track } from "@/components/analytics";
-import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
-import { QuestionList, Section } from "@/components/guide-home";
+import { Answer, articleGraph, FactSheet, LeadPhoto, SourceList } from "@/components/editorial";
+import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { PropertyGrid, RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { PropertyMap } from "@/components/property-map";
 import { selectionComponents } from "@/components/selection-mdx";
 import { TourCards, TourSheetList, TrailFacts } from "@/components/tour";
-import { getBundle, getTour, getToursIndex, listNearby, listProperties, publishedGuides } from "@/lib/data";
+import { getBundle, getGuideHome, getTour, getToursIndex, listNearby, listProperties, publishedGuides } from "@/lib/data";
 import { mapPoints } from "@/lib/guide-overview";
 import { NEAR_MIN } from "@/lib/listing";
-import { requireGuide } from "@/lib/site";
+import { cityEntity, freeAccess } from "@/lib/entities";
+import { pageMetadata } from "@/lib/metadata";
+import { absoluteUrl, requireGuide } from "@/lib/site";
 import { TOUR_KIND_LABEL } from "@/lib/tours";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
@@ -35,19 +37,14 @@ export async function generateMetadata(props: PageProps<"/[site]/o-que-fazer/[sl
   const { slug } = await props.params;
   const t = await getTour(site.destination, slug);
   if (!t) return {};
-  const { title, description, foto } = t.frontmatter;
-  return {
-    title,
-    description,
-    alternates: { canonical: `/o-que-fazer/${slug}` },
-    ...(foto ? { openGraph: { images: [{ url: foto.arquivo, alt: foto.alt }] } } : {}),
-  };
+  const { title, description, foto, updated } = t.frontmatter;
+  return pageMetadata(site, { title, description, path: `/o-que-fazer/${slug}`, photo: foto, updated });
 }
 
 export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[slug]">) {
   const site = requireGuide(await siteParam());
   const { slug } = await props.params;
-  const [t, bundle, tours, published] = await Promise.all([getTour(site.destination, slug), getBundle(site.destination), getToursIndex(site.destination), listProperties(site.destination)]);
+  const [t, bundle, tours, published, home] = await Promise.all([getTour(site.destination, slug), getBundle(site.destination), getToursIndex(site.destination), listProperties(site.destination), getGuideHome(site.destination)]);
   if (!t) notFound();
   const { config, places } = bundle;
   const fm = t.frontmatter;
@@ -59,7 +56,7 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
   const near = anchor ? await listNearby(site.destination, anchor.slug) : [];
   // A âncora só entra com hospedagem perto dela; sozinha, seria um ponto que não é o passeio.
   const mapPlaces = [...new Set([near.length > 0 ? anchor : undefined, spot, ...fm.pontos_no_mapa.map((s) => places.find((p) => p.slug === s))])].filter((p) => p !== undefined);
-  const questions = fm.perguntas.map((q) => ({ question: q.pergunta, answer: q.resposta }));
+  const questions = toQuestions(fm.perguntas);
   const others = tours.filter((x) => x.slug !== slug).slice(0, 3);
   const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });
 
@@ -74,8 +71,9 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
         {fm.foto && <LeadPhoto photo={fm.foto} />}
       </div>
 
-      <Section id="ficha" title="Para se planejar"><TourSheetList sheet={fm.ficha} /></Section>
-      {fm.trilha && <Section id="trilha" title="Dados da trilha"><TrailFacts trail={fm.trilha} /></Section>}
+      <Section id="ficha" title={`${fm.nome}: tempo, horário e entrada`}><TourSheetList sheet={fm.ficha} /></Section>
+      {fm.trilha && <Section id="trilha" title={`${fm.nome}: distância e dificuldade`}><TrailFacts trail={fm.trilha} /></Section>}
+      {fm.dados.length > 0 && <Section id="dados" title={`${fm.nome} em dados`}><FactSheet caption={`${fm.nome} em dados`} items={fm.dados} /></Section>}
       {t.body.trim() && <Mdx source={t.body} components={{ Hospedagem }} />}
       {questions.length > 0 && <Section id="perguntas" title={`Perguntas sobre ${fm.nome}`}><QuestionList items={questions} /></Section>}
 
@@ -91,7 +89,7 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
       )}
 
       {mapPlaces.length > 0 && (
-        <Section id="mapa" title="No mapa">
+        <Section id="mapa" title={`${fm.nome} no mapa`}>
           <PropertyMap points={mapPoints(near, anchor?.slug)} anchors={mapPlaces.map((p) => ({ name: p.name, kind: p.kind, lat: p.lat, lng: p.lng }))} label={`Mapa: ${fm.nome}`} />
         </Section>
       )}
@@ -105,7 +103,18 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
           "@context": "https://schema.org",
           "@graph": articleGraph(site, path, {
             title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions,
-            about: { "@type": "TouristAttraction", name: fm.nome, containedInPlace: { "@type": "Place", name: config.name }, ...(spot ? { geo: { "@type": "GeoCoordinates", latitude: spot.lat, longitude: spot.lng } } : {}) },
+            about: {
+              "@type": "TouristAttraction",
+              name: fm.nome,
+              description: fm.description,
+              url: absoluteUrl(site, path),
+              ...(fm.mesmo_que.length > 0 ? { sameAs: fm.mesmo_que } : {}),
+              ...(fm.foto ? { image: absoluteUrl(site, fm.foto.arquivo) } : {}),
+              ...(freeAccess(fm.ficha.entrada) === undefined ? {} : { isAccessibleForFree: freeAccess(fm.ficha.entrada) }),
+              // Bate-volta é em outra cidade: dizer que fica aqui seria erro.
+              ...(fm.tipo === "bate_volta" ? {} : { containedInPlace: cityEntity(site, config.name, home?.frontmatter.mesmo_que) }),
+              ...(spot ? { geo: { "@type": "GeoCoordinates", latitude: spot.lat, longitude: spot.lng } } : {}),
+            },
           }),
         }}
       />

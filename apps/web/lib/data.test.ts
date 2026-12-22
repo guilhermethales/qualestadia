@@ -24,7 +24,17 @@ beforeEach(() => {
 describe("destino sem versão publicada", () => {
   it("com conteúdo, abre sem hospedagens e sem marca de demonstração", async () => {
     expect(await findBundle(milagres)).toMatchObject({ hasStays: false, isDemo: false, config: { name: "São Miguel dos Milagres" } });
-    expect((await publishedGuides()).map((g) => g.destination)).toEqual(["tiradentes", milagres, "paraty", "gramado"]);
+    expect((await publishedGuides()).map((g) => g.destination)).toEqual([
+      "tiradentes",
+      milagres,
+      "paraty",
+      "gramado",
+      "ouro-preto",
+      "morro-de-sao-paulo",
+      "angra-dos-reis",
+      "ilha-grande",
+      "ilhabela",
+    ]);
     expect((await guidesWithStays()).map((g) => g.destination)).toEqual(["tiradentes"]);
     await expect(getStaysBundle(milagres)).rejects.toThrow("404");
     expect(await getOpenSections(milagres)).toMatchObject({ stays: false, tours: true, arrival: true, season: true });

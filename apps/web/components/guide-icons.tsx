@@ -50,6 +50,7 @@ const TOUR_ICONS: Record<TourKind, LucideIcon> = {
   praia: Umbrella,
   natureza: Trees,
   bate_volta: Route,
+  motorizado: Car,
   trilha: Mountain,
 };
 

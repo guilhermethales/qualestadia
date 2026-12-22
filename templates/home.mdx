@@ -38,10 +38,22 @@ regioes:
     para_quem: primeira viagem e quem quer fazer tudo a pé.
     texto: O que há na região e o que se perde ao ficar nela.
 
+# Opcional: tabela "em dados", até 12 linhas. Um fato por linha, cada um com a sua fonte. É o formato que as IAs mais citam.
+dados:
+  - { rotulo: Moradores, valor: "12.345 no Censo de 2022", fonte: { titulo: IBGE, url: "https://www.ibge.gov.br/cidades-e-estados" } }
+# Opcional: páginas que falam da mesma cidade. Confira se é a cidade certa: vira `sameAs` para os robôs.
+mesmo_que: ["https://www.wikidata.org/wiki/Q42"]
+
 # Perguntas que os dados não respondem (as de quantidade e distância a página já gera).
 perguntas:
   - pergunta: Dá para ficar sem carro?
     resposta: Resposta direta na primeira frase, com o motivo depois.
+    # fonte: { titulo: Nome da fonte, url: "https://example.com" }   # opcional: quando a resposta tem um número ou uma regra
+
+# Opcional: perguntas da página /o-que-fazer. "Principais passeios", "de graça", "quando chove" e "trilhas" já saem das fichas.
+perguntas_passeios:
+  - pergunta: O que fazer em <destino> à noite?
+    resposta: Resposta direta na primeira frase, com o lugar e a condição.
 
 # Fontes dos fatos sobre a cidade citados no texto.
 fontes:

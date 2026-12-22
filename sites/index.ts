@@ -148,7 +148,98 @@ export const gramado: GuideSite = {
   theme: { ...baseTheme, accent: "#2f5a45", accentSoft: "#e1ece5", brand: "#9c3f2e" },
 };
 
-export const sites: Site[] = [portal, tiradentes, saoMiguelDosMilagres, paraty, gramado];
+export const ouroPreto: GuideSite = {
+  kind: "guide",
+  slug: "ouro-preto",
+  destination: "ouro-preto",
+  name: "Pousadas de Ouro Preto",
+  tagline: "Onde ficar em Ouro Preto, ladeira por ladeira.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["ouropreto.staging.qualestadia.com.br"],
+    dev: ["ouropreto.localhost"],
+  },
+  nav: guideNav,
+  theme: { ...baseTheme, accent: "#7a4a1e", accentSoft: "#f3e8da", brand: "#2f5d50" },
+};
+
+export const morroDeSaoPaulo: GuideSite = {
+  kind: "guide",
+  slug: "morro-de-sao-paulo",
+  destination: "morro-de-sao-paulo",
+  name: "Pousadas de Morro de São Paulo",
+  tagline: "Onde ficar em Morro de São Paulo, da vila à Quarta Praia, Gamboa e Boipeba.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["morro.staging.qualestadia.com.br"],
+    dev: ["morro.localhost"],
+  },
+  nav: guideNav,
+  theme: { ...baseTheme, accent: "#0f6e78", accentSoft: "#dcf0f1", brand: "#b4532a" },
+};
+
+export const angraDosReis: GuideSite = {
+  kind: "guide",
+  slug: "angra-dos-reis",
+  destination: "angra-dos-reis",
+  name: "Pousadas de Angra dos Reis",
+  tagline: "Onde ficar em Angra dos Reis, do Centro ao Frade e a Mambucaba.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["angra.staging.qualestadia.com.br"],
+    dev: ["angra.localhost"],
+  },
+  nav: guideNav,
+  theme: { ...baseTheme, accent: "#1f5a8a", accentSoft: "#dfeaf4", brand: "#2f6b4f" },
+};
+
+export const ilhaGrande: GuideSite = {
+  kind: "guide",
+  slug: "ilha-grande",
+  destination: "ilha-grande",
+  name: "Pousadas da Ilha Grande",
+  tagline: "Onde ficar na Ilha Grande, do Abraão às praias sem estrada.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["ilhagrande.staging.qualestadia.com.br"],
+    dev: ["ilhagrande.localhost"],
+  },
+  nav: guideNav,
+  theme: { ...baseTheme, accent: "#2b6a3f", accentSoft: "#e1f0e4", brand: "#1d5f7a" },
+};
+
+export const ilhabela: GuideSite = {
+  kind: "guide",
+  slug: "ilhabela",
+  destination: "ilhabela",
+  name: "Pousadas de Ilhabela",
+  tagline: "Onde ficar em Ilhabela, da Vila às praias do sul.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["ilhabela.staging.qualestadia.com.br"],
+    dev: ["ilhabela.localhost"],
+  },
+  nav: guideNav,
+  theme: { ...baseTheme, accent: "#25647a", accentSoft: "#def0f2", brand: "#a5492f" },
+};
+
+export const sites: Site[] = [
+  portal,
+  tiradentes,
+  saoMiguelDosMilagres,
+  paraty,
+  gramado,
+  ouroPreto,
+  morroDeSaoPaulo,
+  angraDosReis,
+  ilhaGrande,
+  ilhabela,
+];
 export const guides: GuideSite[] = sites.filter((s): s is GuideSite => s.kind === "guide");
 
 export function getSite(slug: string): Site | undefined {

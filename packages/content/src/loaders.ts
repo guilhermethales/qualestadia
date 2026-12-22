@@ -325,6 +325,9 @@ export function loadPortalDestination(site: string) {
 /** Com menos páginas que isto, a seção do guia fica fora do menu e a página de índice sai como noindex. */
 export const MIN_SECTION_PAGES = 3;
 
+/** Levantamento com menos caminhadas medidas do que isto não vira página: a amostra seria pequena demais para citar. */
+export const MIN_SURVEY = 20;
+
 /**
  * A cidade tem conteúdo para abrir o guia antes das hospedagens: `home.mdx`, `destino.mdx` e os
  * passeios (no mínimo da seção) ou o "Como chegar". Vale para o site e para o `pnpm validate`.

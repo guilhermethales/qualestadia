@@ -1,17 +1,29 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { listArticles } from "@qe/content";
+import { Answer, articleGraph, FactSheet, LeadPhoto, SourceList } from "@/components/editorial";
+import { QuestionList, Section, toQuestions } from "@/components/guide-home";
+import { Itinerary } from "@/components/itinerary";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
-import { getArticle, getBundle, listProperties, publishedGuides } from "@/lib/data";
+import { WalkSurveyReport } from "@/components/survey";
+import { getArticle, getArticles, getBundle, getGuideHome, getToursIndex, getWalkSurvey, latest, listProperties, publishedGuides } from "@/lib/data";
+import { cityEntity } from "@/lib/entities";
 import { formatDate } from "@/lib/format";
-import { absoluteUrl, requireGuide } from "@/lib/site";
+import { pageMetadata } from "@/lib/metadata";
+import { requireGuide } from "@/lib/site";
+import { surveyAnswer, surveyQuestions } from "@/lib/survey";
+
+/** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
+export const ensureStatic = "navigation";
+/** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
+export const instant = false;
 
 export async function generateStaticParams() {
-  return (await publishedGuides()).flatMap((g) => listArticles(g.destination).map((a) => ({ site: g.slug, slug: a.slug })));
+  const params = await Promise.all((await publishedGuides()).map(async (g) => (await getArticles(g.destination)).map((a) => ({ site: g.slug, slug: a.slug }))));
+  return params.flat();
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/guia/[slug]">): Promise<Metadata> {
@@ -19,44 +31,51 @@ export async function generateMetadata(props: PageProps<"/[site]/guia/[slug]">):
   const { slug } = await props.params;
   const a = await getArticle(site.destination, slug);
   if (!a) return {};
-  return { title: a.frontmatter.title, description: a.frontmatter.description, alternates: { canonical: `/guia/${slug}` } };
+  const { title, description, foto, updated } = a.frontmatter;
+  return pageMetadata(site, { title, description, path: `/guia/${slug}`, photo: foto, updated });
 }
 
-export default function ArticlePage(props: PageProps<"/[site]/guia/[slug]">) {
-  return (
-    <Suspense fallback={<p className="text-muted">Carregando…</p>}>
-      <Article params={props.params} />
-    </Suspense>
-  );
-}
-
-async function Article({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ArticlePage(props: PageProps<"/[site]/guia/[slug]">) {
   const site = requireGuide(await siteParam());
-  const { slug } = await params;
-  const [a, bundle, published] = await Promise.all([getArticle(site.destination, slug), getBundle(site.destination), listProperties(site.destination)]);
+  const { slug } = await props.params;
+  const [a, bundle, published, home] = await Promise.all([getArticle(site.destination, slug), getBundle(site.destination), listProperties(site.destination), getGuideHome(site.destination)]);
   if (!a) notFound();
+  const fm = a.frontmatter;
+  const path = `/guia/${slug}`;
+  const [survey, tours] = await Promise.all([
+    fm.levantamento ? getWalkSurvey(site.destination, fm.levantamento.lugar) : null,
+    fm.roteiro ? getToursIndex(site.destination) : [],
+  ]);
+  const city = bundle.config.name;
+  const answer = survey ? surveyAnswer(survey, city, survey.place) : fm.resposta;
+  const updated = latest(fm.updated, survey?.updated)!;
+  const questions = [...(survey ? surveyQuestions(survey, city, survey.place) : []), ...toQuestions(fm.perguntas)];
   const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });
   return (
-    <article className="space-y-6">
-      <PageHeader title={a.frontmatter.title} intro={a.frontmatter.description}>
-        <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { label: a.frontmatter.title }]} />
-      </PageHeader>
+    <div className="space-y-12">
+      <div className="space-y-6">
+        <PageHeader title={fm.title} intro={answer ? undefined : fm.description}>
+          <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { label: fm.title }]} />
+        </PageHeader>
+        {answer ? <Answer text={answer} updated={updated} /> : <p className="text-sm text-muted">Texto revisado em <time dateTime={fm.updated}>{formatDate(fm.updated)}</time>.</p>}
+        {fm.foto && <LeadPhoto photo={fm.foto} />}
+      </div>
+      {fm.roteiro && <Itinerary days={fm.roteiro} tours={tours} city={city} />}
+      {survey && <WalkSurveyReport survey={survey} place={survey.place} city={city} />}
+      {fm.dados.length > 0 && <Section id="em-dados" title="Em dados"><FactSheet caption={fm.title} items={fm.dados} /></Section>}
       <Mdx source={a.body} components={{ Hospedagem }} />
-      <p className="text-xs text-muted">Atualizado em {formatDate(a.frontmatter.updated)}.</p>
+      {questions.length > 0 && <Section id="perguntas" title={`Perguntas sobre ${bundle.config.name}`}><QuestionList items={questions} /></Section>}
+      {fm.fontes.length > 0 && <SourceList items={fm.fontes} checked={fm.updated} />}
+      <RelatedPages bundle={bundle} dest={site.destination} path={path} />
       <JsonLd
         data={{
           "@context": "https://schema.org",
-          "@type": "Article",
-          headline: a.frontmatter.title,
-          description: a.frontmatter.description,
-          inLanguage: "pt-BR",
-          dateModified: a.frontmatter.updated,
-          url: absoluteUrl(site, `/guia/${slug}`),
-          mainEntityOfPage: absoluteUrl(site, `/guia/${slug}`),
-          about: { "@type": "Place", name: bundle.config.name },
-          publisher: { "@type": "Organization", name: "Qual Estadia" },
+          "@graph": articleGraph(site, path, {
+            title: fm.title, description: fm.description, updated, photo: fm.foto, sources: fm.fontes, questions,
+            about: cityEntity(site, bundle.config.name, home?.frontmatter.mesmo_que),
+          }),
         }}
       />
-    </article>
+    </div>
   );
 }
