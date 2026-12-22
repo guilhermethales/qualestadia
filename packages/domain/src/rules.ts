@@ -1,5 +1,5 @@
 import type { DestinationConfig } from "./destination";
-import type { AttributeValue, BookingChannel, BookingLink, Property } from "./types";
+import type { AttributeValue, BookingChannel, BookingLink, ListingRating, PriceQuote, Property } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Portão de publicação por hospedagem (ADR-0019)                      */
@@ -166,18 +166,61 @@ export function isVerificationCurrent(verifiedAt: string | undefined, asOf: Date
   return today - verified <= LINK_MAX_AGE_DAYS * DAY_MS;
 }
 
+/** Nota só aparece com pelo menos este número de avaliações (ADR-0017). */
+export const RATING_MIN_REVIEWS = 5;
+
+/** Nota exibível: avaliações suficientes e leitura do anúncio dentro da validade dos links. */
+export function isRatingShown(rating: ListingRating, asOf: Date): boolean {
+  return rating.reviewCount >= RATING_MIN_REVIEWS && isVerificationCurrent(rating.observedAt, asOf);
+}
+
+/** Uma cotação vale 48 h depois da coleta e nunca depois do check-in (ADR-0027). */
+export const QUOTE_VALIDITY_HOURS = 48;
+
+/** Fuso das datas de estadia: o check-in começa à meia-noite de Brasília (sem horário de verão). */
+const STAY_TZ_OFFSET = "-03:00";
+
+/** Fim da validade de uma cotação coletada em `collectedAt` para o check-in `checkin` (AAAA-MM-DD). */
+export function quoteValidUntil(collectedAt: Date, checkin: string): Date {
+  const byAge = collectedAt.getTime() + QUOTE_VALIDITY_HOURS * 3_600_000;
+  const byCheckin = Date.parse(`${checkin}T00:00:00${STAY_TZ_OFFSET}`);
+  return new Date(Number.isNaN(byCheckin) ? byAge : Math.min(byAge, byCheckin));
+}
+
+/** Cotação ainda exibível em `asOf`. */
+export function isQuoteCurrent(quote: PriceQuote, asOf: Date): boolean {
+  const until = Date.parse(quote.validUntil);
+  return !Number.isNaN(until) && asOf.getTime() < until;
+}
+
 /**
- * Marca como `expired` os links `ok` fora da janela de validade.
+ * Aplica as validades do que vem dos anúncios, na data `asOf`:
+ * - links `ok` fora da janela de validade viram `expired`;
+ * - notas e cotações só ficam se o link delas continua `ok` e se elas mesmas estão na validade.
  * Aplicado pelo leitor do catálogo ao montar o formato publicado; o resto do sistema só olha `status`.
+ * Sem nada vencido, devolve o mesmo objeto.
  */
-export function withCurrentLinks(property: Property, asOf: Date): Property {
-  if (property.links.every((l) => l.status !== "ok" || isLinkCurrent(l, asOf))) return property;
-  return {
-    ...property,
-    links: property.links.map((l) =>
-      l.status === "ok" && !isLinkCurrent(l, asOf) ? { ...l, status: "expired" as const } : l,
-    ),
-  };
+export function withCurrentListingData(property: Property, asOf: Date): Property {
+  const linksStale = property.links.some((l) => l.status === "ok" && !isLinkCurrent(l, asOf));
+  const links = linksStale
+    ? property.links.map((l) => (l.status === "ok" && !isLinkCurrent(l, asOf) ? { ...l, status: "expired" as const } : l))
+    : property.links;
+  const live = new Set(links.filter((l) => l.status === "ok").map((l) => l.id));
+  const ratings = property.ratings?.filter((r) => live.has(r.linkId) && isRatingShown(r, asOf));
+  const quotes = property.priceQuotes?.filter((q) => live.has(q.linkId) && isQuoteCurrent(q, asOf));
+  const ratingsStale = ratings !== undefined && ratings.length !== property.ratings!.length;
+  const quotesStale = quotes !== undefined && quotes.length !== property.priceQuotes!.length;
+  if (!linksStale && !ratingsStale && !quotesStale) return property;
+  const out: Property = { ...property, links };
+  if (ratingsStale) {
+    if (ratings!.length) out.ratings = ratings;
+    else delete out.ratings;
+  }
+  if (quotesStale) {
+    if (quotes!.length) out.priceQuotes = quotes;
+    else delete out.priceQuotes;
+  }
+  return out;
 }
 
 /**

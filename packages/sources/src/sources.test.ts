@@ -183,4 +183,13 @@ describe("política (ADR-0018)", () => {
     expect(allowsField(POLICIES.booking_coleta, "attr:piscina")).toBe(true);
     expect(POLICIES.booking_coleta.decisionAdr).toBe("ADR-0017");
   });
+
+  it("coleta do Booking e do Airbnb publica nota e cotação; Cadastur e site oficial não", () => {
+    for (const key of ["booking_coleta", "airbnb_coleta"] as const) {
+      expect(allowsField(POLICIES[key], "rating")).toBe(true);
+      expect(allowsField(POLICIES[key], "price:quote")).toBe(true);
+    }
+    expect(allowsField(POLICIES.cadastur, "price:quote")).toBe(false);
+    expect(allowsField(POLICIES.site_oficial, "rating")).toBe(false);
+  });
 });

@@ -99,7 +99,7 @@ import {
   publishGate,
   catalogAsOf,
   channelUrlProblem,
-  withCurrentLinks,
+  withCurrentListingData,
   slopeClass,
   walkDurationS,
   type AttributeDefinition,
@@ -256,7 +256,7 @@ function validateCatalog(slug: string, config: DestinationConfig, catalog: Desti
       const bad = channelUrlProblem(l.channel, l.url, { demo: p.isDemo });
       if (bad) err(w, `link ${l.id}: ${bad}`);
     }
-    const gate = publishGate(withCurrentLinks(p, catalogAsOf(catalog)), config);
+    const gate = publishGate(withCurrentListingData(p, catalogAsOf(catalog)), config);
     if (p.status === "published" && gate.length) err(w, `publicada mas reprovada no portão: ${gate.map((g) => g.reason).join(", ")}`);
     if (p.status === "draft") warn(w, `rascunho (portão: ${gate.map((g) => g.reason).join(", ") || "ok"})`);
   }

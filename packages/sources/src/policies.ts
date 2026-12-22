@@ -7,7 +7,7 @@ import type { AdapterKey, SourcePolicy, Use } from "./contract";
 export const POLICIES: Record<AdapterKey, SourcePolicy> = {
   booking_coleta: {
     access: "coleta_propria",
-    uses: ["descobrir", "verificar", "sugerir", "publicar_fato", "publicar_midia"],
+    uses: ["descobrir", "verificar", "sugerir", "publicar_fato", "publicar_midia", "publicar_preco"],
     rawTtlDays: 30,
     enabled: true,
     storage: { content: "ttl", ttlDays: 30 },
@@ -15,7 +15,7 @@ export const POLICIES: Record<AdapterKey, SourcePolicy> = {
   },
   airbnb_coleta: {
     access: "coleta_propria",
-    uses: ["descobrir", "verificar", "sugerir", "publicar_fato", "publicar_midia"],
+    uses: ["descobrir", "verificar", "sugerir", "publicar_fato", "publicar_midia", "publicar_preco"],
     rawTtlDays: 30,
     enabled: true,
     storage: { content: "ttl", ttlDays: 30 },
@@ -51,9 +51,14 @@ export const POLICIES: Record<AdapterKey, SourcePolicy> = {
   },
 };
 
-/** Uso exigido para gravar um campo (`claim.field_key`) como fato aceito. */
+/**
+ * Uso exigido para gravar um campo como fato aceito: `claim.field_key`, `rating` (nota do anúncio,
+ * ADR-0017) ou `price:<…>` (cotação, ADR-0027).
+ */
 export function useForField(fieldKey: string): Use {
-  return fieldKey.startsWith("media:") ? "publicar_midia" : "publicar_fato";
+  if (fieldKey.startsWith("media:")) return "publicar_midia";
+  if (fieldKey.startsWith("price:")) return "publicar_preco";
+  return "publicar_fato";
 }
 
 /** A política permite gravar o campo como fato aceito? */

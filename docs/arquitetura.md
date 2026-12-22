@@ -828,7 +828,6 @@ export const precedence = {
   atributos:    ['curadoria', 'proprietario', 'site_oficial', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
   quartos:      ['curadoria', 'proprietario', 'booking_demand', 'booking_coleta', 'airbnb_coleta', 'site_oficial'],
   midia:        ['proprietario', 'propria', 'site_oficial', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
-  descricao:    ['curadoria', 'ia_descricao'],   // texto da curadoria vence o gerado (ADR-0015)
   links:        ['curadoria', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
 } as const;
 // nome: o nome comercial do Booking vence o do Cadastur (razão social ou nome fantasia, ex.: "… Ltda");
@@ -836,7 +835,7 @@ export const precedence = {
 // Regras: fonte de nível maior substitui e registra; mesmo nível em desacordo, ou automática
 // contradizendo curadoria dentro do prazo de reverificação → proposta, valor publicado mantido.
 // 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos, comodidades e notas (ADR-0017).
-// Exceção: a descrição escrita por IA publica depois da conferência automática (ADR-0015).
+// Exceção: a descrição escrita por IA publica depois da conferência automática, e só sem `resumo` da curadoria (ADR-0015).
 // Notas e cotações de preço não passam por precedência: cada fonte é exibida à parte (ADR-0017, ADR-0027).
 ```
 
@@ -1468,7 +1467,14 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
 **Dados da ficha: comodidades, notas, descrição e preço** (antes do lançamento; ADR-0015, ADR-0017, ADR-0027). Hoje a ficha só tem as comodidades de 4 atributos e nenhuma nota, descrição ou preço.
 
-- **Frente 0 · decisões e contrato** (primeiro, num PR só): os ADRs acima; campos novos no formato publicado (`description`, `ratings[]`, `priceQuotes[]`) e as migrações (`price_quote`, descrição gerada com versão e hashes). Vem antes porque as outras frentes mexem no tipo `Property` e na numeração das migrações.
+- **Frente 0 · decisões e contrato** (primeiro, num PR só): os ADRs acima e o contrato. Vem antes porque as outras frentes mexem no tipo `Property` e na numeração das migrações. Feito:
+  - formato publicado (`Property` em `@qe/domain` e o schema zod): `description` (gerada; nunca junto com `summary`), `ratings[]` e `priceQuotes[]`, cada nota e cotação presa a um link publicado do mesmo canal;
+  - validades em `@qe/domain`: nota com 5 avaliações ou mais e leitura há até 14 dias (`isRatingShown`), cotação até 48 h depois da coleta e nunca depois do check-in (`quoteValidUntil`, `isQuoteCurrent`); o leitor do catálogo aplica tudo na leitura (`withCurrentListingData`, que substitui o antigo `withCurrentLinks`);
+  - tabelas `listing_rating` (nota atual por anúncio), `price_quote` (cotações por coleta) e `property_description` (última descrição gerada, aprovada ou reprovada, com modelo e hashes), na migração `0012_listing_data`;
+  - a publicação monta nota, cotações (a coleta mais nova de cada estadia) e descrição a partir delas; a data de leitura da nota não conta como mudança da ficha;
+  - política: `publicar_preco` ligado para a coleta do Booking e do Airbnb; campo `price:<…>` exige esse uso.
+
+  Ninguém grava nessas tabelas ainda: cada frente traz o seu escritor.
 - **Frente B · comodidades** (quase só dados): levantar do cache da coleta todas as comodidades distintas do Booking e do Airbnb, com a frequência; escolher quais viram atributo e quais viram filtro; `data/atributos.yaml`, `data/fontes/comodidades.yaml` e `destino.yaml › filtros`; "não oferecido" do Airbnb → `no` no importador; lista do anúncio na ficha, com fonte e data.
 - **Frente C · notas + leitura da descrição** (um PR só nos adaptadores, porque é a mesma leitura da página no `ota.verify`): nota, número de avaliações e notas por tema; texto da descrição no bruto; publicação com mínimo de 5 avaliações e leitura há até 14 dias; notas lado a lado na ficha e no cartão.
 - **Frente D · descrição por IA**:

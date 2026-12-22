@@ -25,7 +25,7 @@ import { createTestDb } from "@qe/db/testing";
 import { syncCuration } from "@qe/curation";
 import { importBatch } from "@qe/ingest";
 import { contentHash, type ExternalRecord, type NormalizedFields, type SourceBatch } from "@qe/sources";
-import type { Property } from "@qe/domain";
+import { quoteValidUntil, type Property } from "@qe/domain";
 import { publishDestination, type PublishDestinationInput } from "./publish";
 import { listPublications, undoPublication } from "./undo";
 import { sendPendingRevalidations } from "./revalidate";
@@ -321,6 +321,7 @@ describe("publishDestination", () => {
     const again = await run({ now: at(26, 14) });
     expect(again.counts.diff.added).toEqual(["pousada-do-largo-2"]);
   });
+
 });
 
 describe("desfazer", () => {
@@ -421,5 +422,83 @@ describe("sendPendingRevalidations", () => {
     expect(r).toEqual({ attempted: 0, confirmed: [], failed: [], waiting: 0 });
     const all = await db.select().from(schema.pendingRevalidation).where(and(isNull(schema.pendingRevalidation.confirmedAt)));
     expect(all).toEqual([]);
+  });
+});
+
+describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () => {
+  it("nota, cotações e descrição gerada: só do anúncio publicado, dentro da validade; a curadoria vence a descrição", async () => {
+    const p = await prop("pousada-do-largo-2");
+    const [link] = await db
+      .select({ id: schema.bookingLink.id, externalRefId: schema.bookingLink.externalRefId })
+      .from(schema.bookingLink)
+      .where(and(eq(schema.bookingLink.propertyId, p.id), eq(schema.bookingLink.status, "ok")));
+    const ref = link!.externalRefId!;
+    await db.insert(schema.listingRating).values({
+      externalRefId: ref,
+      score: "9.2",
+      scale: 10,
+      reviewCount: 312,
+      subscores: [{ key: "limpeza", label: "Limpeza", score: 9.5 }],
+      observedAt: at(27),
+    });
+    const quote = (collectedAt: Date, checkin: string, checkout: string, amountMin: number) => ({
+      externalRefId: ref,
+      checkin,
+      checkout,
+      adults: 2,
+      amountMin,
+      per: "total" as const,
+      taxesIncluded: "yes" as const,
+      collectedAt,
+      validUntil: quoteValidUntil(collectedAt, checkin),
+    });
+    await db.insert(schema.priceQuote).values([
+      quote(at(27, 6), "2027-01-15", "2027-01-17", 100_000),
+      // Mesma estadia, coleta mais nova: vence a anterior.
+      quote(at(28, 6), "2027-01-15", "2027-01-17", 98_000),
+      // Vencida (48 h depois da coleta): não vai ao ar.
+      quote(at(25, 6), "2027-01-22", "2027-01-24", 90_000),
+    ]);
+    const generated = { status: "approved" as const, text: "Casa térrea com quintal.", model: "m", guideHash: "g", inputHash: "i", generatedAt: at(27) };
+    await db.insert(schema.propertyDescription).values([
+      { propertyId: p.id, ...generated },
+      { propertyId: (await prop(CURATED)).id, ...generated },
+    ]);
+
+    const r = await run({ now: at(28, 12) });
+    expect(r.status).toBe("published");
+    const d = await docs();
+    const doc = d.get("pousada-do-largo-2")!;
+    expect(doc.ratings).toEqual([
+      { linkId: link!.id, channel: "booking", score: 9.2, scale: 10, reviewCount: 312, subscores: [{ key: "limpeza", label: "Limpeza", score: 9.5 }], observedAt: "2026-12-27" },
+    ]);
+    expect(doc.priceQuotes).toEqual([
+      {
+        linkId: link!.id,
+        channel: "booking",
+        checkin: "2027-01-15",
+        checkout: "2027-01-17",
+        adults: 2,
+        amountMin: 98_000,
+        per: "total",
+        currency: "BRL",
+        taxesIncluded: "yes",
+        collectedAt: at(28, 6).toISOString(),
+        validUntil: at(30, 6).toISOString(),
+      },
+    ]);
+    expect(doc.description).toEqual({ text: "Casa térrea com quintal.", generatedAt: "2026-12-27" });
+    // Hospedagem com resumo da curadoria: a descrição gerada não entra.
+    expect(d.get(CURATED)!.description).toBeUndefined();
+    expect(d.get(CURATED)!.summary).toMatch(/Largo das Forras/);
+
+    // Menos de 5 avaliações: a nota sai; descrição reprovada: a hospedagem fica sem descrição.
+    await db.update(schema.listingRating).set({ reviewCount: 4 }).where(eq(schema.listingRating.externalRefId, ref));
+    await db.update(schema.propertyDescription).set({ status: "rejected", text: null }).where(eq(schema.propertyDescription.propertyId, p.id));
+    await run({ now: at(28, 13) });
+    const after = (await docs()).get("pousada-do-largo-2")!;
+    expect(after.ratings).toBeUndefined();
+    expect(after.description).toBeUndefined();
+    expect(after.priceQuotes).toHaveLength(1);
   });
 });

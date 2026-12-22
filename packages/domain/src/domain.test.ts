@@ -21,8 +21,13 @@ import {
   parseFilterParams,
   publishGate,
   slopeClass,
-  withCurrentLinks,
+  withCurrentListingData,
+  isQuoteCurrent,
+  isRatingShown,
+  quoteValidUntil,
   type BookingLink,
+  type ListingRating,
+  type PriceQuote,
   type Measurement,
   type DestinationConfig,
   type Property,
@@ -229,7 +234,7 @@ describe("validade dos links (ADR-0017)", () => {
   it("link `ok` vencido vira `expired`: some dos botões e não conta no portão", () => {
     const media = [1, 2, 3].map(() => ({ src: "x", alt: "x", width: 1, height: 1, license: "demo" as const }));
     const attributes = { estacionamento: { state: "yes" as const, value: "na_propriedade" } };
-    const p = withCurrentLinks(mk({ media, attributes, links: [link("2026-11-01")] }), asOf);
+    const p = withCurrentListingData(mk({ media, attributes, links: [link("2026-11-01")] }), asOf);
     expect(p.links[0]!.status).toBe("expired");
     expect(isOutboundAllowed(p.links[0]!)).toBe(false);
     expect(orderedChannels(p)).toEqual([]);
@@ -238,13 +243,69 @@ describe("validade dos links (ADR-0017)", () => {
 
   it("não mexe em links quebrados nem nos que estão em dia", () => {
     const p = mk({ links: [link("2026-11-01", { id: "lnk_x", status: "broken" }), link("2026-12-10")] });
-    expect(withCurrentLinks(p, asOf)).toBe(p);
+    expect(withCurrentListingData(p, asOf)).toBe(p);
   });
 
   it("dados fictícios usam a data de geração; dados reais, o relógio", () => {
     const now = new Date("2027-03-01T00:00:00Z");
     expect(catalogAsOf({ isDemo: true, generatedAt: "2026-12-18" }, now).toISOString()).toBe("2026-12-18T12:00:00.000Z");
     expect(catalogAsOf({ isDemo: false, generatedAt: "2026-12-18" }, now)).toBe(now);
+  });
+});
+
+describe("validade de notas e cotações (ADR-0017, ADR-0027)", () => {
+  const asOf = new Date("2026-12-18T12:00:00Z");
+  const link: BookingLink = { id: "lnk_b", channel: "booking", url: "https://example.com/b", verifiedAt: "2026-12-17", status: "ok" };
+  const rating = (extra: Partial<ListingRating> = {}): ListingRating => ({
+    linkId: "lnk_b",
+    channel: "booking",
+    score: 9.2,
+    scale: 10,
+    reviewCount: 30,
+    observedAt: "2026-12-17",
+    ...extra,
+  });
+  const quote = (extra: Partial<PriceQuote> = {}): PriceQuote => ({
+    linkId: "lnk_b",
+    channel: "booking",
+    checkin: "2027-01-15",
+    checkout: "2027-01-17",
+    adults: 2,
+    amountMin: 98_000,
+    per: "total",
+    currency: "BRL",
+    taxesIncluded: "yes",
+    collectedAt: "2026-12-18T09:00:00.000Z",
+    validUntil: "2026-12-20T09:00:00.000Z",
+    ...extra,
+  });
+
+  it("nota: pelo menos 5 avaliações e leitura do anúncio há até 14 dias", () => {
+    expect(isRatingShown(rating(), asOf)).toBe(true);
+    expect(isRatingShown(rating({ reviewCount: 4 }), asOf)).toBe(false);
+    expect(isRatingShown(rating({ observedAt: "2026-12-04" }), asOf)).toBe(true);
+    expect(isRatingShown(rating({ observedAt: "2026-12-03" }), asOf)).toBe(false);
+  });
+
+  it("cotação vale 48 h depois da coleta e nunca depois do check-in (meia-noite de Brasília)", () => {
+    expect(quoteValidUntil(new Date("2026-12-18T09:00:00Z"), "2027-01-15").toISOString()).toBe("2026-12-20T09:00:00.000Z");
+    expect(quoteValidUntil(new Date("2026-12-18T09:00:00Z"), "2026-12-19").toISOString()).toBe("2026-12-19T03:00:00.000Z");
+    expect(isQuoteCurrent(quote(), asOf)).toBe(true);
+    expect(isQuoteCurrent(quote(), new Date("2026-12-20T09:00:00Z"))).toBe(false);
+  });
+
+  it("nota e cotação saem com o link vencido ou com a própria validade vencida", () => {
+    const p = mk({ links: [link], ratings: [rating()], priceQuotes: [quote()] });
+    expect(withCurrentListingData(p, asOf)).toBe(p);
+
+    const linkExpired = withCurrentListingData(mk({ ...p, links: [{ ...link, verifiedAt: "2026-11-01" }] }), asOf);
+    expect(linkExpired.links[0]!.status).toBe("expired");
+    expect(linkExpired.ratings).toBeUndefined();
+    expect(linkExpired.priceQuotes).toBeUndefined();
+
+    const later = withCurrentListingData(p, new Date("2026-12-21T12:00:00Z"));
+    expect(later.priceQuotes).toBeUndefined();
+    expect(later.ratings).toHaveLength(1);
   });
 });
 

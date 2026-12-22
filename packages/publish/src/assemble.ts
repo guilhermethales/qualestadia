@@ -4,15 +4,19 @@ import {
   channelUrlProblem,
   ENABLED_CHANNELS,
   isNearDuplicate,
+  isQuoteCurrent,
+  isRatingShown,
   MAX_PHOTOS_PER_PROPERTY,
   PRECEDENCE,
   type AttributeMap,
   type AttributeValue,
   type BookingLink,
   type DestinationConfig,
+  type ListingRating,
   type MediaAsset,
   type Measurement,
   type Place,
+  type PriceQuote,
   type Property,
   type Region,
   type RoomType,
@@ -34,7 +38,9 @@ type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
  * - medições de `measurement_effective` (manual > rota; coordenada que mudou > 25 m não vale);
  * - links verificados (`ok`) de canal habilitado e com URL do domínio do canal (ADR-0028);
  * - fotos aprovadas na ordem da precedência de mídia, sem a mesma foto recomprimida vinda de outra
- *   fonte (dHash) e com no máximo 15 (ADR-0009: o que a junção deixou para a publicação).
+ *   fonte (dHash) e com no máximo 15 (ADR-0009: o que a junção deixou para a publicação);
+ * - nota e cotações válidas de cada anúncio com link publicado (ADR-0017, ADR-0027);
+ * - descrição gerada aprovada, só quando não há `summary` da curadoria (ADR-0015).
  */
 export interface AssembleInput {
   destinationId: string;
@@ -130,7 +136,11 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
   const so = schema.serviceOffering;
   const pl = schema.place;
 
-  const [props, regions, places, attrs, rooms, links, media, services, measurements, seasonality, observations] = await Promise.all([
+  const lr = schema.listingRating;
+  const pq = schema.priceQuote;
+  const pd = schema.propertyDescription;
+
+  const [props, regions, places, attrs, rooms, links, media, services, measurements, seasonality, observations, ratings, quotes, descriptions] = await Promise.all([
     tx
       .select({
         id: p.id,
@@ -190,6 +200,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
         verifiedAt: bl.verifiedAt,
         utm: bl.utm,
         roomTypeId: bl.roomTypeId,
+        externalRefId: bl.externalRefId,
       })
       .from(bl)
       .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
@@ -253,6 +264,48 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       .innerJoin(c, eq(c.id, schema.placeObservation.claimId))
       .innerJoin(src, eq(src.id, c.sourceId))
       .where(and(inArray(schema.placeObservation.placeId, placesInDest), sql`${schema.placeObservation.validUntil} > ${now.toISOString()}::timestamptz`)),
+    tx
+      .select({
+        externalRefId: lr.externalRefId,
+        score: lr.score,
+        scale: lr.scale,
+        reviewCount: lr.reviewCount,
+        subscores: lr.subscores,
+        observedAt: lr.observedAt,
+      })
+      .from(lr)
+      .innerJoin(bl, eq(bl.externalRefId, lr.externalRefId))
+      .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
+    tx
+      .select({
+        externalRefId: pq.externalRefId,
+        roomTypeId: pq.roomTypeId,
+        checkin: pq.checkin,
+        checkout: pq.checkout,
+        adults: pq.adults,
+        children: pq.children,
+        amountMin: pq.amountMin,
+        amountMax: pq.amountMax,
+        per: pq.per,
+        currency: pq.currency,
+        taxesIncluded: pq.taxesIncluded,
+        collectedAt: pq.collectedAt,
+        validUntil: pq.validUntil,
+      })
+      .from(pq)
+      .innerJoin(bl, eq(bl.externalRefId, pq.externalRefId))
+      .where(
+        and(
+          inArray(bl.propertyId, inDest),
+          eq(bl.status, "ok"),
+          eq(pq.kind, "quote"),
+          sql`${pq.validUntil} > ${now.toISOString()}::timestamptz`,
+        ),
+      ),
+    tx
+      .select({ propertyId: pd.propertyId, text: pd.text, generatedAt: pd.generatedAt })
+      .from(pd)
+      .where(and(inArray(pd.propertyId, inDest), eq(pd.status, "approved"))),
   ]);
 
   // Valores de atributo por sujeito.
@@ -329,6 +382,9 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
   const linksByProperty = group(links, (l) => l.propertyId);
   const mediaByProperty = group(media, (m) => m.propertyId);
   const servicesByProperty = group(services, (s) => s.propertyId);
+  const ratingByRef = new Map(ratings.map((r) => [r.externalRefId, r]));
+  const quotesByRef = group(quotes, (q) => q.externalRefId);
+  const descriptionByProperty = new Map(descriptions.map((d) => [d.propertyId, d]));
   type MRow = {
     property_id: string;
     place: string;
@@ -383,6 +439,8 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     });
 
     const outLinks: BookingLink[] = [];
+    const outRatings: ListingRating[] = [];
+    const outQuotes: PriceQuote[] = [];
     for (const l of (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id))) {
       if (!ENABLED_CHANNELS.has(l.channel) || !l.verifiedAt) continue;
       if (channelUrlProblem(l.channel, l.url)) continue;
@@ -393,7 +451,58 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       if (room) link.roomType = room.slug;
       if (l.utm) link.utm = true;
       outLinks.push(link);
+      if (!l.externalRefId || (l.channel !== "booking" && l.channel !== "airbnb")) continue;
+      const channel = l.channel;
+
+      // Nota do anúncio (ADR-0017): só com avaliações suficientes e leitura dentro da validade.
+      const r = ratingByRef.get(l.externalRefId);
+      if (r) {
+        const rating: ListingRating = {
+          linkId: l.id,
+          channel,
+          score: Number(r.score),
+          scale: r.scale,
+          reviewCount: r.reviewCount,
+          observedAt: day(r.observedAt),
+        };
+        if (r.subscores.length) rating.subscores = r.subscores;
+        if (isRatingShown(rating, now)) outRatings.push(rating);
+      }
+
+      // Cotações válidas do anúncio (ADR-0027); quarto que a fonte deixou de listar não é cotado.
+      for (const q of quotesByRef.get(l.externalRefId) ?? []) {
+        const qRoom = q.roomTypeId ? roomById.get(q.roomTypeId) : undefined;
+        if (q.roomTypeId && !qRoom) continue;
+        const quote: PriceQuote = {
+          linkId: l.id,
+          channel,
+          checkin: q.checkin,
+          checkout: q.checkout,
+          adults: q.adults,
+          amountMin: q.amountMin,
+          per: q.per,
+          currency: q.currency,
+          taxesIncluded: q.taxesIncluded,
+          collectedAt: q.collectedAt.toISOString(),
+          validUntil: q.validUntil.toISOString(),
+        };
+        if (q.children) quote.children = q.children;
+        if (qRoom) quote.roomType = qRoom.slug;
+        if (q.amountMax !== null) quote.amountMax = q.amountMax;
+        if (isQuoteCurrent(quote, now)) outQuotes.push(quote);
+      }
     }
+    // A coleta mais recente de cada estadia (anúncio, quarto, datas e ocupação) vence as anteriores.
+    const latestQuotes = new Map<string, PriceQuote>();
+    for (const q of outQuotes) {
+      const k = [q.linkId, q.roomType ?? "", q.checkin, q.checkout, q.adults, q.children ?? 0].join("|");
+      const cur = latestQuotes.get(k);
+      if (!cur || q.collectedAt > cur.collectedAt) latestQuotes.set(k, q);
+    }
+    const priceQuotes = [...latestQuotes.values()].sort(
+      (a, b) => a.checkin.localeCompare(b.checkin) || a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId) || (a.roomType ?? "").localeCompare(b.roomType ?? ""),
+    );
+    outRatings.sort((a, b) => a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId));
 
     const outMedia: MediaAsset[] = [];
     const seenHashes = new Set<string>();
@@ -473,6 +582,13 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       updatedAt: day(now),
     };
     if (x.summary) doc.summary = x.summary;
+    else {
+      // A curadoria vence a descrição gerada (ADR-0015).
+      const d = descriptionByProperty.get(x.id);
+      if (d?.text) doc.description = { text: d.text, generatedAt: day(d.generatedAt) };
+    }
+    if (outRatings.length) doc.ratings = outRatings;
+    if (priceQuotes.length) doc.priceQuotes = priceQuotes;
     if (x.editorialNote) doc.editorialNote = x.editorialNote;
     if (x.sponsored) doc.sponsored = true;
     docs.set(x.id, doc);

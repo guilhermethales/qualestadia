@@ -17,7 +17,7 @@ Ordem por grupo de campo em `packages/domain/src/precedence.ts`, fácil de mudar
 - **O que o texto nunca traz:** preço, nota, "X min a pé" ou distância, comodidade que não esteja `yes`, "não tem" de algo `unknown`, frase copiada do anúncio. Números e tempos aparecem pelos componentes da ficha, não pelo texto.
 - **Conferência automática:** regras fixas (tamanho, palavras proibidas, números, preço, tempo, 8 palavras seguidas iguais a uma entrada) e um avaliador por IA que usa o guia como critério. Reprovou: reescreve com o motivo, até 2 vezes. Reprovou de novo: a hospedagem fica sem descrição, com `job_event` e alerta; nunca vai ao ar um texto reprovado.
 - **Versão:** cada descrição guarda o modelo, o hash do guia e dos exemplos e o hash das entradas. Mudou o guia ou os exemplos, todas são refeitas; mudaram as entradas de uma hospedagem, só a dela.
-- **Precedência:** texto da curadoria (`descricao` no YAML) vence o gerado. Uma descrição que incomode ganha texto próprio ou uma instrução no YAML da hospedagem.
+- **Precedência:** o texto da curadoria (`resumo` no YAML) vence o gerado: com ele, a descrição gerada não é publicada. Uma descrição que incomode ganha um `resumo` próprio ou uma instrução no YAML da hospedagem.
 
 **Fatos como observações datadas.** Cada execução de uma fonte gera observações (`claim`) com a revisão da fonte: checksum do arquivo do Cadastur, release do Overture, id da coleta ou SHA do YAML.
 - **Idempotência:** a chave é fonte + item + campo + revisão. Reaplicar a mesma revisão não faz nada; uma revisão nova sempre registra, mesmo com valor igual.
