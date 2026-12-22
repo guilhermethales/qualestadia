@@ -8,8 +8,20 @@ import type { PublicationReason } from "@qe/db/schema";
 import { importBatch, verifyListings, type ImportReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
 import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
-import { dispatchAlerts, logNotifier, raiseAlert, telegramNotifier, type AlertInput, type DispatchReport, type Notifier } from "@qe/ops";
-import { publishDestination, sendPendingRevalidations, type PublishReport, type RevalidateReport } from "@qe/publish";
+import {
+  alertKey,
+  dispatchAlerts,
+  logNotifier,
+  pingHealthcheck,
+  raiseAlert,
+  runStateChecks,
+  syncStateAlerts,
+  telegramNotifier,
+  type AlertInput,
+  type DispatchReport,
+  type Notifier,
+} from "@qe/ops";
+import { lostPublishRequests, publishDestination, requestPublication, sendPendingRevalidations, type PublishReport, type RevalidateReport } from "@qe/publish";
 import { ADAPTERS, VERIFY_REVISION_PREFIX, airbnb, booking, type CollectContext, type ListingReader, type SourceBatch } from "@qe/sources";
 import { sourceCacheDir, type WorkerConfig } from "./config";
 import {
@@ -19,8 +31,10 @@ import {
   DISCOVER_EVERY_DAYS,
   COLLECT_JOB_OPTS,
   FOLLOW_UP_JOB_OPTS,
+  GLOBAL_SCHEDULERS,
   JOBS,
   LEGACY_QUEUES,
+  LOST_PUBLISH_GRACE_MS,
   MEASURE_CRON,
   MEASURE_REFRESH_CRON,
   MEDIA_CRON,
@@ -32,6 +46,7 @@ import {
   REVALIDATE_EVERY_MS,
   REVALIDATE_SCHEDULER_ID,
   SOURCE_QUEUE,
+  SWEEP_EVERY_MS,
   TIMEZONE,
   VERIFIABLE_SOURCES,
   VERIFY_CRON,
@@ -48,6 +63,8 @@ import {
   notifyJob,
   publishDailySchedulerId,
   publishJob,
+  stuckQueueAlert,
+  sweeperJob,
   verifyCatchUpId,
   verifySchedulerId,
   type DatasetJobData,
@@ -55,6 +72,7 @@ import {
   type DestinationJobData,
   type MeasureJobData,
   type PublishJobData,
+  type QueuedJob,
   type SourceJobData,
 } from "./queues";
 import { bullConnection } from "./redis";
@@ -72,6 +90,7 @@ type Log = (line: string) => void;
  * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
  * - `media`: leitores de fotos e o R2; `router`: o ORS.
  * - `notifier`: canal dos alertas (Telegram; sem ele, o log).
+ * - `heartbeat`: sinal de vida ao vigia externo (Healthchecks.io); nunca lança.
  */
 export interface WorkerDeps {
   listings(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<ListingReader>;
@@ -80,6 +99,7 @@ export interface WorkerDeps {
   media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
   router(apiKey: string, log: Log): Router;
   notifier(config: WorkerConfig, log: Log): Notifier;
+  heartbeat(url: string, status: "ok" | "fail", body: string): Promise<{ ok: boolean; error?: string }>;
 }
 
 const adapter = (source: string) => {
@@ -106,6 +126,7 @@ export const realDeps: WorkerDeps = {
   },
   router: (apiKey, log) => orsRouter({ apiKey, log }),
   notifier: (config, log) => (config.telegram ? telegramNotifier(config.telegram) : logNotifier(log)),
+  heartbeat: (url, status, body) => pingHealthcheck(url, status, body),
 };
 
 /** Banco do worker (`qe_worker`), conexão direta com prepared statements (ver `createDb`). */
@@ -183,6 +204,7 @@ export class NotifyService {
 @Injectable()
 export class FollowUpService {
   constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CONFIG) private readonly config: WorkerConfig,
     @InjectQueue(QUEUES.publish) private readonly publishQueue: Queue,
     @InjectQueue(QUEUES.measure) private readonly measureQueue: Queue,
@@ -201,7 +223,12 @@ export class FollowUpService {
     await this.publish(destination, reason);
   }
 
+  /**
+   * O pedido fica gravado no banco antes de entrar na fila: se a fila falhar (Redis fora do ar), o
+   * `sweeper.reconcile` encontra o pedido sem atendimento e pede de novo (`requestPublication`).
+   */
   async publish(destination: string, reason: PublicationReason) {
+    await requestPublication(this.database.db, destination);
     const job = publishJob(destination, reason, this.config.publishDelayMs);
     await this.publishQueue.add(job.name, job.data, job.opts);
   }
@@ -521,15 +548,29 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
   return plan;
 }
 
+export interface ScheduleReport {
+  destinations: string[];
+  /** Agendamentos que não estavam no Redis, por fila (na subida, inclui os novos do deploy). */
+  missing: Record<string, string[]>;
+  removed: Record<string, string[]>;
+}
+
 /**
- * Agendamentos na subida (os do BullMQ ficam no Redis; recriá-los a cada subida cobre a perda do
- * Redis, ADR-0007), concorrência global 1 em cada fila e as rodadas de recuperação. Agendamento que
- * não está no plano (destino que saiu, job desligado) é removido.
+ * Agendamentos (os do BullMQ ficam no Redis, ADR-0007), concorrência global 1 em cada fila e as
+ * rodadas de recuperação.
+ *
+ * - Na subida: grava todos os agendamentos do plano (o template pode ter mudado no deploy), remove o
+ *   que não está mais no plano (destino que saiu, job desligado) e roda a recuperação de cada fila.
+ * - No `sweeper.reconcile` (a cada 15 min): só recria o que falta (Redis que perdeu os dados, destino
+ *   novo no banco) e roda a recuperação da fila onde faltava algo. Não remove nada: no deploy, o
+ *   contêiner antigo ainda pode rodar uma rodada com o plano anterior.
  */
 @Injectable()
 export class SchedulesService implements OnApplicationBootstrap {
   private readonly logger = new Logger("schedules");
-  private readonly queues: Record<string, Queue>;
+  readonly queues: Record<string, Queue>;
+  /** Subida terminada neste processo; antes disso, o sweeper não mexe nos agendamentos. */
+  ready = false;
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
@@ -558,30 +599,182 @@ export class SchedulesService implements OnApplicationBootstrap {
     return listDestinationSlugs().filter((d) => inDb.has(d));
   }
 
-  async onApplicationBootstrap() {
+  async apply({ boot }: { boot: boolean }): Promise<ScheduleReport> {
     const destinations = await this.destinations();
-    const features = { media: !!this.config.r2, measure: !!this.config.orsApiKey };
-    const plan = schedulePlan(destinations, features);
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey });
+    const report: ScheduleReport = { destinations, missing: {}, removed: {} };
     for (const [name, queue] of Object.entries(this.queues)) {
       await queue.setGlobalConcurrency(1);
-      const wanted = new Set<string>();
-      for (const s of plan.schedulers[name] ?? []) {
-        wanted.add(s.id);
-        await queue.upsertJobScheduler(s.id, s.repeat, s.template);
+      const existing = new Set((await queue.getJobSchedulers()).map((s) => s.key));
+      const wanted = plan.schedulers[name] ?? [];
+      const missing = wanted.filter((s) => !existing.has(s.id));
+      for (const s of boot ? wanted : missing) await queue.upsertJobScheduler(s.id, s.repeat, s.template);
+      if (missing.length) report.missing[name] = missing.map((s) => s.id);
+      if (boot) {
+        const ids = new Set(wanted.map((s) => s.id));
+        for (const key of existing)
+          if (!ids.has(key)) {
+            await queue.removeJobScheduler(key);
+            (report.removed[name] ??= []).push(key);
+            this.logger.log(`agendamento removido: ${key} (${name})`);
+          }
       }
-      for (const s of await queue.getJobSchedulers())
-        if (!wanted.has(s.key)) {
-          await queue.removeJobScheduler(s.key);
-          this.logger.log(`agendamento removido: ${s.key} (${name})`);
-        }
-      for (const job of plan.catchUps[name] ?? []) await queue.add(job.name, job.data, job.opts);
+      if (boot || missing.length) for (const job of plan.catchUps[name] ?? []) await queue.add(job.name, job.data, job.opts);
     }
+    return report;
+  }
+
+  async onApplicationBootstrap() {
+    const { destinations } = await this.apply({ boot: true });
+    this.ready = true;
     const off = [
-      !features.measure && "medição (sem ORS_API_KEY)",
-      !features.media && "fotos (sem as variáveis R2_*)",
+      !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
+      !this.config.r2 && "fotos (sem as variáveis R2_*)",
       !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",
+      !this.config.healthcheckUrl && "vigia externo (sem HEALTHCHECK_PING_URL)",
     ].filter(Boolean);
     this.logger.log(`agendado para ${destinations.join(", ") || "nenhum destino"}${off.length ? `; desligado: ${off.join(", ")}` : ""} (${TIMEZONE})`);
+  }
+}
+
+export interface SweepReport {
+  /** Agendamentos recriados, por fila (`null`: a subida deste processo ainda não terminou). */
+  recreated: Record<string, string[]> | null;
+  /** Destinos cujo pedido de publicação se perdeu e foi feito de novo. */
+  republished: string[];
+  /** Alertas de estado abertos agora, abertos nesta rodada e resolvidos nesta rodada. */
+  open: number;
+  opened: string[];
+  resolved: string[];
+}
+
+/**
+ * `sweeper.reconcile` (§4.9): confere o que nenhum job confere. Uma rodada a cada 15 min, disparada
+ * por um relógio do processo (não pelo Redis) e rodada na fila `ops`:
+ *
+ * 1. Agendamentos: recria o que sumiu do Redis. Se sumiu um agendamento que existe desde a subida
+ *    (`GLOBAL_SCHEDULERS`), o Redis perdeu os dados: vira alerta.
+ * 2. Publicação: pedido gravado no banco e não atendido depois da janela (o pedido se perdeu entre o
+ *    banco e a fila) é feito de novo.
+ * 3. Alertas de estado (`@qe/ops`, ADR-0024): lote retido, erro registrado por um job, revalidação sem
+ *    confirmação, publicação parada depois de um desfazer, listas abaixo do mínimo, links envelhecendo
+ *    e fila parada. Abre o que apareceu e resolve o que acabou.
+ * 4. Vigia: manda o sinal de vida ao Healthchecks.io; rodada que falhou manda `/fail`. Como o sinal sai
+ *    no fim da rodada, ele prova o ciclo inteiro: relógio, Redis, consumidor e banco.
+ */
+@Injectable()
+export class SweeperService implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger("sweeper.reconcile");
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(SchedulesService) private readonly schedules: SchedulesService,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+    @Inject(AlertService) private readonly alerts: AlertService,
+  ) {}
+
+  onApplicationBootstrap() {
+    void this.enqueue();
+    this.timer = setInterval(() => void this.enqueue(), SWEEP_EVERY_MS);
+    this.timer.unref();
+  }
+
+  onApplicationShutdown() {
+    clearInterval(this.timer);
+  }
+
+  /** Pede uma rodada. Redis fora do ar: fica no log, e o vigia avisa pela falta do sinal. */
+  async enqueue() {
+    try {
+      const job = sweeperJob();
+      await this.schedules.queues[QUEUES.ops]!.add(job.name, job.data, job.opts);
+    } catch (e) {
+      this.logger.warn(`rodada não entrou na fila: ${(e as Error).message}`);
+    }
+  }
+
+  async run(now = new Date()): Promise<SweepReport> {
+    try {
+      const report = await this.reconcile(now);
+      const parts = [
+        `${report.open} alerta(s) de estado aberto(s)`,
+        report.opened.length && `${report.opened.length} novo(s)`,
+        report.resolved.length && `${report.resolved.length} resolvido(s)`,
+        report.republished.length && `publicação pedida de novo: ${report.republished.join(", ")}`,
+        report.recreated && Object.keys(report.recreated).length && `agendamentos recriados: ${Object.values(report.recreated).flat().length}`,
+      ].filter(Boolean);
+      const summary = parts.join("; ");
+      if (report.opened.length || report.resolved.length || report.republished.length) this.logger.log(summary);
+      await this.heartbeat("ok", summary);
+      return report;
+    } catch (e) {
+      await this.heartbeat("fail", `rodada falhou: ${(e as Error).message}`);
+      throw e;
+    }
+  }
+
+  private async heartbeat(status: "ok" | "fail", body: string) {
+    if (!this.config.healthcheckUrl) return;
+    const r = await this.deps.heartbeat(this.config.healthcheckUrl, status, `[${this.config.env}] ${body}`);
+    if (!r.ok) this.logger.warn(`sinal ao vigia não foi (${status}): ${r.error}`);
+  }
+
+  private async reconcile(now: Date): Promise<SweepReport> {
+    const db = this.database.db;
+    // 1. Agendamentos.
+    let recreated: SweepReport["recreated"] = null;
+    if (this.schedules.ready) {
+      recreated = (await this.schedules.apply({ boot: false })).missing;
+      const lost = Object.values(recreated).flat();
+      if (lost.length) this.logger.warn(`agendamentos recriados: ${lost.join(", ")}`);
+      const global = lost.filter((id) => GLOBAL_SCHEDULERS.includes(id));
+      if (global.length)
+        await this.alerts.raise({
+          key: alertKey("schedules_lost"),
+          level: "warn",
+          title: "Agendamentos recriados: o Redis perdeu os dados",
+          body: `${lost.length} agendamento(s) recriado(s) pelo sweeper, com as rodadas de recuperação. Confira o AOF e o volume do Redis (ADR-0007).`,
+          data: { recreated },
+        });
+    }
+
+    // 2. Pedido de publicação perdido.
+    const republished: string[] = [];
+    for (const lost of await lostPublishRequests(db, { now, olderThanMs: this.config.publishDelayMs + LOST_PUBLISH_GRACE_MS })) {
+      this.logger.warn(`${lost.destination}: pedido de publicação de ${lost.requestedAt.toISOString()} sem atendimento; pedindo de novo`);
+      await this.followUps.publish(lost.destination, "rotina");
+      republished.push(lost.destination);
+    }
+
+    // 3. Alertas de estado.
+    const state = await runStateChecks(db, { now });
+    for (const f of state.failed) this.logger.error(`checagem ${f.check} falhou: ${f.error}`);
+    const queues = await this.queueAlerts(now);
+    const sync = await syncStateAlerts(db, { alerts: [...state.alerts, ...queues], checks: [...state.checked, "queue_stuck"], now });
+    if (sync.opened.length) {
+      try {
+        const job = notifyJob();
+        await this.schedules.queues[QUEUES.ops]!.add(job.name, job.data, job.opts);
+      } catch (e) {
+        this.logger.warn(`pedido de envio não entrou na fila (vai no envio agendado): ${(e as Error).message}`);
+      }
+    }
+    if (state.failed.length) throw new Error(`checagens que falharam: ${state.failed.map((f) => `${f.check} (${f.error})`).join("; ")}`);
+    return { recreated, republished, open: state.alerts.length + queues.length, opened: sync.opened, resolved: sync.resolved };
+  }
+
+  /** Fila parada: job rodando há mais de 3 h, ou pronto e esperando há mais de 3 h. */
+  private async queueAlerts(now: Date): Promise<AlertInput[]> {
+    const out: AlertInput[] = [];
+    for (const [name, queue] of Object.entries(this.schedules.queues)) {
+      const [active, waiting] = await Promise.all([queue.getJobs(["active"], 0, 19, true), queue.getJobs(["waiting", "prioritized"], 0, 49, true)]);
+      const alert = stuckQueueAlert(name, { active: active as QueuedJob[], waiting: waiting as QueuedJob[] }, now);
+      if (alert) out.push(alert);
+    }
+    return out;
   }
 }
 

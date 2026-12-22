@@ -78,6 +78,13 @@
       "when": 1797947731429,
       "tag": "0010_ops_alert",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797949857388,
+      "tag": "0011_sweeper",
+      "breakpoints": true
     }
   ]
 }

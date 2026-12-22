@@ -29,6 +29,7 @@ import type { Property } from "@qe/domain";
 import { publishDestination, type PublishDestinationInput } from "./publish";
 import { listPublications, undoPublication } from "./undo";
 import { sendPendingRevalidations } from "./revalidate";
+import { lostPublishRequests, requestPublication } from "./requests";
 
 let db: AnyDatabase;
 let client: Awaited<ReturnType<typeof createTestDb>>["client"];
@@ -353,6 +354,32 @@ describe("desfazer", () => {
 
   it("intervalo mínimo entre publicações", async () => {
     expect((await run({ now: at(27, 12), minIntervalMs: 15 * 60_000 })).status).toBe("too_soon");
+  });
+});
+
+describe("pedido de publicação durável", () => {
+  const lost = async (now: Date) => (await lostPublishRequests(db, { now, olderThanMs: 30 * 60_000 })).map((r) => r.destination);
+
+  it("pedido não atendido aparece depois da janela; prévia e publicação recente demais não o atendem", async () => {
+    await requestPublication(db, "tiradentes", at(27, 13));
+    expect(await lost(new Date(at(27, 13).getTime() + 60_000))).toEqual([]);
+    expect(await lost(at(27, 14))).toEqual(["tiradentes"]);
+    await run({ now: at(27, 14), dryRun: true });
+    expect((await run({ now: at(27, 14), minIntervalMs: 2 * 86_400_000 })).status).toBe("too_soon");
+    expect(await lost(at(27, 15))).toEqual(["tiradentes"]);
+    await run({ now: at(27, 15) });
+    expect(await lost(at(27, 16))).toEqual([]);
+    // Um pedido gravado com relógio atrasado não volta o pedido para trás.
+    await requestPublication(db, "tiradentes", at(27, 10));
+    expect(await lost(at(27, 16))).toEqual([]);
+  });
+
+  it("publicação segura depois de um desfazer também atende o pedido", async () => {
+    await undoPublication(db, "tiradentes");
+    await requestPublication(db, "tiradentes", at(27, 17));
+    expect((await run({ now: at(27, 18) })).status).toBe("held_after_undo");
+    expect(await lost(at(27, 19))).toEqual([]);
+    expect((await run({ now: at(27, 18), force: true })).status).toBe("published");
   });
 });
 

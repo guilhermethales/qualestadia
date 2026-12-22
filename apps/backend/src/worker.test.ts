@@ -22,6 +22,7 @@ import {
   NOTIFY_EVERY_MS,
   NOTIFY_SCHEDULER_ID,
   QUEUES,
+  QUEUE_STUCK_MS,
   REVALIDATE_SCHEDULER_ID,
   TIMEZONE,
   datasetCatchUpId,
@@ -39,6 +40,8 @@ import {
   publishDailySchedulerId,
   publishDedupId,
   publishJob,
+  stuckQueueAlert,
+  sweeperJob,
   verifyCatchUpId,
   verifySchedulerId,
 } from "./queues";
@@ -53,6 +56,7 @@ import {
   OtaDiscoverService,
   OtaVerifyService,
   SchedulesService,
+  SweeperService,
   schedulePlan,
   type DatabaseService,
   type PublishService,
@@ -89,6 +93,12 @@ describe("configuração", () => {
     expect(() => loadWorkerConfig({ ...base, ...tg })).toThrow(/QE_ENV é obrigatório/);
     expect(() => loadWorkerConfig({ ...base, TELEGRAM_CHAT_ID: "-1", QE_ENV: "staging" })).toThrow(/worker: .*falta TELEGRAM_BOT_TOKEN/);
     expect(() => loadWorkerConfig({ ...base, QE_ENV: "prod" })).toThrow(/worker: QE_ENV inválido/);
+  });
+
+  it("vigia externo opcional, só https", () => {
+    expect(loadWorkerConfig(base).healthcheckUrl).toBeUndefined();
+    expect(loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "https://hc-ping.com/abc" }).healthcheckUrl).toBe("https://hc-ping.com/abc");
+    expect(() => loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "http://hc-ping.com/abc" })).toThrow(/worker: HEALTHCHECK_PING_URL/);
   });
 });
 
@@ -144,6 +154,31 @@ describe("filas", () => {
   });
 });
 
+describe("fila parada", () => {
+  const now = new Date("2026-12-22T15:00:00Z");
+  const t = now.getTime();
+  it("job rodando há mais de 3 h, ou pronto e esperando há mais de 3 h", () => {
+    expect(stuckQueueAlert("publish", { active: [], waiting: [] }, now)).toBeNull();
+    // Descoberta de 2 h, job adiado que só ficou pronto há 1 h: normal.
+    expect(
+      stuckQueueAlert("source-booking", { active: [{ id: "1", name: JOBS.otaDiscover, timestamp: t - 2 * 3_600_000, processedOn: t - 2 * 3_600_000 }], waiting: [{ name: JOBS.mediaIngest, timestamp: t - 5 * 3_600_000, delay: 4 * 3_600_000 }] }, now),
+    ).toBeNull();
+    const a = stuckQueueAlert(
+      "source-booking",
+      {
+        active: [{ id: "7", name: JOBS.otaVerify, timestamp: t - 4 * 3_600_000, processedOn: t - 3 * 3_600_000 - 20 * 60_000 }],
+        waiting: [
+          { name: JOBS.mediaIngest, timestamp: t - 4 * 3_600_000 },
+          { name: JOBS.otaDiscover, timestamp: t - 5 * 3_600_000 },
+        ],
+      },
+      now,
+    )!;
+    expect(a).toMatchObject({ key: "queue_stuck__source-booking", level: "error", title: "Fila source-booking parada" });
+    expect(a.body).toMatch(/^ota\.verify \(job 7\) rodando há 3 h 20 min, desde 22\/12, 08:40; 2 jobs esperando há mais de 3 h; o mais antigo: ota\.discover, pronto desde 22\/12, 07:00\./);
+  });
+});
+
 describe("plano de agendamentos", () => {
   const ids = (plan: ReturnType<typeof schedulePlan>, queue: string) => plan.schedulers[queue]!.map((s) => s.id);
 
@@ -196,6 +231,8 @@ function fakeQueue(existing: string[] = []) {
     getJobSchedulers: async () => [...existing, ...q.upserts.map((u) => u.id)].map((key) => ({ key })),
     removeJobScheduler: async (id: string) => void q.removed.push(id),
     setGlobalConcurrency: async (n: number) => ((q.concurrency = n), n),
+    jobs: { active: [] as unknown[], waiting: [] as unknown[] },
+    getJobs: async (types: string[]) => (types[0] === "active" ? q.jobs.active : q.jobs.waiting),
   };
   return q;
 }
@@ -250,11 +287,12 @@ describe("jobs do worker em banco efêmero", () => {
     media: () => ({ store: memoryStore(), readers: {} }),
     router: () => router,
     notifier: () => ({ channel: "fake", send: async () => {} }),
+    heartbeat: async () => ({ ok: true }),
     ...over,
   });
   /** Filas falsas do encadeamento; `reset` entre os testes. */
   let queues: { publish: FakeQueue; measure: FakeQueue; booking: FakeQueue };
-  const followUps = (config: WorkerConfig) => new FollowUpService(config, asQueue(queues.publish), asQueue(queues.measure), asQueue(queues.booking));
+  const followUps = (config: WorkerConfig) => new FollowUpService(database(), config, asQueue(queues.publish), asQueue(queues.measure), asQueue(queues.booking));
   const requested = () => ({
     publish: queues.publish.added.map((a) => (a.data as { reason: string }).reason),
     measure: queues.measure.added.length,
@@ -314,7 +352,7 @@ describe("jobs do worker em banco efêmero", () => {
         }
         return add(name, data, opts);
       };
-      const service = new OtaVerifyService(database(), base, deps({ listings: async () => reader({ "pousada-b": rec("pousada-b", today) }) }), new FollowUpService(base, asQueue(flaky), asQueue(queues.measure), asQueue(queues.booking)));
+      const service = new OtaVerifyService(database(), base, deps({ listings: async () => reader({ "pousada-b": rec("pousada-b", today) }) }), new FollowUpService(database(), base, asQueue(flaky), asQueue(queues.measure), asQueue(queues.booking)));
       await expect(service.run({ source: "booking_coleta", destination: "tiradentes" })).rejects.toThrow(/Redis/);
       // A primeira tentativa gravou: a nova não tem mais o que reler, mas pede a publicação.
       const retry = await service.run({ source: "booking_coleta", destination: "tiradentes" }, { retry: true });
@@ -507,8 +545,120 @@ describe("jobs do worker em banco efêmero", () => {
       expect(sent[0]).toMatch(/^<b>\[staging\]<\/b> 2 alertas\n\n🔴 <b>falhou<\/b>/);
       expect(sent[0]).toContain("🟠 <b>lote retido</b>\ntiradentes");
       expect(await service.run()).toMatchObject({ due: 0, sent: 0 });
-      expect(await new OpsProcessor(service).process({ name: JOBS.opsNotify } as Job)).toMatchObject({ due: 0 });
-      await expect(new OpsProcessor(service).process({ name: "outro" } as Job)).rejects.toThrow(/unknown job in queue ops/);
+      const sweeper = { run: async () => "rodada" } as unknown as SweeperService;
+      expect(await new OpsProcessor(service, sweeper).process({ name: JOBS.opsNotify } as Job)).toMatchObject({ due: 0 });
+      expect(await new OpsProcessor(service, sweeper).process({ name: JOBS.sweeperReconcile } as Job)).toBe("rodada");
+      await expect(new OpsProcessor(service, sweeper).process({ name: "outro" } as Job)).rejects.toThrow(/unknown job in queue ops/);
+    });
+  });
+
+  describe("sweeper.reconcile", () => {
+    const opsQueues = () => ({
+      booking: fakeQueue(),
+      airbnb: fakeQueue(),
+      datasets: fakeQueue(),
+      measure: fakeQueue(),
+      publish: fakeQueue(),
+      ops: fakeQueue(),
+    });
+    const schedulesOf = (q: ReturnType<typeof opsQueues>, config = base) =>
+      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.publish), asQueue(q.ops));
+    const sweeperOf = (q: ReturnType<typeof opsQueues>, over: { config?: WorkerConfig; deps?: Partial<WorkerDeps>; schedules?: SchedulesService } = {}) => {
+      const config = over.config ?? base;
+      return new SweeperService(database(), config, deps(over.deps), over.schedules ?? schedulesOf(q, config), followUps(config), new AlertService(database(), asQueue(q.ops)));
+    };
+    const destRow = async () => (await db.select().from(schema.destination).where(eq(schema.destination.slug, "tiradentes")))[0]!;
+
+    it("o pedido de publicação é gravado antes da fila; o que se perdeu é pedido de novo", async () => {
+      reset();
+      const before = Date.now();
+      await followUps(base).publish("tiradentes", "links");
+      expect((await destRow()).publishRequestedAt!.getTime()).toBeGreaterThanOrEqual(before);
+      expect(requested().publish).toEqual(["links"]);
+
+      // Pedido de 1 h atrás que nenhuma publicação atendeu: a fila perdeu o job.
+      reset();
+      await db.update(schema.destination).set({ publishRequestedAt: new Date(Date.now() - 3_600_000), publishCheckedAt: null }).where(eq(schema.destination.slug, "tiradentes"));
+      const q = opsQueues();
+      const r = await sweeperOf(q).run();
+      expect(r.republished).toEqual(["tiradentes"]);
+      expect(requested().publish).toEqual(["rotina"]);
+      // O novo pedido é recente: a rodada seguinte espera a publicação.
+      reset();
+      expect((await sweeperOf(q).run()).republished).toEqual([]);
+      // Atendido pela publicação: some.
+      await db.update(schema.destination).set({ publishRequestedAt: new Date(Date.now() - 3_600_000), publishCheckedAt: new Date() }).where(eq(schema.destination.slug, "tiradentes"));
+      expect((await sweeperOf(q).run()).republished).toEqual([]);
+    });
+
+    it("alertas de estado: abre e pede o envio, resolve quando acaba; fila parada; sinal ao vigia", async () => {
+      const q = opsQueues();
+      const beats: { status: string; body: string }[] = [];
+      const heartbeat = async (_url: string, status: "ok" | "fail", body: string) => (beats.push({ status, body }), { ok: true });
+      const config = { ...base, healthcheckUrl: "https://hc-ping.com/x", env: "staging" as const };
+      const sweeper = sweeperOf(q, { config, deps: { heartbeat } });
+      const [event] = await db
+        .insert(schema.jobEvent)
+        .values({ job: "ota.verify", level: "error", message: "40 de 50 anúncios fora do ar em booking_coleta", data: { destination: "tiradentes" } })
+        .returning();
+      q.publish.jobs.active = [{ id: "9", name: JOBS.publishDestination, timestamp: Date.now() - QUEUE_STUCK_MS - 60_000, processedOn: Date.now() - QUEUE_STUCK_MS - 60_000 }];
+
+      const first = await sweeper.run();
+      expect(first.opened).toEqual(expect.arrayContaining([`job_error__${event!.id}`, "queue_stuck__publish"]));
+      expect(q.ops.added.map((a) => a.name)).toContain(JOBS.opsNotify);
+      expect(beats.at(-1)).toMatchObject({ status: "ok", body: expect.stringMatching(/^\[staging\] \d+ alerta\(s\) de estado aberto\(s\); \d+ novo\(s\)/) });
+
+      // Na rodada seguinte, nada novo; com a fila andando e o evento apagado, os dois se resolvem.
+      expect((await sweeper.run()).opened).toEqual([]);
+      q.publish.jobs.active = [];
+      await db.delete(schema.jobEvent).where(eq(schema.jobEvent.id, event!.id));
+      const third = await sweeper.run();
+      expect(third.resolved).toEqual(expect.arrayContaining([`job_error__${event!.id}`, "queue_stuck__publish"]));
+
+      // Redis fora do ar no meio da rodada: falha, e o vigia recebe o /fail.
+      q.measure.getJobs = async () => {
+        throw new Error("Connection is closed.");
+      };
+      await expect(sweeper.run()).rejects.toThrow(/Connection is closed/);
+      expect(beats.at(-1)).toEqual({ status: "fail", body: "[staging] rodada falhou: Connection is closed." });
+    });
+
+    it("agendamentos: recria o que sumiu, sem remover nada; agendamento da subida sumido vira alerta", async () => {
+      const q = opsQueues();
+      const schedules = schedulesOf(q);
+      const sweeper = sweeperOf(q, { schedules });
+      // Antes de a subida terminar neste processo, o sweeper não mexe nos agendamentos.
+      expect((await sweeper.run()).recreated).toBeNull();
+      await schedules.onApplicationBootstrap();
+      expect(schedules.ready).toBe(true);
+      expect((await sweeper.run()).recreated).toEqual({});
+
+      // O Redis perdeu tudo; um agendamento estranho (de outro contêiner) aparece e fica.
+      for (const x of Object.values(q)) {
+        x.upserts.length = 0;
+        x.added.length = 0;
+      }
+      q.booking.getJobSchedulers = async () => [...q.booking.upserts.map((u) => u.id), "de-outro-conteiner"].map((key) => ({ key }));
+      const r = await sweeper.run();
+      expect(r.recreated![QUEUES.ops]).toEqual([NOTIFY_SCHEDULER_ID]);
+      expect(r.recreated![QUEUES.publish]).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
+      expect(q.booking.removed).toEqual([]);
+      // Recuperação só nas filas onde faltava algo (aqui, todas).
+      expect(q.booking.added.map((a) => a.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify]);
+      const [lost] = await db.select().from(schema.opsAlert).where(eq(schema.opsAlert.key, "schedules_lost"));
+      expect(lost).toMatchObject({ level: "warn", title: "Agendamentos recriados: o Redis perdeu os dados" });
+    });
+
+    it("a rodada entra na fila uma vez, pelo relógio do processo", async () => {
+      const q = opsQueues();
+      const sweeper = sweeperOf(q);
+      await sweeper.enqueue();
+      expect(q.ops.added).toEqual([sweeperJob()]);
+      expect(sweeperJob().opts.deduplication).toEqual({ id: "sweeper" });
+      q.ops.add = async () => {
+        throw new Error("Redis fora do ar");
+      };
+      await expect(sweeper.enqueue()).resolves.toBeUndefined();
     });
   });
 });

@@ -72,8 +72,13 @@ export const jobEvent = pgTable(
 
 /**
  * Alerta da operação (ADR-0024): uma linha por problema, identificada por `key`. Gravado antes de
- * qualquer envio: se o Telegram falhar, o `ops.notify` tenta de novo e nada se perde. O mesmo problema
- * de novo só soma `occurrences`; o reaviso sai depois da espera (24 h), se ele continuou acontecendo.
+ * qualquer envio: se o Telegram falhar, o `ops.notify` tenta de novo e nada se perde.
+ *
+ * - Evento (job que falhou de vez): o mesmo problema de novo só soma `occurrences`; o reaviso sai
+ *   depois da espera (24 h), se ele continuou acontecendo.
+ * - Estado (lote retido, fila parada, links envelhecendo…): o `sweeper.reconcile` abre o alerta
+ *   enquanto a condição existe e o resolve quando ela acaba. Avisa uma vez por vez que abre.
+ *
  * O histórico de cada ocorrência fica em `job_event`; aqui fica o estado do aviso.
  */
 export const opsAlert = pgTable(
@@ -97,6 +102,11 @@ export const opsAlert = pgTable(
     /** Envios que falharam desde o último que deu certo, e o erro do último. */
     failedAttempts: integer("failed_attempts").notNull().default(0),
     lastError: text("last_error"),
+    /**
+     * Alerta de estado (`sweeper.reconcile`) cuja condição acabou: não é mais enviado. Se ela voltar,
+     * o alerta reabre e é avisado de novo. Alerta de evento (job que falhou) nunca é resolvido.
+     */
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   },
   (t) => [
     index("ops_alert_pending").on(t.lastSeenAt).where(sql`${t.notifiedAt} IS NULL OR ${t.lastSeenAt} > ${t.notifiedAt}`),

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { repoRoot } from "@qe/content";
 import { R2_MEDIA_ENV, r2MediaConfigFromEnv, type R2MediaConfig } from "@qe/media";
-import { opsEnvFromEnv, telegramConfigFromEnv, type OpsEnv, type TelegramConfig } from "@qe/ops";
+import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEnv, type TelegramConfig } from "@qe/ops";
 
 /**
  * Configuração do worker, lida do ambiente na subida. Falta de variável obrigatória derruba a subida
@@ -22,6 +22,8 @@ import { opsEnvFromEnv, telegramConfigFromEnv, type OpsEnv, type TelegramConfig 
  *   alertas são gravados no banco e vão só para o log.
  * - `QE_ENV` (`production`, `staging`, `development`): abre cada mensagem. Obrigatório com o Telegram,
  *   para um alerta do staging nunca parecer da produção.
+ * - `HEALTHCHECK_PING_URL`: vigia externo (Healthchecks.io, ADR-0024). Cada rodada do
+ *   `sweeper.reconcile` manda um sinal de vida; sem sinal, o Healthchecks.io avisa. Sem ela, nada sai.
  */
 export interface WorkerConfig {
   databaseUrl: string;
@@ -37,6 +39,8 @@ export interface WorkerConfig {
   /** Grupo do Telegram dos alertas; ausente = só o log. */
   telegram?: TelegramConfig;
   env: OpsEnv;
+  /** Sinal de vida do sweeper; ausente = sem vigia externo. */
+  healthcheckUrl?: string;
 }
 
 export const DEFAULT_PUBLISH_DELAY_MS = 15 * 60_000;
@@ -71,6 +75,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     publishDelayMs: delay,
     telegram,
     env: withPrefix(() => opsEnvFromEnv(env)),
+    healthcheckUrl: withPrefix(() => healthcheckUrlFromEnv(env)),
   };
 }
 

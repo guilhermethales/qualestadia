@@ -19,6 +19,7 @@ import {
   OtaVerifyService,
   PublishService,
   SchedulesService,
+  SweeperService,
   realDeps,
   type WorkerDeps,
 } from "./services";
@@ -47,6 +48,7 @@ export class WorkerModule {
         MeasureService,
         PublishService,
         SchedulesService,
+        SweeperService,
         LegacyQueuesCleanup,
         BookingSourceProcessor,
         AirbnbSourceProcessor,

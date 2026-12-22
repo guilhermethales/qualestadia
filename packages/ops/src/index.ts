@@ -6,7 +6,9 @@ export {
   dispatchAlerts,
   dueAlerts,
   formatAlert,
+  formatWhen,
   raiseAlert,
+  syncStateAlerts,
   testMessage,
   type AlertInput,
   type AlertLevel,
@@ -14,7 +16,18 @@ export {
   type AlertRow,
   type DispatchInput,
   type DispatchReport,
+  type StateSync,
 } from "./alerts";
+export {
+  JOB_ERROR_LOOKBACK_MS,
+  LINK_WARN_DAYS,
+  REVALIDATION_STUCK_MS,
+  STATE_CHECKS,
+  runStateChecks,
+  type StateCheck,
+  type StateReport,
+} from "./checks";
+export { healthcheckUrlFromEnv, pingHealthcheck, type PingOptions } from "./heartbeat";
 export {
   ENV_LABEL,
   MAX_MESSAGE_LENGTH,

@@ -372,6 +372,9 @@ importers:
       '@qe/db':
         specifier: workspace:*
         version: link:../db
+      '@qe/domain':
+        specifier: workspace:*
+        version: link:../domain
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.11)

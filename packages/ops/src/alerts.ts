@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, like, lte, notInArray, or, sql } from "drizzle-orm";
 import { schema, type AnyDatabase } from "@qe/db";
 import { ENV_LABEL, MAX_MESSAGE_LENGTH, escapeHtml, type Notifier, type OpsEnv } from "./notifier";
 
@@ -7,8 +7,11 @@ import { ENV_LABEL, MAX_MESSAGE_LENGTH, escapeHtml, type Notifier, type OpsEnv }
  * `dispatchAlerts` (job `ops.notify` no worker) envia o que está pendente. Se o envio falhar, o alerta
  * continua pendente e vai na rodada seguinte: nada se perde com o Telegram fora do ar.
  *
- * Um problema = uma chave. O mesmo problema de novo soma ocorrências sem avisar outra vez; o reaviso
- * sai quando o último aviso tem `ALERT_COOLDOWN_MS` ou mais e o problema aconteceu depois dele.
+ * Um problema = uma chave. Dois tipos:
+ * - Evento (`raiseAlert`): o mesmo problema de novo soma ocorrências sem avisar outra vez; o reaviso
+ *   sai quando o último aviso tem `ALERT_COOLDOWN_MS` ou mais e o problema aconteceu depois dele.
+ * - Estado (`syncStateAlerts`, no `sweeper.reconcile`): aberto enquanto a condição existe, avisado uma
+ *   vez e resolvido quando ela acaba. Se voltar, reabre e avisa de novo.
  */
 
 export type AlertLevel = "warn" | "error";
@@ -88,6 +91,85 @@ export interface AlertRow {
   notifiedAt: Date | null;
 }
 
+export interface StateSync {
+  /** Alertas abertos agora (novos ou reabertos): vão no próximo envio. */
+  opened: string[];
+  /** Condição que acabou: o alerta não é mais enviado. */
+  resolved: string[];
+}
+
+/**
+ * Alertas de estado: grava a foto atual das condições de cada checagem. `checks` são os prefixos de
+ * chave avaliados nesta rodada (a checagem que falhou fica de fora, para não resolver o que ela não
+ * olhou). Cada alerta precisa começar por um desses prefixos.
+ *
+ * - Chave nova, ou resolvida antes: abre (sem aviso feito, uma ocorrência).
+ * - Chave já aberta: só atualiza o texto, sem novo aviso (a condição é a mesma; o número pode mudar).
+ * - Chave aberta de um prefixo avaliado que não veio agora: resolvida.
+ */
+export async function syncStateAlerts(db: AnyDatabase, { alerts, checks, now = new Date() }: { alerts: AlertInput[]; checks: string[]; now?: Date }): Promise<StateSync> {
+  const prefix = (key: string) => checks.find((c) => key.startsWith(`${c}__`));
+  for (const x of alerts) {
+    if (!x.key || /\s/.test(x.key)) throw new Error(`chave de alerta inválida: "${x.key}"`);
+    if (!prefix(x.key)) throw new Error(`alerta ${x.key} fora das checagens da rodada (${checks.join(", ")})`);
+  }
+  const a = schema.opsAlert;
+  const d = schema.destination;
+  const at = sql`${now.toISOString()}::timestamptz`;
+  /** Valor guardado se o alerta está aberto; o novo se ele estava resolvido (reabre do zero). */
+  const reopen = (column: string, value: unknown) => sql`CASE WHEN ${a.resolvedAt} IS NULL THEN ${sql.raw(`ops_alert.${column}`)} ELSE ${value} END`;
+  const opened: string[] = [];
+  for (const x of alerts) {
+    const [row] = await db
+      .insert(a)
+      .values({
+        key: x.key,
+        level: x.level,
+        title: x.title,
+        body: x.body ?? null,
+        data: x.data ?? null,
+        destinationId: (x.destination ? sql`(SELECT ${d.id} FROM ${d} WHERE ${d.slug} = ${x.destination})` : null) as unknown as string | null,
+        firstSeenAt: now,
+        lastSeenAt: now,
+      })
+      .onConflictDoUpdate({
+        target: a.key,
+        set: {
+          level: sql`excluded.level`,
+          title: sql`excluded.title`,
+          body: sql`excluded.body`,
+          data: sql`excluded.data`,
+          destinationId: sql`coalesce(excluded.destination_id, ${a.destinationId})`,
+          occurrences: reopen("occurrences", sql`1`),
+          firstSeenAt: reopen("first_seen_at", at),
+          lastSeenAt: reopen("last_seen_at", at),
+          notifiedAt: reopen("notified_at", sql`NULL::timestamptz`),
+          notifiedOccurrences: reopen("notified_occurrences", sql`0`),
+          failedAttempts: reopen("failed_attempts", sql`0`),
+          lastError: reopen("last_error", sql`NULL::text`),
+          resolvedAt: sql`NULL::timestamptz`,
+        },
+      })
+      .returning({ key: a.key, notifiedAt: a.notifiedAt, firstSeenAt: a.firstSeenAt });
+    if (row && !row.notifiedAt && row.firstSeenAt.getTime() === now.getTime()) opened.push(row.key);
+  }
+  const current = alerts.map((x) => x.key);
+  const resolved = checks.length
+    ? await db
+        .update(a)
+        .set({ resolvedAt: now })
+        .where(
+          and(
+            isNull(a.resolvedAt),
+            or(...checks.map((c) => like(a.key, `${c.replace(/[\\%_]/g, "\\$&")}\\_\\_%`))),
+            current.length ? notInArray(a.key, current) : undefined,
+          ),
+        )
+        .returning({ key: a.key })
+    : [];
+  return { opened, resolved: resolved.map((r) => r.key) };
+}
+
 /** Alertas a enviar: nunca avisados, ou que aconteceram de novo depois de um aviso com 24 h ou mais. Erros primeiro. */
 export async function dueAlerts(db: AnyDatabase, { now = new Date(), cooldownMs = ALERT_COOLDOWN_MS, limit = DISPATCH_LIMIT } = {}): Promise<AlertRow[]> {
   const a = schema.opsAlert;
@@ -105,13 +187,15 @@ export async function dueAlerts(db: AnyDatabase, { now = new Date(), cooldownMs 
     })
     .from(a)
     .leftJoin(schema.destination, eq(schema.destination.id, a.destinationId))
-    .where(or(isNull(a.notifiedAt), and(gt(a.lastSeenAt, a.notifiedAt), lte(a.notifiedAt, new Date(now.getTime() - cooldownMs)))))
+    .where(and(isNull(a.resolvedAt), or(isNull(a.notifiedAt), and(gt(a.lastSeenAt, a.notifiedAt), lte(a.notifiedAt, new Date(now.getTime() - cooldownMs))))))
     .orderBy(desc(sql`${a.level} = 'error'`), asc(a.firstSeenAt), asc(a.id))
     .limit(limit);
   return rows.map((r) => ({ ...r, level: r.level as AlertLevel }));
 }
 
 const when = new Intl.DateTimeFormat("pt-BR", { timeZone: TIMEZONE, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+/** Data e hora de Brasília, como nas mensagens (`22/12, 14:05`). */
+export const formatWhen = (d: Date) => when.format(d);
 const ICON: Record<AlertLevel, string> = { error: "🔴", warn: "🟠" };
 /** Teto de um alerta na mensagem: um alerta sozinho sempre cabe numa mensagem. */
 const BLOCK_MAX = 3000;

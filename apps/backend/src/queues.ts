@@ -1,7 +1,7 @@
 import type { Job, JobsOptions } from "bullmq";
 import type { PublicationReason } from "@qe/db/schema";
 import type { VerifiableSource } from "@qe/ingest";
-import { alertKey, type AlertInput } from "@qe/ops";
+import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
 
 /**
  * Filas, jobs e agendamentos do worker (docs/arquitetura.md §4.9). Ids customizados usam `__` como
@@ -13,7 +13,8 @@ import { alertKey, type AlertInput } from "@qe/ops";
  * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
  * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
  * - `publish`: publicação do destino (junta as mudanças de uma janela) e revalidação do site.
- * - `ops`: operação (ADR-0024): envio dos alertas. Separada para não esperar atrás de uma coleta.
+ * - `ops`: operação (ADR-0024): envio dos alertas e o `sweeper.reconcile`. Separada para não esperar
+ *   atrás de uma coleta.
  *
  * Toda fila tem concorrência global 1 (`setGlobalConcurrency` na subida): no deploy, o contêiner
  * novo sobe antes de o antigo sair, e os dois não rodam dois jobs da mesma fila ao mesmo tempo.
@@ -50,6 +51,7 @@ export const JOBS = {
   publishDestination: "publish.destination",
   publishRevalidate: "publish.revalidate",
   opsNotify: "ops.notify",
+  sweeperReconcile: "sweeper.reconcile",
 } as const;
 
 export interface SourceJobData {
@@ -126,6 +128,23 @@ export const NOTIFY_EVERY_MS = 60_000;
 export const NOTIFY_SCHEDULER_ID = "notify";
 export const notifyDedupId = "notify";
 
+/**
+ * `sweeper.reconcile` (§4.9): a cada 15 min, disparado por um relógio do próprio processo, não por um
+ * agendamento do Redis (se o Redis perder os dados, é ele quem recria os agendamentos). Os dois
+ * contêineres de um deploy caem no mesmo job (deduplicação).
+ */
+export const SWEEP_EVERY_MS = 15 * 60_000;
+export const sweeperDedupId = "sweeper";
+
+/** Job rodando, ou pronto e esperando, há mais que isto: fila parada. A descoberta leva ~45 min. */
+export const QUEUE_STUCK_MS = 3 * 3_600_000;
+
+/** Pedido de publicação sem atendimento depois da janela da publicação e mais esta folga: perdido. */
+export const LOST_PUBLISH_GRACE_MS = 10 * 60_000;
+
+/** Agendamentos que existem desde a subida, com ou sem destino: se sumirem, o Redis perdeu os dados. */
+export const GLOBAL_SCHEDULERS = [NOTIFY_SCHEDULER_ID, REVALIDATE_SCHEDULER_ID];
+
 /** Espera antes de medir ou buscar fotos depois de uma mudança: mudanças próximas caem no mesmo job. */
 export const FOLLOW_UP_DELAY_MS = 2 * 60_000;
 
@@ -191,6 +210,54 @@ export function publishJob(destination: string, reason: PublicationReason, delay
 /** Envio dos alertas pendentes; os pedidos seguidos caem no mesmo job. Sem nova tentativa: o próximo envio já vem em 1 min. */
 export function notifyJob() {
   return { name: JOBS.opsNotify, data: {}, opts: { ...keep, deduplication: { id: notifyDedupId, keepLastIfActive: true } } satisfies JobsOptions };
+}
+
+/** Rodada do `sweeper.reconcile`. Sem nova tentativa: a próxima vem em 15 min. */
+export function sweeperJob() {
+  return { name: JOBS.sweeperReconcile, data: {}, opts: { ...keep, deduplication: { id: sweeperDedupId } } satisfies JobsOptions };
+}
+
+/** O que a checagem de fila parada lê de um job (o BullMQ guarda `delay` desde a criação). */
+export interface QueuedJob {
+  id?: string;
+  name: string;
+  timestamp: number;
+  delay?: number;
+  processedOn?: number;
+}
+
+const duration = (ms: number) => {
+  const min = Math.floor(ms / 60_000);
+  return min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}` : `${min} min`;
+};
+
+/**
+ * Fila parada (alerta de estado, `queue_stuck`): job rodando há mais de `QUEUE_STUCK_MS` (travou sem
+ * cair), ou pronto para rodar e esperando há mais que isso (nenhum consumidor pegando). Job adiado
+ * (`delayed`) não conta: ainda não chegou a hora dele.
+ */
+export function stuckQueueAlert(queue: string, { active, waiting }: { active: QueuedJob[]; waiting: QueuedJob[] }, now: Date): AlertInput | null {
+  const t = now.getTime();
+  const parts: string[] = [];
+  const running = active.filter((j) => j.processedOn && t - j.processedOn > QUEUE_STUCK_MS).sort((a, b) => a.processedOn! - b.processedOn!);
+  if (running.length) {
+    const j = running[0]!;
+    parts.push(`${j.name} (job ${j.id}) rodando há ${duration(t - j.processedOn!)}, desde ${formatWhen(new Date(j.processedOn!))}`);
+  }
+  const ready = (j: QueuedJob) => j.timestamp + (j.delay ?? 0);
+  const late = waiting.filter((j) => t - ready(j) > QUEUE_STUCK_MS).sort((a, b) => ready(a) - ready(b));
+  if (late.length) {
+    const j = late[0]!;
+    parts.push(`${late.length === 1 ? "1 job esperando" : `${late.length} jobs esperando`} há mais de ${duration(QUEUE_STUCK_MS)}; o mais antigo: ${j.name}, pronto desde ${formatWhen(new Date(ready(j)))}`);
+  }
+  if (!parts.length) return null;
+  return {
+    key: alertKey("queue_stuck", queue),
+    level: "error",
+    title: `Fila ${queue} parada`,
+    body: `${parts.join("; ")}. Veja o painel da fila e o log do worker; um restart do worker devolve o job travado à fila.`,
+    data: { queue, running: running.length, waiting: late.length },
+  };
 }
 
 /** Esgotou as tentativas (ou o erro não admite nova tentativa): a partir daí, ninguém tenta de novo sozinho. */

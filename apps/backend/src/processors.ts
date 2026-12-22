@@ -24,6 +24,7 @@ import {
   OtaDiscoverService,
   OtaVerifyService,
   PublishService,
+  SweeperService,
 } from "./services";
 
 /**
@@ -178,17 +179,22 @@ export class PublishProcessor extends AlertingProcessor {
 }
 
 /**
- * Fila `ops`: envio dos alertas. Não avisa as próprias falhas (um alerta de envio falho pediria outro
- * envio, em laço); o envio agendado tenta de novo a cada minuto, e a falha fica no log.
+ * Fila `ops`: envio dos alertas e `sweeper.reconcile`. Não avisa as próprias falhas pelo Telegram (um
+ * alerta de envio falho pediria outro envio, em laço): o envio agendado tenta de novo a cada minuto,
+ * a rodada do sweeper que falha avisa pelo vigia externo (`/fail`), e as duas ficam no log.
  */
 @Processor(QUEUES.ops, { concurrency: 1 })
 export class OpsProcessor extends WorkerHost {
-  constructor(@Inject(NotifyService) private readonly notify: NotifyService) {
+  constructor(
+    @Inject(NotifyService) private readonly notify: NotifyService,
+    @Inject(SweeperService) private readonly sweeper: SweeperService,
+  ) {
     super();
   }
 
   async process(job: Job) {
-    if (job.name !== JOBS.opsNotify) throw unknownJob(QUEUES.ops, job);
-    return this.notify.run();
+    if (job.name === JOBS.opsNotify) return this.notify.run();
+    if (job.name === JOBS.sweeperReconcile) return this.sweeper.run();
+    throw unknownJob(QUEUES.ops, job);
   }
 }

@@ -50,6 +50,9 @@ const pubDestination = alias(schema.pubDestination, "pub_destination");
  *    (um guia vazio nunca vai ao ar). Senão, grava `pub.*`, troca o ponteiro e registra a
  *    revalidação pendente (`writePublication`).
  *
+ * Fora a prévia e a publicação recente demais (que volta para a fila), toda execução grava
+ * `destination.publish_checked_at = now`: os pedidos de publicação anteriores estão atendidos.
+ *
  * Qualquer erro desfaz tudo e a versão anterior continua no ar.
  */
 export interface PublishDestinationInput {
@@ -136,8 +139,11 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
         drafts: [],
         invalid: [],
       });
+      if (!input.force && input.minIntervalMs && latest && dest.currentPublicationId === latest.id && now.getTime() - latest.generatedAt.getTime() < input.minIntervalMs)
+        return empty("too_soon");
+      // Daqui em diante, o pedido de publicação feito antes de `now` está atendido (ver `requestPublication`).
+      if (!input.dryRun) await tx.update(schema.destination).set({ publishCheckedAt: now }).where(eq(schema.destination.id, dest.id));
       if (!input.force && latest && dest.currentPublicationId !== latest.id) return empty("held_after_undo");
-      if (!input.force && input.minIntervalMs && latest && now.getTime() - latest.generatedAt.getTime() < input.minIntervalMs) return empty("too_soon");
 
       const live = dest.currentPublicationId ? await liveVersion(tx, dest.currentPublicationId) : null;
       const liveDocs = live && !live.isDemo ? live.docs : new Map<string, Property>();
