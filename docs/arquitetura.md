@@ -190,9 +190,10 @@ qualestadia/
 │  │  ├─ proxy.ts             host → site; 301 de slug antigo e 410 de encerrada (§5.2)
 │  │  └─ app/[site]/…         rotas (§5.1); /ir, /encerrada, /api/revalidate, sitemaps
 │  └─ backend/                NestJS
-│     ├─ src/main.api.ts      /internal/*, health, Bull Board
+│     ├─ src/main.api.ts      /internal/*, health, Bull Board (ainda não existe)
 │     ├─ src/main.worker.ts   consumidores e agendadores BullMQ
-│     └─ src/modules/         import, curation, measure, media, links, publish, ops
+│     ├─ src/services.ts      ota.verify, publicação, revalidação e agendamentos
+│     └─ src/processors.ts    um consumidor por fila
 ├─ packages/
 │  ├─ db/                     schema Drizzle, migrações SQL, tabelas pub.* versionadas
 │  ├─ catalog/                CatalogReader (json | db), filtros, coleções, rankings
@@ -983,7 +984,7 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | `measure.rule` | Lugar entra ou sai de uma regra; coordenada; rotas | Por evento + mensal | Por regra×destino | Idem |
 | `links.check_official` | Agendado (só quando o site oficial for habilitado — ADR-0028) | Semanal (só sites oficiais) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
 | `ota.discover` | Busca por cidade no Booking e no Airbnb; candidata nova; hospedagem sem link | Semanal (cidade) + por evento + semanal para quem continua sem link | Fila própria; limite de taxa por fonte | Nada muda; tenta na próxima rodada |
-| `ota.verify` | Agendado | Semanal por link | Fila própria; limite de taxa por fonte | Falha da coleta não remove o link; sem verificação bem-sucedida há > 14 dias, o link sai do site |
+| `ota.verify` | Agendado (04:00 Booking, 04:30 Airbnb) e na subida do worker | Diário; cada link é relido quando a última checagem tem 6 dias ou mais (semanal por link, com novas tentativas antes de vencer) | Uma fila por fonte, um job por vez; pausa entre páginas | Falha da coleta não muda nada; 404/410 deixa o link `broken`; anúncios fora do ar demais na mesma rodada viram alerta, não `broken`; sem verificação bem-sucedida há > 14 dias, o link sai do site |
 | `ota.rooms` | Vínculo novo; junto com `ota.verify` | Semanal | Idem | Valores publicados mantidos; nada muda |
 | `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
@@ -1406,7 +1407,15 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
    Primeira importação no staging em 2026-12-21: as cinco fontes, 424 hospedagens publicadas na versão 1.
 
-   Falta: quartos do Booking (só aparecem com datas), proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria) e o `ota.verify` semanal agendado.
+   Falta: quartos do Booking (só aparecem com datas) e proposta de conflito de valores (Booking × Airbnb; coleta contra curadoria).
+
+   `ota.verify` (ADR-0017) em `@qe/ingest` (`verifyListings`; `pnpm qe verify <destino> [fonte] [--limit n] [--all] [--dry-run]`), agendado no worker:
+   - relê a página de cada anúncio vinculado (link com `external_ref`) de hospedagem em rascunho ou publicada cuja última checagem tem 6 dias ou mais, os mais antigos primeiro, pelo leitor da fonte (`listings` no contrato: Chrome no Booking, página do anúncio no Airbnb);
+   - página lida e do mesmo anúncio entra num lote `verify` (revisão `verify:<instante>`) pelo mesmo importador: renova o `verified_at`, atualiza comodidades e quartos (comodidade que sumiu volta a "a confirmar") e grava o cache de detalhes da coleta. O lote só passa pelo portão de campo esvaziado (com pelo menos 10 páginas), comparado com o último lote da fonte; a descoberta não se compara com ele;
+   - 404/410 deixa o link `broken` (sai na próxima publicação), com `job_event`. Mais de 3 anúncios e mais de 20% da rodada fora do ar de uma vez não quebram nada: vira `job_event` de erro (suspeita de bloqueio);
+   - erro, bloqueio ou página de outro anúncio não mudam nada; 10 leituras seguidas sem sucesso param a rodada, e o resto fica para o dia seguinte.
+
+   Falta no `ota.verify`: proposta quando o anúncio muda de nome ou de lugar (hoje o lote só atualiza o valor) e verificação dos links que só vieram da curadoria (sem `external_ref`).
 7. ORS (âncoras + elevação), `measurement_effective`. Feito em `@qe/measure` (`pnpm qe measure <destino> [--limit n] [--all] [--dry-run]`, ADR-0013, §3.8):
    - rota a pé com elevação de cada hospedagem com localização exata (rascunho ou publicada) até cada âncora; mede o par sem medição e o par em que a hospedagem ou a âncora se moveu mais de 25 m; `--all` é a varredura mensal;
    - duração a 4,5 km/h, subida, descida, inclinação máxima em trechos de 100 m e classe de ladeira pelas faixas do destino; trajeto e versão do grafo do ORS guardados;
@@ -1424,8 +1433,13 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
    - `@qe/publish` (§5.4): montagem a partir das tabelas internas, portões por hospedagem e por lista, slug que segue o nome com 301, encerradas com 410, versões com desfazer e revalidação reenviada até confirmar; comandos `pnpm qe publish*`;
    - site: 301 e 410 no `proxy.ts`, sitemaps em índice, `noindex` de regiões e pontos-âncora abaixo do mínimo, `BreadcrumbList` em toda trilha, `LodgingBusiness` com endereço, `ItemList` nas regiões, `Article` completo, fotos do R2 no `next/image`.
 
-   Falta: agrupar as mudanças em uma publicação a cada 15 min e reenviar as revalidações periodicamente (chegam com o worker, passo 10); marcar o encerramento pelos dois sinais (hoje `closed` só entra por comando no banco).
-10. Observabilidade (Sentry, Bull Board, `ops_*`, resumo no Slack).
+   Falta: marcar o encerramento pelos dois sinais (hoje `closed` só entra por comando no banco). O worker (passo 10) já junta as mudanças numa publicação a cada 15 min e reenvia as revalidações; por enquanto, só o `ota.verify` pede publicação.
+10. Worker e observabilidade. Feito: `apps/backend` (`main.worker.ts`, NestJS + BullMQ), com imagem em `apps/backend/Dockerfile`:
+    - confere o Redis na subida (AOF e `noeviction`, ADR-0007) e não sobe sem eles;
+    - recria os agendamentos a cada subida: `ota.verify` diário por fonte e destino (destinos com configuração no repositório e já no banco) e `publish.revalidate` a cada 10 min; na subida, roda uma rodada de recuperação do `ota.verify`;
+    - `ota.verify` que mudou algo pede `publish.destination`: a primeira mudança abre uma janela de 15 min e as seguintes caem no mesmo job (deduplicação do BullMQ); mudança durante a publicação gera mais uma no fim. Publicação recente demais volta para a fila; depois de publicar, revalida o site.
+
+    Falta: levar ao worker importação (descoberta), curadoria, medições e fotos, com os agendamentos da §4.9; `sweeper.reconcile`; migrações no deploy; `main.api.ts` com health e Bull Board; Sentry, `ops_*` e resumo no Slack.
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.
 
 ### 6.4 Critérios de aceite para expandir para São Miguel dos Milagres e Gramado

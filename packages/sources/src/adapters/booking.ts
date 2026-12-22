@@ -2,7 +2,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { stripAccents } from "@qe/domain";
 import { destinationArea, inArea } from "../area";
 import { contentHash, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
-import type { ExternalRecord, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
+import type { ExternalRecord, ListingContext, ListingRead, ListingReader, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
 import { Meter, politePause } from "../http";
 import { POLICIES } from "../policies";
 
@@ -91,8 +91,12 @@ export function parkingFrom(text: string | undefined): NormalizedFields["parking
   return undefined;
 }
 
+/** A página do hotel não existe mais (404/410): resultado sobre o anúncio, não falha da coleta. */
+class HotelGone extends Error {}
+
 async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<HotelDetail> {
   const res = await page.goto(`${BASE}/hotel/br/${slug}.pt-br.html`, { waitUntil: "domcontentloaded" });
+  if (res && (res.status() === 404 || res.status() === 410)) throw new HotelGone(`HTTP ${res.status()}`);
   if (!res || res.status() >= 400) throw new Error(`HTTP ${res?.status()}`);
   await page.waitForTimeout(2000);
   // O bloco de comodidades só é preenchido quando entra na tela.
@@ -100,6 +104,9 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
   await page.mouse.wheel(0, 4000);
   await page.waitForTimeout(2500);
   if (/\/city\/br\//.test(page.url())) throw new Error("redirected to the city page (blocked)");
+  // Redirecionado para outro hotel: os dados não são deste anúncio (o leitor de fotos confere igual).
+  const landed = bookingSlugOf(page.url());
+  if (landed !== slug) throw new Error(`page belongs to hotel ${landed ?? page.url().slice(0, 80)}`);
   const html = await page.content();
   meter.ok(html.length);
   const [lat, lng] = (html.match(/data-atlas-latlng="([^"]+)"/)?.[1] ?? "").split(",").map(Number);
@@ -267,11 +274,56 @@ async function bookingMedia(ctx: { log?: (line: string) => void }): Promise<Medi
   };
 }
 
+/**
+ * Releitura de hotéis já vinculados (`ota.verify`): a mesma leitura da coleta, um hotel por vez, no
+ * mesmo Chrome. A leitura nova entra no cache de detalhes, e a próxima descoberta não lê de novo.
+ */
+async function bookingListings(destination: string, ctx: ListingContext): Promise<ListingReader> {
+  const meter = new Meter("booking");
+  const area = await destinationArea(destination, ctx.cacheDir);
+  const fresh: Record<string, HotelDetail> = {};
+  const flush = () => {
+    if (!Object.keys(fresh).length) return;
+    writeCache(ctx.cacheDir, "booking.details.json", { ...(readCache<Record<string, HotelDetail>>(ctx.cacheDir, "booking.details.json") ?? {}), ...fresh });
+  };
+  const browser = await launch();
+  const page = await newPage(browser);
+  let first = true;
+  return {
+    meter,
+    async read(slug): Promise<ListingRead> {
+      if (!first) await politePause(2000);
+      first = false;
+      try {
+        const d = await hotelDetail(page, slug, meter);
+        fresh[slug] = d;
+        if (Object.keys(fresh).length % 10 === 0) flush();
+        const point = d.lat !== undefined && d.lng !== undefined ? { lat: d.lat, lng: d.lng } : undefined;
+        return { status: "ok", record: bookingRecord(slug, d, { landings: [], inArea: point ? inArea(area, point) : null }, new Date()) };
+      } catch (e) {
+        const msg = (e as Error).message;
+        if (e instanceof HotelGone) {
+          meter.targetGone(`hotel ${slug}: ${msg}`);
+          return { status: "gone", reason: msg };
+        }
+        const blocked = /blocked/.test(msg);
+        meter.fail(`hotel ${slug}: ${msg}`, blocked);
+        return { status: "unavailable", reason: msg, blocked };
+      }
+    },
+    async close() {
+      flush();
+      await browser.close();
+    },
+  };
+}
+
 export const booking: SourceAdapter = {
   key: "booking_coleta",
   policy: POLICIES.booking_coleta,
   mode: "discovery",
   media: bookingMedia,
+  listings: bookingListings,
   async collect(destination, ctx) {
     const meter = new Meter("booking");
     const asOf = ctx.asOf ?? new Date();
@@ -307,7 +359,8 @@ export const booking: SourceAdapter = {
           details[slug] = await hotelDetail(page, slug, meter);
         } catch (e) {
           const msg = (e as Error).message;
-          meter.fail(`hotel ${slug}: ${msg}`, /blocked/.test(msg));
+          if (e instanceof HotelGone) meter.targetGone(`hotel ${slug}: ${msg}`);
+          else meter.fail(`hotel ${slug}: ${msg}`, /blocked/.test(msg));
         }
         done++;
         if (done % 10 === 0) {

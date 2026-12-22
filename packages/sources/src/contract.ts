@@ -30,8 +30,13 @@ export interface SourcePolicy {
  * Como a fonte vê o universo do destino:
  * - `full_list`: arquivo completo (Cadastur, Overture). Quem não veio conta como ausente na revisão.
  * - `discovery`: busca que varia entre execuções (Booking, Airbnb, site). Ausência não diz nada.
+ * - `verify`: releitura dos anúncios já vinculados (`ota.verify`); a lista vem do banco, não da
+ *   fonte. Ausência não diz nada, e o lote só tem as páginas lidas.
  */
-export type ListMode = "full_list" | "discovery";
+export type ListMode = "full_list" | "discovery" | "verify";
+
+/** Revisão de um lote do `ota.verify`: separa a linha de base dos portões da dos lotes de descoberta. */
+export const VERIFY_REVISION_PREFIX = "verify:";
 
 /** Campos normalizados de um registro. Ausente = a fonte não informou (nunca "não"). */
 export interface NormalizedFields {
@@ -117,6 +122,32 @@ export interface SourceAdapter<Input = void> {
   collect(destination: string, ctx: CollectContext, input: Input): Promise<SourceBatch>;
   /** Fotos de um registro (capacidade `media` da §4.3), lidas da página dele na hora. */
   media?(ctx: { log?: (line: string) => void }): Promise<MediaReader>;
+  /** Releitura de anúncios já conhecidos, um por vez (`ota.verify`, ADR-0017). */
+  listings?(destination: string, ctx: ListingContext): Promise<ListingReader>;
+}
+
+export interface ListingContext {
+  /** Mesma pasta da coleta: a leitura nova atualiza o cache de detalhes. */
+  cacheDir: string;
+  log?: (line: string) => void;
+}
+
+/**
+ * Resultado da releitura de um anúncio (ADR-0017):
+ * - `ok`: página lida e do mesmo anúncio. O registro é completo e renova a verificação.
+ * - `gone`: o anúncio não existe mais (404/410). O link fica `broken`.
+ * - `unavailable`: erro, bloqueio, página de outro anúncio ou que não deu para ler. Nada muda.
+ */
+export type ListingRead =
+  | { status: "ok"; record: ExternalRecord }
+  | { status: "gone"; reason: string }
+  | { status: "unavailable"; reason: string; blocked?: boolean };
+
+/** Leitor de anúncios de uma fonte. Uma instância serve a vários anúncios, com pausa entre eles. */
+export interface ListingReader {
+  read(externalId: string): Promise<ListingRead>;
+  meter: { summary(): MeterSummary };
+  close(): Promise<void>;
 }
 
 /** Foto citada por uma página da fonte, na ordem em que a página mostra (a primeira é a capa). */

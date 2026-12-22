@@ -1,0 +1,37 @@
+{
+  "name": "@qe/backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NestJS: worker BullMQ (ota.verify, publicação, revalidação). A API chega depois (ADR-0006).",
+  "scripts": {
+    "worker": "tsx src/main.worker.ts",
+    "dev:worker": "tsx watch src/main.worker.ts",
+    "redis:up": "docker compose up -d --wait",
+    "redis:down": "docker compose down",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@nestjs/bullmq": "^12.0.2",
+    "@nestjs/common": "^12.7.4",
+    "@nestjs/core": "^12.7.4",
+    "@qe/content": "workspace:*",
+    "@qe/db": "workspace:*",
+    "@qe/ingest": "workspace:*",
+    "@qe/publish": "workspace:*",
+    "@qe/sources": "workspace:*",
+    "bullmq": "^6.9.0",
+    "ioredis": "^6.2.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@qe/curation": "workspace:*",
+    "@types/node": "^22",
+    "drizzle-orm": "^0.45.4",
+    "tsx": "^4",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
+}

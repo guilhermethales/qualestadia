@@ -116,7 +116,7 @@ export async function readLimited(res: Response, max = MAX_BYTES): Promise<Uint8
 
 async function defaultDownload(meter: Meter, url: string): Promise<Uint8Array> {
   // JPEG primeiro: o CDN do Airbnb responde AVIF a quem aceita AVIF, e o original guardado deve abrir em qualquer lugar.
-  const res = await fetchChecked(url, meter, { headers: { Accept: "image/jpeg,image/png;q=0.9,image/webp;q=0.8,*/*;q=0.5" } }, 60_000);
+  const res = await fetchChecked(url, meter, { headers: { Accept: "image/jpeg,image/png;q=0.9,image/webp;q=0.8,*/*;q=0.5" } }, { timeoutMs: 60_000 });
   let bytes: Uint8Array;
   try {
     bytes = await readLimited(res);

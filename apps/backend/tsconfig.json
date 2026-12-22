@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // NestJS usa decoradores legados. O tsx (esbuild) não emite os tipos dos parâmetros
+    // (emitDecoratorMetadata): toda dependência é injetada com @Inject(TOKEN) explícito.
+    "experimentalDecorators": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"]
+}

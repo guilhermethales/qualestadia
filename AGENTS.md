@@ -7,7 +7,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | Pasta | O que é |
 |---|---|
 | `apps/web` | Next.js 16 multi-domínio (portal + guias). Só **lê** dados publicados. |
-| `apps/backend` | NestJS (API + worker BullMQ). Chega na F1. |
+| `apps/backend` | NestJS: worker BullMQ (`main.worker.ts`) com `ota.verify` diário, publicação e revalidação; chama as funções dos pacotes. A API chega depois. |
 | `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. |
 | `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. |
 | `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. |
@@ -42,6 +42,8 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Fato curado (hospedagem real):** copie `templates/curadoria.yaml` para `data/curadoria/<destino>/<hospedagem>.yaml` e leia `data/curadoria/AGENTS.md`. Todo fato cita evidência; para voltar a "a confirmar", apague o fato. Rode `pnpm validate`.
 - **Comodidade de anúncio → atributo:** `data/fontes/comodidades.yaml` (expressão regular → atributo da hospedagem ou do entorno). Comodidade listada vira `yes`; ausente não vira nada. Rode `pnpm validate`.
 - **Importar uma fonte:** `DATABASE_URL=… pnpm qe import <fonte> <destino>`. Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido; confira o motivo e rode `pnpm qe import:promote <run>`. Junção errada: `pnpm qe import:undo-merge <id>` (o par não volta a juntar sozinho).
+- **Verificar links do Booking e do Airbnb (`ota.verify`):** o worker faz todo dia sozinho. À mão: `DATABASE_URL=… pnpm qe verify <destino> [booking_coleta|airbnb_coleta]` relê os anúncios com checagem de 6 dias ou mais (`--all`: todos; `--dry-run`: só lista). 404 deixa o link quebrado; erro ou bloqueio não muda nada. Depois, `pnpm qe publish <destino>` (o worker publica sozinho).
+- **Worker local:** `pnpm --filter @qe/backend redis:up` e `DATABASE_URL=… REDIS_URL=redis://localhost:6380 pnpm --filter @qe/backend worker`. Ele recusa Redis sem AOF e `noeviction` (ADR-0007).
 - **Medir tempo a pé:** `DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino>` mede o que falta (par novo ou coordenada que mudou > 25 m); `--all` mede tudo de novo e `--dry-run` só lista, sem chamar o ORS. Rota absurda e par sem rota ficam em `job_event`. Depois, `pnpm qe publish <destino>`.
 - **Publicar um destino:** `DATABASE_URL=… R2_MEDIA_PUBLIC_URL=… pnpm qe publish <destino> --dry-run` mostra o que entraria (publicadas, rascunhos por motivo, diferenças, slugs trocados, listas abaixo do mínimo); sem `--dry-run`, põe no ar e revalida o site se `REVALIDATE_URL` e `REVALIDATE_SECRET` estiverem definidos. Conteúdo igual ao no ar não cria versão.
 - **Desfazer uma publicação:** `pnpm qe publish:list <destino>` e `pnpm qe publish:undo <destino> [versão]`. Depois disso a publicação fica segura até você corrigir os dados e rodar `pnpm qe publish <destino> --force`.
@@ -68,6 +70,8 @@ CATALOG_SOURCE=db DATABASE_URL=… pnpm validate  # confere o conteúdo contra a
 DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run]  # curadoria DO COMMIT → banco (qe_worker); recusa commit antigo
 DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
 DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
+DATABASE_URL=… pnpm qe verify <destino> [fonte] [--limit n] [--all] [--dry-run]     # ota.verify: relê os anúncios vinculados (qe_worker)
+DATABASE_URL=… REDIS_URL=… pnpm --filter @qe/backend worker                       # worker BullMQ (ota.verify diário, publicação, revalidação)
 DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--dry-run]       # fotos dos anúncios → R2 (qe_worker)
 DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino> [--limit n] [--all] [--dry-run]  # tempo a pé até as âncoras (qe_worker)
 DATABASE_URL=… pnpm qe publish <destino> [--dry-run] [--force]                     # monta e põe no ar a versão do destino (qe_worker)

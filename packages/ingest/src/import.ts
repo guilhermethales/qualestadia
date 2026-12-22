@@ -1,9 +1,9 @@
-import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, notInArray, notLike, or, sql } from "drizzle-orm";
 import type { AmenityMap } from "@qe/content";
 import { randomUUID } from "node:crypto";
 import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase } from "@qe/db";
 import { siteDomain, slugify, type PropertyKind } from "@qe/domain";
-import { POLICIES, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
+import { POLICIES, VERIFY_REVISION_PREFIX, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 import { recordFacts, recordSignals, listingRoomSlug } from "./facts";
 import { batchCounts, batchGateFailures } from "./gates";
 import { matchDestination } from "./merge";
@@ -133,11 +133,22 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
           });
       }
 
-      // 3. Portões do lote, contra o último lote promovido da fonte no destino.
+      // 3. Portões do lote, contra o último lote promovido da fonte no destino. A descoberta não se
+      // compara com o `ota.verify` (que só traz as páginas relidas); o `ota.verify` se compara com o
+      // último lote de qualquer tipo (os dois leem a mesma página do anúncio).
+      const verify = batch.mode === "verify";
       const [previous] = await tx
         .select({ counts: schema.importRun.counts })
         .from(schema.importRun)
-        .where(and(eq(schema.importRun.sourceId, sourceId), eq(schema.importRun.destinationId, destinationId), eq(schema.importRun.status, "promoted"), ne(schema.importRun.id, runId)))
+        .where(
+          and(
+            eq(schema.importRun.sourceId, sourceId),
+            eq(schema.importRun.destinationId, destinationId),
+            eq(schema.importRun.status, "promoted"),
+            ne(schema.importRun.id, runId),
+            verify ? undefined : notLike(schema.importRun.sourceRevision, `${VERIFY_REVISION_PREFIX}%`),
+          ),
+        )
         .orderBy(desc(schema.importRun.finishedAt))
         .limit(1);
       const gateFailures = batchGateFailures(batch, previous?.counts ?? null);
@@ -148,7 +159,7 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
           .where(eq(schema.importRun.id, runId));
         await tx.insert(schema.jobEvent).values({
           runId,
-          job: "import.discover",
+          job: verify ? "ota.verify" : "import.discover",
           level: "warn",
           message: `lote retido: ${batch.source} em ${batch.destination}`,
           data: { gateFailures, counts },

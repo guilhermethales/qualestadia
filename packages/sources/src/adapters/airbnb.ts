@@ -1,7 +1,7 @@
 import { destinationArea, inArea, type DestinationArea } from "../area";
 import { contentHash, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
-import type { ExternalRecord, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
-import { Meter, fetchText, politePause } from "../http";
+import type { ExternalRecord, ListingContext, ListingRead, ListingReader, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
+import { GoneError, Meter, fetchText, politePause } from "../http";
 import { POLICIES } from "../policies";
 
 /**
@@ -162,6 +162,25 @@ export function parseListingDetail(id: string, html: string): ListingDetail {
 }
 
 /**
+ * O que a busca traria do anúncio `id`, lido da página dele: o nome e a coordenada estão no mesmo
+ * nó (`description.name`, `location.coordinate`, já arredondada como na busca). Assim a releitura gera
+ * o mesmo registro da descoberta. O título do resultado da busca não existe na página; a busca
+ * atual também o traz vazio.
+ */
+export function listingHit(id: string, html: string): SearchHit {
+  const node = dig(embeddedState(html), "niobeClientData", 0, 1, "data", "node") as Json | undefined;
+  if (!node) throw new Error(`listing ${id}: page without listing data`);
+  const pageId = typeof node.id === "string" ? listingIdFrom(node.id) : undefined;
+  if (pageId !== id) throw new Error(`listing ${id}: page belongs to listing ${pageId ?? "unknown"}`);
+  const name = dig(node, "description", "name", "localizedStringWithTranslationPreference");
+  const lat = Number(dig(node, "location", "coordinate", "latitude"));
+  const lng = Number(dig(node, "location", "coordinate", "longitude"));
+  if (typeof name !== "string" || !name.trim()) throw new Error(`listing ${id}: name missing`);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error(`listing ${id}: coordinate missing`);
+  return { id, name, title: "", lat, lng };
+}
+
+/**
  * Fotos da página do anúncio `id`, na ordem do tour (agrupadas por cômodo). O download pede a versão
  * de 1440 px de largura; a origem guardada é o endereço sem parâmetros.
  */
@@ -247,11 +266,55 @@ export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, 
   };
 }
 
+/**
+ * Releitura de anúncios já vinculados (`ota.verify`): a página do anúncio, um por vez. 404/410 = o
+ * anúncio saiu do ar; página sem os dados ou de outro anúncio não diz nada (pode ser bloqueio).
+ */
+async function airbnbListings(destination: string, ctx: ListingContext): Promise<ListingReader> {
+  const meter = new Meter("airbnb");
+  const area = await destinationArea(destination, ctx.cacheDir);
+  const fresh: Record<string, ListingDetail> = {};
+  const flush = () => {
+    if (!Object.keys(fresh).length) return;
+    writeCache(ctx.cacheDir, "airbnb.details.json", { ...(readCache<Record<string, ListingDetail>>(ctx.cacheDir, "airbnb.details.json") ?? {}), ...fresh });
+  };
+  let first = true;
+  return {
+    meter,
+    async read(id): Promise<ListingRead> {
+      if (!first) await politePause(1500);
+      first = false;
+      let html: string;
+      try {
+        html = await fetchText(`${BASE}/rooms/${id}`, meter, {}, { goneOnNotFound: true });
+      } catch (e) {
+        if (e instanceof GoneError) return { status: "gone", reason: e.message };
+        const msg = (e as Error).message;
+        return { status: "unavailable", reason: msg, blocked: /HTTP (202|403|429)/.test(msg) };
+      }
+      try {
+        const detail = parseListingDetail(id, html);
+        const hit = listingHit(id, html);
+        fresh[id] = detail;
+        if (Object.keys(fresh).length % 20 === 0) flush();
+        return { status: "ok", record: airbnbRecord(hit, detail, inArea(area, hit), new Date()) };
+      } catch (e) {
+        meter.extractionFailed(`listing ${id}`, e);
+        return { status: "unavailable", reason: (e as Error).message };
+      }
+    },
+    async close() {
+      flush();
+    },
+  };
+}
+
 export const airbnb: SourceAdapter = {
   key: "airbnb_coleta",
   policy: POLICIES.airbnb_coleta,
   mode: "discovery",
   media: airbnbMedia,
+  listings: airbnbListings,
   async collect(destination, ctx) {
     const meter = new Meter("airbnb");
     const asOf = ctx.asOf ?? new Date();

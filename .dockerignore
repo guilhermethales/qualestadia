@@ -1,0 +1,9 @@
+# Contexto do build da imagem do worker (apps/backend/Dockerfile).
+**/node_modules
+**/.next
+**/.turbo
+.git
+.cache
+.agents
+.env*
+tools/source-pilot/.data
