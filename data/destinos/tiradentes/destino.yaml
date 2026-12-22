@@ -14,6 +14,8 @@ filtros:
   - { chave: quarto_sem_degraus, slug: sem-degraus, rotulo: "Quarto sem degraus", grupo: "Quarto", escopo: room_type, tipo: toggle }
   - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: cafe_da_manha_incluso, slug: cafe-da-manha, rotulo: "Café da manhã incluso", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: aceita_pets, slug: aceita-pets, rotulo: "Aceita pets", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: lareira, slug: lareira, rotulo: "Lareira", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: casarao_colonial_original, slug: casarao-colonial, rotulo: "Casarão colonial", grupo: "Estilo", escopo: property, tipo: toggle }
   - { chave: imovel_tombado, slug: tombado, rotulo: "Imóvel tombado", grupo: "Estilo", escopo: property, tipo: toggle }
   - { chave: vista_serra, slug: vista-serra, rotulo: "Vista para a Serra de São José", grupo: "Estilo", escopo: property, tipo: toggle, valor: sao_jose }

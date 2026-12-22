@@ -24,6 +24,7 @@ import {
   withCurrentListingData,
   isPriceSampleCurrent,
   isRatingShown,
+  isListingAmenitiesShown,
   nightlyPrice,
   pickPriceStays,
   priceLevels,
@@ -33,6 +34,7 @@ import {
   stayKind,
   stayToday,
   type BookingLink,
+  type ListingAmenities,
   type ListingRating,
   type PriceSample,
   type Measurement,
@@ -312,6 +314,23 @@ describe("validade de notas e amostras de preço (ADR-0017, ADR-0027)", () => {
     const later = withCurrentListingData({ ...p, links: [{ ...link, verifiedAt: "2026-12-30" }], ratings: [rating({ observedAt: "2026-12-30" })] }, new Date("2027-01-02T12:00:00Z"));
     expect(later.priceSamples).toBeUndefined();
     expect(later.ratings).toHaveLength(1);
+  });
+
+  it("lista de comodidades do anúncio: sai com o link vencido, com a leitura vencida ou sem itens", () => {
+    const list = (extra: Partial<ListingAmenities> = {}): ListingAmenities => ({
+      linkId: "lnk_b",
+      channel: "airbnb",
+      groups: [{ name: "Banheiro", items: ["Secador de cabelo"] }],
+      observedAt: "2026-12-17",
+      ...extra,
+    });
+    expect(isListingAmenitiesShown(list(), asOf)).toBe(true);
+    expect(isListingAmenitiesShown(list({ observedAt: "2026-12-03" }), asOf)).toBe(false);
+    expect(isListingAmenitiesShown(list({ groups: [{ items: [] }] }), asOf)).toBe(false);
+    const p = mk({ links: [link], listingAmenities: [list()] });
+    expect(withCurrentListingData(p, asOf)).toBe(p);
+    expect(withCurrentListingData(mk({ ...p, links: [{ ...link, verifiedAt: "2026-11-01" }] }), asOf).listingAmenities).toBeUndefined();
+    expect(withCurrentListingData(mk({ ...p, listingAmenities: [list({ observedAt: "2026-12-01" })] }), asOf).listingAmenities).toBeUndefined();
   });
 });
 

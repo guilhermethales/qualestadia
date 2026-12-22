@@ -1,4 +1,4 @@
-import { amenityAttributes, type AmenityMap } from "@qe/content";
+import { amenityAttributes, notOfferedAttributes, type AmenityMap } from "@qe/content";
 import type { ExternalRefSignals } from "@qe/db/schema";
 import type { AdapterKey, ExternalRecord } from "@qe/sources";
 
@@ -51,8 +51,12 @@ export function recordFacts(source: AdapterKey, r: ExternalRecord, amenities: Am
 
   if (source === "booking_coleta" || source === "airbnb_coleta") {
     // Comodidade listada → yes; ausente não afirma nada (ADR-0017).
-    for (const [key, value] of amenityAttributes(amenities, f.amenities ?? []))
-      add(`attr:${key}`, value === undefined ? { state: "yes" } : { state: "yes", value });
+    const listed = amenityAttributes(amenities, f.amenities ?? []);
+    for (const [key, value] of listed) add(`attr:${key}`, value === undefined ? { state: "yes" } : { state: "yes", value });
+    // "Não oferecido" do Airbnb → no, só em anúncio da hospedagem inteira: o quarto anunciado sem
+    // ar-condicionado não diz nada da pousada toda. O Booking nunca afirma "não".
+    if (source === "airbnb_coleta" && !f.listing?.roomListing)
+      for (const key of notOfferedAttributes(amenities, f.amenitiesNotOffered ?? [])) if (!listed.has(key)) add(`attr:${key}`, { state: "no" });
     if (f.parking === "on_site" || f.parking === "street_or_nearby")
       add("attr:estacionamento", { state: "yes", value: amenities.parking[f.parking] });
 

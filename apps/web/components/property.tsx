@@ -2,12 +2,16 @@ import {
   CHANNEL_LABEL,
   orderedChannels,
   roomChannels,
+  type AttributeValue,
   type BookingLink,
   type PageType,
   type Property,
 } from "@qe/domain";
 import { formatDate, formatDay, plural } from "@/lib/format";
 import { SOURCE_NAME, TAXES_TEXT, bandText, collectedDay, formatScore, levelOf, levelSigns, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { Check, CircleHelp, X } from "lucide-react";
+import { amenitySummaryOf } from "@/lib/amenities";
+import { AmenityList } from "./amenities";
 import { OutboundLink } from "./analytics";
 
 /** Tipo de página da lista, enviado ao /ir/ e ao PostHog (`page_type`). */
@@ -100,6 +104,68 @@ export function RatingsSection({ property }: { property: Property }) {
         ))}
       </ul>
       <p className="text-xs text-muted">Cada plataforma usa a sua escala e as suas avaliações. Por isso as notas aparecem separadas.</p>
+    </section>
+  );
+}
+
+/** Atributo da hospedagem pronto para a ficha: rótulo, estado e, se houver, o valor por extenso. */
+export interface FactRow {
+  key: string;
+  label: string;
+  state: AttributeValue["state"];
+  /** Valor de atributo de lista ("Vaga na propriedade"); ausente em sim/não. */
+  value?: string;
+}
+
+const FACT_ORDER: Record<AttributeValue["state"], number> = { yes: 0, no: 1, not_applicable: 2, unknown: 3 };
+
+function FactItem({ fact }: { fact: FactRow }) {
+  const yes = fact.state === "yes";
+  const Icon = yes ? Check : fact.state === "unknown" ? CircleHelp : X;
+  // "Não" e "a confirmar" por extenso: desconhecido nunca vira "não" (regra 2).
+  const detail = yes ? fact.value : fact.state === "no" ? "Não" : fact.state === "not_applicable" ? "Não se aplica" : "A confirmar";
+  return (
+    <li className="flex items-start gap-3">
+      <span
+        className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${yes ? "bg-accent text-accent-ink" : "border border-line text-muted"}`}
+        aria-hidden
+      >
+        <Icon className="size-3.5" strokeWidth={2.5} />
+      </span>
+      <span className={yes ? "" : "text-muted"}>
+        {fact.label}
+        {detail && <span className="block text-sm text-muted">{detail}</span>}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * "Estrutura e comodidades": em cima, os atributos da hospedagem (fatos com evidência, os mesmos dos
+ * filtros), o que tem primeiro e o que falta confirmar no fim; embaixo, a lista dos anúncios somada
+ * (ADR-0017), que não é fato conferido.
+ */
+export function FacilitiesSection({ property, facts }: { property: Property; facts: FactRow[] }) {
+  const summary = amenitySummaryOf(property);
+  if (!facts.length && !summary) return null;
+  const sorted = [...facts].sort((a, b) => FACT_ORDER[a.state] - FACT_ORDER[b.state]);
+  return (
+    <section className="space-y-3">
+      <h2 className="font-serif text-2xl font-semibold">Estrutura e comodidades</h2>
+      <div className="divide-y divide-line rounded-xl border border-line bg-paper">
+        {sorted.length > 0 && (
+          <ul className="grid gap-x-10 gap-y-4 p-5 sm:grid-cols-2">
+            {sorted.map((f) => (
+              <FactItem key={f.key} fact={f} />
+            ))}
+          </ul>
+        )}
+        {summary && (
+          <div className="p-5">
+            <AmenityList summary={summary} />
+          </div>
+        )}
+      </div>
     </section>
   );
 }

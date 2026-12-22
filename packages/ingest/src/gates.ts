@@ -21,6 +21,8 @@ const TRACKED = {
   location: (r: SourceBatch["records"][number]) => !!r.fields.location,
   verified: (r: SourceBatch["records"][number]) => !r.partial && !!r.fields.listing?.verifiedAt,
   amenities: (r: SourceBatch["records"][number]) => (r.fields.amenities?.length ?? 0) > 0,
+  /** "Não oferecido" do Airbnb: a lista sumindo de todas as páginas é layout novo (e apagaria os "não"). */
+  not_offered: (r: SourceBatch["records"][number]) => (r.fields.amenitiesNotOffered?.length ?? 0) > 0,
   /** Nota sumindo de todas as páginas é layout novo, não "os anúncios perderam a nota". */
   rating: (r: SourceBatch["records"][number]) => !r.partial && !!r.fields.rating,
 };

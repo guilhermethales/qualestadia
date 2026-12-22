@@ -56,8 +56,8 @@ describe("propertyGate", () => {
   });
 
   it("sem link: não entra no ar, mas quem já está no ar continua (ADR-0020)", () => {
-    // Sem link, a nota do anúncio também sai (ela é presa ao link).
-    const { ratings: _ratings, ...rest } = base();
+    // Sem link, a nota e a lista de comodidades do anúncio também saem (são presas ao link).
+    const { ratings: _ratings, listingAmenities: _amenities, ...rest } = base();
     const noLinks = { ...rest, links: [] };
     expect(propertyGate(noLinks, ctx)).toEqual(["few_channels"]);
     expect(propertyGate(noLinks, { ...ctx, wasPublished: true })).toEqual([]);

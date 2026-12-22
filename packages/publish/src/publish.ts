@@ -115,9 +115,9 @@ class DryRun extends Error {
 const cap = <T>(xs: T[], n = 50) => xs.slice(0, n);
 
 /**
- * Conteúdo visível de uma ficha, para decidir se ela mudou: a data de verificação do link e a data
- * de leitura da nota não contam (mudam a cada `ota.verify`); a hora da coleta de uma cotação conta,
- * porque a ficha a exibe.
+ * Conteúdo visível de uma ficha, para decidir se ela mudou: a data de verificação do link e as datas
+ * de leitura da nota e da lista de comodidades não contam (mudam a cada `ota.verify`); a hora da
+ * coleta de uma cotação conta, porque a ficha a exibe.
  */
 const visible = (p: Property) =>
   canonical({
@@ -125,6 +125,7 @@ const visible = (p: Property) =>
     updatedAt: undefined,
     links: p.links.map((l) => ({ ...l, verifiedAt: undefined })),
     ratings: p.ratings?.map((r) => ({ ...r, observedAt: undefined })),
+    listingAmenities: p.listingAmenities?.map((a) => ({ ...a, observedAt: undefined })),
   });
 
 export async function publishDestination(db: AnyDatabase, input: PublishDestinationInput): Promise<PublishReport> {

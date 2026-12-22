@@ -1,6 +1,7 @@
 import { destinationArea, inArea, type DestinationArea } from "../area";
 import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
 import type {
+  AmenityGroup,
   ExternalRecord,
   ListingContext,
   ListingRatingRead,
@@ -156,11 +157,17 @@ async function searchBbox(b: Bbox, meter: Meter, found: Map<string, SearchHit>, 
   return ok;
 }
 
-/** Estacionamento pelas comodidades (disponíveis e explicitamente "não oferecidas"). Textos do site em pt-BR. */
+/**
+ * Estacionamento pelas comodidades (disponíveis e explicitamente "não oferecidas"). Textos do site em
+ * pt-BR: "no local", "na propriedade", "na entrada da propriedade" e garagem são da hospedagem; "na
+ * rua" e "fora da propriedade" (inclusive garagem paga), não.
+ */
 export function parkingFrom(available: string[], notOffered: string[]): NormalizedFields["parking"] {
   const has = (list: string[], re: RegExp) => list.some((t) => re.test(t.toLowerCase()));
-  if (has(available, /estacionamento.*(no local|na propriedade)|garagem/)) return "on_site";
-  if (has(available, /estacionamento.*na rua/)) return "street_or_nearby";
+  const outside = /fora da propriedade/;
+  if (available.some((t) => !outside.test(t.toLowerCase()) && /estacionamento.*(no local|na propriedade|na entrada da propriedade)|garagem/.test(t.toLowerCase())))
+    return "on_site";
+  if (has(available, /estacionamento.*na rua|(estacionamento|garagem).*fora da propriedade/)) return "street_or_nearby";
   if (has(notOffered, /estacionamento/)) return "none";
   return undefined;
 }
@@ -169,6 +176,8 @@ export function parkingFrom(available: string[], notOffered: string[]): Normaliz
 export interface ListingDetail {
   fetchedAt?: string;
   available: string[];
+  /** As comodidades disponíveis nos grupos da página (ausente: leitura anterior aos grupos). */
+  availableGroups?: AmenityGroup[];
   notOffered: string[];
   photoCount: number;
   spaceType: string;
@@ -232,14 +241,22 @@ export function parseListingDetail(id: string, html: string): ListingDetail {
   if (!pdp || !dig(node, "spaceType")) throw new Error(`listing ${id}: listing data incomplete`);
   const groups = (dig(pdp, "amenities", "seeAllAmenitiesGroups") as Json[] | undefined) ?? [];
   const available: string[] = [];
+  const availableGroups: AmenityGroup[] = [];
   const notOffered: string[] = [];
-  for (const g of groups)
-    for (const a of (g.amenities as Json[]) ?? []) (a.available ? available : notOffered).push(String(a.title));
+  for (const g of groups) {
+    const title = typeof g.title === "string" && g.title.trim() ? g.title.trim() : undefined;
+    const items: string[] = [];
+    for (const a of (g.amenities as Json[]) ?? []) (a.available ? items : notOffered).push(String(a.title));
+    available.push(...items);
+    // O grupo "Não incluído" só tem o que não é oferecido: fica sem itens e não entra.
+    if (items.length) availableGroups.push({ ...(title ? { name: title } : {}), items });
+  }
   const stops = (dig(pdp, "mediaTour", "stops") as Json[] | undefined) ?? [];
   const host = dig(pdp, "hostInfo", "passportData") as Json | undefined;
   return {
     fetchedAt: isoDay(),
     available,
+    availableGroups,
     notOffered,
     photoCount: stops.reduce((n, s) => n + ((s.items as unknown[]) ?? []).length, 0),
     spaceType: String(dig(node, "spaceType") ?? ""),
@@ -340,7 +357,8 @@ export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, 
     inArea: inside,
     ...(d
       ? {
-          amenities: d.available,
+          ...(d.available.length ? { amenities: d.available, amenityGroups: d.availableGroups?.length ? d.availableGroups : [{ items: d.available }] } : {}),
+          ...(d.notOffered.length ? { amenitiesNotOffered: d.notOffered } : {}),
           parking: parkingFrom(d.available, d.notOffered),
           photoCount: d.photoCount,
           listing: { verifiedAt: d.fetchedAt, roomListing, hostId: d.host?.id || undefined, title: hit.title || undefined, capacity: d.capacity },
@@ -356,7 +374,7 @@ export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, 
     fields,
     partial: !d || !isFresh(d.fetchedAt, asOf),
     // O texto da descrição fica só no bruto, como entrada da descrição por IA (ADR-0017).
-    raw: { hit, spaceType: d?.spaceType, propertyType: d?.propertyType, notOffered: d?.notOffered, exactLocation: d?.exactLocation, description: d?.description },
+    raw: { hit, spaceType: d?.spaceType, propertyType: d?.propertyType, exactLocation: d?.exactLocation, description: d?.description },
   };
 }
 

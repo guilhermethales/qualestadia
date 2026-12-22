@@ -183,6 +183,21 @@ export interface ListingRating {
 }
 
 /**
+ * Lista de comodidades de um anúncio publicado, como a página do anúncio mostra (ADR-0017). Não é fato
+ * conferido: os atributos saem dela pelo mapa (`data/fontes/comodidades.yaml`), cada um com a sua
+ * evidência. Só é publicada com leitura do anúncio dentro da validade dos links.
+ */
+export interface ListingAmenities {
+  /** Link publicado do anúncio (`BookingLink.id`): a lista sai do site junto com ele. */
+  linkId: string;
+  channel: ListingChannel;
+  /** Grupos da página ("Banheiro", "Cozinha"…); grupo sem nome quando a página não separa. */
+  groups: { name?: string; items: string[] }[];
+  /** Data da leitura do anúncio que trouxe a lista (AAAA-MM-DD). Só para a validade; não é exibida. */
+  observedAt: string;
+}
+
+/**
  * Amostra de preço: o total de uma estadia de 2 noites, para uma ocupação, lido na busca com datas
  * da coleta (ADR-0027). Nunca aparece sozinha: a ficha mostra a faixa por noite calculada das amostras
  * (`priceRanges`), com a fonte, a ocupação, a quantidade de datas e o período da coleta.
@@ -260,6 +275,8 @@ export interface Property {
   media: MediaAsset[];
   /** Notas dos anúncios publicados, uma por anúncio (ADR-0017). Ausente = nenhuma nota publicável. */
   ratings?: ListingRating[];
+  /** Comodidades de cada anúncio publicado, como a página mostra (ADR-0017). Ausente = nenhuma lista publicável. */
+  listingAmenities?: ListingAmenities[];
   /** Amostras de preço válidas dos anúncios publicados (ADR-0027). Ausente = sem preço: só o CTA. */
   priceSamples?: PriceSample[];
   /** Nível de preço por anúncio, calculado na publicação com o destino inteiro (ADR-0027). */

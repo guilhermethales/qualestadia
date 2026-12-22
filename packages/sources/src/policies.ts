@@ -53,7 +53,7 @@ export const POLICIES: Record<AdapterKey, SourcePolicy> = {
 
 /**
  * Uso exigido para gravar um campo como fato aceito: `claim.field_key`, `rating` (nota do anúncio,
- * ADR-0017) ou `price:<…>` (cotação, ADR-0027).
+ * ADR-0017), `amenities` (lista de comodidades do anúncio, ADR-0017) ou `price:<…>` (cotação, ADR-0027).
  */
 export function useForField(fieldKey: string): Use {
   if (fieldKey.startsWith("media:")) return "publicar_midia";

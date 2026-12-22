@@ -3,6 +3,7 @@ import { stripAccents } from "@qe/domain";
 import { destinationArea, inArea } from "../area";
 import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
 import type {
+  AmenityGroup,
   ExternalRecord,
   ListingContext,
   ListingRatingRead,
@@ -107,6 +108,81 @@ export function parkingFrom(text: string | undefined): NormalizedFields["parking
   if (/público|localização próxima|nas proximidades|na rua/.test(t)) return "street_or_nearby";
   if (/no local|na acomoda|no próprio/.test(t)) return "on_site";
   return undefined;
+}
+
+/**
+ * Títulos de grupo do bloco de comodidades (pt-BR). O texto do bloco vem linha a linha, com o título
+ * de cada grupo numa linha própria; título não é comodidade ("Cozinha" é o grupo, não a afirmação de
+ * que há cozinha). Levantados do cache de Tiradentes com `pnpm qe amenities:survey`: título novo do
+ * Booking aparece lá como item presente em quase todos os anúncios.
+ */
+const BOOKING_GROUP_TITLES = new Map<string, string>([
+  ...[
+    "Banheiro",
+    "Quarto",
+    "Vista",
+    "Área ao ar livre",
+    "Cozinha",
+    "Comodidades do quarto",
+    "Pets",
+    "Atividades",
+    "Área de estar",
+    "Mídia / Tecnologia",
+    "Alimentos e bebidas",
+    "Internet",
+    "Estacionamento",
+    "Serviços",
+    "Serviços de recepção",
+    "Entretenimento e serviços para famílias",
+    "Serviços de limpeza",
+    "Instalações e Serviços para negócios",
+    "Segurança",
+    "Geral",
+    "Diversos",
+    "Características da propriedade",
+    "Áreas comuns",
+    "Bem-estar",
+    "Idiomas falados",
+  ].map((t): [string, string] => [t, t]),
+  // Variações do mesmo grupo: juntam-se num só.
+  ["Ao ar livre / Vista", "Vista"],
+  ["Serviços de limpeza / Lavanderia", "Serviços de limpeza"],
+  ["Acessibilidade para cadeirantes", "Acessibilidade"],
+  ["Acessibilidade geral", "Acessibilidade"],
+]);
+
+/** Linhas que só qualificam a anterior e não dizem nada sozinhas. */
+const BOOKING_QUALIFIERS = new Set(["Grátis!", "Custo adicional", "Horários de funcionamento", "Fora da acomodação"]);
+
+/** Abertura do bloco da piscina: a linha é comodidade e também o começo do grupo "Piscina". */
+const BOOKING_POOL_BLOCK = /^(\d+ piscinas|piscina|piscina (ao ar livre|coberta)|piscina \d+ - .+)$/i;
+
+/**
+ * Linhas do bloco de comodidades do Booking → grupos, sem os títulos e os qualificadores. Funciona
+ * com a lista plana já guardada no cache de detalhes (`HotelDetail.facilities`).
+ */
+export function bookingAmenityGroups(lines: string[]): AmenityGroup[] {
+  const groups: AmenityGroup[] = [];
+  const open = (name: string | undefined) => {
+    const existing = name ? groups.find((g) => g.name === name) : undefined;
+    const g = existing ?? { ...(name ? { name } : {}), items: [] };
+    if (!existing) groups.push(g);
+    return g;
+  };
+  let current: AmenityGroup | undefined;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || BOOKING_QUALIFIERS.has(line)) continue;
+    const title = BOOKING_GROUP_TITLES.get(line);
+    if (title) {
+      current = open(title);
+      continue;
+    }
+    if (BOOKING_POOL_BLOCK.test(line) && current?.name !== "Piscina") current = open("Piscina");
+    current ??= open(undefined);
+    if (!current.items.includes(line)) current.items.push(line);
+  }
+  return groups.filter((g) => g.items.length);
 }
 
 /** Blocos `<script type="application/ld+json">` da página que se deixam ler. */
@@ -271,7 +347,7 @@ export function bookingRecord(slug: string, detail: HotelDetail | undefined, ext
         address: d.address,
         location: d.lat !== undefined && d.lng !== undefined ? { lat: d.lat, lng: d.lng, precision: "exact" } : undefined,
         inArea: extra.inArea,
-        amenities: d.facilities,
+        ...amenityFields(bookingAmenityGroups(d.facilities)),
         parking: parkingFrom(d.parkingText),
         photoCount: d.photoCount,
         listing: { verifiedAt: d.fetchedAt },
@@ -288,6 +364,12 @@ export function bookingRecord(slug: string, detail: HotelDetail | undefined, ext
     // O texto da descrição fica só no bruto, como entrada da descrição por IA (ADR-0017).
     raw: { slug, landings: extra.landings, hotelId: d?.hotelId, parkingText: d?.parkingText, description: d?.description },
   };
+}
+
+/** Comodidades planas (para o mapa) e agrupadas (para a ficha) a partir dos grupos lidos. */
+function amenityFields(groups: AmenityGroup[]): Pick<NormalizedFields, "amenities" | "amenityGroups"> {
+  const amenities = groups.flatMap((g) => g.items);
+  return amenities.length ? { amenities, amenityGroups: groups } : {};
 }
 
 /** Slug do hotel numa URL do Booking (`/hotel/br/<slug>.pt-br.html`); outra página = undefined. */
