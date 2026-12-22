@@ -1,7 +1,7 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
 import { airbnbPhotos, airbnbRecord, airbnbStayPrice, brlToCents, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
-import { bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { bookingAmenityGroups, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
 import { contentHash, htmlToText, isFresh, kindFrom, tidyName } from "./common";
@@ -61,6 +61,35 @@ describe("Booking", () => {
     expect(r.partial).toBe(false);
     expect(r.fields).toMatchObject({ name: "Pousada do Largo", kind: "pousada", parking: "on_site", location: { precision: "exact" }, listing: { verifiedAt: "2026-12-19" } });
     expect(r.url).toBe("https://www.booking.com/hotel/br/pousada-do-largo.html");
+  });
+  // Lista real do cache de Tiradentes (innerText do bloco de comodidades, uma linha por item).
+  const facilities = [
+    "Banheiro", "Papel higiênico", "Toalhas", "Banheiro privativo", "Chuveiro", "Área ao ar livre", "Churrasqueira", "Jardim",
+    "Cozinha", "Cooktop", "Geladeira", "Pets", "Pets permitidos. Sem custos adicionais.", "Atividades", "Trilhas a pé", "Fora da acomodação",
+    "Alimentos e bebidas", "Frutas", "Custo adicional", "Vinho / champanhe", "Estacionamento", "Sem estacionamento disponível.", "Geral",
+    "Ar-condicionado", "Acessibilidade para cadeirantes", "Todas as unidades são acessíveis para cadeiras de rodas", "Acessibilidade geral",
+    "Unidade inteira localizada no térreo", "Piscina ao ar livre", "Grátis!", "Horários de funcionamento", "Aberta o ano todo",
+    "Toalhas de praia / piscina", "Idiomas falados", "Português",
+  ];
+  it("comodidades: títulos viram grupos, qualificadores somem, piscina abre o próprio grupo", () => {
+    const groups = bookingAmenityGroups(facilities);
+    expect(groups.map((g) => g.name)).toEqual([
+      "Banheiro", "Área ao ar livre", "Cozinha", "Pets", "Atividades", "Alimentos e bebidas", "Estacionamento", "Geral", "Acessibilidade", "Piscina", "Idiomas falados",
+    ]);
+    expect(groups.find((g) => g.name === "Cozinha")?.items).toEqual(["Cooktop", "Geladeira"]);
+    expect(groups.find((g) => g.name === "Acessibilidade")?.items).toEqual(["Todas as unidades são acessíveis para cadeiras de rodas", "Unidade inteira localizada no térreo"]);
+    expect(groups.find((g) => g.name === "Piscina")?.items).toEqual(["Piscina ao ar livre", "Aberta o ano todo", "Toalhas de praia / piscina"]);
+    const items = groups.flatMap((g) => g.items);
+    for (const noise of ["Cozinha", "Estacionamento", "Grátis!", "Custo adicional", "Fora da acomodação", "Horários de funcionamento"]) expect(items).not.toContain(noise);
+    // Antes do primeiro título: grupo sem nome.
+    expect(bookingAmenityGroups(["Wi-Fi", "Geral", "Ar-condicionado"])).toEqual([{ items: ["Wi-Fi"] }, { name: "Geral", items: ["Ar-condicionado"] }]);
+  });
+  it("registro: comodidades sem os títulos, com os grupos para a ficha", () => {
+    const r = bookingRecord("pousada-do-largo", { ...detail, facilities }, { landings: [], inArea: true }, asOf);
+    expect(r.fields.amenities).toContain("Pets permitidos. Sem custos adicionais.");
+    expect(r.fields.amenities).not.toContain("Cozinha");
+    expect(r.fields.amenityGroups?.[0]).toEqual({ name: "Banheiro", items: ["Papel higiênico", "Toalhas", "Banheiro privativo", "Chuveiro"] });
+    expect(r.fields.amenitiesNotOffered).toBeUndefined();
   });
   const ld = (agg: object | null) =>
     `<script type="application/ld+json" nonce="">\n${JSON.stringify({ "@type": "Hotel", name: "Pousada do Largo", ...(agg ? { aggregateRating: { "@type": "AggregateRating", ...agg } } : {}) })}\n</script>`;
@@ -163,7 +192,12 @@ describe("Airbnb", () => {
     propertyType: "ROOM",
     personCapacity: 2,
     pdpPresentation: {
-      amenities: { seeAllAmenitiesGroups: [{ amenities: [{ title: "Estacionamento gratuito na propriedade", available: true }, { title: "Piscina", available: false }] }] },
+      amenities: {
+        seeAllAmenitiesGroups: [
+          { title: "Estacionamento e instalações", amenities: [{ title: "Estacionamento gratuito na propriedade", available: true }] },
+          { title: "Não incluído", amenities: [{ title: "Piscina", available: false }, { title: "Ar-condicionado", available: false }] },
+        ],
+      },
       mediaTour: { stops: [{ items: [1, 2, 3] }, { items: [4] }] },
       hostInfo: { passportData: { name: "Ana", userId: "h9" } },
       sharingConfig: { propertyType: "Quarto em pousada" },
@@ -172,7 +206,23 @@ describe("Airbnb", () => {
   });
   it("lê comodidades, anfitrião, fotos e tipo do JSON embutido", () => {
     const d = parseListingDetail("123", page("123", node("123")));
-    expect(d).toMatchObject({ available: ["Estacionamento gratuito na propriedade"], notOffered: ["Piscina"], photoCount: 4, host: { id: "h9" }, capacity: 2 });
+    expect(d).toMatchObject({ available: ["Estacionamento gratuito na propriedade"], notOffered: ["Piscina", "Ar-condicionado"], photoCount: 4, host: { id: "h9" }, capacity: 2 });
+    // Grupo só com o que não é oferecido não entra.
+    expect(d.availableGroups).toEqual([{ name: "Estacionamento e instalações", items: ["Estacionamento gratuito na propriedade"] }]);
+  });
+  it("registro: grupos e o que não é oferecido nos campos; leitura antiga sem grupos vira um grupo só", () => {
+    const hit = { id: "123", name: "Casa X", title: "Casa em Tiradentes", lat: -21.1, lng: -44.1 };
+    const d: ListingDetail = { ...parseListingDetail("123", page("123", node("123"))), fetchedAt: "2026-12-20" };
+    const r = airbnbRecord(hit, d, true, asOf);
+    expect(r.fields).toMatchObject({
+      amenities: ["Estacionamento gratuito na propriedade"],
+      amenityGroups: [{ name: "Estacionamento e instalações", items: ["Estacionamento gratuito na propriedade"] }],
+      amenitiesNotOffered: ["Piscina", "Ar-condicionado"],
+    });
+    const { availableGroups: _, ...old } = d;
+    expect(airbnbRecord(hit, old, true, asOf).fields.amenityGroups).toEqual([{ items: ["Estacionamento gratuito na propriedade"] }]);
+    // O que não é oferecido muda o hash: gera fatos.
+    expect(airbnbRecord(hit, { ...d, notOffered: ["Piscina"] }, true, asOf).contentHash).not.toBe(r.contentHash);
   });
   it("nota (0 a 5) com as notas por tema e texto da descrição", () => {
     const n = {
@@ -252,6 +302,13 @@ describe("Airbnb", () => {
   it("estacionamento: 'não oferecido' explícito vira none, não no", () => {
     expect(airbnbParking(["Estacionamento incluído na rua"], [])).toBe("street_or_nearby");
     expect(airbnbParking([], ["Estacionamento gratuito na propriedade"])).toBe("none");
+  });
+  it("estacionamento: entrada da propriedade é da hospedagem; fora da propriedade, não", () => {
+    expect(airbnbParking(["Estacionamento gratuito na entrada da propriedade"], [])).toBe("on_site");
+    expect(airbnbParking(["Garagem residencial gratuita na propriedade"], [])).toBe("on_site");
+    expect(airbnbParking(["Estacionamento pago fora da propriedade"], [])).toBe("street_or_nearby");
+    expect(airbnbParking(["Estacionamento gratuito em garagem fora da propriedade"], [])).toBe("street_or_nearby");
+    expect(airbnbParking(["Estacionamento gratuito fora da propriedade", "Estacionamento gratuito no local"], [])).toBe("on_site");
   });
   it("anúncio por quarto: coordenada aproximada e anfitrião", () => {
     const d: ListingDetail = { ...parseListingDetail("123", page("123", node("123"))), fetchedAt: "2026-12-20" };

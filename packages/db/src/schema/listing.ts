@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uuid, date } from "drizzle-orm/pg-core";
-import type { ListingRating, PriceSample } from "@qe/domain";
+import type { ListingAmenities, ListingRating, PriceSample } from "@qe/domain";
 import { id, updatedAt } from "./columns";
 import { importRun } from "./ops";
 import { property, roomType } from "./property";
@@ -33,6 +33,23 @@ export const listingRating = pgTable(
     check("listing_rating_reviews", sql`${t.reviewCount} >= 0`),
   ],
 );
+
+/**
+ * Lista de comodidades atual de cada anúncio lido pela coleta (ADR-0017), nos grupos da página. Uma
+ * linha por anúncio (`external_ref`), como a nota: a junção e o desfazer levam a lista com o anúncio.
+ * A publicação só leva a lista de anúncio com link publicado e leitura dentro da validade. Os atributos
+ * saem das mesmas comodidades pelo mapa (`claim`); esta tabela é só a lista para a ficha.
+ */
+export const listingAmenities = pgTable("listing_amenities", {
+  externalRefId: uuid("external_ref_id")
+    .primaryKey()
+    .references(() => externalRef.id),
+  groups: jsonb("groups").$type<ListingAmenities["groups"]>().notNull(),
+  /** Leitura do anúncio que trouxe a lista. */
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  runId: uuid("run_id").references(() => importRun.id),
+  updatedAt: updatedAt(),
+});
 
 /**
  * Amostra de preço (ADR-0027, §4.8): o total de uma estadia para uma ocupação, lido na busca com

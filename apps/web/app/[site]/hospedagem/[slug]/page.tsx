@@ -19,7 +19,7 @@ import {
 } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { ChannelButtons, PriceSection, RatingsSection } from "@/components/property";
+import { ChannelButtons, FacilitiesSection, PriceSection, RatingsSection } from "@/components/property";
 import { type Bundle, getProperty, getStaysBundle, guidesWithStays } from "@/lib/data";
 import { formatDate, KIND_LABEL, plural } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
@@ -141,20 +141,15 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
 
           <RatingsSection property={p} />
 
-          <section className="space-y-3">
-            <h2 className="font-serif text-2xl font-semibold">Estrutura e entorno</h2>
-            <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-              {facts.map(([k, v]) => (
-                <div key={k} className="border-b border-line pb-2">
-                  <dt className="text-sm text-muted">{defs.get(k)?.label ?? k}</dt>
-                  <dd>
-                    {valueLabel(defs.get(k), v)}
-                    {v.evidence && <span className="block text-xs text-muted">{v.evidence}{v.verifiedAt ? ` · ${formatDate(v.verifiedAt)}` : ""}</span>}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
+          <FacilitiesSection
+            property={p}
+            facts={facts.map(([k, v]) => ({
+              key: k,
+              label: defs.get(k)?.label ?? k,
+              state: v.state,
+              ...(v.state === "yes" && defs.get(k)?.valueType === "enum" ? { value: valueLabel(defs.get(k), v) } : {}),
+            }))}
+          />
 
           <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Quartos</h2>

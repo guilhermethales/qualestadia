@@ -19,6 +19,15 @@ atributos:
   - { chave: cafe_da_manha_incluso, escopo: property, tipo: boolean, rotulo: "Café da manhã incluso", reverificar_meses: 6 }
   - { chave: pier_privativo, escopo: property, tipo: boolean, rotulo: "Píer privativo" }
   - { chave: lareira_area_comum, escopo: property, tipo: boolean, rotulo: "Lareira na área comum" }
+  # Vindos das comodidades dos anúncios (data/fontes/comodidades.yaml). O anúncio não diz em qual
+  # quarto está a comodidade: o rótulo não promete mais do que isso.
+  - { chave: aceita_pets, escopo: property, tipo: boolean, rotulo: "Aceita pets", reverificar_meses: 6 }
+  - { chave: lareira, escopo: property, tipo: boolean, rotulo: "Lareira no quarto ou em área comum" }
+  - { chave: ar_condicionado, escopo: property, tipo: boolean, rotulo: "Ar-condicionado em pelo menos parte dos quartos" }
+  - { chave: cozinha, escopo: property, tipo: boolean, rotulo: "Cozinha para os hóspedes" }
+  - { chave: churrasqueira, escopo: property, tipo: boolean, rotulo: "Churrasqueira" }
+  - { chave: sauna, escopo: property, tipo: boolean, rotulo: "Sauna" }
+  - { chave: acessivel_cadeirantes, escopo: property, tipo: boolean, rotulo: "Acessível para cadeirantes" }
 
   # --- Quarto --------------------------------------------------------
   - { chave: banheira_hidromassagem, escopo: room_type, tipo: boolean, rotulo: "Banheira de hidromassagem" }

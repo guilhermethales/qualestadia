@@ -54,6 +54,16 @@ export interface NormalizedFields {
   website?: string;
   /** Comodidades como a plataforma escreve (viram atributos pelo mapa de `data/fontes/comodidades.yaml`). */
   amenities?: string[];
+  /**
+   * As mesmas comodidades, nos grupos da página ("Banheiro", "Cozinha"…), para a lista do anúncio na
+   * ficha. Grupo sem título: a página não separou (ou a leitura é anterior aos grupos).
+   */
+  amenityGroups?: AmenityGroup[];
+  /**
+   * O que o anúncio diz que **não** oferece (só o Airbnb lista à parte). Em anúncio da hospedagem
+   * inteira, vira `no` pelo mesmo mapa (ADR-0017); o Booking nunca informa.
+   */
+  amenitiesNotOffered?: string[];
   /** Estacionamento lido da plataforma. `none` não vira "não": a coleta não afirma ausência (ADR-0017). */
   parking?: "on_site" | "street_or_nearby" | "none";
   photoCount?: number;
@@ -77,6 +87,12 @@ export interface NormalizedFields {
    * não para `claim`: nota não é fato da hospedagem e nunca se junta com a de outra fonte.
    */
   rating?: ListingRatingRead;
+}
+
+/** Grupo de comodidades como a página do anúncio mostra. */
+export interface AmenityGroup {
+  name?: string;
+  items: string[];
 }
 
 /** Nota lida de uma página de anúncio. */

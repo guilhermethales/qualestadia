@@ -3,7 +3,8 @@ import type { AttributeDefinition } from "@qe/domain";
 
 /**
  * Mapa de comodidades das plataformas para atributos (`data/fontes/comodidades.yaml`, ADR-0017).
- * Comodidade listada → `yes`; ausente → nada (a coleta nunca afirma "não").
+ * Comodidade listada → `yes`; ausente → nada. "Não" só pela lista do que o anúncio diz não oferecer
+ * (Airbnb, anúncio da hospedagem inteira).
  */
 export const amenityMapFileSchema = z
   .object({
@@ -55,6 +56,15 @@ export function amenityAttributes(map: AmenityMap, amenities: string[]): Map<str
   for (const r of map.rules)
     if (texts.some((t) => r.pattern.test(t))) out.set(r.attribute, r.value);
   return out;
+}
+
+/**
+ * Atributos que o anúncio diz **não** ter (lista "não oferecido" do Airbnb, ADR-0017). Só regras sem
+ * valor, ou seja, atributos sim/não: "não oferecido" não diz qual valor de um enum falta.
+ */
+export function notOfferedAttributes(map: AmenityMap, notOffered: string[]): string[] {
+  const texts = notOffered.map((a) => unaccent(a.trim()));
+  return [...new Set(map.rules.filter((r) => r.value === undefined && texts.some((t) => r.pattern.test(t))).map((r) => r.attribute))];
 }
 
 /** Problemas do mapa contra o catálogo: atributo inexistente, escopo de quarto, valor de enum. */

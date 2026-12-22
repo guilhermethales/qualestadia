@@ -224,4 +224,20 @@ describe("importBatch", () => {
     expect(r.changes.join("\n")).toMatch(/\+ hospedagem pousada-nova/);
     expect(await db.select().from(schema.property)).toHaveLength(before.length);
   });
+
+  it("'não oferecido' do Airbnb vira 'não' na casa inteira e volta a 'a confirmar' quando sai da lista", async () => {
+    const casa = (notOffered: string[]) =>
+      rec(
+        "444",
+        { name: "Casa da Serra", kind: "casa", location: { ...east(6000), precision: "approx" }, listing: { verifiedAt: DAY }, amenities: ["Permitido animais"], amenitiesNotOffered: notOffered },
+        { url: "https://www.airbnb.com.br/rooms/444" },
+      );
+    // Lote menor que o anterior da fonte: o portão de contagem reteria; aqui só interessa o fato.
+    await run(batch("airbnb_coleta", [casa(["Ar-condicionado", "Secadora"])]), { force: true });
+    const p = (await propertyOf("airbnb_coleta", "444"))!;
+    expect(await attrs(p.id)).toEqual({ aceita_pets: "yes", ar_condicionado: "no" });
+    await run(batch("airbnb_coleta", [casa(["Secadora"])]), { force: true });
+    expect(await attrs(p.id)).toEqual({ aceita_pets: "yes" });
+  });
 });
+

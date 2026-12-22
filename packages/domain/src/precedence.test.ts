@@ -15,4 +15,8 @@ describe("pickWinner", () => {
     expect(pickWinner([claim("booking_coleta", "core:cnpj"), claim("cadastur", "core:cnpj")])?.sourceKey).toBe("cadastur");
     expect(pickWinner([claim("booking_coleta", "core:kind"), claim("cadastur", "core:kind")])?.sourceKey).toBe("cadastur");
   });
+
+  it("atributos: o sim do Booking vence o 'não oferecido' do Airbnb", () => {
+    expect(pickWinner([claim("airbnb_coleta", "attr:ar_condicionado"), claim("booking_coleta", "attr:ar_condicionado")])?.sourceKey).toBe("booking_coleta");
+  });
 });

@@ -375,3 +375,41 @@ describe("nota do anúncio (ADR-0017)", () => {
     expect(batchGateFailures({ ...discovery(recs), mode: "verify" }, previous)).toEqual([expect.stringMatching(/^field_emptied: rating/)]);
   });
 });
+
+describe("lista de comodidades do anúncio (ADR-0017)", () => {
+  const listed = (day: string, extra: Partial<NormalizedFields> = {}, over: Partial<ExternalRecord> = {}) => ({
+    ...booking("lista-a", "Pousada Lista", 70_000, day, extra),
+    ...over,
+  });
+  const importVerify = (records: ExternalRecord[]) =>
+    importBatch(db, { batch: { ...discovery(records), mode: "verify", revision: `verify:${tick().toISOString()}` }, destinationName: "Tiradentes", amenities, now: tick() });
+  async function listOf(externalId: string) {
+    const [r] = await db
+      .select({ list: schema.listingAmenities })
+      .from(schema.listingAmenities)
+      .innerJoin(schema.externalRef, eq(schema.externalRef.id, schema.listingAmenities.externalRefId))
+      .where(eq(schema.externalRef.externalId, externalId));
+    return r?.list;
+  }
+  const groups = [
+    { name: "Área ao ar livre", items: ["Jardim"] },
+    { name: "Piscina", items: ["Piscina ao ar livre"] },
+  ];
+
+  it("página lida grava os grupos; sem grupos, um grupo só com as comodidades", async () => {
+    await importVerify([listed("2026-12-21", { amenityGroups: groups })]);
+    const r = await listOf("lista-a");
+    expect(r!.groups).toEqual(groups);
+    expect(r!.observedAt.toISOString()).toBe("2026-12-21T09:00:00.000Z");
+    await importVerify([listed("2026-12-22")]);
+    expect((await listOf("lista-a"))!.groups).toEqual([{ items: ["Piscina ao ar livre", "Jardim"] }]);
+  });
+
+  it("leitura mais antiga ou parcial não muda a lista; página lida sem comodidades apaga", async () => {
+    await importVerify([listed("2026-12-15", { amenityGroups: groups })]);
+    await importVerify([listed("2026-12-23", { amenityGroups: groups }, { partial: true })]);
+    expect((await listOf("lista-a"))!.groups).toEqual([{ items: ["Piscina ao ar livre", "Jardim"] }]);
+    await importVerify([listed("2026-12-23", { amenities: [] })]);
+    expect(await listOf("lista-a")).toBeUndefined();
+  });
+});

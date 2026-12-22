@@ -83,6 +83,15 @@ const rating = z
   .refine((r) => r.score <= r.scale, "nota acima da escala")
   .refine((r) => (r.subscores ?? []).every((x) => x.score <= r.scale), "nota por tema acima da escala");
 
+const listingAmenities = z
+  .object({
+    linkId: z.uuid(),
+    channel: listingChannel,
+    groups: z.array(z.object({ name: z.string().min(1).optional(), items: z.array(z.string().min(1)).min(1) }).strict()).min(1),
+    observedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "dia da leitura (AAAA-MM-DD)"),
+  })
+  .strict();
+
 const stayDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "data AAAA-MM-DD");
 
 const priceSample = z
@@ -159,6 +168,7 @@ export const propertySchema = z
     links: z.array(bookingLink),
     media: z.array(media),
     ratings: z.array(rating).min(1).optional(),
+    listingAmenities: z.array(listingAmenities).min(1).optional(),
     priceSamples: z.array(priceSample).min(1).optional(),
     priceLevels: z.array(priceLevel).min(1).optional(),
     sponsored: z.boolean().optional(),
@@ -166,9 +176,10 @@ export const propertySchema = z
   })
   .strict()
   .refine((p) => !(p.summary && p.description), "summary da curadoria e descrição gerada juntas: a curadoria vence")
-  .refine((p) => [...(p.ratings ?? []), ...(p.priceSamples ?? [])].every((x) => p.links.some((l) => l.id === x.linkId && l.channel === x.channel)), {
-    message: "nota ou amostra de preço de um anúncio sem link publicado do mesmo canal",
-  })
+  .refine(
+    (p) => [...(p.ratings ?? []), ...(p.listingAmenities ?? []), ...(p.priceSamples ?? [])].every((x) => p.links.some((l) => l.id === x.linkId && l.channel === x.channel)),
+    { message: "nota, lista de comodidades ou amostra de preço de um anúncio sem link publicado do mesmo canal" },
+  )
   .refine((p) => (p.priceLevels ?? []).every((x) => p.links.some((l) => l.id === x.linkId)), {
     message: "nível de preço de um anúncio sem link publicado",
   });

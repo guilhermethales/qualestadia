@@ -319,6 +319,7 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
   }
   if (await writeClaims(ctx, rec, ref!.id, propertyId, roomId)) ctx.touched.add(propertyId);
   await writeRating(ctx, rec, ref!.id);
+  await writeListingAmenities(ctx, rec, ref!.id);
 }
 
 /**
@@ -357,6 +358,38 @@ async function writeRating(ctx: Ctx, rec: ExternalRecord, refId: string) {
     .onConflictDoUpdate({ target: lr.externalRefId, set: row, setWhere: lte(lr.observedAt, observedAt) })
     .returning({ id: lr.externalRefId });
   if (written.length) ctx.bump("ratings_written");
+}
+
+/**
+ * Lista de comodidades do anúncio, nos grupos da página (ADR-0017), para a ficha. Mesmas regras da
+ * nota: só página lida diz algo; sem comodidades, apaga a anterior; leitura mais antiga que a gravada
+ * não muda nada. Os atributos saem das mesmas comodidades pelo mapa, em `writeClaims`.
+ */
+async function writeListingAmenities(ctx: Ctx, rec: ExternalRecord, refId: string) {
+  const { tx, batch, now } = ctx;
+  if (rec.partial || (batch.source !== "booking_coleta" && batch.source !== "airbnb_coleta")) return;
+  if (!allowsField(POLICIES[batch.source], "amenities")) return;
+  const la = schema.listingAmenities;
+  const observedAt = new Date(rec.fetchedAt);
+  const f = rec.fields;
+  const groups = (f.amenityGroups?.length ? f.amenityGroups : f.amenities?.length ? [{ items: f.amenities }] : [])
+    .map((g) => ({ ...(g.name ? { name: g.name } : {}), items: g.items.filter((i) => i.trim()) }))
+    .filter((g) => g.items.length);
+  if (!groups.length) {
+    const removed = await tx
+      .delete(la)
+      .where(and(eq(la.externalRefId, refId), lte(la.observedAt, observedAt)))
+      .returning({ id: la.externalRefId });
+    if (removed.length) ctx.bump("amenity_lists_removed");
+    return;
+  }
+  const row = { groups, observedAt, runId: ctx.runId, updatedAt: now };
+  const written = await tx
+    .insert(la)
+    .values({ externalRefId: refId, ...row })
+    .onConflictDoUpdate({ target: la.externalRefId, set: row, setWhere: lte(la.observedAt, observedAt) })
+    .returning({ id: la.externalRefId });
+  if (written.length) ctx.bump("amenity_lists_written");
 }
 
 /** Domínio do site → hospedagem ativa do destino que o cita (a primeira criada). */
