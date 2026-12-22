@@ -6,7 +6,7 @@ import { Section } from "@/components/guide-home";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { SelectionCards } from "@/components/selection-mdx";
-import { getBundle, getSelectionsIndex, listProperties } from "@/lib/data";
+import { getSelectionsIndex, getStaysBundle, listProperties } from "@/lib/data";
 import { requireGuide } from "@/lib/site";
 
 /**
@@ -17,7 +17,7 @@ export const ensureStatic = "navigation";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
-  const { config } = await getBundle(site.destination);
+  const { config } = await getStaysBundle(site.destination);
   return {
     title: `Todas as hospedagens em ${config.name}`,
     description: `Hospedagens em ${config.name} com filtros por caminhada, estacionamento e estrutura, da mais perto para a mais longe.`,
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Catalog() {
   const site = requireGuide(await siteParam());
-  const bundle = await getBundle(site.destination);
+  const bundle = await getStaysBundle(site.destination);
   const { config } = bundle;
   const anchorSlug = mainAnchor(config);
   const anchor = bundle.places.find((p) => p.slug === anchorSlug);

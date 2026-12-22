@@ -11,10 +11,10 @@ export const ensureStatic = "navigation";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
-  const [{ config }, open] = await Promise.all([getBundle(site.destination), getOpenSections(site.destination)]);
+  const [{ config, hasStays }, open] = await Promise.all([getBundle(site.destination), getOpenSections(site.destination)]);
   return {
     title: `Comparações: onde ficar em ${config.name}`,
-    description: `Dúvidas comuns de quem vai se hospedar em ${config.name}, com os dois lados comparados: caminhada, estrutura e para quem cada um serve.`,
+    description: `Dúvidas comuns de quem vai se hospedar em ${config.name}, com os dois lados comparados: ${hasStays ? "caminhada, estrutura e " : ""}para quem cada um serve.`,
     alternates: { canonical: "/comparacoes" },
     ...(open.comparisons ? {} : { robots: { index: false, follow: true } }),
   };
@@ -22,13 +22,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ComparisonsIndex() {
   const site = requireGuide(await siteParam());
-  const [{ config }, all] = await Promise.all([getBundle(site.destination), getComparisonsIndex(site.destination)]);
+  const [{ config, hasStays }, all] = await Promise.all([getBundle(site.destination), getComparisonsIndex(site.destination)]);
   const items = all.filter((c) => c.indexable);
   if (items.length === 0) notFound();
   const questions = items.map((c) => ({ question: c.title, answer: c.answer }));
   return (
     <div className="space-y-12">
-      <PageHeader title={`Comparações em ${config.name}`} intro="Duas opções lado a lado, com a resposta direta e os números das hospedagens de cada uma.">
+      <PageHeader title={`Comparações em ${config.name}`} intro={`Duas opções lado a lado, com a resposta direta${hasStays ? " e os números das hospedagens de cada uma" : " e para quem cada uma serve"}.`}>
         <Breadcrumbs items={[{ href: "/", label: config.name }, { label: "Comparações" }]} />
       </PageHeader>
       <ComparisonCards items={items} />

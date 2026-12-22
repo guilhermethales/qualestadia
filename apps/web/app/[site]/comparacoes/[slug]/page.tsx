@@ -37,7 +37,7 @@ export async function generateMetadata(props: PageProps<"/[site]/comparacoes/[sl
     description,
     alternates: { canonical: `/comparacoes/${slug}` },
     ...(foto ? { openGraph: { images: [{ url: foto.arquivo, alt: foto.alt }] } } : {}),
-    robots: c.indexable ? undefined : { index: false, follow: true },
+    ...(c.indexable ? {} : { robots: { index: false, follow: true } }),
   };
 }
 

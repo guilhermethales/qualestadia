@@ -19,6 +19,8 @@ A publicação é feita pelo worker, por destino, numa única transação:
 
 Mudanças se acumulam e viram no máximo uma publicação a cada 15 minutos por destino. As **últimas 10 versões** ficam guardadas; desfazer é voltar o ponteiro.
 
+**Destino ainda sem versão publicada:** se a cidade já tem conteúdo editorial suficiente, o guia abre só com ele e com o aviso “Hospedagens em breve”; as páginas de hospedagem respondem 404. Sem conteúdo, o guia fica fora do ar. O site continua sem ler nada não publicado: o conteúdo vem dos MDX, e a configuração, dos YAML do destino. Regra completa em [arquitetura.md](../arquitetura.md) §3.3.
+
 A única escrita do web é `outbound_click`. Todas as demais escritas passam pelo backend. As funções do Next rodam em Node, na região mais próxima do banco.
 
 **Usuários do banco:**
@@ -32,7 +34,7 @@ A única escrita do web é `outbound_click`. Todas as demais escritas passam pel
 
 Previews da Vercel usam o `qe_web` do banco de staging.
 
-**No código:** o `CatalogReader` do web só lê o publicado. Rascunhos ficam em `@qe/catalog/diagnostics` (usuário `qe_readonly` na F1), que o lint do `apps/web` proíbe importar. O build do web leva só MDX, `atributos.yaml` e `destino.yaml`; os JSON demo só entram com `CATALOG_SOURCE=json`; curadoria, evidências, `docs/` e `reports/` nunca entram.
+**No código:** o `CatalogReader` do web só lê o publicado. Rascunhos ficam em `@qe/catalog/diagnostics` (usuário `qe_readonly` na F1), que o lint do `apps/web` proíbe importar. O build do web leva só MDX, `atributos.yaml`, `destino.yaml` e `geografia.yaml`; os JSON demo só entram com `CATALOG_SOURCE=json`; curadoria, evidências, `docs/` e `reports/` nunca entram.
 
 ## Alternativas consideradas
 Next → API NestJS em todas as páginas (BFF); views sobre as tabelas internas (sem fronteira de publicação: leituras podem pegar metade de uma importação).

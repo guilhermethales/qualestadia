@@ -4,6 +4,7 @@ import { site as siteParam } from "next/root-params";
 import { QuestionList, Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { RelatedPages } from "@/components/listing";
+import { PropertyMap } from "@/components/property-map";
 import { TourCards, TourTable } from "@/components/tour";
 import { getBundle, getOpenSections, getToursIndex, latest } from "@/lib/data";
 import { formatDate, plural } from "@/lib/format";
@@ -30,6 +31,10 @@ export default async function ToursIndex() {
   const { config } = bundle;
   const main = tours.filter((t) => t.tipo !== "trilha");
   const trails = tours.filter((t) => t.tipo === "trilha");
+  const spots = tours.flatMap((t) => {
+    const p = bundle.places.find((x) => x.slug === t.lugar);
+    return p ? [{ name: t.nome, kind: p.kind, lat: p.lat, lng: p.lng, href: `/o-que-fazer/${t.slug}` }] : [];
+  });
   const questions = tourQuestions(tours, config.name);
   const updated = latest(...tours.map((t) => t.updated))!;
   const title = `O que fazer em ${config.name}`;
@@ -45,6 +50,11 @@ export default async function ToursIndex() {
       <Section id="comparar" title="Compare os passeios" intro="Para montar o roteiro: quanto tempo reservar, como ir e o que funciona com chuva.">
         <TourTable items={tours} caption={`Passeios em ${config.name} comparados`} />
       </Section>
+      {spots.length > 1 && (
+        <Section id="mapa" title="Os passeios no mapa" intro={spots.length < tours.length ? "Só os passeios com um ponto exato aparecem aqui." : undefined}>
+          <PropertyMap points={[]} anchors={spots} label={`Mapa dos passeios em ${config.name}`} />
+        </Section>
+      )}
       {trails.length > 0 && (
         <Section id="trilhas" title={`Trilhas em ${config.name}`} intro="Distância e dificuldade vêm da fonte citada em cada página. Confirme a situação do acesso antes de ir."><TourCards items={trails} /></Section>
       )}

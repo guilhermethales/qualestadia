@@ -5,7 +5,7 @@ import { deLugar } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getAnchorsIndex, getBundle, listNearby, listProperties, publishedGuides } from "@/lib/data";
+import { getAnchorsIndex, getStaysBundle, guidesWithStays, listNearby, listProperties } from "@/lib/data";
 import { NEAR_MIN } from "@/lib/listing";
 import { requireGuide } from "@/lib/site";
 
@@ -17,8 +17,8 @@ export const instant = false;
 
 export async function generateStaticParams() {
   const all = await Promise.all(
-    (await publishedGuides()).map(async (g) =>
-      (await getBundle(g.destination)).places.filter((p) => p.isAnchor).map((p) => ({ site: g.slug, lugar: p.slug })),
+    (await guidesWithStays()).map(async (g) =>
+      (await getStaysBundle(g.destination)).places.filter((p) => p.isAnchor).map((p) => ({ site: g.slug, lugar: p.slug })),
     ),
   );
   return all.flat();
@@ -27,7 +27,7 @@ export async function generateStaticParams() {
 export async function generateMetadata(props: PageProps<"/[site]/perto-de/[lugar]">): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { lugar } = await props.params;
-  const [b, index] = await Promise.all([getBundle(site.destination), getAnchorsIndex(site.destination)]);
+  const [b, index] = await Promise.all([getStaysBundle(site.destination), getAnchorsIndex(site.destination)]);
   const place = b.places.find((p) => p.slug === lugar && p.isAnchor);
   if (!place) return {};
   return {
@@ -42,7 +42,7 @@ export async function generateMetadata(props: PageProps<"/[site]/perto-de/[lugar
 export default async function NearPage(props: PageProps<"/[site]/perto-de/[lugar]">) {
   const site = requireGuide(await siteParam());
   const { lugar } = await props.params;
-  const b = await getBundle(site.destination);
+  const b = await getStaysBundle(site.destination);
   const place = b.places.find((p) => p.slug === lugar && p.isAnchor);
   if (!place) notFound();
   const [near, all] = await Promise.all([listNearby(site.destination, lugar), listProperties(site.destination)]);

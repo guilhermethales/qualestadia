@@ -20,7 +20,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`; redirects e encerradas da versão no ar. Suíte de equivalência JSON × banco. |
 | `sites/` | Um registro por site: domínio, tema, navegação. |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. |
-| `content/<site>/` | MDX editorial: home, visão do destino, seleções, comparações, passeios, como chegar, artigos. |
+| `content/<site>/` | MDX editorial: home, visão do destino, seleções, comparações, passeios, quando ir, como chegar, artigos. |
 | `templates/` | Modelos para copiar ao criar página/destino. O `pnpm validate` confere cada um contra o schema. |
 | `docs/` | `arquitetura.md`, `adr/` (decisões) e `research/` (pesquisas de fontes e relatórios dos pilotos). |
 | `tools/cli` | `pnpm qe`: `validate` (roda na CI), dados fictícios, curadoria, importação, fotos, publicação e regiões. |
@@ -33,7 +33,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
 4. **Dados fictícios não vão para produção.** O web lê só o publicado; rascunhos só via `@qe/catalog/diagnostics`, proibido no `apps/web`. Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. No modo banco, em produção, versão fictícia no ar também derruba o build, as leituras e o `pnpm validate`. Na Vercel, `QE_ENV` é obrigatório.
 5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino. Site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
-6. **Preço** está adiado. Não invente campos ou textos de preço.
+6. **Preço** está adiado. Não invente campos ou textos de preço. Única exceção: em `quando-ir.mdx`, a tendência das diárias no mês (baixas, médias ou altas), com fonte e sem valor, porcentagem ou “x vezes mais caro”.
 7. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
 
 ## Como fazer as tarefas comuns
@@ -50,14 +50,17 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Nova comparação:** copie `templates/comparacao.mdx` para `content/<site>/comparacoes/<slug>.mdx`. São sempre dois lados, com os mesmos critérios das seleções; números, notas, mapa e hospedagens saem dos dados. Lado sem `criterios` = fora do guia (outra cidade). Rode `pnpm validate`.
 - **Novo passeio ou trilha:** copie `templates/passeio.mdx` para `content/<site>/passeios/<slug>.mdx`. Exige duas fontes e o dia da conferência; trilha exige também distância, dificuldade, situação do acesso e fonte. Rode `pnpm validate`.
 - **Como chegar:** copie `templates/como-chegar.mdx` para `content/<site>/como-chegar.mdx` (um por cidade). A página, o item do menu, a home e o sitemap aparecem sozinhos quando o arquivo existe. Rode `pnpm validate`.
-- **Menu dos guias:** um só para todos (`sites/index.ts › guideNav`). “O que fazer” e “Comparações” aparecem sozinhas quando a cidade tem 3 páginas ou mais na seção; “Como chegar”, quando tem o arquivo.
+- **Quando ir:** copie `templates/quando-ir.mdx` para `content/<site>/quando-ir.mdx` (um por cidade). Clima só da normal climatológica do INMET, com a estação e a distância; movimento e diárias são leitura do guia, com fontes. Os gráficos, o item do menu, a home e o sitemap saem do arquivo. Rode `pnpm validate`: ele avisa quando um evento já passou.
+- **Mapa de um passeio:** `lugar` (onde é) e `pontos_no_mapa` (paradas, embarques) apontam para `geografia.yaml › lugares`. Coordenada só do OSM ou de outra fonte conferível, nunca de cabeça.
+- **Menu dos guias:** um só para todos (`sites/index.ts › guideNav`). “O que fazer” e “Comparações” aparecem sozinhas quando a cidade tem 3 páginas ou mais na seção; “Quando ir” e “Como chegar”, quando têm o arquivo; “Hospedagens”, quando há versão publicada.
 - **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`.
 - **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
 - **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
 - **Novo destino:** `templates/destino.yaml` + `templates/geografia.yaml` (regiões e lugares) + `templates/home.mdx` → `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
+- **Cidade só com conteúdo (sem hospedagens publicadas):** o guia entra no ar sozinho quando existem `home.mdx`, `destino.mdx` e 3 passeios ou o `como-chegar.mdx`, com o aviso “Hospedagens em breve”. Páginas de hospedagem respondem 404 e somem do menu e dos sitemaps até o primeiro `pnpm qe publish <destino>`. No texto, não prometa hospedagens que o guia ainda não lista. Página nova de hospedagem no `apps/web` usa `getStaysBundle` e `guidesWithStays`; de conteúdo, `getBundle` e `publishedGuides`.
 - **Regiões de um destino:** em `data/destinos/<slug>/geografia.yaml`, cada região lista bairros do OSM; o contorno é gerado, não desenhado. Mudou bairro ou raio: `pnpm qe geo:regions <slug>` e suba o `regioes.geojson` junto (o `pnpm validate` acusa contorno desatualizado). O `curation:sync` grava regiões e lugares e põe cada hospedagem na região da coordenada dela.
 - **Hospedagem fictícia:** edite `data/demo/<slug>.json` (modelo em `templates/hospedagem.yaml`); volume extra com `pnpm qe demo:generate <slug>` e `DEMO_VOLUME=1`. O `id` da hospedagem e dos links é uuid; no demo, uuid v5 de `property:<destino>/<slug>` e `link:<destino>/<slug>/<canal>[/<quarto>]` (`demoUuid` em `tools/cli`).
-- **Site lendo do banco, local:** `pnpm --filter @qe/db db:up`, `DATABASE_URL=postgres://qe:qe@localhost:5433/qe pnpm --filter @qe/db db:migrate`, `DATABASE_URL=… pnpm qe demo:load` (todos os destinos) e `CATALOG_SOURCE=db DATABASE_URL=… pnpm dev`. O `demo:load` recusa staging e produção. Guia sem versão publicada no banco fica fora do portal e dos sitemaps, e o site dele responde 404.
+- **Site lendo do banco, local:** `pnpm --filter @qe/db db:up`, `DATABASE_URL=postgres://qe:qe@localhost:5433/qe pnpm --filter @qe/db db:migrate`, `DATABASE_URL=… pnpm qe demo:load` (todos os destinos) e `CATALOG_SOURCE=db DATABASE_URL=… pnpm dev`. O `demo:load` recusa staging e produção. Guia sem versão publicada no banco abre só com o conteúdo (ver “Cidade só com conteúdo”).
 - **Site local com os dados reais do staging:** `set -a && source .env.staging.local && set +a` e `CATALOG_SOURCE=db DATABASE_URL=$STAGING_WEB_URL pnpm dev`. Mostra a versão publicada no staging (`pnpm qe publish <destino>` com `DATABASE_URL=$STAGING_WORKER_URL`).
 
 ## Comandos

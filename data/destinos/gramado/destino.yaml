@@ -1,0 +1,33 @@
+# Só conteúdo por enquanto: as hospedagens entram com a importação e o primeiro `pnpm qe publish gramado`.
+# Canela entra junto: fica a 9 km, e a cascata, a catedral e boa parte dos passeios do guia estão lá.
+destino: gramado
+nome: Gramado
+municipios:
+  - { uf: RS, nome: Gramado }
+  - { uf: RS, nome: Canela }
+inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
+ancoras: [rua-coberta]
+
+filtros:
+  - { chave: piscina_aquecida, slug: piscina-aquecida, rotulo: "Piscina aquecida", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: lareira_area_comum, slug: lareira, rotulo: "Lareira na área comum", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: jardim, slug: jardim, rotulo: "Jardim", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: cafe_da_manha_incluso, slug: cafe-da-manha, rotulo: "Café da manhã incluso", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: banheira_hidromassagem, slug: hidromassagem, rotulo: "Banheira de hidromassagem", grupo: "Quarto", escopo: room_type, tipo: toggle }
+  - { chave: lareira_no_quarto, slug: lareira-no-quarto, rotulo: "Lareira no quarto", grupo: "Quarto", escopo: room_type, tipo: toggle }
+  - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
+      opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
+
+filtros_tempo:
+  - { ancora: rua-coberta, opcoes_min: [5, 10, 15] }
+
+regras: []
+
+landings:
+  - { slug: com-piscina-aquecida, titulo: "Pousadas com piscina aquecida em Gramado", descricao: "Pousadas com piscina aquecida em Gramado e Canela, com a região e a caminhada até a Rua Coberta.", filtro: piscina-aquecida }
+  - { slug: com-lareira-no-quarto, titulo: "Pousadas com lareira no quarto em Gramado", descricao: "Pousadas com lareira no quarto em Gramado e Canela, com a região e a caminhada até a Rua Coberta.", filtro: lareira-no-quarto }
+
+publicacao_minima:
+  fotos: 3
+  canais: 1
+  atributos_obrigatorios: [estacionamento]

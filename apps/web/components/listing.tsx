@@ -308,6 +308,7 @@ export async function RelatedPages({ bundle, dest, path }: { bundle: Bundle; des
     ...landings.flatMap((l) => (l?.indexable ? [{ href: `/hospedagens/${l.landing.slug}`, label: l.landing.title }] : [])),
     ...bundle.regions.filter((r) => regions.some((x) => x.slug === r.slug && x.indexable)).map((r) => ({ href: `/regioes/${r.slug}`, label: `Região ${r.name}` })),
     ...comparisons.filter((c) => c.indexable).map((c) => ({ href: `/comparacoes/${c.slug}`, label: c.sides.map((s) => s.name).join(" ou ") })),
+    ...(open.season ? [{ href: "/quando-ir", label: `Quando ir a ${config.name}` }] : []),
     ...(open.tours ? [{ href: "/o-que-fazer", label: `O que fazer em ${config.name}` }] : []),
     ...(open.arrival ? [{ href: "/como-chegar", label: `Como chegar a ${config.name}` }] : []),
     { href: "/", label: `Onde ficar em ${config.name}` },

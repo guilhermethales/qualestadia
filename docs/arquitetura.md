@@ -206,13 +206,13 @@ qualestadia/
 │  ├─ content/                schemas zod de MDX/YAML, loaders, validadores de CI
 │  └─ ui/                     componentes compartilhados + temas por site
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
-├─ content/<slug>/            MDX: home, destino (portal), guia/, selecoes/, comparacoes/, passeios/, como-chegar
+├─ content/<slug>/            MDX: home, destino (portal), guia/, selecoes/, comparacoes/, passeios/, quando-ir, como-chegar
 ├─ data/
 │  ├─ destinos/<slug>/        destino.yaml (filtros, âncoras, regras)
 │  ├─ curadoria/<slug>/       <hospedagem>.yaml (fatos + evidências)
 │  ├─ fontes/comodidades.yaml comodidade de anúncio → atributo (lido pelo importador)
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
-├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, comparacao.mdx, passeio.mdx, como-chegar.mdx, artigo.mdx, home.mdx, destino.yaml (validados pelo `pnpm validate`)
+├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, comparacao.mdx, passeio.mdx, quando-ir.mdx, como-chegar.mdx, artigo.mdx, home.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
 │  ├─ cli/                    `pnpm qe`: validate, demo:*, curation:sync, import*, media:ingest, publish*, geo:regions
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
@@ -515,7 +515,8 @@ Os nomes das tabelas e colunas acima são a referência inicial; o schema real f
 **`pub.property.data` é o mesmo formato dos JSON fictícios** (ADR-0026). Cada hospedagem publicada é um documento pronto; o banco não tem uma segunda cópia relacional para o site.
 
 - **Leitura:** o `DbCatalogReader` (`packages/catalog/src/db.ts`) lê as hospedagens publicadas do destino, aplica a validade dos links com o relógio da requisição e filtra com o mesmo código do modo JSON (`applyCriteria`). Os filtros têm uma implementação só, e a equivalência JSON × banco depende apenas de a publicação gravar o mesmo formato. Em produção, versão fictícia no ar é erro em qualquer leitura (páginas, sitemap e `/ir/`): a carga do demo olha o ambiente de quem a roda, não o banco, e o leitor é a última barreira.
-- **Destino sem versão publicada:** não existe para o site. Fica fora do portal, da busca, dos sitemaps e das páginas geradas no build, e o site do guia responde 404. Os destinos entram no ar um de cada vez.
+- **Destino sem versão publicada, com conteúdo:** o guia abre só com o conteúdo quando tem `home.mdx`, `destino.mdx` e 3 passeios ou o `como-chegar.mdx` (`hasCityContent` em `packages/content`). Entra no portal, na busca e nos sitemaps com o aviso “Hospedagens em breve”; home, passeios, comparações, como chegar e artigos funcionam. As páginas de hospedagem (listas, filtros, seleções, regiões, pontos e fichas) respondem 404 e ficam fora do menu e dos sitemaps. Regiões e lugares vêm do `geografia.yaml`, se houver. Na primeira publicação, a tag `destination:{slug}` revalida e as hospedagens entram sozinhas.
+- **Destino sem versão publicada nem conteúdo suficiente:** não existe para o site. Fica fora do portal, da busca, dos sitemaps e das páginas geradas no build, e o site do guia responde 404. Os destinos entram no ar um de cada vez.
 - **Formato conferido na publicação:** antes de gravar, a publicação (`publish` em `packages/db`, usada pelo worker e pelo `pnpm qe demo:load`) valida cada `data` com o mesmo schema zod dos JSON fictícios (`propertySchema` em `packages/content`). Documento inválido barra a versão inteira antes de qualquer gravação; erro no meio da gravação desfaz a transação. Nos dois casos, a versão atual continua no ar. A transação começa bloqueando a linha do destino (`FOR UPDATE`): publicações do mesmo destino entram uma de cada vez, e a recusa do demo sobre uma versão real é conferida já com o destino bloqueado.
 - **Cache no site:** a lista publicada de cada destino fica no cache do Next com a tag `destination:{slug}`, a mesma que a publicação revalida. Filtros combinados (dinâmicos) não vão ao banco a cada requisição.
 - **Quando mudar:** p95 de uma lista filtrada acima de 300 ms (§6.4) ou destino com mais de ~1.000 hospedagens publicadas. Aí os critérios passam a ser traduzidos para SQL sobre tabelas `pub.*` relacionais. As tabelas internas não mudam, e a suíte de equivalência garante o mesmo resultado.
@@ -1019,6 +1020,7 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | Comparação | `<guia>/comparacoes/largo-das-forras-ou-matriz` | sim, se cada lado com critérios tem ≥ `min_results` |
 | Passeio ou trilha | `<guia>/o-que-fazer/maria-fumaca` | sim |
 | Índices `/comparacoes` e `/o-que-fazer` | `<guia>/o-que-fazer` | sim, com 3 páginas ou mais na seção (abaixo disso, fora do menu e do sitemap) |
+| Quando ir | `<guia>/quando-ir` | sim, se a cidade tem `quando-ir.mdx` (sem o arquivo: 404, fora do menu e do sitemap) |
 | Como chegar | `<guia>/como-chegar` | sim, se a cidade tem `como-chegar.mdx` (sem o arquivo: 404, fora do menu e do sitemap) |
 | Artigo do guia | `<guia>/guia/onde-ficar-em-tiradentes` | sim |
 | Como medimos / Sobre / Outros destinos | `<guia>/como-medimos`, `/sobre`, `/outros-destinos` | sim |
@@ -1268,7 +1270,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
   - `content/`: tom editorial, estrutura de seleção, componentes permitidos;
   - `data/curadoria/`: como registrar evidência e estados;
   - `packages/sources/`: como criar um adaptador e declarar a política.
-- **Templates** (`templates/`): `hospedagem.yaml`, `selecao.mdx`, `comparacao.mdx`, `passeio.mdx`, `como-chegar.mdx`, `artigo.mdx`, `home.mdx`, `destino.yaml`. O `pnpm validate` confere cada um contra o schema, então um modelo desatualizado quebra a CI.
+- **Templates** (`templates/`): `hospedagem.yaml`, `selecao.mdx`, `comparacao.mdx`, `passeio.mdx`, `quando-ir.mdx`, `como-chegar.mdx`, `artigo.mdx`, `home.mdx`, `destino.yaml`. O `pnpm validate` confere cada um contra o schema, então um modelo desatualizado quebra a CI.
 - **Exemplos de referência** (Tiradentes): uma hospedagem completa, a seleção "hidro a 15 min do Largo" e o ponto-âncora "Largo das Forras". Os agentes copiam o padrão.
 - **Fluxos típicos com IA**:
   - "transforme esta conversa de WhatsApp com a pousada em YAML com evidência";

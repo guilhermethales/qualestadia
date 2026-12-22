@@ -75,6 +75,41 @@ describe("checkGeography", () => {
     ]);
   });
 
+  it("praia pode cair até 100 m fora da linha de costa; praça, não", () => {
+    const at = (tipo: string, lng: number) => {
+      const geo = loadDestinationGeography("sao-miguel-dos-milagres")!;
+      return checkGeography({ ...geo, places: [{ ...geo.places[0]!, kind: tipo as "praia", lng }] }, { anchors: ["praia-do-toque"], walkFilters: [] });
+    };
+    const lng = -35.354705; // Praia do Toque: 12 m mar adentro na malha do IBGE
+    expect(at("praia", lng)).toEqual([]);
+    expect(at("praca", lng)).toHaveLength(1);
+    expect(at("praia", lng + 0.002)).toHaveLength(1); // ~220 m
+  });
+
+  it("os arquivos de São Miguel dos Milagres no repositório estão coerentes", () => {
+    const geo = loadDestinationGeography("sao-miguel-dos-milagres")!;
+    expect(checkGeography(geo, loadDestinationConfig("sao-miguel-dos-milagres"))).toEqual([]);
+  });
+
+  it.each([
+    ["paraty", { lat: -23.2206, lng: -44.7131 }, "centro-historico"],
+    ["gramado", { lat: -29.378444, lng: -50.873012 }, "centro"], // Rua Coberta
+  ])("os arquivos de %s no repositório estão coerentes", (slug, point, region) => {
+    const geo = loadDestinationGeography(slug)!;
+    expect(checkGeography(geo, loadDestinationConfig(slug))).toEqual([]);
+    expect(regionAt(geo, point)).toBe(region);
+  });
+
+  it("bairro listado pela referência do OSM conta como atualizado", () => {
+    const byRef = file({
+      regioes: [
+        { slug: "centro", nome: "Centro", tipo: "centro_historico", bairros_osm: ["node/1"] },
+        { slug: "arredores", nome: "Arredores", tipo: "arredores", resto: true },
+      ],
+    });
+    expect(checkGeography(toGeography("teste", byRef, areas()), config)).toEqual([]);
+  });
+
   it("os arquivos de Tiradentes no repositório estão coerentes", () => {
     const geo = loadDestinationGeography("tiradentes")!;
     expect(checkGeography(geo, loadDestinationConfig("tiradentes"))).toEqual([]);

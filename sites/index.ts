@@ -30,11 +30,11 @@ export interface PortalSite extends BaseSite {
   kind: "portal";
 }
 
-/** `section`: só aparece quando o destino tem conteúdo nela (ver `getOpenSections` no web). */
+/** `section`: só aparece quando o destino tem conteúdo nela (ver `getOpenSections` no web). `stays` = versão publicada. */
 export interface NavItem {
   href: string;
   label: string;
-  section?: "tours" | "comparisons" | "arrival";
+  section?: "stays" | "tours" | "comparisons" | "arrival" | "season";
 }
 
 export interface GuideSite extends BaseSite {
@@ -76,7 +76,8 @@ export const portal: PortalSite = {
 /** Menu único de todos os guias. As seleções ficam dentro de Hospedagens; Como medimos, no rodapé. */
 const guideNav: NavItem[] = [
   { href: "/", label: "Onde ficar" },
-  { href: "/hospedagens", label: "Hospedagens" },
+  { href: "/hospedagens", label: "Hospedagens", section: "stays" },
+  { href: "/quando-ir", label: "Quando ir", section: "season" },
   { href: "/o-que-fazer", label: "O que fazer", section: "tours" },
   { href: "/comparacoes", label: "Comparações", section: "comparisons" },
   { href: "/como-chegar", label: "Como chegar", section: "arrival" },
@@ -115,7 +116,39 @@ export const saoMiguelDosMilagres: GuideSite = {
   theme: { ...baseTheme, accent: "#1d5c6e", accentSoft: "#dcecef", brand: "#c0602a" },
 };
 
-export const sites: Site[] = [portal, tiradentes, saoMiguelDosMilagres];
+export const paraty: GuideSite = {
+  kind: "guide",
+  slug: "paraty",
+  destination: "paraty",
+  name: "Pousadas de Paraty",
+  tagline: "Onde ficar em Paraty, do Centro Histórico às praias de Trindade.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["paraty.staging.qualestadia.com.br"],
+    dev: ["paraty.localhost"],
+  },
+  nav: guideNav,
+  theme: { ...baseTheme, accent: "#24507a", accentSoft: "#e0e9f2", brand: "#a8512a" },
+};
+
+export const gramado: GuideSite = {
+  kind: "guide",
+  slug: "gramado",
+  destination: "gramado",
+  name: "Pousadas de Gramado",
+  tagline: "Onde ficar em Gramado e Canela, bairro por bairro.",
+  endorsement: "um guia Qual Estadia",
+  hosts: {
+    production: [],
+    staging: ["gramado.staging.qualestadia.com.br"],
+    dev: ["gramado.localhost"],
+  },
+  nav: guideNav,
+  theme: { ...baseTheme, accent: "#2f5a45", accentSoft: "#e1ece5", brand: "#9c3f2e" },
+};
+
+export const sites: Site[] = [portal, tiradentes, saoMiguelDosMilagres, paraty, gramado];
 export const guides: GuideSite[] = sites.filter((s): s is GuideSite => s.kind === "guide");
 
 export function getSite(slug: string): Site | undefined {

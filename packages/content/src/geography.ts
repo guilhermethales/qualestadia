@@ -27,7 +27,10 @@ export const geographyFileSchema = z
             nome: z.string().min(1),
             tipo: z.enum(REGION_KINDS),
             descricao: z.string().min(1).optional(),
-            /** Nomes exatamente como no OSM (`place=suburb|neighbourhood|quarter|hamlet|village`). */
+            /**
+             * Nomes exatamente como no OSM (`place=suburb|neighbourhood|quarter|hamlet|village`), ou a
+             * referência (`node/<id>`) quando dois bairros do destino têm o mesmo nome.
+             */
             bairros_osm: z.array(z.string().min(1)).default([]),
             /** Fica com o que sobra do município. Exatamente uma região tem `resto: true`. */
             resto: z.boolean().default(false),
@@ -146,6 +149,25 @@ export function regionAt(geo: DestinationGeography, p: { lat: number; lng: numbe
     .find(([, polys]) => polys.some((rings) => pointInPolygon(p, rings)))?.[0];
 }
 
+/** Pontos na água ou na areia: podem cair fora da linha de costa do IBGE por alguns metros. */
+const SHORE_KINDS: readonly string[] = ["praia", "embarque", "cais"];
+const SHORE_TOLERANCE_M = 100;
+
+/** O ponto está a até `maxM` metros do contorno de alguma região (projeção plana, boa para distâncias curtas). */
+function nearAnyRegion(geo: DestinationGeography, p: { lat: number; lng: number }, maxM: number): boolean {
+  const mLat = 111_320;
+  const mLng = mLat * Math.cos((p.lat * Math.PI) / 180);
+  return [...regionAreas(geo).values()].flat(2).some((ring) =>
+    ring.some((b, i) => {
+      const a = ring[i - 1] ?? b;
+      const [ax, ay] = [(a[0]! - p.lng) * mLng, (a[1]! - p.lat) * mLat];
+      const [dx, dy] = [(b[0]! - a[0]!) * mLng, (b[1]! - a[1]!) * mLat];
+      const t = Math.min(1, Math.max(0, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(ax + t * dx, ay + t * dy) <= maxM;
+    }),
+  );
+}
+
 /**
  * Problemas da geografia (erros do `validate`): slugs, bairros repetidos, região `resto`, âncoras
  * do `destino.yaml` e contornos ausentes ou desatualizados em relação ao YAML.
@@ -182,14 +204,16 @@ export function checkGeography(geo: DestinationGeography, config: Pick<Destinati
   if (featured.slice().sort().join() !== declared.slice().sort().join())
     out.push(`regioes.geojson não tem as mesmas regiões do geografia.yaml: ${regen}`);
   else {
+    const byRef = new Set(geo.regions.flatMap((r) => r.osmNeighbourhoods));
     const fromSeeds = (slug: string) =>
-      geo.areas!.metadata.seeds.filter((s) => s.region === slug).map((s) => s.name);
+      geo.areas!.metadata.seeds.filter((s) => s.region === slug).map((s) => (byRef.has(s.osm) ? s.osm : s.name));
     const same = (a: string[], b: string[]) => [...new Set(a)].sort().join("|") === [...new Set(b)].sort().join("|");
     const stale =
       geo.areas.metadata.bufferM !== geo.bufferM || geo.regions.some((r) => !r.rest && !same(fromSeeds(r.slug), r.osmNeighbourhoods));
     if (stale) out.push(`regioes.geojson desatualizado (bairros ou raio mudaram no geografia.yaml): ${regen}`);
   }
   for (const p of geo.places)
-    if (!regionAt(geo, p)) out.push(`lugar "${p.slug}" fica fora de todas as regiões (fora do município?)`);
+    if (!regionAt(geo, p) && !(SHORE_KINDS.includes(p.kind) && nearAnyRegion(geo, p, SHORE_TOLERANCE_M)))
+      out.push(`lugar "${p.slug}" fica fora de todas as regiões (fora do município?)`);
   return out;
 }

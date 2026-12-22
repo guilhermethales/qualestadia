@@ -4,7 +4,7 @@ import { site as siteParam } from "next/root-params";
 import { defaultSort, mainAnchor } from "@qe/domain";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getBundle, getRegionsIndex, listProperties, publishedGuides } from "@/lib/data";
+import { getRegionsIndex, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
 import { requireGuide } from "@/lib/site";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
@@ -14,7 +14,7 @@ export const instant = false;
 
 export async function generateStaticParams() {
   const all = await Promise.all(
-    (await publishedGuides()).map(async (g) => (await getBundle(g.destination)).regions.map((r) => ({ site: g.slug, regiao: r.slug }))),
+    (await guidesWithStays()).map(async (g) => (await getStaysBundle(g.destination)).regions.map((r) => ({ site: g.slug, regiao: r.slug }))),
   );
   return all.flat();
 }
@@ -22,7 +22,7 @@ export async function generateStaticParams() {
 export async function generateMetadata(props: PageProps<"/[site]/regioes/[regiao]">): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { regiao } = await props.params;
-  const [b, index] = await Promise.all([getBundle(site.destination), getRegionsIndex(site.destination)]);
+  const [b, index] = await Promise.all([getStaysBundle(site.destination), getRegionsIndex(site.destination)]);
   const r = b.regions.find((x) => x.slug === regiao);
   if (!r) return {};
   return {
@@ -37,7 +37,7 @@ export async function generateMetadata(props: PageProps<"/[site]/regioes/[regiao
 export default async function RegionPage(props: PageProps<"/[site]/regioes/[regiao]">) {
   const site = requireGuide(await siteParam());
   const { regiao } = await props.params;
-  const b = await getBundle(site.destination);
+  const b = await getStaysBundle(site.destination);
   const r = b.regions.find((x) => x.slug === regiao);
   if (!r) notFound();
   const anchorSlug = mainAnchor(b.config);

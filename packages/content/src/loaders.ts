@@ -5,6 +5,7 @@ import { parse as parseYaml } from "yaml";
 import type { AttributeDefinition, DestinationCatalog, DestinationConfig } from "@qe/domain";
 import {
   arrivalFrontmatter,
+  seasonFrontmatter,
   articleFrontmatter,
   attributesFileSchema,
   catalogSchema,
@@ -278,6 +279,12 @@ export function loadArrival(site: string) {
   return existsSync(file) ? readMdx(file, arrivalFrontmatter) : null;
 }
 
+/** Página "Quando ir" do destino; `null` = a cidade ainda não tem. */
+export function loadSeason(site: string) {
+  const file = contentDir(site, "quando-ir.mdx");
+  return existsSync(file) ? readMdx(file, seasonFrontmatter) : null;
+}
+
 export function loadArticle(site: string, slug: string) {
   const file = contentDir(site, "guia", `${slug}.mdx`);
   return existsSync(file) ? readMdx(file, articleFrontmatter) : null;
@@ -313,6 +320,18 @@ export function readGuideHome(file: string) {
 export function loadPortalDestination(site: string) {
   const file = contentDir(site, "destino.mdx");
   return existsSync(file) ? readMdx(file, portalDestinationFrontmatter) : null;
+}
+
+/** Com menos páginas que isto, a seção do guia fica fora do menu e a página de índice sai como noindex. */
+export const MIN_SECTION_PAGES = 3;
+
+/**
+ * A cidade tem conteúdo para abrir o guia antes das hospedagens: `home.mdx`, `destino.mdx` e os
+ * passeios (no mínimo da seção) ou o "Como chegar". Vale para o site e para o `pnpm validate`.
+ */
+export function hasCityContent(site: string): boolean {
+  if (!loadGuideHome(site) || !loadPortalDestination(site)) return false;
+  return loadArrival(site) !== null || listTours(site).length >= MIN_SECTION_PAGES;
 }
 
 /** Todos os arquivos MDX do repo (para a validação de CI). */

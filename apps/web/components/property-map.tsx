@@ -11,6 +11,8 @@ export interface MapAnchor {
   kind: PlaceKind;
   lat: number;
   lng: number;
+  /** Página do lugar: o nome vira link na legenda e no balão do marcador. */
+  href?: string;
 }
 
 /** O primeiro lado usa a cor do tema; o segundo e "nos dois" têm cor própria. */
@@ -79,13 +81,21 @@ export function PropertyMap({ points, anchors, label, fit, groups }: {
         badge.className = ANCHOR_BADGE;
         const icon = icons?.[i]?.cloneNode(true);
         if (icon) badge.append(icon);
-        L.marker([a.lat, a.lng], { icon: L.divIcon({ html: badge, className: "", iconSize: [36, 36] }), alt: a.name, zIndexOffset: 1000 })
+        const marker = L.marker([a.lat, a.lng], { icon: L.divIcon({ html: badge, className: "", iconSize: [36, 36] }), alt: a.name, zIndexOffset: 1000 })
           .bindTooltip(name, { permanent: i === 0, direction: "top", offset: [0, -18] })
           .addTo(map);
+        if (a.href) {
+          const link = document.createElement("a");
+          link.href = a.href;
+          link.textContent = a.name;
+          marker.bindPopup(link);
+        }
       }
 
       const main = anchors[0];
-      if (main && !(fit && points.length)) map.setView([main.lat, main.lng], 15);
+      // Sem hospedagem no mapa, os lugares são o assunto: mostra todos.
+      if (!points.length && anchors.length > 1) map.fitBounds(L.latLngBounds(anchors.map((a) => [a.lat, a.lng])), { padding: [40, 40], maxZoom: 15 });
+      else if (main && !(fit && points.length)) map.setView([main.lat, main.lng], 15);
       else if (points.length) map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [32, 32], maxZoom: 16 });
     }
 
@@ -109,7 +119,7 @@ export function PropertyMap({ points, anchors, label, fit, groups }: {
     <div className="space-y-3">
       <div ref={box} role="region" aria-label={label} className="isolate h-[420px] w-full overflow-hidden rounded-xl border border-line bg-accent-soft" />
       <ul ref={legend} aria-label="Legenda do mapa" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        {(groups ?? ["Hospedagem"]).map((g, i) => (
+        {(groups ?? (points.length ? ["Hospedagem"] : [])).map((g, i) => (
           <li key={g} className="flex items-center gap-2">
             <span aria-hidden className="size-3.5 rounded-full bg-accent" style={GROUP_COLORS[i] ? { background: GROUP_COLORS[i] } : undefined} />
             {g}
@@ -118,7 +128,7 @@ export function PropertyMap({ points, anchors, label, fit, groups }: {
         {anchors.map((a) => (
           <li key={a.name} className="flex items-center gap-2">
             <span data-anchor-icon className="text-brand"><PlaceIcon kind={a.kind} /></span>
-            {a.name}
+            {a.href ? <a href={a.href} className="underline">{a.name}</a> : a.name}
           </li>
         ))}
       </ul>

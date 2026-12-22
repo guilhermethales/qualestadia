@@ -4,8 +4,10 @@ import {
   findBundle,
   getAnchorsIndex,
   getArrival,
+  getSeason,
   getArticles,
   getComparisonsIndex,
+  getGuideHome,
   getLanding,
   getPortalDestination,
   getRegionsIndex,
@@ -50,7 +52,7 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
   const dest = site.destination;
   tagDest(dest);
   const bundle = await findBundle(dest);
-  if (!bundle) return []; // guia sem versão publicada: fora do ar
+  if (!bundle) return []; // guia fora do ar
 
   if (kind === "hospedagens") {
     const props = await listProperties(dest);
@@ -60,7 +62,7 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     const selections = await getSelectionsIndex(dest);
     return selections.filter((s) => s.indexable).map((s) => ({ path: `/selecoes/${s.slug}`, lastmod: s.lastmod }));
   }
-  const [props, selections, articles, regions, anchors, landings, tours, comparisons, open, arrival] = await Promise.all([
+  const [props, selections, articles, regions, anchors, landings, tours, comparisons, open, arrival, season, home] = await Promise.all([
     listProperties(dest),
     getSelectionsIndex(dest),
     getArticles(dest),
@@ -71,16 +73,23 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     getComparisonsIndex(dest).then((cs) => cs.filter((c) => c.indexable)),
     getOpenSections(dest),
     getArrival(dest),
+    getSeason(dest),
+    getGuideHome(dest),
   ]);
   const catalog = latest(...props.map((p) => p.updatedAt));
   return [
-    { path: "/", lastmod: catalog },
-    { path: "/hospedagens", lastmod: catalog },
-    { path: "/selecoes", lastmod: latest(...selections.filter((s) => s.indexable).map((s) => s.lastmod)) },
+    { path: "/", lastmod: latest(home?.frontmatter.updated, catalog) },
+    ...(open.stays
+      ? [
+          { path: "/hospedagens", lastmod: catalog },
+          { path: "/selecoes", lastmod: latest(...selections.filter((s) => s.indexable).map((s) => s.lastmod)) },
+        ]
+      : []),
     { path: "/como-medimos" },
     ...landings.filter((l) => l?.indexable).map((l) => ({ path: `/hospedagens/${l!.landing.slug}`, lastmod: l!.lastmod })),
     ...regions.filter((r) => r.indexable).map((r) => ({ path: `/regioes/${r.slug}`, lastmod: r.lastmod })),
     ...anchors.filter((a) => a.indexable).map((a) => ({ path: `/perto-de/${a.slug}`, lastmod: a.lastmod })),
+    ...(season ? [{ path: "/quando-ir", lastmod: season.frontmatter.updated }] : []),
     ...(arrival ? [{ path: "/como-chegar", lastmod: arrival.frontmatter.updated }] : []),
     ...(open.tours ? [{ path: "/o-que-fazer", lastmod: latest(...tours.map((t) => t.updated)) }] : []),
     ...tours.map((t) => ({ path: `/o-que-fazer/${t.slug}`, lastmod: t.updated })),

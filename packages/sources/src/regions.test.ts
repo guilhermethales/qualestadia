@@ -55,6 +55,21 @@ describe("buildRegionAreas", () => {
     expect(x.seeds.find((s) => s.name === "Sítio")!.region).toBeNull();
     expect(x.seeds.find((s) => s.name === "Centro")!.region).toBe("a");
   });
+
+  it("bairros com o mesmo nome se separam pela referência do OSM", () => {
+    const twins: Neighbourhood[] = [
+      { name: "Centro", osm: "node/1", lng: 0.01, lat: 0.02 },
+      { name: "Centro", osm: "node/2", lng: 0.03, lat: 0.02 },
+    ];
+    const x = buildRegionAreas(
+      area,
+      [{ slug: "a", neighbourhoods: ["node/1"], rest: false }, { slug: "b", neighbourhoods: ["node/2"], rest: false }, { slug: "z", neighbourhoods: [], rest: true }],
+      twins,
+      600,
+    );
+    expect(x.missing).toEqual([]);
+    expect(x.seeds.map((s) => s.region)).toEqual(["a", "b"]);
+  });
 });
 
 describe("osmNeighbourhoods", () => {

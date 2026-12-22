@@ -34,6 +34,8 @@ const runtimeFiles = [
   "../../content/**/*.mdx",
   "../../data/atributos.yaml",
   "../../data/destinos/**/destino.yaml",
+  // Regiões e lugares do guia que abre só com conteúdo (sem versão publicada).
+  "../../data/destinos/**/geografia.yaml",
   // pnpm-workspace.yaml marca a raiz para repoRoot() em runtime.
   "../../pnpm-workspace.yaml",
   ...(usesDemoCatalog ? ["../../data/demo/*.json"] : []),

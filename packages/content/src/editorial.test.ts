@@ -1,7 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readComparison, readMdx, repoRoot } from "./loaders";
-import { arrivalFrontmatter, tourFrontmatter } from "./schemas";
+import { arrivalFrontmatter, seasonFrontmatter, tourFrontmatter } from "./schemas";
 
 const template = (name: string) => path.join(repoRoot(), "templates", name);
 
@@ -27,5 +27,15 @@ describe("comparações e passeios", () => {
     expect(ok({ ...a, origens: [{ ...first, carro: undefined, onibus: undefined }, ...rest] })).toBe(false);
     expect(ok({ ...a, origens: [first, first] })).toBe(false);
     expect(ok({ ...a, onde_ficar: [{ ...a.onde_ficar[0], landing: "x", perto_de: "y" }] })).toBe(false);
+  });
+
+  it("quando ir: exige os 12 meses na ordem; eventos e perfis podem faltar", () => {
+    const s = readMdx(template("quando-ir.mdx"), seasonFrontmatter).frontmatter;
+    const ok = (x: unknown) => seasonFrontmatter.safeParse(x).success;
+    expect(ok({ ...s, eventos: undefined, melhor_para: undefined, foto: undefined })).toBe(true);
+    expect(ok({ ...s, meses: s.meses.slice(1) })).toBe(false);
+    expect(ok({ ...s, meses: [...s.meses].reverse() })).toBe(false);
+    expect(ok({ ...s, meses: s.meses.map((m) => ({ ...m, max: m.min })) })).toBe(false);
+    expect(ok({ ...s, meses: s.meses.map((m) => ({ ...m, preco: 300 })) })).toBe(false);
   });
 });

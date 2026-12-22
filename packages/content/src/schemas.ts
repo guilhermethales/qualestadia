@@ -473,6 +473,8 @@ export const tourFrontmatter = z
     lugar: slug.optional(),
     /** Âncora usada para sugerir hospedagem, quando `lugar` não é âncora. Padrão: a principal do destino. */
     ponto_de_partida: slug.optional(),
+    /** Outros lugares do `geografia.yaml` que o mapa da página mostra (ex.: cada ponto de embarque). */
+    pontos_no_mapa: z.array(slug).max(10).default([]),
     ficha: z
       .object({
         duracao: z.string().min(3),
@@ -598,6 +600,87 @@ export const arrivalFrontmatter = z
 
 export type Arrival = z.infer<typeof arrivalFrontmatter>;
 
+export const MONTHS = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"] as const;
+export type Month = (typeof MONTHS)[number];
+/** Do mais vazio ao mais cheio. */
+export const CROWD_LEVELS = ["vazia", "tranquila", "movimentada", "cheia", "lotada"] as const;
+/** Tendência das diárias, sem valor: o guia não publica preço. */
+export const RATE_LEVELS = ["baixas", "medias", "altas"] as const;
+export type CrowdLevel = (typeof CROWD_LEVELS)[number];
+export type RateLevel = (typeof RATE_LEVELS)[number];
+
+const month = z.enum(MONTHS);
+
+/**
+ * Quando ir (`quando-ir.mdx`, um por destino). O clima vem de uma estação oficial; movimento e diárias são a
+ * leitura do guia sobre feriados, festivais e as fontes citadas. Modelo comentado em `templates/quando-ir.mdx`.
+ */
+export const seasonFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    /** Os melhores meses, os que pedem cuidado e o motivo. */
+    resposta: z.string().min(80).max(600),
+    /** Dia em que calendário e fontes foram conferidos. */
+    conferido_em: isoDate,
+    foto: cityPhoto.optional(),
+    /** De onde vêm as médias de chuva e temperatura. */
+    estacao: z
+      .object({
+        /** Completa a frase "estação …": "do INMET em São João del-Rei". */
+        nome: z.string().min(5).max(80),
+        distancia_km: z.number().nonnegative(),
+        periodo: z.string().regex(/^\d{4} a \d{4}$/, "ex.: 1981 a 2010"),
+        url: z.url(),
+        observacao: z.string().min(10).max(300).optional(),
+      })
+      .strict(),
+    melhores_meses: z.array(month).min(1).max(8),
+    /** De onde vem a leitura de movimento e diárias, em uma ou duas frases. */
+    movimento_nota: z.string().min(40).max(500),
+    meses: z
+      .array(
+        z
+          .object({
+            mes: month,
+            chuva_mm: z.number().nonnegative(),
+            dias_chuva: z.number().int().min(0).max(31),
+            min: z.number(),
+            max: z.number(),
+            movimento: z.enum(CROWD_LEVELS),
+            diarias: z.enum(RATE_LEVELS),
+            /** Como o mês é, em poucas palavras. */
+            titulo: z.string().min(5).max(70),
+            texto: z.string().min(80).max(500),
+          })
+          .strict()
+          .refine((m) => m.max > m.min, "max precisa ser maior que min"),
+      )
+      .length(12, "são 12 meses")
+      .refine((ms) => ms.every((m, i) => m.mes === MONTHS[i]), "os meses vão de janeiro a dezembro, na ordem"),
+    eventos: z
+      .array(
+        z
+          .object({
+            nome: z.string().min(3).max(80),
+            meses: z.array(month).min(1).max(3),
+            /** Como aparece na página: "22 a 30 de janeiro de 2027". */
+            quando: z.string().min(4).max(80),
+            /** Último dia desta edição: passada a data, o `validate` pede a próxima. */
+            ate: isoDate.optional(),
+            efeito: z.string().min(10).max(220),
+            url: z.url().optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    melhor_para: z.array(z.object({ perfil: z.string().min(5).max(60), meses: z.array(month).min(1).max(8), motivo: z.string().min(15).max(260) }).strict()).default([]),
+    perguntas: questions.default([]),
+    fontes: sources.min(3, "quando ir precisa de ao menos 3 fontes"),
+  })
+  .strict();
+
+export type Season = z.infer<typeof seasonFrontmatter>;
+
 export const portalDestinationFrontmatter = z
   .object({
     ...baseFrontmatter,
@@ -607,4 +690,4 @@ export const portalDestinationFrontmatter = z
   })
   .strict();
 
-export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "como-chegar";
+export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "como-chegar" | "quando-ir";

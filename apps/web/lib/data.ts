@@ -3,17 +3,23 @@ import { notFound } from "next/navigation";
 import { getCatalogReader } from "@qe/catalog";
 import { guides, type GuideSite, type NavItem } from "@qe/sites";
 import {
+  hasCityContent,
   listArticles,
   listComparisons,
   listSelections,
   listTours,
   loadArrival,
+  loadSeason,
   loadArticle,
+  loadAttributeDefinitions,
   loadComparison,
+  loadDestinationConfig,
+  loadDestinationGeography,
   loadGuideHome,
   loadPortalDestination,
   loadSelection,
   loadTour,
+  MIN_SECTION_PAGES,
 } from "@qe/content";
 import {
   applyCriteria,
@@ -48,23 +54,39 @@ export function latest(...dates: (string | undefined)[]): string | undefined {
 
 export interface Bundle {
   config: DestinationConfig;
+  /** Tem versão publicada. `false` = guia só com conteúdo ("hospedagens em breve"). */
+  hasStays: boolean;
   isDemo: boolean;
   regions: Region[];
   places: Place[];
   attributes: AttributeDefinition[];
 }
 
-/** Bundle do destino, ou `null` se ele não tem versão publicada. */
+/**
+ * Bundle do destino. Sem versão publicada, a cidade que já tem conteúdo (`hasCityContent`) abre só
+ * com ele, e regiões e lugares vêm do `geografia.yaml`, se houver; sem conteúdo, `null` (fora do ar).
+ * Quando a primeira versão é publicada, a tag do destino revalida e as hospedagens entram sozinhas.
+ */
 export async function findBundle(dest: string): Promise<Bundle | null> {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
   const b = await getCatalogReader().destination(dest);
-  return b ? { ...b, attributes: [...b.attributes.values()] } : null;
+  if (b) return { ...b, hasStays: true, attributes: [...b.attributes.values()] };
+  if (!hasCityContent(dest)) return null;
+  const geo = loadDestinationGeography(dest);
+  return {
+    config: loadDestinationConfig(dest),
+    hasStays: false,
+    isDemo: false,
+    regions: geo?.regions ?? [],
+    places: geo?.places ?? [],
+    attributes: loadAttributeDefinitions(),
+  };
 }
 
 /**
- * Para as páginas de um guia: destino sem versão publicada não existe para o site (404).
+ * Para as páginas de um guia: destino sem versão publicada nem conteúdo não existe para o site (404).
  * Fora do `use cache`, porque o `notFound()` é uma exceção de controle.
  */
 export async function getBundle(dest: string): Promise<Bundle> {
@@ -73,13 +95,26 @@ export async function getBundle(dest: string): Promise<Bundle> {
   return b;
 }
 
+/** Para as páginas de hospedagem (listas, seleções, fichas): 404 enquanto o destino não tem versão publicada. */
+export async function getStaysBundle(dest: string): Promise<Bundle> {
+  const b = await getBundle(dest);
+  if (!b.hasStays) notFound();
+  return b;
+}
+
 /**
- * Guias com versão publicada, na ordem do registro (`sites/`). Os destinos entram no ar um de cada
- * vez: um guia registrado sem publicação fica fora do portal, dos sitemaps e das páginas geradas.
+ * Guias no ar, na ordem do registro (`sites/`): com versão publicada ou só com conteúdo. Os destinos
+ * entram um de cada vez: os outros ficam fora do portal, dos sitemaps e das páginas geradas.
  */
 export async function publishedGuides(): Promise<GuideSite[]> {
   const live = await Promise.all(guides.map(async (g) => (await findBundle(g.destination)) !== null));
   return guides.filter((_, i) => live[i]);
+}
+
+/** Guias com hospedagens publicadas: só eles geram páginas de lista, seleção e ficha. */
+export async function guidesWithStays(): Promise<GuideSite[]> {
+  const stays = await Promise.all(guides.map(async (g) => (await findBundle(g.destination))?.hasStays));
+  return guides.filter((_, i) => stays[i]);
 }
 
 export async function listProperties(dest: string, criteria?: Criterion, sort?: SortSpec): Promise<Property[]> {
@@ -248,9 +283,6 @@ export async function getToursIndex(dest: string) {
   return listTours(dest).map((t) => ({ slug: t.slug, ...t.frontmatter }));
 }
 
-/** Com menos páginas que isto, a seção fica fora do menu e a página de índice sai como noindex. */
-export const MIN_SECTION_PAGES = 3;
-
 export async function getArrival(dest: string) {
   "use cache";
   cacheLife("catalog");
@@ -258,10 +290,17 @@ export async function getArrival(dest: string) {
   return loadArrival(dest);
 }
 
-/** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Como chegar" é uma página só. */
+export async function getSeason(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadSeason(dest);
+}
+
+/** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
 export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
-  const [tours, comparisons, arrival] = await Promise.all([getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest)]);
-  return { arrival: arrival !== null, tours: tours.length >= MIN_SECTION_PAGES, comparisons: comparisons.filter((c) => c.indexable).length >= MIN_SECTION_PAGES };
+  const [bundle, tours, comparisons, arrival, season] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest)]);
+  return { stays: !!bundle?.hasStays, arrival: arrival !== null, season: season !== null, tours: tours.length >= MIN_SECTION_PAGES, comparisons: comparisons.filter((c) => c.indexable).length >= MIN_SECTION_PAGES };
 }
 
 /** Hospedagem encerrada da versão no ar (página 410), com as reserváveis mais perto. */

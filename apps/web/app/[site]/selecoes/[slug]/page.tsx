@@ -8,7 +8,7 @@ import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingInsights, ListingMetrics } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
-import { getBundle, getSelection, listProperties, publishedGuides } from "@/lib/data";
+import { getSelection, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { requireGuide } from "@/lib/site";
 
@@ -18,7 +18,7 @@ export const ensureStatic = "navigation";
 export const instant = false;
 
 export async function generateStaticParams() {
-  return (await publishedGuides()).flatMap((g) => listSelections(g.destination).map((s) => ({ site: g.slug, slug: s.slug })));
+  return (await guidesWithStays()).flatMap((g) => listSelections(g.destination).map((s) => ({ site: g.slug, slug: s.slug })));
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/selecoes/[slug]">): Promise<Metadata> {
@@ -39,7 +39,7 @@ export default async function SelectionPage(props: PageProps<"/[site]/selecoes/[
   const { slug } = await props.params;
   const [s, bundle, published] = await Promise.all([
     getSelection(site.destination, slug),
-    getBundle(site.destination),
+    getStaysBundle(site.destination),
     listProperties(site.destination),
   ]);
   if (!s) notFound();

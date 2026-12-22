@@ -1,0 +1,44 @@
+# Regiões e lugares de São Miguel dos Milagres (Rota Ecológica). Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions sao-miguel-dos-milagres` e suba o regioes.geojson junto.
+# O OSM só tem ponto de bairro para quatro vilas. Toque, Riacho, Marceneiro, Patacho e a sede ficam na região `resto`
+# até alguém cadastrar esses pontos no OSM. Japaratinga e Maragogi ficam fora dos três municípios.
+contorno_raio_m: 1500
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: porto-da-rua
+    nome: Porto da Rua
+    tipo: praia
+    bairros_osm: [Porto da Rua]
+  - slug: tatuamunha
+    nome: Tatuamunha
+    tipo: praia
+    bairros_osm: [Tatuamunha]
+  - slug: praia-da-lage
+    nome: Praia da Lage
+    tipo: praia
+    bairros_osm: [Lajes]
+  - slug: barra-de-camaragibe
+    nome: Barra de Camaragibe
+    tipo: praia
+    bairros_osm: [Barra de Camaragibe]
+  - slug: outras-praias
+    nome: Sede e outras praias
+    tipo: municipio
+    descricao: Centro de São Miguel dos Milagres, Toque, Riacho, Marceneiro, Patacho, Porto de Pedras e zona rural.
+    resto: true
+
+# Praias: o ponto é o meio da faixa de areia mapeada no OSM, não o acesso.
+lugares:
+  - { slug: praia-do-toque, nome: Praia do Toque, tipo: praia, lat: -9.256106, lng: -35.354705, precisao: exact, osm: node/9549828118, ancora: true, artigo: a }
+  - { slug: praia-do-marceneiro, nome: Praia do Marceneiro, tipo: praia, lat: -9.2975477, lng: -35.3949364, precisao: exact, osm: way/296968496, artigo: a }
+  # No OSM, o nome principal deste traçado ainda é "Praia do Toque"; name:pt, name:en e as fotos do Commons dizem Riacho.
+  - { slug: praia-do-riacho, nome: Praia do Riacho, tipo: praia, lat: -9.2831598, lng: -35.3833077, precisao: exact, osm: way/296968683, artigo: a }
+  - { slug: praia-de-sao-miguel, nome: Praia de São Miguel dos Milagres, tipo: praia, lat: -9.2702377, lng: -35.3678879, precisao: exact, osm: way/295862222, artigo: a }
+  - { slug: praia-de-porto-da-rua, nome: Praia de Porto da Rua, tipo: praia, lat: -9.2407795, lng: -35.3447459, precisao: exact, osm: way/1126592298, artigo: a }
+  - { slug: praia-de-tatuamunha, nome: Praia de Tatuamunha, tipo: praia, lat: -9.226562, lng: -35.334929, precisao: exact, osm: node/10302607464, artigo: a }
+  - { slug: praia-da-lage, nome: Praia da Lage, tipo: praia, lat: -9.2035133, lng: -35.3226095, precisao: exact, osm: way/1569142296, artigo: a }
+  - { slug: praia-do-patacho, nome: Praia do Patacho, tipo: praia, lat: -9.176626, lng: -35.297947, precisao: exact, osm: way/356991501, artigo: a }
+  - { slug: associacao-peixe-boi, nome: Associação Peixe-Boi, tipo: embarque, lat: -9.21392, lng: -35.33701, precisao: exact, osm: way/1574312127, artigo: a }
+  - { slug: mirante-alto-do-cruzeiro, nome: Mirante Alto do Cruzeiro, tipo: mirante, lat: -9.2641505, lng: -35.3734054, precisao: exact, osm: node/2985857059, artigo: o }
+  - { slug: farol-de-porto-de-pedras, nome: Farol de Porto de Pedras, tipo: outro, lat: -9.156792, lng: -35.298032, precisao: exact, osm: node/1181457646, artigo: o }

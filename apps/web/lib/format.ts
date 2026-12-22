@@ -15,3 +15,8 @@ export const KIND_LABEL: Record<"pousada" | "hotel" | "chale" | "hostel" | "casa
   hostel: "Hostel",
   casa: "Casa para temporada",
 };
+
+/** Aviso do guia que abriu só com conteúdo (sem versão publicada das hospedagens). */
+export function staysSoonText(city: string): string {
+  return `Ainda estamos conferindo as hospedagens de ${city}. Por enquanto, o guia ajuda a decidir quando ir, em que parte ficar e o que fazer.`;
+}

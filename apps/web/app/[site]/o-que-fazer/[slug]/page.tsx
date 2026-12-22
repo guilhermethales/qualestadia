@@ -57,7 +57,8 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
   const anchorSlug = spot?.isAnchor ? spot.slug : (fm.ponto_de_partida ?? mainAnchor(config));
   const anchor = places.find((p) => p.slug === anchorSlug && p.isAnchor);
   const near = anchor ? await listNearby(site.destination, anchor.slug) : [];
-  const mapPlaces = [anchor, spot].filter((p, i, xs) => p !== undefined && xs.indexOf(p) === i).map((p) => p!);
+  // A âncora só entra com hospedagem perto dela; sozinha, seria um ponto que não é o passeio.
+  const mapPlaces = [...new Set([near.length > 0 ? anchor : undefined, spot, ...fm.pontos_no_mapa.map((s) => places.find((p) => p.slug === s))])].filter((p) => p !== undefined);
   const questions = fm.perguntas.map((q) => ({ question: q.pergunta, answer: q.resposta }));
   const others = tours.filter((x) => x.slug !== slug).slice(0, 3);
   const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });

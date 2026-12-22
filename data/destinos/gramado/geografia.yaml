@@ -1,0 +1,71 @@
+# Regiões e lugares de Gramado e Canela. Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions gramado` e suba o regioes.geojson junto.
+# Os dois municípios têm um bairro "Centro"; por isso eles entram pela referência do OSM.
+contorno_raio_m: 1000
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: centro
+    nome: Centro de Gramado
+    tipo: bairro
+    bairros_osm: [node/2369791660] # Centro (Gramado)
+  - slug: planalto-e-lago-negro
+    nome: Planalto e Lago Negro
+    tipo: bairro
+    bairros_osm: [Planalto, Ipê Amarelo, Vila do Bosque, Vila Jardim, Três Pinheiros]
+  - slug: bavaria-e-portico
+    nome: Bavária e Pórtico
+    tipo: bairro
+    bairros_osm: [Bavaria, Prinstrop, Tirol, Pórtico, Casagrande]
+  - slug: floresta-e-dutra
+    nome: Floresta e Dutra
+    tipo: bairro
+    bairros_osm: [Floresta, Piratini, Minuano, Moura, Dutra, Lagos do Bosque, Parque das Orquídeas]
+  - slug: avenida-das-hortensias
+    nome: Avenida das Hortênsias e Carniel
+    tipo: bairro
+    bairros_osm: [Avenida Central, Carniel, Jardim Bela Vista, São Miguel, Vila Suíça]
+  - slug: varzea-grande
+    nome: Várzea Grande
+    tipo: bairro
+    bairros_osm: [Várzea Grande, Vila do Sol, Vila Olímpica, Vila Paraíso, Altos da Viação Férrea]
+  - slug: centro-de-canela
+    nome: Centro de Canela
+    tipo: bairro
+    bairros_osm: [node/7727442005, node/5276525193, Boeira, Maggi, Loteamento Central, Palace Hotel, Eugênio Ferreira, Serrano, Vila Luiza, Luiza Corrêa] # Centro (Canela), Santa Terezinha
+  - slug: caracol
+    nome: Caracol
+    tipo: arredores
+    bairros_osm: [Caracol]
+  - slug: arredores
+    nome: Arredores e interior
+    tipo: arredores
+    descricao: Linhas da colônia, estrada para Três Coroas, Skyglass e zona rural de Gramado e Canela.
+    resto: true
+
+lugares:
+  - { slug: rua-coberta, nome: Rua Coberta, tipo: praca, lat: -29.378444, lng: -50.873012, precisao: exact, osm: way/227990137, ancora: true, artigo: a }
+  - { slug: igreja-sao-pedro, nome: Igreja São Pedro, tipo: igreja, lat: -29.379457, lng: -50.874122, precisao: exact, osm: way/476754093, artigo: a }
+  - { slug: palacio-dos-festivais, nome: Palácio dos Festivais, tipo: outro, lat: -29.378978, lng: -50.874065, precisao: exact, osm: way/476754092, artigo: o }
+  - { slug: praca-das-etnias, nome: Praça das Etnias, tipo: praca, lat: -29.383045, lng: -50.871721, precisao: exact, osm: way/476758263, artigo: a }
+  - { slug: rua-torta, nome: Rua Torta, tipo: outro, lat: -29.382467, lng: -50.872341, precisao: exact, osm: node/6335454740, artigo: a }
+  - { slug: rodoviaria-de-gramado, nome: Rodoviária de Gramado, tipo: outro, lat: -29.383654, lng: -50.872058, precisao: exact, osm: way/311194072, artigo: a }
+  - { slug: belvedere-vale-do-quilombo, nome: Belvedere do Vale do Quilombo, tipo: mirante, lat: -29.379112, lng: -50.866466, precisao: exact, osm: node/1068583172, artigo: o }
+  - { slug: lago-negro, nome: Lago Negro, tipo: outro, lat: -29.394962, lng: -50.875611, precisao: exact, osm: way/227673118, artigo: o }
+  - { slug: lago-joaquina-rita-bier, nome: Lago Joaquina Rita Bier, tipo: outro, lat: -29.386724, lng: -50.875109, precisao: exact, osm: relation/16145633, artigo: o }
+  - { slug: mini-mundo, nome: Mini Mundo, tipo: outro, lat: -29.384524, lng: -50.875371, precisao: exact, osm: way/477127820, artigo: o }
+  - { slug: portico-de-gramado, nome: Pórtico de Gramado, tipo: outro, lat: -29.391007, lng: -50.885079, precisao: exact, osm: way/490249142, artigo: o }
+  - { slug: snowland, nome: Snowland, tipo: outro, lat: -29.393854, lng: -50.921484, precisao: exact, osm: way/363346222, artigo: o }
+  - { slug: catedral-de-pedra, nome: Catedral de Pedra, tipo: igreja, lat: -29.363754, lng: -50.809197, precisao: exact, osm: way/189196266, artigo: a }
+  - { slug: rodoviaria-de-canela, nome: Rodoviária de Canela, tipo: outro, lat: -29.365317, lng: -50.813992, precisao: exact, osm: way/306321450, artigo: a }
+  - { slug: mundo-a-vapor, nome: Mundo a Vapor, tipo: outro, lat: -29.361684, lng: -50.834858, precisao: exact, osm: way/293936937, artigo: o }
+  - { slug: castelinho-caracol, nome: Castelinho Caracol, tipo: outro, lat: -29.335545, lng: -50.850154, precisao: exact, osm: node/6283315941, artigo: o }
+  - { slug: parque-do-caracol, nome: Parque do Caracol, tipo: outro, lat: -29.312954, lng: -50.851967, precisao: exact, osm: node/7369903595, artigo: o }
+  - { slug: cascata-do-caracol, nome: Cascata do Caracol, tipo: outro, lat: -29.311198, lng: -50.854414, precisao: exact, osm: node/2871615852, artigo: a }
+  - { slug: bondinhos-aereos, nome: Bondinhos Aéreos, tipo: outro, lat: -29.307975, lng: -50.848981, precisao: exact, osm: node/7369865457, artigo: o }
+  - { slug: skyglass, nome: Skyglass, tipo: mirante, lat: -29.270187, lng: -50.84418, precisao: exact, osm: relation/12217799, artigo: o }
+  - { slug: floresta-nacional-de-canela, nome: Floresta Nacional de Canela, tipo: outro, lat: -29.318862, lng: -50.809996, precisao: exact, osm: way/255809539, artigo: a }
+  - { slug: ecoparque-sperry, nome: Ecoparque Sperry, tipo: outro, lat: -29.395658, lng: -50.833994, precisao: exact, osm: node/1614840488, artigo: o }
+  - { slug: linha-bella, nome: Linha Bella, tipo: outro, lat: -29.343832, lng: -50.921708, precisao: exact, osm: node/11231029353, artigo: a }
+  - { slug: linha-bonita, nome: Linha Bonita, tipo: outro, lat: -29.343534, lng: -50.926194, precisao: exact, osm: node/4705219502, artigo: a }
+  - { slug: casa-centenaria, nome: Casa Centenária, tipo: outro, lat: -29.348791, lng: -50.913478, precisao: exact, osm: node/9095030061, artigo: a }

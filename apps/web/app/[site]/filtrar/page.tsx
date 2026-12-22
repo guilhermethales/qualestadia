@@ -7,13 +7,13 @@ import { Track } from "@/components/analytics";
 import { FilterPanel } from "@/components/filters";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getBundle, listProperties } from "@/lib/data";
+import { getStaysBundle, listProperties } from "@/lib/data";
 import { requireGuide } from "@/lib/site";
 
 /** Combinação de filtros: o visitante vê `/hospedagens?f=…&ate=…`; o proxy traz para cá (ADR-0020). */
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
-  const { config } = await getBundle(site.destination);
+  const { config } = await getStaysBundle(site.destination);
   return {
     title: `Hospedagens em ${config.name}: resultado dos filtros`,
     alternates: { canonical: "/hospedagens" },
@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function FilteredPage(props: PageProps<"/[site]/filtrar">) {
   const site = requireGuide(await siteParam());
-  const { config } = await getBundle(site.destination);
+  const { config } = await getStaysBundle(site.destination);
   return (
     <div className="space-y-6">
       <PageHeader title={`Hospedagens em ${config.name}`} intro="Resultado dos seus filtros, da mais perto para a mais longe.">
@@ -38,7 +38,7 @@ export default async function FilteredPage(props: PageProps<"/[site]/filtrar">) 
 
 async function Results({ dest, searchParams }: { dest: string; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
-  const bundle = await getBundle(dest);
+  const bundle = await getStaysBundle(dest);
   const state = parseFilterParams(bundle.config, { f: sp.f, ate: sp.ate });
   const anchorSlug = mainAnchor(bundle.config);
   const anchor = bundle.places.find((p) => p.slug === anchorSlug);
