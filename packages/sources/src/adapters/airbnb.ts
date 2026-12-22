@@ -1,6 +1,6 @@
 import { destinationArea, inArea, type DestinationArea } from "../area";
-import { contentHash, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
-import type { ExternalRecord, ListingContext, ListingRead, ListingReader, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
+import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
+import type { ExternalRecord, ListingContext, ListingRatingRead, ListingRead, ListingReader, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
 import { GoneError, Meter, fetchText, politePause } from "../http";
 import { POLICIES } from "../policies";
 
@@ -125,6 +125,44 @@ export interface ListingDetail {
   host?: { name: string; id: string };
   exactLocation: boolean;
   capacity?: number;
+  /** Nota de 0 a 5 (ausente: anúncio sem nota, ou leitura anterior a esta extração). */
+  rating?: ListingRatingRead;
+  /** Texto da descrição do anúncio, só como entrada da descrição por IA (ADR-0015, ADR-0017). */
+  description?: string;
+}
+
+const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
+
+/**
+ * Nota do anúncio (de 0 a 5) e notas por tema, na ordem da página. O Airbnb só mostra a média a
+ * partir de 3 avaliações: antes disso (e em anúncio novo) ela vem 0, e a leitura é "sem nota".
+ */
+export function airbnbRating(node: Json): ListingRatingRead | undefined {
+  const quality = dig(node, "pdpPresentation", "quality") as Json | undefined;
+  const overall = (dig(quality, "listingRatingStats", "overallRatingStats") ?? dig(node, "listingRatingStats", "overallRatingStats")) as Json | undefined;
+  const score = Number(overall?.ratingAverage);
+  const reviewCount = Number(overall?.ratingCount);
+  if (!(score > 0 && score <= 5) || !(reviewCount > 0)) return undefined;
+  // Média com duas casas por tema em `categoryRatingStats`; o rótulo, em `categoryRatings`.
+  const precise = new Map(
+    ((dig(node, "listingRatingStats", "categoryRatingStats") as Json[] | undefined) ?? []).map((c) => [String(c.categoryTypeA), Number(dig(c, "value", "ratingAverage"))]),
+  );
+  const subscores = ((dig(quality, "categoryRatings") as Json[] | undefined) ?? [])
+    .map((c) => {
+      const key = String(c.categoryType ?? "");
+      const value = precise.get(key) ?? Number(String(c.localizedRating ?? "").replace(",", "."));
+      return { key, label: String(c.label ?? ""), score: round(value, 1) };
+    })
+    .filter((c) => c.key && c.label && c.score > 0 && c.score <= 5);
+  return { score: round(score, 2), scale: 5, reviewCount: Math.round(reviewCount), ...(subscores.length ? { subscores } : {}) };
+}
+
+/** Texto da descrição do anúncio, com os títulos das seções ("O espaço", "Acesso do hóspede") em linhas próprias. */
+export function airbnbDescription(node: Json): string | undefined {
+  const d = dig(node, "pdpPresentation", "descriptions", "longDescriptionHtml") as Json | undefined;
+  const html = d?.localizedStringWithTranslationPreference ?? d?.localizedString;
+  const text = typeof html === "string" ? htmlToText(html) : "";
+  return text || undefined;
 }
 
 /** Detalhe que conta como leitura: tem o tipo de espaço, que toda página de anúncio traz. */
@@ -158,6 +196,8 @@ export function parseListingDetail(id: string, html: string): ListingDetail {
     host: host ? { name: String(host.name ?? ""), id: String(host.userId ?? "") } : undefined,
     exactLocation: Boolean(dig(pdp, "location", "isExactLocation")),
     capacity: Number(dig(node, "personCapacity")) || undefined,
+    rating: airbnbRating(node),
+    description: airbnbDescription(node),
   };
 }
 
@@ -252,6 +292,7 @@ export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, 
           parking: parkingFrom(d.available, d.notOffered),
           photoCount: d.photoCount,
           listing: { verifiedAt: d.fetchedAt, roomListing, hostId: d.host?.id || undefined, title: hit.title || undefined, capacity: d.capacity },
+          rating: d.rating,
         }
       : { listing: { roomListing, title: hit.title || undefined } }),
   };
@@ -262,7 +303,8 @@ export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, 
     contentHash: contentHash(fields),
     fields,
     partial: !d || !isFresh(d.fetchedAt, asOf),
-    raw: { hit, spaceType: d?.spaceType, propertyType: d?.propertyType, notOffered: d?.notOffered, exactLocation: d?.exactLocation },
+    // O texto da descrição fica só no bruto, como entrada da descrição por IA (ADR-0017).
+    raw: { hit, spaceType: d?.spaceType, propertyType: d?.propertyType, notOffered: d?.notOffered, exactLocation: d?.exactLocation, description: d?.description },
   };
 }
 

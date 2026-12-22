@@ -76,7 +76,8 @@ const rating = z
     scale: z.union([z.literal(5), z.literal(10)]),
     reviewCount: z.number().int().nonnegative(),
     subscores: z.array(z.object({ key: z.string(), label: z.string(), score: z.number().nonnegative() }).strict()).optional(),
-    observedAt: isoDate,
+    // Só o dia: a validade conta em dias de calendário (`isRatingShown`), e data-hora a quebraria.
+    observedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "dia da leitura (AAAA-MM-DD)"),
   })
   .strict()
   .refine((r) => r.score <= r.scale, "nota acima da escala")

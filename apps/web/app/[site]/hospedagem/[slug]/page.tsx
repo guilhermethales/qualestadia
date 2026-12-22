@@ -19,7 +19,7 @@ import {
 } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { ChannelButtons } from "@/components/property";
+import { ChannelButtons, RatingsSection } from "@/components/property";
 import { getBundle, getProperty, publishedGuides, type Bundle } from "@/lib/data";
 import { formatDate, KIND_LABEL, plural } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
@@ -138,6 +138,8 @@ async function PropertyDetail({ params }: { params: Promise<{ slug: string }> })
               Tempo pelo trajeto a pé nas ruas, não em linha reta, a 4,5 km/h. <Link href="/como-medimos" className="underline">Como medimos</Link>
             </p>
           </section>
+
+          <RatingsSection property={p} />
 
           <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Estrutura e entorno</h2>

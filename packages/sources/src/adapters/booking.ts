@@ -1,8 +1,8 @@
 import { chromium, type Browser, type Page } from "playwright";
 import { stripAccents } from "@qe/domain";
 import { destinationArea, inArea } from "../area";
-import { contentHash, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
-import type { ExternalRecord, ListingContext, ListingRead, ListingReader, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
+import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
+import type { ExternalRecord, ListingContext, ListingRatingRead, ListingRead, ListingReader, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
 import { Meter, politePause } from "../http";
 import { POLICIES } from "../policies";
 
@@ -34,6 +34,10 @@ export interface HotelDetail {
   photoCount: number;
   parkingText?: string;
   facilities: string[];
+  /** Nota de 0 a 10 (ausente: o hotel ainda não tem nota, ou a leitura é anterior a esta extração). */
+  rating?: ListingRatingRead;
+  /** Texto "Sobre esta acomodação", só como entrada da descrição por IA (ADR-0015, ADR-0017). */
+  description?: string;
 }
 
 async function launch(): Promise<Browser> {
@@ -89,6 +93,74 @@ export function parkingFrom(text: string | undefined): NormalizedFields["parking
   if (/público|localização próxima|nas proximidades|na rua/.test(t)) return "street_or_nearby";
   if (/no local|na acomoda|no próprio/.test(t)) return "on_site";
   return undefined;
+}
+
+/** Blocos `<script type="application/ld+json">` da página que se deixam ler. */
+function jsonLd(html: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (const m of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g))
+    try {
+      const v = JSON.parse(m[1]!) as unknown;
+      for (const item of Array.isArray(v) ? v : [v]) if (item && typeof item === "object") out.push(item as Record<string, unknown>);
+    } catch {
+      // Bloco quebrado não impede ler os outros.
+    }
+  return out;
+}
+
+/** Vetor JSON que começa em `start` (no `[`), respeitando aspas: o fim é o `]` que fecha. */
+function jsonArrayAt(text: string, start: number): unknown[] | undefined {
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (c === "\\") i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") {
+      if (--depth === 0) {
+        try {
+          return JSON.parse(text.slice(start, i + 1)) as unknown[];
+        } catch {
+          return undefined;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
+
+/**
+ * Nota da página do hotel: a geral vem do JSON-LD (`aggregateRating`, de 0 a 10) e as notas por
+ * tema, do resultado de avaliações embutido na página (`ratingScores`). Sem nota geral = sem nota:
+ * hotel novo ou que ainda não tem avaliações suficientes.
+ */
+export function bookingRating(html: string): ListingRatingRead | undefined {
+  const agg = jsonLd(html)
+    .map((x) => x.aggregateRating as Record<string, unknown> | undefined)
+    .find((x) => x && typeof x === "object");
+  if (!agg) return undefined;
+  const score = Number(agg.ratingValue);
+  const reviewCount = Number(agg.reviewCount);
+  if (Number(agg.bestRating ?? 10) !== 10 || !(score > 0 && score <= 10) || !(reviewCount > 0)) return undefined;
+  const at = html.indexOf('"ratingScores":[');
+  const scores = at >= 0 ? (jsonArrayAt(html, at + '"ratingScores":'.length) ?? []) : [];
+  const subscores = scores
+    .map((x) => x as Record<string, unknown>)
+    .filter((x) => typeof x.name === "string" && typeof x.translation === "string" && Number(x.value) > 0)
+    .map((x) => ({ key: String(x.name), label: String(x.translation), score: round(Number(x.value), 1) }));
+  return { score: round(score, 2), scale: 10, reviewCount: Math.round(reviewCount), ...(subscores.length ? { subscores } : {}) };
+}
+
+/** Texto "Sobre esta acomodação" (`property-description`), sem a frase de nota que o Booking põe ao lado. */
+export function bookingDescription(html: string): string | undefined {
+  const m = html.match(/<p[^>]*data-testid="property-description"[^>]*>([\s\S]*?)<\/p>/);
+  const text = m ? htmlToText(m[1]!) : "";
+  return text || undefined;
 }
 
 /** Bloco "Comodidades" da página do hotel. */
@@ -149,6 +221,8 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
     photoCount: new Set((html.match(/xdata\/images\/hotel\/[a-z0-9_]+\/(\d+)\.jpg/g) ?? []).map((x) => x.split("/").pop())).size,
     parkingText: iParking >= 0 ? facilitiesText.slice(iParking + 15, iParking + 200).split("\n")[0] : undefined,
     facilities: [...new Set(facilitiesText.split("\n").map((s) => s.trim()).filter((s) => s.length > 2 && s.length < 80))],
+    rating: bookingRating(html),
+    description: bookingDescription(html),
   };
   const missing = missingHotelData(detail);
   if (missing.length) throw new Error(`hotel data missing (blocked or page changed): ${missing.join(", ")}`);
@@ -187,6 +261,7 @@ export function bookingRecord(slug: string, detail: HotelDetail | undefined, ext
         parking: parkingFrom(d.parkingText),
         photoCount: d.photoCount,
         listing: { verifiedAt: d.fetchedAt },
+        rating: d.rating,
       }
     : {};
   return {
@@ -196,7 +271,8 @@ export function bookingRecord(slug: string, detail: HotelDetail | undefined, ext
     contentHash: contentHash(fields),
     fields,
     partial: !isFresh(d?.fetchedAt, asOf),
-    raw: { slug, landings: extra.landings, hotelId: d?.hotelId, parkingText: d?.parkingText },
+    // O texto da descrição fica só no bruto, como entrada da descrição por IA (ADR-0017).
+    raw: { slug, landings: extra.landings, hotelId: d?.hotelId, parkingText: d?.parkingText, description: d?.description },
   };
 }
 

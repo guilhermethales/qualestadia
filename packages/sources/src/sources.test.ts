@@ -1,10 +1,10 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
 import { airbnbPhotos, airbnbRecord, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
-import { bookingPhotos, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
-import { contentHash, isFresh, kindFrom, tidyName } from "./common";
+import { contentHash, htmlToText, isFresh, kindFrom, tidyName } from "./common";
 import { POLICIES, allowsField } from "./policies";
 
 const asOf = new Date("2026-12-21T10:00:00Z");
@@ -32,6 +32,17 @@ describe("normalização", () => {
     expect(contentHash(f)).toBe(contentHash({ ...f, listing: { verifiedAt: "2026-12-20" } }));
     expect(contentHash(f)).not.toBe(contentHash({ ...f, name: "Y" }));
   });
+  it("a nota não muda o hash: muda a cada avaliação nova", () => {
+    const f = { name: "X", rating: { score: 9.4, scale: 10 as const, reviewCount: 171 } };
+    expect(contentHash(f)).toBe(contentHash({ ...f, rating: { ...f.rating, reviewCount: 172 } }));
+    expect(contentHash(f)).toBe(contentHash({ name: "X" }));
+  });
+  it("HTML da descrição vira texto: quebras, títulos de seção e entidades", () => {
+    expect(htmlToText("Casa no centro.<br />Perto da Matriz &amp; do Largo.<br /><br /><b>O espaço</b><br />Sala&nbsp;e  cozinha.")).toBe(
+      "Casa no centro.\nPerto da Matriz & do Largo.\n\nO espaço\nSala e cozinha.",
+    );
+    expect(htmlToText("<p>Um</p><p>Dois &#233; &#xe9;</p>")).toBe("Um\n\nDois é é");
+  });
   it("competência do Cadastur ordena por ano e trimestre", () => {
     expect(quarterOf("Terceiro Trimestre 2026")).toBeGreaterThan(quarterOf("Quarto Trimestre 2025"));
   });
@@ -50,6 +61,46 @@ describe("Booking", () => {
     expect(r.partial).toBe(false);
     expect(r.fields).toMatchObject({ name: "Pousada do Largo", kind: "pousada", parking: "on_site", location: { precision: "exact" }, listing: { verifiedAt: "2026-12-19" } });
     expect(r.url).toBe("https://www.booking.com/hotel/br/pousada-do-largo.html");
+  });
+  const ld = (agg: object | null) =>
+    `<script type="application/ld+json" nonce="">\n${JSON.stringify({ "@type": "Hotel", name: "Pousada do Largo", ...(agg ? { aggregateRating: { "@type": "AggregateRating", ...agg } } : {}) })}\n</script>`;
+  const scores =
+    `<script>{"reviewsFrontend({\\"input\\":{}})":{"reviewsCount":171,"ratingScores":[` +
+    `{"name":"hotel_staff","translation":"Funcionários","value":9.815668106079102,"count":169},` +
+    `{"name":"hotel_clean","translation":"Limpeza \\"geral\\"","value":9.525748252868652,"count":169},` +
+    `{"name":"hotel_x","translation":null,"value":9}]}}</script>`;
+  it("nota: geral pelo JSON-LD, por tema pelas avaliações embutidas", () => {
+    expect(bookingRating(ld({ reviewCount: 171, bestRating: 10, ratingValue: 9.4 }) + scores)).toEqual({
+      score: 9.4,
+      scale: 10,
+      reviewCount: 171,
+      subscores: [
+        { key: "hotel_staff", label: "Funcionários", score: 9.8 },
+        { key: "hotel_clean", label: 'Limpeza "geral"', score: 9.5 },
+      ],
+    });
+    // Sem notas por tema, só a geral.
+    expect(bookingRating(ld({ reviewCount: 3, bestRating: 10, ratingValue: 8 }))).toEqual({ score: 8, scale: 10, reviewCount: 3 });
+  });
+  it("nota: hotel sem avaliações ou escala que não é de 0 a 10 não tem nota", () => {
+    expect(bookingRating(ld(null) + scores)).toBeUndefined();
+    expect(bookingRating(ld({ reviewCount: 0, bestRating: 10, ratingValue: 0 }))).toBeUndefined();
+    expect(bookingRating(ld({ reviewCount: 10, bestRating: 5, ratingValue: 4.5 }))).toBeUndefined();
+    expect(bookingRating("<html>bloqueado</html>")).toBeUndefined();
+  });
+  it("descrição: só o texto da acomodação, sem a frase de nota ao lado", () => {
+    const html =
+      `<p data-testid="property-description" class="x">Em Tiradentes, a Pousada do Largo fica a 200 m da Matriz.\n\nOs quartos têm TV &amp; cofre.</p>` +
+      `<p data-testid="property-description-location-score-trans">Casais deram nota <b>8,9</b>.</p>`;
+    expect(bookingDescription(html)).toBe("Em Tiradentes, a Pousada do Largo fica a 200 m da Matriz.\n\nOs quartos têm TV & cofre.");
+    expect(bookingDescription("<p data-testid=\"property-description\"> </p>")).toBeUndefined();
+  });
+  it("registro leva a nota nos campos e a descrição só no bruto", () => {
+    const rating = { score: 9.4, scale: 10 as const, reviewCount: 171 };
+    const r = bookingRecord("pousada-do-largo", { ...detail, rating, description: "Texto." }, { landings: [], inArea: true }, asOf);
+    expect(r.fields.rating).toEqual(rating);
+    expect(r.fields).not.toHaveProperty("description");
+    expect(r.raw).toMatchObject({ description: "Texto." });
   });
   it("detalhe vencido ou ausente vira registro parcial", () => {
     expect(bookingRecord("x", { ...detail, fetchedAt: "2026-11-01" }, { landings: [], inArea: true }, asOf).partial).toBe(true);
@@ -103,6 +154,48 @@ describe("Airbnb", () => {
   it("lê comodidades, anfitrião, fotos e tipo do JSON embutido", () => {
     const d = parseListingDetail("123", page("123", node("123")));
     expect(d).toMatchObject({ available: ["Estacionamento gratuito na propriedade"], notOffered: ["Piscina"], photoCount: 4, host: { id: "h9" }, capacity: 2 });
+  });
+  it("nota (0 a 5) com as notas por tema e texto da descrição", () => {
+    const n = {
+      ...node("123"),
+      listingRatingStats: {
+        overallRatingStats: { ratingCount: "261", ratingAverage: 4.82 },
+        categoryRatingStats: [{ categoryTypeA: "CLEANLINESS", value: { ratingAverage: 4.82 } }],
+      },
+      pdpPresentation: {
+        ...node("123").pdpPresentation,
+        quality: {
+          listingRatingStats: { overallRatingStats: { ratingAverage: 4.82, ratingCount: "261" } },
+          categoryRatings: [
+            { categoryType: "CLEANLINESS", label: "Limpeza", localizedRating: "4,8" },
+            { categoryType: "ACCURACY", label: "Exatidão do anúncio", localizedRating: "4,9" },
+          ],
+        },
+        descriptions: { longDescriptionHtml: { localizedStringWithTranslationPreference: "Casa no centro.<br /><br /><b>O espaço</b><br />Sala e cozinha." } },
+      },
+    };
+    const d = parseListingDetail("123", page("123", n));
+    expect(d.rating).toEqual({
+      score: 4.82,
+      scale: 5,
+      reviewCount: 261,
+      subscores: [
+        { key: "CLEANLINESS", label: "Limpeza", score: 4.8 },
+        { key: "ACCURACY", label: "Exatidão do anúncio", score: 4.9 },
+      ],
+    });
+    expect(d.description).toBe("Casa no centro.\n\nO espaço\nSala e cozinha.");
+    const r = airbnbRecord({ id: "123", name: "Casa", title: "", lat: -21.1, lng: -44.1 }, { ...d, fetchedAt: "2026-12-20" }, true, asOf);
+    expect(r.fields.rating?.score).toBe(4.82);
+    expect(r.raw).toMatchObject({ description: d.description });
+  });
+  it("anúncio novo ou com menos de 3 avaliações: média 0, sem nota", () => {
+    const n = {
+      ...node("123"),
+      pdpPresentation: { ...node("123").pdpPresentation, quality: { listingRatingStats: { overallRatingStats: { ratingAverage: 0, ratingCount: "0" } }, categoryRatings: null } },
+    };
+    expect(parseListingDetail("123", page("123", n)).rating).toBeUndefined();
+    expect(parseListingDetail("123", page("123", node("123"))).rating).toBeUndefined();
   });
   it("página de outro anúncio ou sem dados nunca conta como leitura", () => {
     expect(() => parseListingDetail("123", page("456", node("456")))).toThrow(/belongs to listing 456/);

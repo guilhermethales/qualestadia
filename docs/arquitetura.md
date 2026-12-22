@@ -1476,9 +1476,13 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
   Ninguém grava nessas tabelas ainda: cada frente traz o seu escritor.
 - **Frente B · comodidades** (quase só dados): levantar do cache da coleta todas as comodidades distintas do Booking e do Airbnb, com a frequência; escolher quais viram atributo e quais viram filtro; `data/atributos.yaml`, `data/fontes/comodidades.yaml` e `destino.yaml › filtros`; "não oferecido" do Airbnb → `no` no importador; lista do anúncio na ficha, com fonte e data.
-- **Frente C · notas + leitura da descrição** (um PR só nos adaptadores, porque é a mesma leitura da página no `ota.verify`): nota, número de avaliações e notas por tema; texto da descrição no bruto; publicação com mínimo de 5 avaliações e leitura há até 14 dias; notas lado a lado na ficha e no cartão.
+- **Frente C · notas + leitura da descrição** (um PR só nos adaptadores, porque é a mesma leitura da página no `ota.verify`): nota, número de avaliações e notas por tema; texto da descrição no bruto; publicação com mínimo de 5 avaliações e leitura há até 14 dias; notas lado a lado na ficha e no cartão. Feito:
+  - leitura na mesma página da descoberta e do `ota.verify`: Booking pelo JSON-LD (`aggregateRating`, de 0 a 10), notas por tema pelas avaliações embutidas (`ratingScores`) e texto de "Sobre esta acomodação"; Airbnb pelo JSON embutido (`listingRatingStats`, de 0 a 5, e `categoryRatings`) e texto da descrição do anúncio. Média 0 no Airbnb (menos de 3 avaliações) é "sem nota";
+  - a nota vai em `fields.rating` e fica fora do `contentHash` (muda a cada avaliação); o texto da descrição vai só no bruto (`raw.description`) e no cache da coleta;
+  - o importador grava `listing_rating` só com página lida: leitura mais recente vale, leitura antiga (cache da descoberta) ou parcial não muda nada, página lida sem nota apaga a anterior. O portão de campo esvaziado acompanha a nota (`filled_rating`): nota sumindo de todas as páginas é layout novo e retém o lote;
+  - no site: bloco "Notas dos hóspedes" na ficha (uma caixa por anúncio, com as notas por tema e "Lida no Booking em …") e linha de notas no cartão (só anúncios da hospedagem inteira, com a data da leitura mais antiga). O demo de Tiradentes tem notas fictícias em quatro hospedagens, uma com 3 avaliações (não aparece).
 - **Frente D · descrição por IA**:
-  1. guia de escrita (`data/ia/descricao/guia.md`) e 3 a 5 exemplos (`data/ia/descricao/exemplos/`), feitos pela equipe; pode começar antes do código;
+  1. guia de escrita (`data/ia/descricao/guia.md`) e 3 a 5 exemplos (`data/ia/descricao/exemplos/`), feitos pela equipe; pode começar antes do código. O guia tem um rascunho para a equipe ajustar; o formato dos exemplos está em `exemplos/README.md`;
   2. `describe.property`: duas passadas, saída estruturada, conferência automática, versão por hash; `pnpm qe describe <destino> [--limit n] [--dry-run]`; depende do texto lido na frente C;
   3. calibração: amostra de 20 sem publicar, ajuste do guia até a amostra ficar boa;
   4. publicação e exibição na ficha.

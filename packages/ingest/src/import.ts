@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, notInArray, notLike, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, ne, notInArray, notLike, or, sql } from "drizzle-orm";
 import type { AmenityMap } from "@qe/content";
 import { randomUUID } from "node:crypto";
 import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase } from "@qe/db";
@@ -20,6 +20,8 @@ import { matchDestination } from "./merge";
  *    ainda não tem; observações (`claim`) da fonte por campo, uma por revisão. Valor que mudou encerra
  *    a anterior; campo que sumiu do registro encerra a observação daquela fonte. Registro parcial
  *    (página não lida) só acrescenta: falha da coleta nunca apaga (ADR-0017).
+ *    Nota do anúncio (Booking, Airbnb) em `listing_rating`, uma por anúncio: a leitura mais recente
+ *    vale; página lida sem nota apaga a anterior (ADR-0017).
  * 5. Lista completa (Cadastur, Overture): quem não veio soma uma ausência por revisão distinta.
  * 6. Casamento do destino (`matchDestination`): junções automáticas com desfazer e propostas.
  * 7. Resolução das hospedagens afetadas (`resolveProperty`). Não publica (passo 9 da §6.3).
@@ -316,6 +318,45 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
     await tx.update(er).set({ roomTypeId: roomId }).where(eq(er.id, ref!.id));
   }
   if (await writeClaims(ctx, rec, ref!.id, propertyId, roomId)) ctx.touched.add(propertyId);
+  await writeRating(ctx, rec, ref!.id);
+}
+
+/**
+ * Nota do anúncio (ADR-0017). Só página lida (registro completo) diz algo: com nota, grava; sem nota
+ * (anúncio novo, avaliações apagadas), apaga a anterior. Leitura mais antiga que a gravada (lote de
+ * descoberta montado do cache depois de uma releitura) não muda nada. A publicação decide o que
+ * aparece (mínimo de avaliações, validade da leitura, link no ar).
+ */
+async function writeRating(ctx: Ctx, rec: ExternalRecord, refId: string) {
+  const { tx, batch, now } = ctx;
+  if (rec.partial || (batch.source !== "booking_coleta" && batch.source !== "airbnb_coleta")) return;
+  if (!allowsField(POLICIES[batch.source], "rating")) return;
+  const lr = schema.listingRating;
+  const observedAt = new Date(rec.fetchedAt);
+  const rating = rec.fields.rating;
+  if (!rating) {
+    const removed = await tx
+      .delete(lr)
+      .where(and(eq(lr.externalRefId, refId), lte(lr.observedAt, observedAt)))
+      .returning({ id: lr.externalRefId });
+    if (removed.length) ctx.bump("ratings_removed");
+    return;
+  }
+  const row = {
+    score: String(rating.score),
+    scale: rating.scale,
+    reviewCount: rating.reviewCount,
+    subscores: rating.subscores ?? [],
+    observedAt,
+    runId: ctx.runId,
+    updatedAt: now,
+  };
+  const written = await tx
+    .insert(lr)
+    .values({ externalRefId: refId, ...row })
+    .onConflictDoUpdate({ target: lr.externalRefId, set: row, setWhere: lte(lr.observedAt, observedAt) })
+    .returning({ id: lr.externalRefId });
+  if (written.length) ctx.bump("ratings_written");
 }
 
 /** Domínio do site → hospedagem ativa do destino que o cita (a primeira criada). */

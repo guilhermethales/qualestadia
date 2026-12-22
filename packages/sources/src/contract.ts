@@ -71,6 +71,21 @@ export interface NormalizedFields {
   linksTo?: string[];
   /** Situação na fonte (Cadastur: cadastro e atividade). */
   active?: boolean;
+  /**
+   * Nota do anúncio na escala da fonte (Booking 0–10, Airbnb 0–5), como a página mostra (ADR-0017).
+   * Ausente = a página não mostrou nota (anúncio novo, poucas avaliações). Vai para `listing_rating`,
+   * não para `claim`: nota não é fato da hospedagem e nunca se junta com a de outra fonte.
+   */
+  rating?: ListingRatingRead;
+}
+
+/** Nota lida de uma página de anúncio. */
+export interface ListingRatingRead {
+  score: number;
+  scale: 5 | 10;
+  reviewCount: number;
+  /** Notas por tema, na ordem da página. `key` é o código da fonte (`hotel_clean`, `CLEANLINESS`). */
+  subscores?: { key: string; label: string; score: number }[];
 }
 
 export interface ExternalRecord {

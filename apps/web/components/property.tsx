@@ -11,11 +11,13 @@ import {
   roomChannels,
   ateLugar,
   type BookingLink,
+  type ListingRating,
   type PageType,
   type PlaceName,
   type Property,
   type Region,
 } from "@qe/domain";
+import { formatDate, plural } from "@/lib/format";
 import { OutboundLink } from "./analytics";
 
 export function WalkFact({ property, anchor, anchorPlace }: { property: Property; anchor?: string; anchorPlace?: PlaceName }) {
@@ -65,6 +67,87 @@ function CardChannels({ property, pageType, position }: { property: Property; pa
       {l.roomType && `: quarto ${roomLabel(property, l)}`}
     </OutboundLink>
   ));
+}
+
+/* ------------------------------------------------------------------ */
+/* Notas dos anúncios (ADR-0017): cada uma na escala da fonte, nunca juntas */
+/* ------------------------------------------------------------------ */
+
+/** Nota como a plataforma mostra: Booking com uma casa ("9,4"), Airbnb com até duas ("4,86"). */
+export function formatScore(r: Pick<ListingRating, "score" | "scale">): string {
+  return r.score.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: r.scale === 5 ? 2 : 1 });
+}
+
+const RATING_SOURCE: Record<ListingRating["channel"], string> = { booking: "Booking", airbnb: "Airbnb" };
+
+/** Notas na ordem dos canais (Booking, depois Airbnb), com o quarto quando o anúncio é de um quarto. */
+function ratingsOf(property: Property, { generalOnly = false } = {}) {
+  const order = { booking: 0, airbnb: 1 } as const;
+  return (property.ratings ?? [])
+    .map((r) => ({ rating: r, room: property.links.find((l) => l.id === r.linkId)?.roomType }))
+    .filter((x) => !generalOnly || !x.room)
+    .sort((a, b) => order[a.rating.channel] - order[b.rating.channel] || (a.room ?? "").localeCompare(b.room ?? ""))
+    .map(({ rating, room }) => ({
+      rating,
+      label: room ? `${RATING_SOURCE[rating.channel]}: quarto ${property.rooms.find((r) => r.slug === room)?.name ?? room}` : RATING_SOURCE[rating.channel],
+    }));
+}
+
+/** Leitura mais antiga entre as notas exibidas: todas foram lidas nesse dia ou depois. */
+const oldestReading = (rs: { rating: ListingRating }[]) => rs.map((r) => r.rating.observedAt).sort()[0]!;
+
+/** Linha de notas do cartão: só os anúncios da hospedagem inteira, lado a lado. */
+function CardRatings({ property }: { property: Property }) {
+  const rs = ratingsOf(property, { generalOnly: true });
+  if (!rs.length) return null;
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+      {rs.map(({ rating, label }) => (
+        <span key={rating.linkId}>
+          <span className="text-muted">{label}</span> <span className="font-semibold text-ink">{formatScore(rating)}</span>
+          <span className="text-muted">/{rating.scale} ({plural(rating.reviewCount, "avaliação", "avaliações")})</span>
+        </span>
+      ))}
+      <span className="text-xs text-muted">notas de {formatDate(oldestReading(rs))}</span>
+    </p>
+  );
+}
+
+/** Bloco da ficha: uma nota por anúncio, com as notas por tema, a fonte e a data da leitura. */
+export function RatingsSection({ property }: { property: Property }) {
+  const rs = ratingsOf(property);
+  if (!rs.length) return null;
+  return (
+    <section className="space-y-3">
+      <h2 className="font-serif text-2xl font-semibold">Notas dos hóspedes</h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {rs.map(({ rating, label }) => (
+          <li key={rating.linkId} className="rounded-xl border border-line bg-paper p-4">
+            <p className="text-sm text-muted">{label}</p>
+            <p>
+              <span className="text-3xl font-semibold text-ink">{formatScore(rating)}</span>
+              <span className="text-muted"> de {rating.scale}</span>
+            </p>
+            <p className="text-sm text-muted">{plural(rating.reviewCount, "avaliação", "avaliações")}</p>
+            {rating.subscores && rating.subscores.length > 0 && (
+              <dl className="mt-3 space-y-1 text-sm">
+                {rating.subscores.map((s) => (
+                  <div key={s.key} className="flex justify-between gap-2 border-b border-line pb-1">
+                    <dt>{s.label}</dt>
+                    <dd className="font-medium">{formatScore({ score: s.score, scale: rating.scale })}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <p className="mt-3 text-xs text-muted">
+              Lida no {RATING_SOURCE[rating.channel]} em {formatDate(rating.observedAt)}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted">Cada plataforma usa a sua escala e as suas avaliações. Por isso as notas aparecem separadas.</p>
+    </section>
+  );
 }
 
 export function PropertyCard({
@@ -118,6 +201,7 @@ export function PropertyCard({
             </div>
           )}
         </div>
+        <CardRatings property={property} />
         {extra}
         {access && <p className="text-xs text-muted">Acesso ao quarto: {access}</p>}
         <div className="flex flex-wrap justify-end gap-2">

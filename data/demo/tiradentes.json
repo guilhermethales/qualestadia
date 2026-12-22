@@ -297,6 +297,38 @@
           "utm": true
         }
       ],
+      "ratings": [
+        {
+          "linkId": "fa0941be-6fd3-56d7-ae22-65033354103e",
+          "channel": "booking",
+          "score": 8.7,
+          "scale": 10,
+          "reviewCount": 532,
+          "subscores": [
+            {
+              "key": "hotel_staff",
+              "label": "Funcionários",
+              "score": 9.0
+            },
+            {
+              "key": "hotel_clean",
+              "label": "Limpeza",
+              "score": 8.8
+            },
+            {
+              "key": "hotel_comfort",
+              "label": "Conforto",
+              "score": 8.5
+            },
+            {
+              "key": "hotel_location",
+              "label": "Localização",
+              "score": 9.6
+            }
+          ],
+          "observedAt": "2026-12-10"
+        }
+      ],
       "media": [
         {
           "src": "/demo/casarao.svg",
@@ -506,6 +538,16 @@
           "url": "https://example.com/demo/booking/pousada-beco-do-ouro",
           "verifiedAt": "2026-12-10",
           "status": "ok"
+        }
+      ],
+      "ratings": [
+        {
+          "linkId": "ee78921d-8925-5a13-816a-e107ad3e4aba",
+          "channel": "booking",
+          "score": 10,
+          "scale": 10,
+          "reviewCount": 3,
+          "observedAt": "2026-12-10"
         }
       ],
       "media": [
@@ -992,6 +1034,63 @@
           "verifiedAt": "2026-12-10",
           "status": "ok",
           "utm": true
+        }
+      ],
+      "ratings": [
+        {
+          "linkId": "a6cb8707-1b68-5e08-a113-4967c1e0705f",
+          "channel": "booking",
+          "score": 9.1,
+          "scale": 10,
+          "reviewCount": 214,
+          "subscores": [
+            {
+              "key": "hotel_staff",
+              "label": "Funcionários",
+              "score": 9.4
+            },
+            {
+              "key": "hotel_clean",
+              "label": "Limpeza",
+              "score": 9.2
+            },
+            {
+              "key": "hotel_comfort",
+              "label": "Conforto",
+              "score": 9.0
+            },
+            {
+              "key": "hotel_location",
+              "label": "Localização",
+              "score": 8.7
+            }
+          ],
+          "observedAt": "2026-12-10"
+        },
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "channel": "airbnb",
+          "score": 4.86,
+          "scale": 5,
+          "reviewCount": 97,
+          "subscores": [
+            {
+              "key": "CLEANLINESS",
+              "label": "Limpeza",
+              "score": 4.9
+            },
+            {
+              "key": "ACCURACY",
+              "label": "Exatidão do anúncio",
+              "score": 4.8
+            },
+            {
+              "key": "LOCATION",
+              "label": "Localização",
+              "score": 4.7
+            }
+          ],
+          "observedAt": "2026-12-10"
         }
       ],
       "media": [
@@ -1700,6 +1799,63 @@
           "roomType": "chale-rio",
           "verifiedAt": "2026-12-10",
           "status": "ok"
+        }
+      ],
+      "ratings": [
+        {
+          "linkId": "6c1c7c3e-c9a3-5cb4-9e38-8df14db54e4e",
+          "channel": "booking",
+          "score": 9.3,
+          "scale": 10,
+          "reviewCount": 88,
+          "subscores": [
+            {
+              "key": "hotel_staff",
+              "label": "Funcionários",
+              "score": 9.6
+            },
+            {
+              "key": "hotel_clean",
+              "label": "Limpeza",
+              "score": 9.4
+            },
+            {
+              "key": "hotel_comfort",
+              "label": "Conforto",
+              "score": 9.2
+            },
+            {
+              "key": "hotel_location",
+              "label": "Localização",
+              "score": 8.9
+            }
+          ],
+          "observedAt": "2026-12-10"
+        },
+        {
+          "linkId": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+          "channel": "airbnb",
+          "score": 4.93,
+          "scale": 5,
+          "reviewCount": 41,
+          "subscores": [
+            {
+              "key": "CLEANLINESS",
+              "label": "Limpeza",
+              "score": 5.0
+            },
+            {
+              "key": "ACCURACY",
+              "label": "Exatidão do anúncio",
+              "score": 4.9
+            },
+            {
+              "key": "LOCATION",
+              "label": "Localização",
+              "score": 4.8
+            }
+          ],
+          "observedAt": "2026-12-10"
         }
       ],
       "media": [
