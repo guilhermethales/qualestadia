@@ -33,7 +33,7 @@ Booking e Airbnb entram como fontes de coleta (`booking_coleta`, `airbnb_coleta`
    - Nota não muda a ordem padrão das listas.
    - Sem `AggregateRating` no schema.org: as regras do Google não aceitam avaliação vinda de outro site.
 5. **Texto da descrição.** A leitura do anúncio guarda o texto de descrição no bruto (`raw.record`, TTL de 30 dias). Ele não é publicado: só serve de entrada para a descrição escrita por IA e conferida (ADR-0015).
-6. **Preço e quartos com datas.** A busca por cidade com datas traz preço e, no Booking, as categorias de quarto. Regras no [ADR-0027](0027-preco.md).
+6. **Preço e quartos com datas.** A busca com datas traz preço e, no Booking, as categorias de quarto. No Airbnb ela funciona; no Booking está bloqueada (teste de 22/12/2026), com uma última tentativa prevista. Regras no [ADR-0027](0027-preco.md).
 
 Não publicamos textos copiados dos anúncios. Fotos entram pelo fluxo de mídia ([ADR-0009](0009-midia-r2-next-image.md)), que aceita anúncios como origem. O bruto fica em `raw.record` com TTL de 30 dias.
 

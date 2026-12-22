@@ -10,7 +10,7 @@ O sistema combina fontes com condições diferentes de acesso, armazenamento e e
 ## Decisão
 Cada fonte declara `access`, `uses` (`descobrir`, `verificar`, `sugerir`, `publicar_*`), `raw_ttl`, `storage` e `enabled`. O resolvedor recusa qualquer claim cujo uso não esteja declarado.
 
-Fontes `coleta_*` (scraping próprio ou API de terceiros) estão **ligadas** para Booking e Airbnb, com usos `descobrir`, `verificar`, `sugerir`, `publicar_fato` (quartos, comodidades e notas — ADR-0017) e `publicar_preco` (cotação por data — ADR-0027). Regras para fontes de coleta:
+Fontes `coleta_*` (scraping próprio ou API de terceiros) estão **ligadas** para Booking e Airbnb, com usos `descobrir`, `verificar`, `sugerir`, `publicar_fato` (quartos, comodidades e notas — ADR-0017) e `publicar_preco` (amostras de preço por data, exibidas como faixa por noite — ADR-0027). Regras para fontes de coleta:
 - bruto em schema separado, TTL de 30 dias;
 - fila própria com limite de taxa;
 - `purge-source` disponível;

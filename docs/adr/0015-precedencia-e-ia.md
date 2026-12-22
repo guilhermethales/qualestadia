@@ -8,7 +8,7 @@
 Várias fontes podem discordar sobre o mesmo campo.
 
 ## Decisão
-Ordem por grupo de campo em `packages/domain/src/precedence.ts`, fácil de mudar. Fonte de nível maior substitui e registra. Mesmo nível em desacordo, ou fonte automática contradizendo uma curadoria recente, gera proposta e mantém o valor publicado. Extração por IA fica em `suggested` e nunca publica sozinha. Fontes de coleta de OTAs publicam direto quartos, comodidades, notas e cotações de preço (ADR-0017, ADR-0027); os demais campos dessas fontes ficam em `suggested`.
+Ordem por grupo de campo em `packages/domain/src/precedence.ts`, fácil de mudar. Fonte de nível maior substitui e registra. Mesmo nível em desacordo, ou fonte automática contradizendo uma curadoria recente, gera proposta e mantém o valor publicado. Extração por IA fica em `suggested` e nunca publica sozinha. Fontes de coleta de OTAs publicam direto quartos, comodidades, notas e amostras de preço (ADR-0017, ADR-0027); os demais campos dessas fontes ficam em `suggested`.
 
 **Exceção: descrição da hospedagem escrita por IA.** É o único texto de IA que publica sem revisão humana, e só depois de passar na conferência automática. Nenhuma descrição é escrita à mão por hospedagem.
 - **Como escrever:** o guia de escrita `data/ia/descricao/guia.md` (estrutura, tom, tamanho, o que nunca entra) e os exemplos de `data/ia/descricao/exemplos/`, editados por PR; cada destino pode complementar em `data/destinos/<slug>/descricao.md`.
