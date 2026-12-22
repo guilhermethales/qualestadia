@@ -1,13 +1,134 @@
 ---
-title: Onde ficar em Tiradentes — pousadas com caminhada medida
-description: Pousadas em Tiradentes com o tempo a pé até o Largo das Forras medido pelo trajeto, estacionamento e estrutura confirmados.
-updated: 2026-12-18
+title: Onde ficar em Tiradentes (MG) — melhores regiões e pousadas
+description: Onde ficar em Tiradentes, região por região, com mapa, pousadas para cada tipo de viagem e o tempo a pé até o Largo das Forras medido pelo trajeto.
+updated: 2026-12-22
 headline: Onde ficar em Tiradentes
-intro: Escolha pela caminhada até o Largo das Forras, pelo estacionamento e pelo tipo de quarto. Cada informação tem fonte e data.
+intro: As melhores regiões e hospedagens para a sua viagem, com a caminhada até o Largo das Forras medida rua por rua.
+resposta: Para a primeira viagem, fique no Centro Histórico, perto do Largo das Forras. Você sai a pé para jantar, passear e voltar, e esquece o carro. Se prefere piscina e área verde, procure os arredores e conte com o carro para ir ao centro.
+
+fotos:
+  - arquivo: /fotos/tiradentes/rua-do-centro-historico.jpg
+    alt: Rua de pedra com casas coloniais brancas e janelas coloridas no Centro Histórico de Tiradentes
+    largura: 1400
+    altura: 933
+    credito: Alex costa maciel
+    licenca: CC BY-SA 4.0
+    licenca_url: https://creativecommons.org/licenses/by-sa/4.0
+    fonte: https://commons.wikimedia.org/wiki/File:Centro_hist%C3%B3rico_de_Tiradentes-MG_em_2018.jpg
+  - arquivo: /fotos/tiradentes/casario-e-serra-de-sao-jose.jpg
+    alt: Casario colonial de Tiradentes com a Serra de São José ao fundo
+    legenda: O casario e a Serra de São José
+    largura: 2000
+    altura: 1500
+    credito: Paulo SP / Wikimedia
+    licenca: CC BY-SA 4.0
+    licenca_url: https://creativecommons.org/licenses/by-sa/4.0
+    fonte: https://commons.wikimedia.org/wiki/File:Vista_da_Casa_de_C%C3%A2mara_para_a_Serra_de_S%C3%A3o_Jos%C3%A9,_Tiradentes,_MG_-_2023-11-08_-_DSC04814.jpg
+  - arquivo: /fotos/tiradentes/casas-coloniais.jpg
+    alt: Casas térreas coloniais em volta de um largo calçado de pedra em Tiradentes
+    legenda: Casas coloniais no centro
+    largura: 1400
+    altura: 1050
+    credito: Venturamarina
+    licenca: CC BY-SA 4.0
+    licenca_url: https://creativecommons.org/licenses/by-sa/4.0
+    fonte: https://commons.wikimedia.org/wiki/File:Centro_hist%C3%B3rico_de_Tiradentes_-_MG.jpg
+  - arquivo: /fotos/tiradentes/rua-com-vista-para-a-serra.jpg
+    alt: Rua de pedra de Tiradentes com um Fusca branco estacionado e a Serra de São José ao fundo
+    legenda: A Serra de São José vista da rua
+    largura: 1400
+    altura: 1045
+    credito: Glauco Umbelino
+    licenca: CC BY 2.0
+    licenca_url: https://creativecommons.org/licenses/by/2.0
+    fonte: https://commons.wikimedia.org/wiki/File:Tiradentes,_com_a_Serra_de_S%C3%A3o_Jos%C3%A9_ao_fundo_(1511722953).jpg
+  - arquivo: /fotos/tiradentes/chafariz-de-sao-jose.jpg
+    alt: Fachada do Chafariz de São José, em Tiradentes
+    legenda: Chafariz de São José
+    largura: 1050
+    altura: 1400
+    credito: SouDiana
+    licenca: CC BY-SA 4.0
+    licenca_url: https://creativecommons.org/licenses/by-sa/4.0
+    fonte: https://commons.wikimedia.org/wiki/File:Chafariz_de_S%C3%A3o_Jos%C3%A9_-_Tiradentes_-_20260726131845.jpg
+
+# Uma hospedagem por destaque: a que atende ao critério e fica mais perto do Largo.
+destaques:
+  - rotulo: Para ficar ao lado da praça
+    motivo: É a pousada com o menor tempo a pé até o Largo das Forras.
+    criterios: { property_kind: pousada }
+  - rotulo: Para ter piscina e ir a pé
+    motivo: Tem piscina e fica perto o bastante para sair sem carro.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - attribute: piscina
+        - walk_time: { anchor: largo-das-forras, max_min: 10 }
+  - rotulo: Para quem chega de carro
+    motivo: Tem vaga na propriedade, e o carro pode ficar parado durante a viagem.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - { attribute: estacionamento, value: na_propriedade }
+        - walk_time: { anchor: largo-das-forras, max_min: 10 }
+  - rotulo: Para viajar no frio
+    motivo: Tem piscina aquecida e fica a uma caminhada curta do centro.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - attribute: piscina_aquecida
+        - walk_time: { anchor: largo-das-forras, max_min: 15 }
+
+regioes:
+  - slug: centro-historico
+    para_quem: primeira viagem, casais e quem quer fazer tudo a pé.
+    texto: Aqui ficam o Largo das Forras, a Matriz de Santo Antônio, os casarões e boa parte dos restaurantes. Em troca, há mais movimento, principalmente à noite e nos feriados.
+  - slug: canjica-e-parque-das-abelhas
+    para_quem: quem quer ir a pé ao centro, mas dormir fora do miolo.
+    texto: São os bairros colados ao Centro Histórico. Vale comparar o tempo a pé em cada ficha, porque muda bastante de uma ponta à outra.
+  - slug: santissima-trindade-e-pacu
+    para_quem: quem caminha bem ou vai de carro.
+    texto: Reúne Santíssima Trindade, Pacu e Mococa. Antes de reservar, olhe a inclinação do caminho até o Largo.
+  - slug: cuiaba
+    para_quem: quem está de carro e não faz questão de ficar no centro.
+    texto: Reúne Cuiabá de Cima, Cuiabá de Baixo e os condomínios próximos.
+  - slug: estacao-varzea-e-bandeirantes
+    para_quem: quem vai fazer o passeio de trem ou está de carro.
+    texto: É a região da Estação da Maria Fumaça, da Várzea de Baixo e dos Bandeirantes. A distância até o centro varia muito, então confira no mapa.
+  - slug: arredores
+    para_quem: quem quer área verde e piscina e não se importa de dirigir.
+    texto: São pousadas, chalés e casas fora da área urbana. Para jantar no centro, conte com o carro.
+
+perguntas:
+  - pergunta: Dá para ficar em Tiradentes sem carro?
+    resposta: Dá, se a hospedagem for no Centro Histórico ou nos bairros colados a ele. De lá você faz a pé os restaurantes, as igrejas e o Largo das Forras. Nos arredores, o carro faz falta.
+  - pergunta: É melhor ficar em Tiradentes ou em São João del-Rei?
+    resposta: Para passear a pé pelo casario e jantar no centro, fique em Tiradentes. São João del-Rei é a cidade vizinha e cabe em um passeio de um dia, de carro ou de Maria Fumaça nos dias em que o trem circula.
+  - pergunta: Quando é mais difícil achar hospedagem em Tiradentes?
+    resposta: Nos feriados e nos festivais, como a Mostra de Cinema, em janeiro, e o festival de gastronomia. Nessas datas, reserve com bastante antecedência.
+
+fontes:
+  - titulo: IBGE, Censo 2022
+    url: https://www.ibge.gov.br/cidades-e-estados/mg/tiradentes.html
+  - titulo: Wikipédia, Tiradentes (Minas Gerais)
+    url: https://pt.wikipedia.org/wiki/Tiradentes_(Minas_Gerais)
 ---
 
-## Como escolher a região
+## Como é a cidade de Tiradentes
 
-Perto do Largo das Forras você chega a pé aos restaurantes em poucos minutos, mas a praça tem movimento à noite.
-Nas outras partes do Centro Histórico as ruas são mais tranquilas, algumas com ladeira. Nos arredores, na estrada
-para Bichinho, há mais área verde — e você vai precisar do carro.
+Tiradentes é uma cidade colonial pequena, com 7.744 moradores no Censo de 2022, a cerca de 190 km de Belo Horizonte.
+Virou vila em 1718, na época do ouro, e teve o conjunto arquitetônico tombado pelo IPHAN em 1938. Por isso o centro ainda
+tem cara de outro século: ruas de pedra, casas brancas de janelas coloridas e a Serra de São José ao fundo.
+
+A vida acontece em volta do Largo das Forras, a praça central, cercada de restaurantes e casarões. Dali você sobe até a
+Matriz de Santo Antônio ou desce para o Chafariz de São José. O calçamento é irregular e há ladeiras, então leve um tênis
+confortável. A Maria Fumaça, o trem turístico, liga a cidade a São João del-Rei.
+
+## Como escolher onde ficar
+
+Comece pelo que você quer fazer à noite. Se a ideia é jantar fora e voltar andando, fique no Centro Histórico ou nos
+bairros colados a ele. Se quer descansar com piscina e área verde, os arredores têm mais opções, mas cada ida ao centro
+pede carro.
+
+Depois olhe o caminho, não só a distância. Dois endereços a dez minutos do Largo podem ser bem diferentes quando um deles
+tem ladeira forte. Cada ficha do guia mostra o tempo a pé e a inclinação quando a localização exata é conhecida.

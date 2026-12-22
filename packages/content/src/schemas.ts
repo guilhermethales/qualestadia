@@ -391,8 +391,43 @@ export const selectionFrontmatter = z
 
 export const articleFrontmatter = z.object({ ...baseFrontmatter }).strict();
 
+/** Foto da cidade em `apps/web/public/fotos/<destino>/`, sempre com autor, licença e página de origem. */
+const cityPhoto = z
+  .object({
+    arquivo: z.string().regex(/^\/fotos\/[a-z0-9-]+\/[a-z0-9-]+\.(jpg|webp)$/, "/fotos/<destino>/<arquivo>.jpg"),
+    alt: z.string().min(10),
+    legenda: z.string().optional(),
+    largura: z.number().int().positive(),
+    altura: z.number().int().positive(),
+    credito: z.string().min(2),
+    licenca: z.string().min(2),
+    licenca_url: z.url().optional(),
+    fonte: z.url(),
+  })
+  .strict();
+
+/**
+ * Home do guia. Só `headline` e `intro` são obrigatórios: cada bloco opcional ausente some da página
+ * ou usa o padrão calculado dos dados. Modelo comentado em `templates/home.mdx`.
+ */
 export const guideHomeFrontmatter = z
-  .object({ ...baseFrontmatter, headline: z.string(), intro: z.string() })
+  .object({
+    ...baseFrontmatter,
+    headline: z.string(),
+    intro: z.string(),
+    /** Resposta direta à pergunta do título. Números não entram aqui: a página completa com os dados. */
+    resposta: z.string().min(40).optional(),
+    /** A primeira é a foto de abertura; as outras vão para a seção da cidade. */
+    fotos: z.array(cityPhoto).max(5).default([]),
+    destaques: z
+      .array(z.object({ rotulo: z.string().min(3).max(40), motivo: z.string().min(10).max(140), criterios: z.unknown() }).strict())
+      .min(3)
+      .max(4)
+      .optional(),
+    regioes: z.array(z.object({ slug, para_quem: z.string(), texto: z.string() }).strict()).default([]),
+    perguntas: z.array(z.object({ pergunta: z.string().endsWith("?"), resposta: z.string().min(20) }).strict()).default([]),
+    fontes: z.array(z.object({ titulo: z.string(), url: z.url() }).strict()).default([]),
+  })
   .strict();
 
 export const portalDestinationFrontmatter = z

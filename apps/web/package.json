@@ -11,19 +11,22 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "next": "16.5.3",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
+    "@mdx-js/mdx": "^3.1.1",
     "@qe/catalog": "workspace:*",
     "@qe/content": "workspace:*",
     "@qe/domain": "workspace:*",
     "@qe/sites": "workspace:*",
-    "@mdx-js/mdx": "^3.1.1",
+    "leaflet": "1.9.4",
+    "lucide-react": "1.95.0",
+    "next": "16.5.3",
     "posthog-js": "^1.467.1",
-    "posthog-node": "^6.13.0"
+    "posthog-node": "^6.13.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/leaflet": "1.9.23",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",

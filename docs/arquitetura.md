@@ -212,7 +212,7 @@ qualestadia/
 │  ├─ curadoria/<slug>/       <hospedagem>.yaml (fatos + evidências)
 │  ├─ fontes/comodidades.yaml comodidade de anúncio → atributo (lido pelo importador)
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
-├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, artigo.mdx, destino.yaml (validados pelo `pnpm validate`)
+├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, artigo.mdx, home.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
 │  ├─ cli/                    `pnpm qe`: validate, demo:*, curation:sync, import*, media:ingest, publish*, geo:regions
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
@@ -1263,7 +1263,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
   - `content/`: tom editorial, estrutura de seleção, componentes permitidos;
   - `data/curadoria/`: como registrar evidência e estados;
   - `packages/sources/`: como criar um adaptador e declarar a política.
-- **Templates** (`templates/`): `hospedagem.yaml`, `selecao.mdx`, `artigo.mdx`, `destino.yaml`. O `pnpm validate` confere cada um contra o schema, então um modelo desatualizado quebra a CI.
+- **Templates** (`templates/`): `hospedagem.yaml`, `selecao.mdx`, `artigo.mdx`, `home.mdx`, `destino.yaml`. O `pnpm validate` confere cada um contra o schema, então um modelo desatualizado quebra a CI.
 - **Exemplos de referência** (Tiradentes): uma hospedagem completa, a seleção "hidro a 15 min do Largo" e o ponto-âncora "Largo das Forras". Os agentes copiam o padrão.
 - **Fluxos típicos com IA**:
   - "transforme esta conversa de WhatsApp com a pousada em YAML com evidência";

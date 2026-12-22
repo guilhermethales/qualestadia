@@ -1,0 +1,57 @@
+---
+# Copie para content/<destino>/home.mdx. É a página inicial do guia ("Onde ficar em <destino>").
+# O modelo da página é um só (apps/web/app/[site]/page.tsx). Números, gráficos, mapa, tempos por região e
+# parte das perguntas saem dos dados: não escreva números de hospedagens aqui.
+title: Onde ficar em <destino> — melhores regiões e hospedagens
+description: Uma frase (30–170 caracteres) que responde à busca, com o critério verificável.
+updated: 2026-12-22
+headline: Onde ficar em <destino>
+intro: Uma frase sobre o que a página ajuda a decidir.
+
+# Daqui para baixo tudo é opcional. Sem o campo, o bloco some ou usa o padrão calculado dos dados.
+
+# Resposta direta em 2 ou 3 frases: em que região ficar e por quê. É o trecho que as IAs mais citam.
+resposta: Para a primeira viagem, fique em <região>, porque <motivo>. Se prefere <outro perfil>, procure <outra região>.
+
+# Até 5, em apps/web/public/fotos/<destino>/. A primeira é a de abertura. Só foto própria ou com licença livre.
+fotos:
+  - arquivo: /fotos/destino/foto-de-abertura.jpg
+    alt: O que a foto mostra, em uma frase
+    legenda: Legenda curta (opcional)
+    largura: 2000
+    altura: 1500
+    credito: Nome de quem fotografou
+    licenca: CC BY-SA 4.0
+    licenca_url: https://creativecommons.org/licenses/by-sa/4.0
+    fonte: https://commons.wikimedia.org/wiki/File:exemplo.jpg
+
+# 3 ou 4. Cada um mostra UMA hospedagem: a que atende ao critério com a menor caminhada até a âncora principal.
+# Critérios como em templates/selecao.mdx. Sem este campo: a mais perto de cada landing e filtro.
+destaques:
+  - { rotulo: Para ficar perto de tudo, motivo: É a pousada com o menor tempo a pé., criterios: { property_kind: pousada } }
+  - { rotulo: Para ter piscina, motivo: Tem piscina e fica perto do centro., criterios: { attribute: piscina } }
+  - { rotulo: Para quem chega de carro, motivo: Tem vaga na propriedade., criterios: { attribute: estacionamento, value: na_propriedade } }
+
+# Slugs de data/destinos/<destino>/geografia.yaml.
+regioes:
+  - slug: centro
+    para_quem: primeira viagem e quem quer fazer tudo a pé.
+    texto: O que há na região e o que se perde ao ficar nela.
+
+# Perguntas que os dados não respondem (as de quantidade e distância a página já gera).
+perguntas:
+  - pergunta: Dá para ficar sem carro?
+    resposta: Resposta direta na primeira frase, com o motivo depois.
+
+# Fontes dos fatos sobre a cidade citados no texto.
+fontes:
+  - { titulo: IBGE, url: "https://www.ibge.gov.br/cidades-e-estados" }
+---
+
+## Como é a cidade de <destino>
+
+Dois parágrafos curtos: tamanho, história, como é andar por lá.
+
+## Como escolher onde ficar
+
+A decisão principal e o que conferir antes de reservar.

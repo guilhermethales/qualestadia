@@ -26,6 +26,8 @@ import {
   type SortSpec,
 } from "@qe/domain";
 
+import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
+
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
 export function latest(...dates: (string | undefined)[]): string | undefined {
   return dates.reduce<string | undefined>((a, d) => (d && (!a || d > a) ? d : a), undefined);
@@ -215,6 +217,32 @@ export async function getPortalDestination(dest: string) {
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
   return loadPortalDestination(dest);
+}
+
+/** Números, gráficos, mapa e destaques da home do guia (ver `guide-overview.ts`). */
+export async function getGuideOverview(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b) return null;
+  const props = await getCatalogReader().listProperties(dest, { sort: defaultSort(b.config) });
+  const anchor = mainAnchor(b.config);
+  const walks = anchor ? props.flatMap((p) => walkSeconds(p, anchor) ?? []) : [];
+  const picks = loadGuideHome(dest)?.picks ?? defaultPicks(b.config, b.places.find((p) => p.slug === anchor)?.name);
+  return {
+    total: props.length,
+    measured: walks.length,
+    within10: walks.filter((s) => s <= 600).length,
+    nearest: anchor && walks.length > 0 ? { slug: props[0]!.slug, name: props[0]!.name.trim(), seconds: walks[0]! } : undefined,
+    walkBands: walkBands(walks),
+    kinds: kindBars(props),
+    amenities: amenityBars(props, b.config),
+    regions: regionOverview(props, b.regions, anchor),
+    points: mapPoints(props, anchor),
+    picks: bestPicks(props, b.config, picks),
+    updated: latest(...props.map((p) => p.updatedAt)),
+  };
 }
 
 /** Números do Raio-X calculados dos dados (home do guia e portal). */

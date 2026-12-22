@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
-import { deLugar } from "@qe/domain";
+import { ateLugar, deLugar, mainAnchor } from "@qe/domain";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
 import type { GuideSite } from "@qe/sites";
 import { JsonLd, PageHeader } from "@/components/layout";
+import { BarTable, BestStays, CityGallery, dataQuestions, GuideHero, QuestionList, RegionGuide, Section, Shortcuts } from "@/components/guide-home";
 import { Mdx } from "@/components/mdx";
-import { getArticles, getBundle, getGuideHome, getRaioX, getSelectionsIndex, publishedGuides } from "@/lib/data";
+import { PropertyMap } from "@/components/property-map";
+import { getArticles, getBundle, getGuideHome, getGuideOverview, getLanding, getRaioX, getSelectionsIndex, latest, publishedGuides } from "@/lib/data";
+import { formatDate, plural } from "@/lib/format";
 import { absoluteUrl, requireSite } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,6 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { absolute: home?.frontmatter.title ?? site.name },
     description: home?.frontmatter.description ?? site.tagline,
     alternates: { canonical: "/" },
+    ...(home?.frontmatter.fotos[0] ? { openGraph: { images: [{ url: home.frontmatter.fotos[0].arquivo, alt: home.frontmatter.fotos[0].alt }] } } : {}),
   };
 }
 
@@ -61,47 +66,117 @@ async function PortalHome() {
 
 async function GuideHome({ site }: { site: GuideSite }) {
   const dest = site.destination;
-  const [home, bundle, raio, selections, articles] = await Promise.all([
+  const [home, bundle, overview, selections, articles] = await Promise.all([
     getGuideHome(dest),
     getBundle(dest),
-    getRaioX(dest),
+    getGuideOverview(dest),
     getSelectionsIndex(dest),
     getArticles(dest),
   ]);
-  const anchorPlace = bundle.places.find((p) => p.slug === raio.anchor);
+  if (!overview) notFound();
+  const { config } = bundle;
+  const fm = home?.frontmatter;
   const anchors = bundle.places.filter((p) => p.isAnchor);
+  const anchor = bundle.places.find((p) => p.slug === mainAnchor(config));
+  const orderedAnchors = [...anchors].sort((a, b) => Number(b.slug === anchor?.slug) - Number(a.slug === anchor?.slug));
+  const landings = (await Promise.all(config.landings.map((l) => getLanding(dest, l.slug)))).filter((l) => l?.indexable).map((l) => l!);
+  const [heroPhoto, ...cityPhotos] = fm?.fotos ?? [];
+  const timed = overview.regions.filter((r) => r.medianMin !== undefined);
+  const updated = latest(fm?.updated, overview.updated);
+  const questions = [
+    ...(fm?.perguntas ?? []).map((q) => ({ question: q.pergunta, answer: q.resposta })),
+    ...dataQuestions(
+      overview,
+      config,
+      anchor,
+      landings.map((l) => ({ title: l.landing.title, count: l.properties.length, nearest: l.properties[0]?.name.trim() })),
+    ),
+  ];
+
   return (
-    <div className="space-y-12">
-      <PageHeader title={home?.frontmatter.headline ?? site.name} intro={home?.frontmatter.intro} />
+    <div className="space-y-14">
+      <GuideHero title={fm?.headline ?? site.name} intro={fm?.intro} photo={heroPhoto} />
 
-      {raio.anchor && (
-        <section aria-labelledby="raio-x" className="rounded-xl bg-accent-soft p-5">
-          <h2 id="raio-x" className="font-serif text-xl font-semibold">Raio-X das hospedagens em {bundle.config.name}</h2>
-          <dl className="mt-3 grid gap-4 sm:grid-cols-3">
-            <div><dt className="text-sm text-muted">No guia</dt><dd className="text-2xl font-semibold">{raio.total}</dd></div>
-            <div><dt className="text-sm text-muted">Até 10 min a pé {anchorPlace ? deLugar(anchorPlace) : ""}</dt><dd className="text-2xl font-semibold">{raio.nearCount}</dd></div>
-            <div><dt className="text-sm text-muted">Perto e com vaga no local</dt><dd className="text-2xl font-semibold">{raio.nearWithParking}</dd></div>
-          </dl>
-          <p className="mt-3 text-xs text-muted">Calculado a partir dos dados publicados. <Link href="/como-medimos" className="underline">Como medimos</Link></p>
-        </section>
-      )}
-
-      <section className="space-y-3">
-        <h2 className="font-serif text-2xl font-semibold">Encontre uma hospedagem para sua viagem</h2>
-        <ul className="flex flex-wrap gap-2">
-          {anchors.map((a) => (
-            <li key={a.slug}><Link href={`/perto-de/${a.slug}`} className="block rounded-full border border-line bg-paper px-4 py-2 text-sm">Perto {deLugar(a)}</Link></li>
-          ))}
-          {bundle.config.landings.map((l) => (
-            <li key={l.slug}><Link href={`/hospedagens/${l.slug}`} className="block rounded-full border border-line bg-paper px-4 py-2 text-sm">{l.title.replace(` em ${bundle.config.name}`, "")}</Link></li>
-          ))}
-          <li><Link href="/hospedagens" className="block rounded-full bg-accent px-4 py-2 text-sm text-accent-ink">Todas as hospedagens</Link></li>
-        </ul>
+      <section aria-label="Resposta rápida" className="max-w-3xl space-y-3 text-lg">
+        {fm?.resposta && <p>{fm.resposta}</p>}
+        <p>
+          O guia reúne {plural(overview.total, "hospedagem", "hospedagens")} em {config.name}.
+          {anchor && overview.measured > 0 && (
+            <>
+              {" "}Das {overview.measured} com trajeto medido, <strong>{overview.within10} ficam a até 10 minutos a pé {deLugar(anchor)}</strong>.
+            </>
+          )}
+        </p>
+        <p className="text-sm text-muted">
+          {updated && <>Atualizado em <time dateTime={updated}>{formatDate(updated)}</time>. </>}
+          <Link href="/como-medimos" className="underline">Como medimos</Link>
+        </p>
       </section>
 
+      <Section id="encontre" title="Encontre uma hospedagem para sua viagem">
+        <Shortcuts config={config} anchors={orderedAnchors} landings={landings.map((l) => l.landing)} />
+      </Section>
+
+      {overview.picks.length > 0 && (
+        <Section
+          id="melhores"
+          title={`Melhores hospedagens em ${config.name} para cada viagem`}
+          intro={`Para cada perfil, a que atende ao critério com ${anchor ? `a menor caminhada ${ateLugar(anchor)}` : "os dados confirmados"}. Pagamento não muda a escolha.`}
+        >
+          <BestStays picks={overview.picks} regions={bundle.regions} anchor={anchor} />
+        </Section>
+      )}
+
+      {(home?.body.trim() || cityPhotos.length > 0) && (
+        <div className="space-y-6">
+          {home?.body.trim() && <Mdx source={home.body} />}
+          {cityPhotos.length > 0 && <CityGallery photos={cityPhotos} />}
+          {cityPhotos.length > 0 && <p className="text-xs text-muted">Fotos reduzidas e recortadas para a web.</p>}
+        </div>
+      )}
+
+      {overview.regions.length > 0 && (
+        <Section id="regioes" title={`Qual é a melhor região para ficar em ${config.name}?`} intro={anchor && timed.length > 0 ? `Da mais perto para a mais longe ${deLugar(anchor)}. O tempo é o do meio entre as hospedagens medidas em cada região.` : undefined}>
+          <RegionGuide regions={overview.regions} notes={fm?.regioes ?? []} published={bundle.regions} anchor={anchor} />
+        </Section>
+      )}
+
+      {overview.points.length > 0 && (
+        <Section
+          id="mapa"
+          title={`Mapa das hospedagens em ${config.name}`}
+          intro={
+            overview.points.length === overview.total
+              ? "Todas têm localização exata."
+              : `${overview.points.length} de ${overview.total} hospedagens têm localização exata e aparecem no mapa. As outras têm só a localização aproximada; a ficha de cada uma mostra a região.`
+          }
+        >
+          <PropertyMap points={overview.points} anchors={orderedAnchors.map((a) => ({ name: a.name, kind: a.kind, lat: a.lat, lng: a.lng }))} label={`Mapa das hospedagens em ${config.name}`} />
+        </Section>
+      )}
+
+      <Section id="numeros" title={`As hospedagens de ${config.name} em números`}>
+        <div className="grid gap-4 md:grid-cols-2">
+          {anchor && overview.measured > 0 && (
+            <BarTable title={`Tempo a pé ${ateLugar(anchor)}`} note={`${overview.measured} hospedagens com trajeto medido`} unit="Hospedagens" bars={overview.walkBands} />
+          )}
+          {anchor && timed.length > 1 && (
+            <BarTable
+              title={`Minutos a pé ${ateLugar(anchor)}, por região`}
+              note="Mediana das hospedagens medidas em cada região"
+              unit="Minutos"
+              bars={timed.map((r) => ({ label: r.name, value: r.medianMin! }))}
+            />
+          )}
+          <BarTable title="Tipo de hospedagem" note={`${overview.total} hospedagens no guia`} unit="Hospedagens" bars={overview.kinds} />
+          {overview.amenities.length > 0 && (
+            <BarTable title="O que elas têm" note="Só o que está confirmado; quem não informou fica de fora" unit="Hospedagens" bars={overview.amenities} />
+          )}
+        </div>
+      </Section>
+
       {selections.some((s) => s.indexable) && (
-        <section className="space-y-3">
-          <h2 className="font-serif text-2xl font-semibold">Seleções</h2>
+        <Section id="selecoes" title="Seleções">
           <ul className="grid gap-4 md:grid-cols-2">
             {selections.filter((s) => s.indexable).map((s) => (
               <li key={s.slug} className="rounded-xl border border-line bg-paper p-5">
@@ -110,41 +185,82 @@ async function GuideHome({ site }: { site: GuideSite }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Section>
       )}
 
-      <section className="space-y-3">
-        <h2 className="font-serif text-2xl font-semibold">Regiões</h2>
-        <ul className="grid gap-4 md:grid-cols-3">
-          {bundle.regions.map((r) => (
-            <li key={r.slug} className="rounded-xl border border-line bg-paper p-5">
-              <Link href={`/regioes/${r.slug}`} className="font-semibold hover:underline">{r.name}</Link>
-              {r.description && <p className="mt-1 text-sm text-muted">{r.description}</p>}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {home && <Mdx source={home.body} />}
+      {questions.length > 0 && (
+        <Section id="perguntas" title={`Perguntas sobre onde ficar em ${config.name}`}>
+          <QuestionList items={questions} />
+        </Section>
+      )}
 
       {articles.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="font-serif text-2xl font-semibold">Guia</h2>
+        <Section id="guia" title="Guia">
           <ul className="space-y-2">
             {articles.map((a) => (
               <li key={a.slug}><Link href={`/guia/${a.slug}`} className="underline">{a.title}</Link></li>
             ))}
           </ul>
-        </section>
+        </Section>
+      )}
+
+      {fm && fm.fontes.length > 0 && (
+        <p className="text-xs text-muted">
+          Fontes sobre a cidade:{" "}
+          {fm.fontes.map((f, i) => (
+            <span key={f.url}>{i > 0 && " · "}<a href={f.url} className="underline">{f.titulo}</a></span>
+          ))}
+        </p>
       )}
 
       <JsonLd
         data={{
           "@context": "https://schema.org",
-          "@type": "WebSite",
-          name: site.name,
-          url: absoluteUrl(site, "/"),
-          publisher: { "@type": "Organization", name: "Qual Estadia" },
+          "@graph": [
+            {
+              "@type": "WebSite",
+              name: site.name,
+              url: absoluteUrl(site, "/"),
+              publisher: { "@type": "Organization", name: "Qual Estadia" },
+            },
+            {
+              "@type": "WebPage",
+              name: fm?.title ?? site.name,
+              description: fm?.description ?? site.tagline,
+              url: absoluteUrl(site, "/"),
+              inLanguage: "pt-BR",
+              ...(updated ? { dateModified: updated } : {}),
+              ...(heroPhoto ? { primaryImageOfPage: { "@type": "ImageObject", contentUrl: absoluteUrl(site, heroPhoto.arquivo), creditText: heroPhoto.credito, license: heroPhoto.licenca_url, acquireLicensePage: heroPhoto.fonte } } : {}),
+              about: {
+                "@type": "TouristDestination",
+                name: config.name,
+                ...(anchor ? { geo: { "@type": "GeoCoordinates", latitude: anchor.lat, longitude: anchor.lng } } : {}),
+                includesAttraction: anchors.map((a) => ({ "@type": "TouristAttraction", name: a.name })),
+              },
+            },
+            ...(overview.picks.length > 0
+              ? [
+                  {
+                    "@type": "ItemList",
+                    name: `Melhores hospedagens em ${config.name} para cada viagem`,
+                    itemListElement: overview.picks.map((p, i) => ({
+                      "@type": "ListItem",
+                      position: i + 1,
+                      url: absoluteUrl(site, `/hospedagem/${p.property.slug}`),
+                      name: p.property.name,
+                    })),
+                  },
+                ]
+              : []),
+            ...(questions.length > 0
+              ? [
+                  {
+                    "@type": "FAQPage",
+                    mainEntity: questions.map((q) => ({ "@type": "Question", name: q.question, acceptedAnswer: { "@type": "Answer", text: q.answer } })),
+                  },
+                ]
+              : []),
+          ],
         }}
       />
     </div>

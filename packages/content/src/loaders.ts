@@ -236,7 +236,24 @@ export function listArticles(site: string) {
 
 export function loadGuideHome(site: string) {
   const file = contentDir(site, "home.mdx");
-  return existsSync(file) ? readMdx(file, guideHomeFrontmatter) : null;
+  return existsSync(file) ? readGuideHome(file) : null;
+}
+
+/** Lê uma home de guia e converte os critérios dos destaques (`undefined` = usar os destaques padrão). */
+export function readGuideHome(file: string) {
+  const doc = readMdx(file, guideHomeFrontmatter);
+  try {
+    return {
+      ...doc,
+      picks: doc.frontmatter.destaques?.map((d, i) => ({
+        label: d.rotulo,
+        reason: d.motivo,
+        criteria: parseCriteria(d.criterios, `destaques[${i}].criterios`),
+      })),
+    };
+  } catch (e) {
+    fail(file, e);
+  }
 }
 
 /** Visão geral do destino exibida no PORTAL (não no guia). */

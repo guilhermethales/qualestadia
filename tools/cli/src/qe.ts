@@ -73,6 +73,7 @@ import {
   loadDemoCatalog,
   loadDestinationConfig,
   loadGuideHome,
+  readGuideHome,
   loadPortalDestination,
   articleFrontmatter,
   destinationFileSchema,
@@ -254,6 +255,30 @@ function validateCatalog(slug: string, config: DestinationConfig, catalog: Desti
   }
 }
 
+/** Home do guia: critérios dos destaques, regiões citadas e arquivos das fotos. */
+function validateGuideHome(
+  slug: string,
+  known: { places: Set<string>; regions: Set<string>; attrs: Set<string>; rules: Set<string> },
+  published: PublishedView["properties"],
+) {
+  const w = `content/${slug}/home.mdx`;
+  const home = attempt(w, () => loadGuideHome(slug));
+  if (!home) return;
+  for (const pick of home.picks ?? []) {
+    const refs = criteriaReferences(pick.criteria);
+    for (const a of refs.attributes) if (!known.attrs.has(a)) err(w, `destaque "${pick.label}": atributo desconhecido "${a}"`);
+    for (const p of refs.places) if (!known.places.has(p)) err(w, `destaque "${pick.label}": lugar desconhecido "${p}"`);
+    for (const r of refs.rules) if (!known.rules.has(r)) err(w, `destaque "${pick.label}": regra desconhecida "${r}"`);
+    if (applyCriteria(published, pick.criteria).length === 0) warn(w, `destaque "${pick.label}" sem resultado: some da página`);
+  }
+  // As regiões reais vêm do geografia.yaml; o catálogo fictício pode ter outras.
+  const geo = loadDestinationGeography(slug);
+  const regions = geo ? new Set(geo.regions.map((r) => r.slug)) : known.regions;
+  for (const r of home.frontmatter.regioes) if (!regions.has(r.slug)) err(w, `região desconhecida "${r.slug}"`);
+  for (const f of home.frontmatter.fotos)
+    if (!existsSync(path.join(repoRoot(), "apps/web/public", f.arquivo))) err(w, `foto não encontrada: apps/web/public${f.arquivo}`);
+}
+
 function validateContent(slug: string, config: DestinationConfig, view: PublishedView) {
   const published = view.properties;
   const places = new Set(view.places.map((p) => p.slug));
@@ -261,7 +286,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
   const attrs = new Set(loadAttributeDefinitions().map((a) => a.key));
   const rules = new Set(config.rules.map((r) => r.key));
 
-  attempt(`content/${slug}/home.mdx`, () => loadGuideHome(slug));
+  validateGuideHome(slug, { places, regions, attrs, rules }, published);
   attempt(`content/${slug}/destino.mdx`, () => loadPortalDestination(slug));
   attempt(`content/${slug}/guia`, () => listArticles(slug));
   const selections = attempt(`content/${slug}/selecoes`, () => listSelections(slug)) ?? [];
@@ -344,6 +369,7 @@ function validateTemplates() {
     parseCriteria(frontmatter.criteria);
     parseSort(frontmatter.sort);
   });
+  attempt("templates/home.mdx", () => readGuideHome(path.join(dir, "home.mdx")));
   attempt("templates/artigo.mdx", () => readMdx(path.join(dir, "artigo.mdx"), articleFrontmatter));
 }
 

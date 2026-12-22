@@ -121,5 +121,5 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   // Fora: assets internos, otimizador de imagem e arquivos estáticos do public/.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|demo/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|demo/|fotos/).*)"],
 };
