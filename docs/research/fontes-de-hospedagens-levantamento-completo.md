@@ -134,7 +134,7 @@ Nas bases abertas, a maior despesa tende a ser extrair, conciliar, reverificar e
 | Disponibilidade e inventário vendável | API contratada, motor autorizado ou PMS | Calendário iCal para bloqueios, com semântica própria |
 | Distância a pé e inclinação | Coordenada verificada, rede de vias e cálculo de rotas | Checagem local quando o trajeto depender de passagem, acesso privado ou entrada específica |
 
-Para preço, compare somente consultas com datas, número de adultos/crianças, unidade, moeda, impostos, taxas, refeição e política de cancelamento normalizados. Guarde a data da consulta conforme o contrato e mantenha `price_quote` e `availability_snapshot` como capacidades distintas. Uma busca por preço também pode omitir um estabelecimento por falta de disponibilidade nas datas consultadas. [Booking — modelo de preços](https://developers.booking.com/demand/docs/accommodations/prices-accommodations) · [Rapid — disponibilidade e price check](https://developers.expediagroup.com/rapid/lodging/) · [ADR de preço](../adr/0027-preco-adiado.md)
+Para preço, compare somente consultas com datas, número de adultos/crianças, unidade, moeda, impostos, taxas, refeição e política de cancelamento normalizados. Guarde a data da consulta conforme o contrato e mantenha `price_quote` e `availability_snapshot` como capacidades distintas. Uma busca por preço também pode omitir um estabelecimento por falta de disponibilidade nas datas consultadas. [Booking — modelo de preços](https://developers.booking.com/demand/docs/accommodations/prices-accommodations) · [Rapid — disponibilidade e price check](https://developers.expediagroup.com/rapid/lodging/) · [ADR de preço](../adr/0027-preco.md)
 
 ## 6. Verificação nos municípios do lançamento
 

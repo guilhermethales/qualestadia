@@ -13,8 +13,14 @@ import { storageKeyFor, type MediaStore } from "./store";
  * Foto repetida, pequena ou grande demais fica oculta com o motivo e a origem, para não ser baixada
  * de novo.
  *
- * Falha de leitura ou de download não muda nada: a hospedagem volta na próxima rodada.
+ * Falha de leitura ou de download não muda nada: a hospedagem volta na próxima rodada. Hospedagem
+ * cujo anúncio foi lido e que continua abaixo do mínimo (o anúncio tem poucas fotos) só volta depois
+ * de `recheckAfterDays` (`property.media_checked_at`): o worker dispara a rodada a cada mudança no
+ * destino, e ela não relê os mesmos anúncios toda vez.
  */
+
+/** Dias até reler os anúncios de quem continua abaixo do mínimo de fotos (§4.9: semanal). */
+export const MEDIA_RECHECK_DAYS = 7;
 
 export type MediaSourceKey = "booking_coleta" | "airbnb_coleta";
 const SOURCES: MediaSourceKey[] = ["booking_coleta", "airbnb_coleta"];
@@ -39,6 +45,9 @@ export interface MediaIngestInput {
   download?: (url: string) => Promise<Uint8Array>;
   /** Processa no máximo n hospedagens (as que têm Booking e Airbnb primeiro, depois só Booking). */
   limit?: number;
+  /** Dias até reler quem já teve anúncio lido e continua abaixo do mínimo (padrão 7; 0 = todos). */
+  recheckAfterDays?: number;
+  now?: () => Date;
   /** Lê e baixa, mas não envia nem grava. */
   dryRun?: boolean;
   /** Hospedagens processadas ao mesmo tempo (§5: 4). As páginas de uma fonte são lidas uma por vez. */
@@ -59,7 +68,10 @@ export interface PropertyMediaResult {
 }
 
 export interface MediaIngestReport {
+  /** Abaixo do mínimo e na vez (nunca lidas, ou lidas há `recheckAfterDays` ou mais). */
   candidates: number;
+  /** Abaixo do mínimo, mas lidas há menos de `recheckAfterDays`: esperam. */
+  waiting: number;
   properties: PropertyMediaResult[];
   uploads: number;
   megabytes: number;
@@ -172,13 +184,16 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
   const sourceRows = await db.select({ id: schema.source.id, key: schema.source.key }).from(schema.source).where(inArray(schema.source.key, allowed));
   const sourceId = new Map(sourceRows.map((r) => [r.key as MediaSourceKey, r.id]));
   const usable = allowed.filter((k) => sourceId.has(k));
-  if (!usable.length) return { candidates: 0, properties: [], uploads: 0, megabytes: 0, meters: [] };
+  if (!usable.length) return { candidates: 0, waiting: 0, properties: [], uploads: 0, megabytes: 0, meters: [] };
+  const now = input.now ?? (() => new Date());
+  const recheckMs = (input.recheckAfterDays ?? MEDIA_RECHECK_DAYS) * 86_400_000;
 
   // Hospedagens do destino com anúncio vinculado, e quantas fotos aprovadas já têm.
   const linked = await db
     .select({
       id: schema.property.id,
       name: schema.property.name,
+      checkedAt: schema.property.mediaCheckedAt,
       booking: sql<number>`count(*) filter (where ${schema.source.key} = 'booking_coleta')`.mapWith(Number),
       airbnb: sql<number>`count(*) filter (where ${schema.source.key} = 'airbnb_coleta')`.mapWith(Number),
       approved: sql<number>`(select count(*) from ${schema.mediaAsset} m where m.property_id = ${schema.property.id} and m.status = 'approved')`.mapWith(Number),
@@ -192,11 +207,12 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
 
   // Com Booking e Airbnb primeiro; depois só Booking (página da hospedagem); por último só Airbnb.
   const rank = (p: { booking: number; airbnb: number }) => (p.booking > 0 ? 2 : 0) + (p.airbnb > 0 ? 1 : 0);
-  const due = linked
-    .filter((p) => p.approved < input.minimum)
+  const below = linked.filter((p) => p.approved < input.minimum);
+  const due = below
+    .filter((p) => !p.checkedAt || now().getTime() - p.checkedAt.getTime() >= recheckMs)
     .sort((a, b) => rank(b) - rank(a) || a.approved - b.approved || a.name.localeCompare(b.name, "pt-BR"));
   const batch = input.limit !== undefined ? due.slice(0, input.limit) : due;
-  log(`${due.length} properties below ${input.minimum} approved photos; processing ${batch.length}.`);
+  log(`${below.length} properties below ${input.minimum} approved photos, ${due.length} due; processing ${batch.length}.`);
 
   const readers = new Map(usable.map((k) => [k, serialized(input.readers[k]!)]));
   const results: PropertyMediaResult[] = [];
@@ -268,11 +284,13 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
           if (!input.dryRun) await tx.insert(schema.mediaAsset).values({ ...base(ref, photo), ...extra, status: "hidden", statusReason: reason });
         };
 
+        let read = false;
         for (const ref of refs) {
           if (approved >= MAX_PHOTOS_PER_PROPERTY) break;
           let photos: PhotoRef[];
           try {
             photos = await readers.get(ref.source as MediaSourceKey)!.photos(ref.externalId);
+            read = true;
           } catch (e) {
             result.failures.push(`${ref.source} ${ref.externalId}: ${(e as Error).message}`);
             continue;
@@ -332,6 +350,9 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
           }
         }
         result.after = approved;
+        // Anúncio lido: a próxima tentativa espera `recheckAfterDays`. Nenhum lido (bloqueio, rede):
+        // volta na próxima rodada.
+        if (read && !input.dryRun) await tx.update(schema.property).set({ mediaCheckedAt: now() }).where(eq(schema.property.id, p.id));
       });
     } catch (e) {
       // Erro de banco desfaz a hospedagem inteira (as fotos enviadas ficam no R2 sem referência,
@@ -361,7 +382,7 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
   meters.push(downloads.summary());
   const order = new Map(batch.map((p, i) => [p.id, i]));
   results.sort((a, b) => order.get(a.propertyId)! - order.get(b.propertyId)!);
-  return { candidates: due.length, properties: results, uploads, megabytes: +(uploadedBytes / 1e6).toFixed(2), meters };
+  return { candidates: due.length, waiting: below.length - due.length, properties: results, uploads, megabytes: +(uploadedBytes / 1e6).toFixed(2), meters };
 }
 
 /** Hospedagens do destino com anúncio vinculado e quantas já têm o mínimo de fotos aprovadas. */

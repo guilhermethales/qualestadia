@@ -38,18 +38,27 @@ const rowValues = (row: ExcelJS.Row) => Array.from(row.values as ExcelJS.CellVal
 
 const orUndefined = (s: string | undefined) => (!s || s === "-" ? undefined : s);
 
+/** Planilha da competência mais recente no CKAN (só os metadados; o arquivo não é baixado). */
+async function latestSpreadsheet(meter: Meter): Promise<CkanResource> {
+  const pkg = JSON.parse(await fetchText(CKAN_PACKAGE, meter)) as { result: { resources: CkanResource[] } };
+  const latest = pkg.result.resources
+    .filter((r) => /xlsx?/i.test(r.format))
+    .sort((a, b) => quarterOf(b.name) - quarterOf(a.name))[0];
+  if (!latest) throw new Error("No Cadastur spreadsheet found in CKAN");
+  return latest;
+}
+
 export const cadastur: SourceAdapter = {
   key: "cadastur",
   policy: POLICIES.cadastur,
   mode: "full_list",
+  async latestRevision() {
+    return (await latestSpreadsheet(new Meter("cadastur"))).name;
+  },
   async collect(destination, ctx) {
     const meter = new Meter("cadastur");
     const area = await destinationArea(destination, ctx.cacheDir);
-    const pkg = JSON.parse(await fetchText(CKAN_PACKAGE, meter)) as { result: { resources: CkanResource[] } };
-    const latest = pkg.result.resources
-      .filter((r) => /xlsx?/i.test(r.format))
-      .sort((a, b) => quarterOf(b.name) - quarterOf(a.name))[0];
-    if (!latest) throw new Error("No Cadastur spreadsheet found in CKAN");
+    const latest = await latestSpreadsheet(meter);
 
     const revision = latest.name;
     mkdirSync(ctx.cacheDir, { recursive: true });

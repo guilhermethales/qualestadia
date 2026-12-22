@@ -1,6 +1,18 @@
 import { destinationArea, inArea, type DestinationArea } from "../area";
-import { contentHash, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
-import type { ExternalRecord, ListingContext, ListingRead, ListingReader, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
+import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
+import type {
+  ExternalRecord,
+  ListingContext,
+  ListingRatingRead,
+  ListingRead,
+  ListingReader,
+  MediaReader,
+  NormalizedFields,
+  PhotoRef,
+  PriceRead,
+  PriceReader,
+  SourceAdapter,
+} from "../contract";
 import { GoneError, Meter, fetchText, politePause } from "../http";
 import { POLICIES } from "../policies";
 
@@ -35,9 +47,47 @@ export interface SearchHit {
   title: string;
   lat: number;
   lng: number;
+  /** Só na busca com datas: o preço da estadia (ADR-0027). */
+  price?: Omit<PriceRead, "externalId">;
 }
 
-async function searchPage(b: Bbox, cursor: string | undefined, meter: Meter) {
+/** "R$ 1.034,00", "R$\u00a0706,32", "R$ 883" → centavos. Sem valor reconhecível = undefined. */
+export function brlToCents(text: unknown): number | undefined {
+  if (typeof text !== "string") return undefined;
+  // Desconto ("-R$ 176,58") não é preço.
+  const m = text.replace(/\s|\u00a0/g, "").match(/^R\$([\d.]+)(?:,(\d{1,2}))?/);
+  if (!m) return undefined;
+  const cents = Number(m[1]!.replace(/\./g, "")) * 100 + Number((m[2] ?? "0").padEnd(2, "0"));
+  return Number.isFinite(cents) && cents > 0 ? cents : undefined;
+}
+
+/**
+ * Total da estadia num resultado da busca com datas (`structuredDisplayPrice`). O detalhe do preço é
+ * mais exato que a linha principal (arredondada): vale a linha "Total" quando há desconto em linha à
+ * parte ("Oferta especial"); com uma linha só ("2 noites x R$ 517,00"), o valor dela; sem detalhe, o
+ * preço com desconto da linha principal, ou o preço dela.
+ */
+export function airbnbStayPrice(display: unknown): Omit<PriceRead, "externalId"> | undefined {
+  const d = display as Json | undefined;
+  if (!d) return undefined;
+  const lines = ((dig(d, "explanationData", "priceDetails") as Json[] | undefined) ?? []).flatMap((g) => (g.items as Json[] | undefined) ?? []);
+  const totalLine = lines.find((l) => /^total$/i.test(String(l.description ?? "").trim()));
+  const primary = dig(d, "primaryLine") as Json | undefined;
+  const total =
+    brlToCents(totalLine?.priceString) ??
+    (lines.length === 1 ? brlToCents(lines[0]!.priceString) : undefined) ??
+    brlToCents(primary?.discountedPrice) ??
+    brlToCents(primary?.price);
+  if (!total) return undefined;
+  // Até a coleta comparar o total da busca com o do anúncio aberto, as taxas ficam a confirmar (ADR-0027).
+  return {
+    total,
+    taxesIncluded: "unknown",
+    raw: { style: d.displayPriceStyle, lines: lines.map((l) => [l.description, l.priceString]) },
+  };
+}
+
+async function searchPage(b: Bbox, cursor: string | undefined, meter: Meter, extra: Record<string, string> = {}) {
   const q = new URLSearchParams({
     search_type: "user_map_move",
     search_by_map: "true",
@@ -46,6 +96,7 @@ async function searchPage(b: Bbox, cursor: string | undefined, meter: Meter) {
     sw_lat: String(b.minLat),
     sw_lng: String(b.minLng),
     zoom_level: "14",
+    ...extra,
   });
   if (cursor) q.set("cursor", cursor);
   const html = await fetchText(`${BASE}/s/homes?${q}`, meter);
@@ -62,6 +113,7 @@ async function searchPage(b: Bbox, cursor: string | undefined, meter: Meter) {
         title: String(dig(r, "title") ?? ""),
         lat: Number(dig(l, "location", "coordinate", "latitude")),
         lng: Number(dig(l, "location", "coordinate", "longitude")),
+        ...(extra.checkin ? { price: airbnbStayPrice(dig(r, "structuredDisplayPrice")) } : {}),
       };
     })
     .filter((x): x is SearchHit => x !== null);
@@ -69,7 +121,7 @@ async function searchPage(b: Bbox, cursor: string | undefined, meter: Meter) {
 }
 
 /** Todas as páginas de um retângulo; se bater no teto da busca, divide em 4 (até a profundidade 3). */
-async function searchBbox(b: Bbox, meter: Meter, found: Map<string, SearchHit>, depth = 0): Promise<boolean> {
+async function searchBbox(b: Bbox, meter: Meter, found: Map<string, SearchHit>, depth = 0, extra: Record<string, string> = {}): Promise<boolean> {
   let cursors: string[] = [];
   let total = 0;
   let ok = true;
@@ -77,7 +129,7 @@ async function searchBbox(b: Bbox, meter: Meter, found: Map<string, SearchHit>, 
     const cursor = page === 0 ? undefined : cursors[page];
     if (page > 0 && !cursor) break;
     try {
-      const r = await searchPage(b, cursor, meter);
+      const r = await searchPage(b, cursor, meter, extra);
       if (page === 0) cursors = r.cursors;
       for (const hit of r.hits) found.set(hit.id, hit);
       total += r.hits.length;
@@ -99,7 +151,7 @@ async function searchBbox(b: Bbox, meter: Meter, found: Map<string, SearchHit>, 
       { minLat: midLat, maxLat: b.maxLat, minLng: b.minLng, maxLng: midLng },
       { minLat: midLat, maxLat: b.maxLat, minLng: midLng, maxLng: b.maxLng },
     ])
-      ok = (await searchBbox(q, meter, found, depth + 1)) && ok;
+      ok = (await searchBbox(q, meter, found, depth + 1, extra)) && ok;
   }
   return ok;
 }
@@ -125,6 +177,44 @@ export interface ListingDetail {
   host?: { name: string; id: string };
   exactLocation: boolean;
   capacity?: number;
+  /** Nota de 0 a 5 (ausente: anúncio sem nota, ou leitura anterior a esta extração). */
+  rating?: ListingRatingRead;
+  /** Texto da descrição do anúncio, só como entrada da descrição por IA (ADR-0015, ADR-0017). */
+  description?: string;
+}
+
+const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
+
+/**
+ * Nota do anúncio (de 0 a 5) e notas por tema, na ordem da página. O Airbnb só mostra a média a
+ * partir de 3 avaliações: antes disso (e em anúncio novo) ela vem 0, e a leitura é "sem nota".
+ */
+export function airbnbRating(node: Json): ListingRatingRead | undefined {
+  const quality = dig(node, "pdpPresentation", "quality") as Json | undefined;
+  const overall = (dig(quality, "listingRatingStats", "overallRatingStats") ?? dig(node, "listingRatingStats", "overallRatingStats")) as Json | undefined;
+  const score = Number(overall?.ratingAverage);
+  const reviewCount = Number(overall?.ratingCount);
+  if (!(score > 0 && score <= 5) || !(reviewCount > 0)) return undefined;
+  // Média com duas casas por tema em `categoryRatingStats`; o rótulo, em `categoryRatings`.
+  const precise = new Map(
+    ((dig(node, "listingRatingStats", "categoryRatingStats") as Json[] | undefined) ?? []).map((c) => [String(c.categoryTypeA), Number(dig(c, "value", "ratingAverage"))]),
+  );
+  const subscores = ((dig(quality, "categoryRatings") as Json[] | undefined) ?? [])
+    .map((c) => {
+      const key = String(c.categoryType ?? "");
+      const value = precise.get(key) ?? Number(String(c.localizedRating ?? "").replace(",", "."));
+      return { key, label: String(c.label ?? ""), score: round(value, 1) };
+    })
+    .filter((c) => c.key && c.label && c.score > 0 && c.score <= 5);
+  return { score: round(score, 2), scale: 5, reviewCount: Math.round(reviewCount), ...(subscores.length ? { subscores } : {}) };
+}
+
+/** Texto da descrição do anúncio, com os títulos das seções ("O espaço", "Acesso do hóspede") em linhas próprias. */
+export function airbnbDescription(node: Json): string | undefined {
+  const d = dig(node, "pdpPresentation", "descriptions", "longDescriptionHtml") as Json | undefined;
+  const html = d?.localizedStringWithTranslationPreference ?? d?.localizedString;
+  const text = typeof html === "string" ? htmlToText(html) : "";
+  return text || undefined;
 }
 
 /** Detalhe que conta como leitura: tem o tipo de espaço, que toda página de anúncio traz. */
@@ -158,6 +248,8 @@ export function parseListingDetail(id: string, html: string): ListingDetail {
     host: host ? { name: String(host.name ?? ""), id: String(host.userId ?? "") } : undefined,
     exactLocation: Boolean(dig(pdp, "location", "isExactLocation")),
     capacity: Number(dig(node, "personCapacity")) || undefined,
+    rating: airbnbRating(node),
+    description: airbnbDescription(node),
   };
 }
 
@@ -252,6 +344,7 @@ export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, 
           parking: parkingFrom(d.available, d.notOffered),
           photoCount: d.photoCount,
           listing: { verifiedAt: d.fetchedAt, roomListing, hostId: d.host?.id || undefined, title: hit.title || undefined, capacity: d.capacity },
+          rating: d.rating,
         }
       : { listing: { roomListing, title: hit.title || undefined } }),
   };
@@ -262,7 +355,8 @@ export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, 
     contentHash: contentHash(fields),
     fields,
     partial: !d || !isFresh(d.fetchedAt, asOf),
-    raw: { hit, spaceType: d?.spaceType, propertyType: d?.propertyType, notOffered: d?.notOffered, exactLocation: d?.exactLocation },
+    // O texto da descrição fica só no bruto, como entrada da descrição por IA (ADR-0017).
+    raw: { hit, spaceType: d?.spaceType, propertyType: d?.propertyType, notOffered: d?.notOffered, exactLocation: d?.exactLocation, description: d?.description },
   };
 }
 
@@ -309,12 +403,43 @@ async function airbnbListings(destination: string, ctx: ListingContext): Promise
   };
 }
 
+/**
+ * Busca com datas (`price.collect`, ADR-0027): a mesma busca do mapa da descoberta, com estadia e
+ * ocupação. O Airbnb só lista o que está livre nas datas; cada resultado traz o total da estadia.
+ */
+async function airbnbPrices(destination: string, ctx: ListingContext): Promise<PriceReader> {
+  const meter = new Meter("airbnb");
+  const area = await destinationArea(destination, ctx.cacheDir);
+  let first = true;
+  return {
+    meter,
+    async search(q) {
+      if (!first) await politePause(3000);
+      first = false;
+      const found = new Map<string, SearchHit>();
+      const complete = await searchBbox(area.bbox, meter, found, 0, {
+        checkin: q.checkin,
+        checkout: q.checkout,
+        adults: String(q.adults),
+        ...(q.children ? { children: String(q.children) } : {}),
+        currency: "BRL",
+      });
+      const reads: PriceRead[] = [];
+      for (const hit of found.values()) if (hit.price && inArea(area, hit)) reads.push({ externalId: hit.id, ...hit.price });
+      ctx.log?.(`  airbnb ${q.checkin}→${q.checkout}, ${q.adults} adultos: ${reads.length} anúncios com preço (${found.size} na busca)`);
+      return { reads, complete };
+    },
+    close: async () => {},
+  };
+}
+
 export const airbnb: SourceAdapter = {
   key: "airbnb_coleta",
   policy: POLICIES.airbnb_coleta,
   mode: "discovery",
   media: airbnbMedia,
   listings: airbnbListings,
+  prices: airbnbPrices,
   async collect(destination, ctx) {
     const meter = new Meter("airbnb");
     const asOf = ctx.asOf ?? new Date();

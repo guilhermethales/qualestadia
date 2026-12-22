@@ -7,7 +7,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | Pasta | O que é |
 |---|---|
 | `apps/web` | Next.js 16 multi-domínio (portal + guias). Só **lê** dados publicados. |
-| `apps/backend` | NestJS: worker BullMQ (`main.worker.ts`) com `ota.verify` diário, publicação e revalidação; chama as funções dos pacotes. A API chega depois. |
+| `apps/backend` | NestJS: worker BullMQ (`main.worker.ts`) com descoberta semanal do Booking e do Airbnb, `ota.verify` e preços diários, Cadastur e Overture a cada revisão nova, fotos, medições, publicação e revalidação; chama as funções dos pacotes. Migrações no pré-deploy (`main.migrate.ts`). A API chega depois. |
 | `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. |
 | `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. |
 | `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. |
@@ -17,6 +17,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `packages/measure` | `measure.route` (ADR-0013): rota a pé com elevação (openrouteservice) de cada hospedagem com localização exata até as âncoras → `measurement`, com duração a 4,5 km/h e classe de ladeira. |
 | `packages/media` | `media.ingest` (ADR-0009): fotos dos anúncios vinculados → conferência, deduplicação (sha256 e dHash), R2 e `media_asset` com origem e crédito. |
 | `packages/publish` | `publish.destination` (ADR-0005, ADR-0021): tabelas internas → documentos no formato publicado → portões → `pub.*`; slug que segue o nome com 301, encerradas com 410, desfazer e revalidação reenviada até o site confirmar. |
+| `packages/ops` | Operação (ADR-0024): alertas gravados em `ops_alert` e enviados ao grupo do Telegram (`ops.notify` no worker); checagens de estado do `sweeper.reconcile` e o sinal de vida ao Healthchecks.io. |
 | `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`; redirects e encerradas da versão no ar. Suíte de equivalência JSON × banco. |
 | `sites/` | Um registro por site: domínio, tema, navegação. |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. |
@@ -33,7 +34,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
 4. **Dados fictícios não vão para produção.** O web lê só o publicado; rascunhos só via `@qe/catalog/diagnostics`, proibido no `apps/web`. Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. No modo banco, em produção, versão fictícia no ar também derruba o build, as leituras e o `pnpm validate`. Na Vercel, `QE_ENV` é obrigatório.
 5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino. Site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
-6. **Preço** está adiado. Não invente campos ou textos de preço. Única exceção: em `quando-ir.mdx`, a tendência das diárias no mês (baixas, médias ou altas), com fonte e sem valor, porcentagem ou “x vezes mais caro”.
+6. **Preço e nota** só vêm da coleta e aparecem pelos componentes, sempre com fonte e data: preço é faixa por noite calculada de estadias coletadas, com ocupação, quantidade de datas e período da coleta (ADR-0027); notas do Booking e do Airbnb lado a lado, nunca juntas (ADR-0017). Nunca em texto escrito à mão ou gerado por IA. Única exceção de texto: em `quando-ir.mdx`, a tendência das diárias no mês (baixas, médias ou altas), com fonte e sem valor, porcentagem ou “x vezes mais caro”.
 7. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
 
 ## Como fazer as tarefas comuns
@@ -41,10 +42,12 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Nova seleção editorial:** copie `templates/selecao.mdx` para `content/<site>/selecoes/<slug>.mdx`. Os critérios usam o formato de `packages/content/src/schemas.ts` (`parseCriteria`). Rode `pnpm validate`: ele confere atributos, lugares e o mínimo de resultados.
 - **Fato curado (hospedagem real):** copie `templates/curadoria.yaml` para `data/curadoria/<destino>/<hospedagem>.yaml` e leia `data/curadoria/AGENTS.md`. Todo fato cita evidência; para voltar a "a confirmar", apague o fato. Rode `pnpm validate`.
 - **Comodidade de anúncio → atributo:** `data/fontes/comodidades.yaml` (expressão regular → atributo da hospedagem ou do entorno). Comodidade listada vira `yes`; ausente não vira nada. Rode `pnpm validate`.
-- **Importar uma fonte:** `DATABASE_URL=… pnpm qe import <fonte> <destino>`. Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido; confira o motivo e rode `pnpm qe import:promote <run>`. Junção errada: `pnpm qe import:undo-merge <id>` (o par não volta a juntar sozinho).
-- **Verificar links do Booking e do Airbnb (`ota.verify`):** o worker faz todo dia sozinho. À mão: `DATABASE_URL=… pnpm qe verify <destino> [booking_coleta|airbnb_coleta]` relê os anúncios com checagem de 6 dias ou mais (`--all`: todos; `--dry-run`: só lista). 404 deixa o link quebrado; erro ou bloqueio não muda nada. Depois, `pnpm qe publish <destino>` (o worker publica sozinho).
-- **Worker local:** `pnpm --filter @qe/backend redis:up` e `DATABASE_URL=… REDIS_URL=redis://localhost:6380 pnpm --filter @qe/backend worker`. Ele recusa Redis sem AOF e `noeviction` (ADR-0007).
-- **Medir tempo a pé:** `DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino>` mede o que falta (par novo ou coordenada que mudou > 25 m); `--all` mede tudo de novo e `--dry-run` só lista, sem chamar o ORS. Rota absurda e par sem rota ficam em `job_event`. Depois, `pnpm qe publish <destino>`.
+- **Importar uma fonte:** o worker faz sozinho (descoberta semanal; Cadastur e Overture quando sai revisão nova). À mão: `DATABASE_URL=… pnpm qe import <fonte> <destino>`. Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido; confira o motivo e rode `pnpm qe import:promote <run>`. Junção errada: `pnpm qe import:undo-merge <id>` (o par não volta a juntar sozinho).
+- **Verificar links do Booking e do Airbnb (`ota.verify`):** o worker faz todo dia sozinho. À mão: `DATABASE_URL=… pnpm qe verify <destino> [booking_coleta|airbnb_coleta]` relê os anúncios com checagem de 6 dias ou mais (`--all`: todos; `--dry-run`: só lista). 404 deixa o link quebrado; erro ou bloqueio não muda nada. A mesma leitura traz a nota do anúncio (`listing_rating`) e o texto da descrição (só no bruto, para a descrição por IA). Depois, `pnpm qe publish <destino>` (o worker publica sozinho).
+- **Preços (ADR-0027):** o worker coleta todo dia às 6h, no Booking (Chrome com janela; no worker, sobre um Xvfb) e no Airbnb: 3 buscas com datas em rodízio por ocupação de `destino.yaml › precos.ocupacoes` (padrão: 2 adultos). À mão: `DATABASE_URL=… pnpm qe prices <destino> [booking_coleta|airbnb_coleta] [--dry-run]` (`--dry-run` busca e conta, sem gravar; no Mac, o Booking abre uma janela do Chrome). Faixa e nível saem das amostras válidas; nunca escreva preço no MDX. Depois, `pnpm qe publish <destino>` (o worker publica sozinho).
+- **Alertas no Telegram (ADR-0024):** o worker grava cada alerta em `ops_alert` e envia ao grupo com `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `QE_ENV`; sem elas, só no log. Para conferir o bot e o grupo: `set -a && source .env.staging.local && set +a && QE_ENV=staging pnpm qe ops:alert-test`. Grupo novo ou que virou supergrupo (o id muda): mande `/start@qualestadia_ops_bot` no grupo e leia o `chat.id` em `https://api.telegram.org/bot<token>/getUpdates`. A cada 15 min, o `sweeper.reconcile` confere o que não é falha de job (lote retido, links sem verificação, revalidação, publicação parada, listas abaixo do mínimo, fila parada): `DATABASE_URL=… pnpm qe ops:check [destino]` mostra o que estaria aberto, sem gravar nada. Worker parado: quem avisa é o Healthchecks.io (`HEALTHCHECK_PING_URL`).
+- **Worker local:** `pnpm --filter @qe/backend redis:up` e `DATABASE_URL=… REDIS_URL=redis://localhost:6380 pnpm --filter @qe/backend worker`. Ele recusa Redis sem AOF e `noeviction` (ADR-0007). Na subida, já roda o que estiver vencido para os destinos do banco (descoberta com 6 dias ou mais coleta de verdade); medição só com `ORS_API_KEY` e fotos só com as `R2_*`. Filas, horários e encadeamento em `apps/backend/README.md`.
+- **Medir tempo a pé:** o worker mede sozinho depois de cada importação e todo dia. À mão: `DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino>` mede o que falta (par novo ou coordenada que mudou > 25 m); `--all` mede tudo de novo e `--dry-run` só lista, sem chamar o ORS. Rota absurda e par sem rota ficam em `job_event`. Depois, `pnpm qe publish <destino>`.
 - **Publicar um destino:** `DATABASE_URL=… R2_MEDIA_PUBLIC_URL=… pnpm qe publish <destino> --dry-run` mostra o que entraria (publicadas, rascunhos por motivo, diferenças, slugs trocados, listas abaixo do mínimo); sem `--dry-run`, põe no ar e revalida o site se `REVALIDATE_URL` e `REVALIDATE_SECRET` estiverem definidos. Conteúdo igual ao no ar não cria versão.
 - **Desfazer uma publicação:** `pnpm qe publish:list <destino>` e `pnpm qe publish:undo <destino> [versão]`. Depois disso a publicação fica segura até você corrigir os dados e rodar `pnpm qe publish <destino> --force`.
 - **Nova comparação:** copie `templates/comparacao.mdx` para `content/<site>/comparacoes/<slug>.mdx`. São sempre dois lados, com os mesmos critérios das seleções; números, notas, mapa e hospedagens saem dos dados. Lado sem `criterios` = fora do guia (outra cidade). Rode `pnpm validate`.
@@ -78,12 +81,15 @@ DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run]  # curadoria 
 DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
 DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
 DATABASE_URL=… pnpm qe verify <destino> [fonte] [--limit n] [--all] [--dry-run]     # ota.verify: relê os anúncios vinculados (qe_worker)
-DATABASE_URL=… REDIS_URL=… pnpm --filter @qe/backend worker                       # worker BullMQ (ota.verify diário, publicação, revalidação)
-DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--dry-run]       # fotos dos anúncios → R2 (qe_worker)
+DATABASE_URL=… pnpm qe prices <destino> [fonte] [--dry-run]                          # price.collect: buscas com datas do rodízio de hoje (qe_worker)
+DATABASE_URL=… REDIS_URL=… pnpm --filter @qe/backend worker                       # worker BullMQ (descoberta, ota.verify, Cadastur/Overture, fotos, medições, publicação)
+DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]  # fotos dos anúncios → R2 (qe_worker); --all ignora a espera de 7 dias
 DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino> [--limit n] [--all] [--dry-run]  # tempo a pé até as âncoras (qe_worker)
 DATABASE_URL=… pnpm qe publish <destino> [--dry-run] [--force]                     # monta e põe no ar a versão do destino (qe_worker)
 DATABASE_URL=… pnpm qe publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate
 pnpm qe geo:regions <destino>     # contornos das regiões (regioes.geojson) a partir dos bairros do OSM listados no geografia.yaml
+TELEGRAM_BOT_TOKEN=… TELEGRAM_CHAT_ID=… pnpm qe ops:alert-test [--db]  # confere o envio dos alertas; --db grava um alerta em DATABASE_URL e envia os pendentes
+DATABASE_URL=… pnpm qe ops:check [destino]  # alertas de estado que o sweeper abriria agora (só lê)
 ```
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.

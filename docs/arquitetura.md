@@ -30,7 +30,7 @@
 | Tráfego inicial baixo e majoritariamente orgânico | Páginas estáticas com revalidação; custo de infraestrutura mínimo |
 | Sem contas de usuário | Sem autenticação pública |
 | Receita futura: clique afiliado e slots "Patrocinado" (sinalizados, nunca alteram a ordem de uma seleção editorial) | O clique de saída é a métrica central desde o dia 1 |
-| Sem afiliado aprovado e sem API de Booking/Airbnb | Sem comissão nem preço ao vivo no lançamento |
+| Sem afiliado aprovado e sem API de Booking/Airbnb | Sem comissão no lançamento; preço só como faixa por noite a partir de datas coletadas, com fonte e período ([ADR-0027](adr/0027-preco.md)) |
 | O sistema deve ser principalmente automatizado | Anúncios do Booking e do Airbnb são encontrados e verificados por coleta (API de terceiros ou scraping), apesar de os termos proibirem acesso automatizado (Booking A15.2; Airbnb 11.1) — risco aceito no [ADR-0017](adr/0017-booking-airbnb-coleta.md) |
 | Google Maps Platform só permite guardar `place_id` (lat/lng por até 30 dias; sem nomes, endereços, avaliações, fotos nem durações de rota) | Google Places entra **sob demanda** (ADR-0016): só desempata conflito de localização (ADR-0019) |
 
@@ -38,7 +38,6 @@
 
 | Tema | Situação | Onde está a proposta |
 |---|---|---|
-| **Preço** | O Guilherme vai decidir depois. O schema reserva as tabelas; nada de preço aparece no MVP. | [§4.8](#48-preço-proposta-para-decisão-futura) e [ADR-0027](adr/0027-preco-adiado.md) |
 | Licença ODbL (Cadastur/OSM) | Exige atribuição e, possivelmente, compartilhar a parte derivada da base. **Validação jurídica antes do lançamento público.** | [ADR-0016](adr/0016-fontes-de-hospedagens.md) |
 | Domínios e marcas dos guias | A registrar quando os nomes forem escolhidos (padrão: marca local descritiva + selo "um guia Qual Estadia") | [ADR-0001](adr/0001-guias-em-dominios-proprios.md) |
 | Programas de afiliados (Booking via CJ/Awin, Expedia, Decolar) | Ainda não aprovados. **Pedir a adesão do Booking já**: é a receita do clique. Risco: a coleta automatizada do Booking (ADR-0017) pode atrapalhar a aprovação ou levar a descredenciamento | [§5.6](#56-atribuição-de-reservas-e-comissões) |
@@ -61,7 +60,7 @@
 | Conteúdo editorial | **MDX no repositório** | PR + preview + CI; a IA edita com naturalidade |
 | Fatos curados | **YAML no repositório**, com evidência por fato, sincronizado pelo worker | Sem sistema novo; histórico e revisão em PR |
 | Analytics | **PostHog** (já usado pela equipe) + tabela própria de cliques | Funil por destino/página/hospedagem/canal; relatórios para pousadas a partir do banco |
-| Erros e operação | **Sentry**, Bull Board, tabelas `import_run`/`job_event`, views `ops_*`, resumo diário no Slack | Observabilidade sem painel próprio |
+| Erros e operação | **Sentry**, Bull Board, tabelas `import_run`/`job_event`, views `ops_*`, alertas e resumo diário num grupo do Telegram | Observabilidade sem painel próprio |
 | Rotas a pé e elevação | **OpenRouteService** (foot-walking, `elevation=true`) | Durações podem ser guardadas (Google proíbe); dá subida/descida para inclinação |
 
 Unidades de deploy: **3 serviços** — `web` (Vercel), `backend-api` e `backend-worker` (Railway, mesma imagem) — mais **Postgres/PostGIS** e **Redis** gerenciados no Railway, **R2** na Cloudflare. Dois ambientes: `staging` e `production` (§5.10).
@@ -86,7 +85,7 @@ Unidades de deploy: **3 serviços** — `web` (Vercel), `backend-api` e `backend
 | CMS | Adiado | Editor sem git com frequência semanal |
 | Busca dedicada (Meilisearch/Typesense) | Adiada | Busca textual entre destinos, tolerância a erro de digitação, > ~5 mil hospedagens, ou contagem de facetas com p95 > 300 ms |
 | Painel de curadoria | Adiado | Ver §5.12 |
-| Metabase | Adiado | Quando o resumo no Slack não bastar |
+| Metabase | Adiado | Quando o resumo no Telegram não bastar |
 
 ---
 
@@ -203,6 +202,7 @@ qualestadia/
 │  ├─ ingest/                 importador: lote → import_run, bruto, external_ref, afirmações, casamento, resolução
 │  ├─ media/                  media.ingest: fotos dos anúncios → R2 e media_asset (ADR-0009)
 │  ├─ publish/                publish.destination: tabelas internas → portões → pub.*; redirects, desfazer, revalidação
+│  ├─ ops/                    alertas (ops_alert), envio pelo Telegram e checagens do sweeper (ADR-0024)
 │  ├─ content/                schemas zod de MDX/YAML, loaders, validadores de CI
 │  └─ ui/                     componentes compartilhados + temas por site
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
@@ -214,7 +214,7 @@ qualestadia/
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
 ├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, comparacao.mdx, passeio.mdx, quando-ir.mdx, como-chegar.mdx, artigo.mdx, home.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
-│  ├─ cli/                    `pnpm qe`: validate, demo:*, curation:sync, import*, media:ingest, publish*, geo:regions
+│  ├─ cli/                    `pnpm qe`: validate, demo:*, curation:sync, import*, media:ingest, publish*, geo:regions, ops:alert-test, ops:check
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
 ├─ docs/                      arquitetura.md, adr/, research/ (pesquisas e pilotos), runbooks/
 ├─ AGENTS.md                  (+ AGENTS.md por pasta)
@@ -258,7 +258,8 @@ erDiagram
   source ||--o{ external_ref : identifica
   source ||--o{ claim : afirma
   claim }o--o| evidence : comprova
-  property ||--o{ price_quote : "(adiado)"
+  external_ref ||--o{ price_quote : "amostras de preço"
+  external_ref ||--o| listing_rating : "nota"
   booking_link ||..o{ outbound_click : "registra (sem FK)"
 ```
 
@@ -271,8 +272,9 @@ erDiagram
 | Lugares variáveis | `place_observation`, `place_seasonality` |
 | Proveniência | `source`, `external_ref`, `property_merge` (histórico de junções, ADR-0029), `raw.record` (schema separado, com TTL), `claim`, `evidence`, `proposal` |
 | Publicação | `publication` (versões por destino), `pending_revalidation`, tabelas `pub.*` com `publication_id`, `collection_def` (critérios sincronizados do MDX), `pub.redirect` |
+| Dados dos anúncios | `listing_rating` (nota atual por anúncio), `price_quote` (amostras de preço, ADR-0027), `property_description` (descrição gerada, ADR-0015) |
 | Operação | `import_run`, `job_event`, `outbound_click`, views `ops_*` |
-| Adiado | `price_quote`, `availability_snapshot` |
+| Adiado | `availability_snapshot` |
 
 ### 3.3 Tabelas centrais (SQL de referência)
 
@@ -796,7 +798,7 @@ export interface SourceAdapter {
     details?:      Capability<ExternalId, ExternalRecord>;
     rooms?:        Capability<ExternalId, RoomRecord[]>;
     media?:        Capability<ExternalId, MediaRecord[]>;
-    prices?:       Capability<QuoteRequest, QuoteRecord[]>;      // adiado
+    prices?:       Capability<QuoteRequest, QuoteRecord[]>;      // busca com datas: amostras de preço (ADR-0027)
     availability?: Capability<QuoteRequest, AvailabilityRecord[]>; // separado de preço
   };
 }
@@ -829,14 +831,15 @@ export const precedence = {
   atributos:    ['curadoria', 'proprietario', 'site_oficial', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
   quartos:      ['curadoria', 'proprietario', 'booking_demand', 'booking_coleta', 'airbnb_coleta', 'site_oficial'],
   midia:        ['proprietario', 'propria', 'site_oficial', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
-  preco:        ['booking_demand', 'motor_oficial', 'proprietario'],   // adiado
   links:        ['curadoria', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
 } as const;
 // nome: o nome comercial do Booking vence o do Cadastur (razão social ou nome fantasia, ex.: "… Ltda");
 // CNPJ, tipo e demais campos de identidade continuam com o Cadastur à frente.
 // Regras: fonte de nível maior substitui e registra; mesmo nível em desacordo, ou automática
 // contradizendo curadoria dentro do prazo de reverificação → proposta, valor publicado mantido.
-// 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos e comodidades (ADR-0017).
+// 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos, comodidades e notas (ADR-0017).
+// Exceção: a descrição escrita por IA publica depois da conferência automática, e só sem `resumo` da curadoria (ADR-0015).
+// Notas e amostras de preço não passam por precedência: cada fonte é exibida à parte (ADR-0017, ADR-0027).
 ```
 
 **Fontes com condições de acesso, armazenamento ou exibição.** A `policy` é verificada em tempo de execução. O resolvedor recusa um claim cujo uso não esteja em `uses`. O job `raw.purge` aplica `rawTtlDays`. O renderizador exibe `attribution` quando um campo publicado vem daquela fonte. Fontes `coleta_*` declaram o ADR da decisão; hoje estão ligadas para Booking e Airbnb (ADR-0017, ADR-0018).
@@ -847,8 +850,8 @@ export const precedence = {
 
 | Fonte | Acesso | Descobrir | Detalhes | Quartos | Mídia | Preço | Disponib. | Armazenamento | Status no MVP |
 |---|---|---|---|---|---|---|---|---|---|
-| Curadoria (YAML) | curadoria | — | ✔ | ✔ | ✔ (com licença) | (adiado) | — | total | **ativo** |
-| Proprietário (via YAML) | curadoria | — | ✔ | ✔ | ✔ licença concedida | faixa (adiado) | — | total | **ativo** |
+| Curadoria (YAML) | curadoria | — | ✔ | ✔ | ✔ (com licença) | — | — | total | **ativo** |
+| Proprietário (via YAML) | curadoria | — | ✔ | ✔ | ✔ licença concedida | faixa (prevista) | — | total | **ativo** |
 | Site oficial (agente) | sugerir | — | sugestão | sugestão | ✔ fotos (origem registrada) | — | — | evidência privada | **ativo (só sugere)** |
 | Cadastur | dado aberto, ODbL | documentado, lista completa trimestral | nome, CNPJ, endereço, tipo, UHs, contato | contagem | — | — | — | total + atribuição; **ODbL a validar** | **ativo** |
 | Overture Places | dado aberto (CDLA Permissive 2.0 / Apache 2.0) | documentado, lista completa por release | nome, coordenada, site, telefone, status | — | — | — | — | total + avisos de licença | **ativo** (ADR-0016) |
@@ -859,8 +862,8 @@ export const precedence = {
 | Booking Demand API | licenciado | aprovação | aprovação | aprovação | aprovação (cache sem prazo publicado) | aprovação ("estimado/a partir de") | aprovação | conforme contrato | futuro |
 | Expedia Rapid | licenciado | aprovação | aprovação | aprovação | aprovação | aprovação | aprovação | refresh diário | futuro |
 | Expedia Group Affiliate | oficial | — | — | — | — | validar | — | — | futuro (links) |
-| Booking (coleta) | coleta_* | ✔ hospedagens da cidade; acha o anúncio | verifica o link; publica comodidades | ✔ publica | ✔ fotos (origem registrada) | — | — | raw 30 dias, schema isolado | **ativo** (ADR-0017) até a Demand API |
-| Airbnb (coleta) | coleta_* | ✔ hospedagens da cidade; acha o anúncio (vínculo por proposta) | verifica o link; publica comodidades | ✔ publica | ✔ fotos (origem registrada) | — | — | raw 30 dias, schema isolado | **ativo** (ADR-0017); sem API nem programa aberto |
+| Booking (coleta) | coleta_* | ✔ hospedagens da cidade; acha o anúncio | verifica o link; publica comodidades e nota; lê a descrição (só entrada da IA) | ✔ publica (busca com datas) | ✔ fotos (origem registrada) | ✔ busca com datas num Chrome com janela (Xvfb no worker; ADR-0027) | — | raw 30 dias, schema isolado | **ativo** (ADR-0017) até a Demand API |
+| Airbnb (coleta) | coleta_* | ✔ hospedagens da cidade; acha o anúncio (vínculo por proposta) | verifica o link; publica comodidades (com "não oferecido") e nota; lê a descrição (só entrada da IA) | ✔ publica | ✔ fotos (origem registrada) | ✔ amostras de preço pela busca com datas (ADR-0027) | — | raw 30 dias, schema isolado | **ativo** (ADR-0017); sem API nem programa aberto |
 
 ### 4.5 Atualização incremental, listas completas e reconciliação
 
@@ -890,10 +893,10 @@ export const precedence = {
 | Mecanismo | Como |
 |---|---|
 | Idempotência | **A garantia fica no Postgres**, não no Redis: `import_run` único por `(fonte, destino, revisão da fonte)`; upsert por `(source, external_id)`; observação única por `(sujeito, campo, fonte, registro externo, revisão da fonte)` (depois de uma junção, dois anúncios da mesma fonte na mesma hospedagem têm cada um a sua); medição atual única por alvo e válida só para as coordenadas usadas (ADR-0013); publicação com lock por destino. Reaplicar a mesma revisão (arquivo, release, coleta ou SHA) é no-op. O `jobId` determinístico só evita o mesmo job duas vezes **ao mesmo tempo**: o BullMQ esquece o id quando o job é limpo. O BullMQ não aceita `:` em id customizado; o separador é `__` (`import__cadastur__tiradentes__2026-12`, `sync__{sha}`, `measure__{property}__{alvo}`) |
-| Retries | Backoff exponencial, 3–5 tentativas conforme o job. Depois disso → `failed` + alerta no Slack |
+| Retries | Backoff exponencial, 3–5 tentativas conforme o job. Depois disso → `failed` + alerta no Telegram |
 | Reprocessamento | `pnpm qe rerun <run-id>` reprocessa a partir de `raw.record` (dentro do TTL), sem buscar a fonte de novo |
 | Concorrência | Concorrência por fila e limitador por fonte (BullMQ); advisory lock do Postgres por destino em `sync` e `publish`; `updated_at` com checagem otimista no resolvedor |
-| Fila fora da transação | Job `sweeper.reconcile` a cada 15 min relê o estado do banco (claims aceitos sem resolução, medições pendentes, revalidações não confirmadas) e reenfileira |
+| Fila fora da transação | Job `sweeper.reconcile` a cada 15 min: recria os agendamentos que sumiram do Redis, pede de novo a publicação cujo pedido se perdeu (`destination.publish_requested_at` mais novo que `publish_checked_at`) e confere os alertas de estado (ADR-0024). Medições e fotos pendentes ficam com a rodada diária (reenfileirar a cada 15 min gastaria a cota do ORS esgotada). Depois: claims aceitos sem resolução, com o `curation.sync` no worker |
 | Falha não sobrescreve dado válido | Resposta vazia ou erro **não gera claim**. Remoção só com evidência ou proposta aceita. Medição que falha (ORS fora) mantém a anterior, que segue válida; coordenada que muda invalida a medição na hora (ADR-0013) |
 | Lote incompleto não publica | Todo `import_run` grava em staging. A promoção exige término completo + portões (§4.7) |
 | Acompanhamento | `import_run` (contagens: vistos, novos, alterados, ausentes, falhas), `job_event`, Sentry, Bull Board, alerta imediato e resumo diário |
@@ -934,39 +937,44 @@ export const precedence = {
 
 3. **Por lista**: seleção, faceta, ponto-âncora (contando só as com tempo a pé medido) ou região com menos de `min_results` (3; seleções e facetas podem declarar outro) → `noindex`, sai do sitemap e vai para `publication.counts.belowMinimum` (o alerta chega com o worker).
 
-### 4.8 Preço: proposta para decisão futura
+### 4.8 Preço: faixa por noite a partir de datas coletadas
 
-> **Status: adiado (ADR-0027).** Nada abaixo será implementado sem decisão. O schema reserva as tabelas.
+> **Decisão: [ADR-0027](adr/0027-preco.md).** Preço é uma faixa por noite calculada a partir de estadias reais coletadas na busca com datas, separada por fonte, por tipo de dia (fim de semana, dia de semana) e por ocupação, sempre com a quantidade de datas e o período da coleta. Nunca é "o preço da hospedagem". Hoje só o Airbnb: a busca com datas do Booking está bloqueada (teste de 22/12/2026).
 
-**Referência de uma cotação** (`price_quote`):
-- origem: `kind` (`observed_range` | `quote`), fonte e canal;
-- estadia: `checkin`, `checkout`, `nights`;
-- ocupação: `adults`, `children` (com idades);
+**Uma amostra** (`price_quote`, uma linha por estadia coletada):
+- origem: `kind` (`quote` | `observed_range`), fonte e `external_ref` do anúncio;
+- estadia: `checkin`, `checkout` (2 noites);
+- ocupação: `adults`, `children`;
 - unidade: `room_type_id` ou unidade inteira;
-- valor: `amount_min`/`amount_max` em centavos, `per` (`night` | `total`), `currency=BRL`;
+- valor: `amount_min` (total da estadia, em centavos), `per = total`, `currency = BRL`;
 - taxas: `taxes_included` (`yes` | `no` | `unknown`) e `fees` (jsonb);
-- controle: `collected_at`, `valid_until`, `evidence_id`.
+- controle: `collected_at`, `valid_until` (14 dias depois da coleta, nunca depois do check-in), `run_id`.
 
-`availability_snapshot` é separada: preço e disponibilidade são capacidades distintas, e uma fonte pode ter uma sem a outra.
+`availability_snapshot` continua separada e reservada: preço e disponibilidade são capacidades distintas.
 
-**Estados de exibição propostos**:
+**Coleta** (`price.collect`, diário, fila da fonte): 3 buscas com datas por dia, em rodízio pelos próximos 60 dias (1 fim de semana, de sexta a domingo, e 2 de dia de semana, com check-in de domingo a quarta), começando pelas datas com menos amostras válidas. Ocupações de `destino.yaml › precos.ocupacoes` (padrão: 2 adultos). Cada anúncio encontrado e já vinculado vira uma amostra; anúncio não vinculado é ignorado (a descoberta é outro job). Zero amostras vira alerta.
+
+**Cálculo**: faixa = menor e maior preço por noite (total ÷ noites) entre as amostras válidas do anúncio naquele tipo de dia, com 3 amostras ou mais, calculada na leitura por regra pura de `@qe/domain`. Nível de preço ($ a $$$$) = quartil da mediana de fim de semana do anúncio entre os anúncios do destino na mesma fonte, para a primeira ocupação, calculado na publicação e só com 20 anúncios com faixa ou mais.
+
+**Estados de exibição**:
 
 | Situação | Exibição |
 |---|---|
-| Sem valor confiável | Nenhum número; CTA "Ver preço e disponibilidade" |
-| Faixa observada válida | "Costuma custar R$ X–Y por noite (2 adultos) · informado pela pousada em 02/12" |
-| Faixa perto de vencer (dia 45–60) | A mesma faixa + "pode estar desatualizado" |
-| Vencida | Card some; fica só o CTA |
-| Falta o corte de semana **ou** o de fim de semana | Card inteiro some (decisão do protótipo) |
-| Consulta à API falhou | Mantém a última cotação válida **até** `valid_until`, nunca além |
-| Cotação real por data (futuro) | "A partir de R$ X para 13–15/02, 2 adultos, taxas incluídas · Booking, há 2 h" |
+| Faixa nos dois tipos de dia | "Preço por noite no Airbnb, 2 adultos · Fim de semana: R$ 480 a R$ 560 · Dia de semana: R$ 320 a R$ 380 · Em 11 datas entre 05/01 e 28/02, coletadas de 15 a 22/12" + "Ver preço para as suas datas" |
+| Menos de 3 amostras num tipo de dia | Só a linha do outro tipo |
+| Booking e Airbnb com faixa | Um bloco por fonte; nunca um número combinado |
+| Taxas `unknown` | A faixa + "taxas a confirmar" |
+| Cartão | Nível de preço + "fim de semana a partir de R$ 480/noite (Airbnb)" |
+| Sem amostras válidas | Nenhum número; CTA "Ver preço e disponibilidade" |
+| Coleta falhou | As amostras anteriores valem até `valid_until`, nunca além |
 
-Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
+Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` enquanto vier da coleta. Nada é dito sobre disponibilidade.
 
-**Frequência e evolução**:
-- Faixas observadas são manuais. Um job diário só expira.
-- Com API aprovada: cotação diária de 3 estadias de referência (próximo fim de semana, +30 dias, +60 dias). Rodar com mais frequência em feriados e alta temporada, ou se o clique cair onde o preço aparece.
-- Cotação por data escolhida pelo visitante passa a exigir rota no `backend-api` com cache curto em Redis. É o primeiro gatilho real de API própria.
+**Evolução**:
+- Faixa informada pela pousada (`observed_range`, via YAML, validade de 60 dias, aviso a partir do dia 45): prevista, não entra agora.
+- Booking: Demand API ou afiliado aprovados substituem a busca com janela.
+- Família de 4 por destino (`precos.ocupacoes`), sem mudar código.
+- Preço para as datas do visitante exige rota no `backend-api` com cache curto em Redis. É o primeiro gatilho real de API própria.
 
 ---
 
@@ -974,29 +982,44 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 
 | Job | Gatilho | Frequência inicial | Concorrência / chave | Em falha |
 |---|---|---|---|---|
-| `import.discover` (cadastur) | Manual ao abrir destino; arquivo trimestral novo | Trimestral | 1 por fonte×destino | Lote não promovido; alerta; dado anterior intacto |
-| `import.discover` (overture) | Release nova do Overture; manual ao abrir destino | Mensal | 1 por fonte×destino | Idem |
+| `import.discover` (cadastur) | Arquivo trimestral novo: a competência publicada no CKAN é conferida todo dia às 01:00 e na subida do worker (só os metadados) | Trimestral | Fila `datasets`, um job por vez | Lote não promovido; alerta; dado anterior intacto |
+| `import.discover` (overture) | Release nova do Overture (lista do bucket conferida todo dia às 01:00 e na subida) | Mensal | Fila `datasets` | Idem |
 | `import.normalize_match` | Fim do discover | Por lote | Por lote | Lote retido |
 | `enrich.official_site` | Candidato novo; reverificação | A cada 90 dias por hospedagem | 2 simultâneos; 1 por domínio | Sem sugestão; nada muda |
 | `proposals.open_pr` | Propostas novas | Diário (1 PR por destino, atualizado) | 1 por destino | Retry; propostas ficam no banco |
 | `curation.sync` | Merge em `main` (Action) | Por merge | Lock global por destino; idempotente por SHA | Retry 3×; estado anterior mantido; alerta |
 | `measure.straight_line` | Coordenada nova ou alterada | Por evento | — | Retry |
-| `measure.route` | Coordenada (> 25 m), âncora nova; varredura | Por evento + mensal | Limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event` |
+| `measure.route` | Importação promovida ou `ota.verify` com mudança (o job calcula os pares: novo, coordenada > 25 m, âncora nova); diário às 05:30; varredura no dia 1 às 03:00 | Por evento + diário + mensal | Fila `measure`; limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event`; cota esgotada para a rodada, e o resto fica para o próximo disparo |
 | `measure.rule` | Lugar entra ou sai de uma regra; coordenada; rotas | Por evento + mensal | Por regra×destino | Idem |
 | `links.check_official` | Agendado (só quando o site oficial for habilitado — ADR-0028) | Semanal (só sites oficiais) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
-| `ota.discover` | Busca por cidade no Booking e no Airbnb; candidata nova; hospedagem sem link | Semanal (cidade) + por evento + semanal para quem continua sem link | Fila própria; limite de taxa por fonte | Nada muda; tenta na próxima rodada |
+| `ota.discover` | Busca por cidade no Booking e no Airbnb: conferida todo dia às 02:00 e na subida, coleta quando a última descoberta da fonte no destino tem 6 dias ou mais. (Depois: candidata nova; hospedagem sem link) | Semanal (cidade), no mesmo dia da semana | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; tenta na próxima rodada |
 | `ota.verify` | Agendado (04:00 Booking, 04:30 Airbnb) e na subida do worker | Diário; cada link é relido quando a última checagem tem 6 dias ou mais (semanal por link, com novas tentativas antes de vencer) | Uma fila por fonte, um job por vez; pausa entre páginas | Falha da coleta não muda nada; 404/410 deixa o link `broken`; anúncios fora do ar demais na mesma rodada viram alerta, não `broken`; sem verificação bem-sucedida há > 14 dias, o link sai do site |
 | `ota.rooms` | Vínculo novo; junto com `ota.verify` | Semanal | Idem | Valores publicados mantidos; nada muda |
-| `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
+| `media.ingest` | Importação promovida (hospedagem ou anúncio novo; junção zera a espera); diário às 05:00; ativo novo no YAML | Por evento + diário; quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`) | Fila do Booking (abre o Chrome); 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
 | `places.observation_expiry` | Agendado | Diário | — | Observação vencida some |
 | `publish.destination` | Mudanças pendentes no destino; conferência diária às 06:30 | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
 | `publish.revalidate` | `pending_revalidation` sem confirmação | Logo após cada publicação; reenvio com backoff | Singleton | Reenvia até confirmar; teto ISR de 24 h garante convergência |
 | `publish.prune` | Agendado | Diário | — | Mantém as últimas 10 publicações por destino |
-| `sweeper.reconcile` | Agendado | 15 min | Singleton | Alerta se backlog crescer |
+| `ops.notify` | Alerta novo; a cada 1 min e na subida | Por evento + 1 min | Fila `ops`, um job por vez | O alerta continua pendente no banco e vai no envio seguinte; a falha do próprio envio não vira alerta (laço) |
+| `sweeper.reconcile` | Relógio do próprio worker (não um agendamento do Redis, que ele precisa poder recriar) e na subida | 15 min | Fila `ops`, deduplicado (os dois contêineres de um deploy caem no mesmo job) | Manda `/fail` ao vigia externo; a próxima rodada vem em 15 min |
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
-| `price.*` | — | **adiado** | — | — |
+| `price.collect` | Agendado por fonte e destino (Booking e Airbnb); na subida, se ainda não coletou no dia | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
+| `price.expire` | Dentro do `price.collect` | Diário, antes das buscas | — | Apaga amostras da fonte no destino vencidas há mais de 7 dias; as vencidas já saem do site na leitura |
+| `describe.property` | Entradas da hospedagem mudaram (hash); guia ou exemplos mudaram; diário para conferência | Por evento + diário | Fila `describe`; limite de taxa do provedor de IA | Reprovou na conferência 3 vezes: sem descrição, `job_event` e alerta; falha do provedor mantém a descrição anterior |
+
+**Filas e encadeamento no worker** (`apps/backend`):
+- **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure`, `publish` e `ops` (envio dos alertas, que não espera atrás de uma coleta). Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
+- **Por evento** quer dizer "olhar o destino de novo":
+  - importação promovida pede `measure.route`, `media.ingest` e `publish.destination` do destino;
+  - `ota.verify` com mudança pede medição e publicação;
+  - medição ou foto nova pede publicação.
+
+  Cada job calcula a partir do banco o que falta, então pedir de novo é barato. Pedidos seguidos caem no mesmo job (deduplicação com janela: 2 min para medição e fotos, 15 min para a publicação).
+- **Alertas (ADR-0024):** job que esgota as tentativas vira alerta. O alerta é gravado em `ops_alert` (uma linha por problema) e o `ops.notify` envia ao grupo do Telegram, com o ambiente (`QE_ENV`) no começo da mensagem. O mesmo problema de novo soma ocorrências; o reaviso sai depois de 24 h, se ele continuou acontecendo. Envio que falha fica pendente e vai no seguinte. A tentativa que ainda vai ser repetida fica só no log e no painel da fila.
+- **Sweeper (ADR-0024):** a cada 15 min, o `sweeper.reconcile` recria o agendamento que sumiu do Redis (com a rodada de recuperação da fila; se sumiu um que existe desde a subida, avisa que o Redis perdeu os dados), pede de novo a publicação cujo pedido se perdeu e confere os alertas de estado: lote retido que ainda é o mais recente da fonte, erro registrado em `job_event`, revalidação tentada e não confirmada em 1 h, publicação parada depois de um desfazer, listas abaixo do mínimo na versão no ar, links do Booking e do Airbnb sem verificação há 10 dias (aviso) e 14 (fora do site), e fila com job rodando ou esperando há mais de 3 h. Cada alerta de estado é avisado uma vez e resolvido quando a condição acaba. No fim, manda o sinal de vida ao Healthchecks.io. `pnpm qe ops:check` mostra o que estaria aberto, sem gravar nada.
+- **Recuperação pela idade, não pela subida.** Na subida, o worker enfileira uma rodada de cada job, mas cada uma só faz o que está vencido: descoberta com 6 dias ou mais, revisão nova do Cadastur ou do Overture, links com checagem de 6 dias ou mais, pares sem medição, hospedagens sem fotos na vez. O worker sobe de novo a cada merge na `main`, e a descoberta (30 a 45 min por fonte) não se repete a cada deploy.
 
 ---
 
@@ -1069,9 +1092,9 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
   - `Place` nos pontos;
   - `BreadcrumbList`;
   - `Article` nos guias.
-  - **Sem** `AggregateRating`, porque não guardamos avaliações, e **sem** `Offer` até haver cotação real.
+  - **Sem** `AggregateRating`, porque as notas exibidas vêm do Booking e do Airbnb e o Google não aceita avaliação de outro site; **sem** `Offer`, porque o preço vem da coleta (ADR-0027).
 - **Consistência de entidades**: o mesmo nome e endereço da hospedagem em todas as páginas e no `schema.org`. Slugs estáveis e datas de atualização visíveis.
-- **Conteúdo próprio**: "Nossa opinião" na ficha e no artigo. Nada copiado de OTAs.
+- **Conteúdo próprio**: a descrição da ficha é escrita por IA no guia de escrita do projeto, a partir dos anúncios e dos fatos aceitos, e conferida antes de publicar (ADR-0015). "Nossa opinião" no artigo. Nada copiado de OTAs: a conferência barra 8 palavras seguidas iguais a um anúncio.
 
 **Listas que convertem** (catálogo, região, landing, seleção, "perto de"):
 
@@ -1132,7 +1155,7 @@ sequenceDiagram
   Note over N: próxima visita regenera as páginas do destino
 ```
 
-**A chegada de um preço novo (no futuro)** segue o mesmo caminho.
+**A chegada de amostras de preço novas** segue o mesmo caminho.
 
 **Adicionar um destino** é um runbook (`docs/runbooks/abrir-destino.md`):
 1. PR com `data/destinos/<slug>/` (`destino.yaml`: municípios, atributos, regras; `geografia.yaml` + `regioes.geojson` gerado: regiões e lugares) e `sites/<slug>.ts` (domínio, tema).
@@ -1198,7 +1221,7 @@ WHERE prev_at IS NULL OR created_at - prev_at > interval '30 minutes';
 | Site oficial / motor de reservas (desligado — ADR-0028) | Quando habilitado: clique + `utm_source=<guia>&utm_medium=referral` (com `utm: true` no link) | Relatório da pousada ou integração com o motor |
 | Expedia / Decolar | — | Programas de afiliados (Expedia Group; Decolar via Awin) |
 
-### 5.7 Métricas operacionais (views `ops_*` + resumo diário no Slack)
+### 5.7 Métricas operacionais (views `ops_*` + resumo diário no Telegram)
 
 - **Cobertura**: % das hospedagens com anúncio ativo no Booking ou no Airbnb que estão publicadas, por destino (denominador: união das últimas 4 rodadas do `ota.discover`, uma por hospedagem, só com página do anúncio lida nos últimos 14 dias; anúncio por quarto não conta à parte) — é a meta da §6.4; % do Cadastur publicada (só acompanhamento); % de atributos obrigatórios conhecidos; % com ≥ 1 canal; % com fotos suficientes.
 - **Frescor**: idade de evidências e links (por `reverify_months`); links OTA sem verificação bem-sucedida há mais de 7 dias; taxa de falha e de bloqueio da coleta; observações de lugar vencidas; (futuro) idade das cotações.
@@ -1224,7 +1247,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 ### 5.10 Ambientes, CI e responsabilidades
 
-- **Ambientes**: Railway `staging` (Postgres e Redis próprios; importações reais de Tiradentes) e `production`. Preview da Vercel por PR → staging. Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate`.
+- **Ambientes**: Railway `staging` (Postgres e Redis próprios; importações reais de Tiradentes) e `production`. Preview da Vercel por PR → staging. Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate` (comando de pré-deploy `apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL`); migração que falha cancela o deploy.
 - **Usuários do banco** (ADR-0005): `qe_web` lê só `pub.*` e insere cliques; `qe_worker` escreve e publica; `qe_migrate` altera o schema; `qe_readonly` serve ao diagnóstico e ao validador. O `qe_migrate` é o dono do banco e não é superusuário. A migração cria `qe_web`, `qe_worker` e `qe_readonly` como papéis sem login, com as permissões.
 - **Provisionamento do banco**, uma vez por ambiente, antes da primeira migração:
   1. Um superusuário (no Railway, o `postgres`) roda `packages/db/scripts/provision.sql`. O script instala o PostGIS, que só superusuário instala, e cria o `qe_migrate` como dono do banco, com permissão de criar papéis.
@@ -1237,7 +1260,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 - **Rede Vercel → Railway**: TLS, pool em modo transação, timeouts curtos, funções Node na região mais próxima do banco. Testar conexão fria e queda do banco no `/ir/`.
 - **Worker e CLI → banco**: conexão direta, sem PgBouncer, com prepared statements (`createDb(url, { prepare: true })`). Sem eles o postgres.js descreve cada consulta numa ida e volta separada e não usa pipelining. O importador e a resolução rodam registros e hospedagens em paralelo dentro da transação (`inWaves`). Da máquina de quem opera ou da Action do GitHub até o Railway (cerca de 200 ms), o Overture de Tiradentes caiu de mais de 25 minutos para 3.
 - **Backup**: restauração testada em staging antes do lançamento.
-- **Redis** (ADR-0007): `maxmemory-policy noeviction` e persistência AOF. O worker confere as duas na subida e não sobe se estiverem erradas (Redis que descarta chaves perde jobs em silêncio). Se o Redis for perdido, os agendamentos são recriados na subida e o `sweeper.reconcile` reenfileira o pendente a partir do banco.
+- **Redis** (ADR-0007): `maxmemory-policy noeviction` e persistência AOF. O worker confere as duas na subida e não sobe se estiverem erradas (Redis que descarta chaves perde jobs em silêncio). Se o Redis for perdido, o `sweeper.reconcile` recria os agendamentos em até 15 min (sem esperar um deploy), roda a recuperação de cada fila e pede de novo a publicação pendente a partir do banco.
 - **Mídia em dois buckets** (ADR-0009): `qe-media` público, só com fotos aprovadas e servido por domínio próprio (o `next/image` só aceita esse domínio); `qe-evidence` privado, com evidências e coleta bruta, sem acesso público, aberto pelo painel com link assinado de curta duração. Um erro de permissão num não expõe o outro.
 - **CODEOWNERS**: `content/**`, `data/**`, `sites/**` → Gabriel; `apps/**`, `packages/**`, `.github/**` → Guilherme. Branch `main` protegida.
 - **Checks por tipo de PR**:
@@ -1379,17 +1402,14 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 5. Canais desligados (site oficial, motor de reservas) respondem 404 em `/ir/` (ADR-0028).
 6. Checagem semanal: os cliques no banco e no PostHog divergem menos de 5%.
 
-**5. Atualizar ou retirar o preço quando perder validade** (mecânica da proposta adiada, §4.8)
+**5. Atualizar ou retirar o preço quando perder validade** (§4.8, ADR-0027)
 
-- **Quando o preço vence**:
-  - A faixa observada entra por YAML: `preco: { semana: [450, 520], fim_de_semana: [680, 800], por: noite, adultos: 2, taxas: incluidas, fonte: proprietario, em: 2026-12-04 }`.
-  - O sync calcula `valid_until = em + 60 dias`.
-  - O job diário `price.expire` marca `stale` no dia 45 e `expired` no dia 60. A cada mudança de estado, entra na próxima publicação do destino.
-  - Rede de segurança dupla, caso a revalidação falhe:
-    - o componente de preço recebe `valid_until` e se esconde no cliente quando a data passa;
-    - o teto ISR de 24 h regenera a página.
-- **Quando chega um preço novo**: um novo YAML, ou futuramente a API, gera um claim novo que substitui o anterior. O resolvedor revalida a ficha e as listas que exibem preço.
-- **Se a coleta falhar**: o preço anterior permanece até `valid_until`, nunca além.
+- **Quando chegam amostras**: o `price.collect` das 6h busca Tiradentes no Airbnb com datas (um fim de semana e dois dias de semana dos próximos 60 dias, 2 adultos) e grava, para a Casa X, "R$ 1.034 para 08–10/01", com `valid_until` 14 dias depois (ou no check-in, se vier antes). A publicação seguinte leva as amostras, e a ficha recalcula a faixa: "Fim de semana: R$ 480 a R$ 560 por noite, em 6 datas".
+- **Quando uma amostra vence**:
+  - o leitor do catálogo descarta a amostra vencida na leitura e recalcula a faixa; com menos de 3, a linha some;
+  - o `price.expire`, no começo de cada `price.collect`, apaga as vencidas há mais de 7 dias;
+  - o teto ISR de 24 h regenera a página mesmo se a revalidação falhar.
+- **Se a coleta falhar**: as amostras anteriores valem até `valid_until`, nunca além; zero amostras numa rodada vira alerta.
 
 ### 6.3 Ordem de implementação da fatia (F0 → F2)
 
@@ -1448,14 +1468,50 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
     - o pedido de publicação não se perde: o banco é gravado antes de o pedido entrar na fila, então a nova tentativa de um `ota.verify` (falhou ou o worker caiu) pede a publicação mesmo sem mudança nova, e a publicação diária de conferência leva ao site o que ainda faltar. Sem mudança, nenhuma das duas cria versão;
     - no staging (Railway, us-west2): serviços `Redis` e `worker`, ligado à `main`, com deploy só depois da CI.
 
-    Falta: levar ao worker importação (descoberta), curadoria, medições e fotos, com os agendamentos da §4.9; `sweeper.reconcile`; migrações no deploy; `main.api.ts` com health e Bull Board; Sentry, `ops_*` e resumo no Slack.
+    Feito depois (frente A1): descoberta semanal do Booking e do Airbnb, Cadastur e Overture a cada revisão nova, medições e fotos no worker, com os agendamentos e o encadeamento da §4.9:
+    - `external_ref.last_discovered_at`, gravado só pela descoberta: o denominador da cobertura da F2 (§6.4). A migração preenche com o `first_seen_at` dos anúncios já descobertos;
+    - fotos: quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`; junção zera); `pnpm qe media:ingest --all` ignora a espera;
+    - migrações no deploy: comando de pré-deploy do Railway (`apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL` do `qe_migrate`).
+
+    Feito depois (frente A2, em andamento):
+    - alertas no Telegram (`ops_alert`, `@qe/ops`, `ops.notify`); job que esgota as tentativas vira alerta;
+    - `sweeper.reconcile` a cada 15 min: agendamentos recriados, pedido de publicação durável (`destination.publish_requested_at` e `publish_checked_at`), alertas de estado que abrem e se resolvem (`ops_alert.resolved_at`), `pnpm qe ops:check` e o sinal de vida ao Healthchecks.io (`HEALTHCHECK_PING_URL`).
+
+    Falta: curadoria no worker (vem com o robô de PR, passo 8); claims aceitos sem resolução no sweeper (com a curadoria); encerramento pelos dois sinais; `main.api.ts` com health e Bull Board; Sentry; `ops_*` e resumo no Telegram.
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.
+
+**Dados da ficha: comodidades, notas, descrição e preço** (antes do lançamento; ADR-0015, ADR-0017, ADR-0027). Hoje a ficha só tem as comodidades de 4 atributos e nenhuma nota, descrição ou preço.
+
+- **Frente 0 · decisões e contrato** (primeiro, num PR só): os ADRs acima e o contrato. Vem antes porque as outras frentes mexem no tipo `Property` e na numeração das migrações. Feito:
+  - formato publicado (`Property` em `@qe/domain` e o schema zod): `description` (gerada; nunca junto com `summary`), `ratings[]` e `priceQuotes[]`, cada nota e cotação presa a um link publicado do mesmo canal (`priceQuotes[]` e a validade de 48 h mudam na frente E para amostras com validade de 14 dias, ADR-0027);
+  - validades em `@qe/domain`: nota com 5 avaliações ou mais e leitura há até 14 dias (`isRatingShown`), cotação até 48 h depois da coleta e nunca depois do check-in (`quoteValidUntil`, `isQuoteCurrent`); o leitor do catálogo aplica tudo na leitura (`withCurrentListingData`, que substitui o antigo `withCurrentLinks`);
+  - tabelas `listing_rating` (nota atual por anúncio), `price_quote` (cotações por coleta) e `property_description` (última descrição gerada, aprovada ou reprovada, com modelo e hashes), na migração `0012_listing_data`;
+  - a publicação monta nota, cotações (a coleta mais nova de cada estadia) e descrição a partir delas; a data de leitura da nota não conta como mudança da ficha;
+  - política: `publicar_preco` ligado para a coleta do Booking e do Airbnb; campo `price:<…>` exige esse uso.
+
+  Ninguém grava nessas tabelas ainda: cada frente traz o seu escritor.
+- **Frente B · comodidades** (quase só dados): levantar do cache da coleta todas as comodidades distintas do Booking e do Airbnb, com a frequência; escolher quais viram atributo e quais viram filtro; `data/atributos.yaml`, `data/fontes/comodidades.yaml` e `destino.yaml › filtros`; "não oferecido" do Airbnb → `no` no importador; lista do anúncio na ficha, com fonte e data.
+- **Frente C · notas + leitura da descrição** (um PR só nos adaptadores, porque é a mesma leitura da página no `ota.verify`): nota, número de avaliações e notas por tema; texto da descrição no bruto; publicação com mínimo de 5 avaliações e leitura há até 14 dias; notas lado a lado na ficha e no cartão. Feito:
+  - leitura na mesma página da descoberta e do `ota.verify`: Booking pelo JSON-LD (`aggregateRating`, de 0 a 10), notas por tema pelas avaliações embutidas (`ratingScores`) e texto de "Sobre esta acomodação"; Airbnb pelo JSON embutido (`listingRatingStats`, de 0 a 5, e `categoryRatings`) e texto da descrição do anúncio. Média 0 no Airbnb (menos de 3 avaliações) é "sem nota";
+  - a nota vai em `fields.rating` e fica fora do `contentHash` (muda a cada avaliação); o texto da descrição vai só no bruto (`raw.description`) e no cache da coleta;
+  - o importador grava `listing_rating` só com página lida: leitura mais recente vale, leitura antiga (cache da descoberta) ou parcial não muda nada, página lida sem nota apaga a anterior. O portão de campo esvaziado acompanha a nota (`filled_rating`): nota sumindo de todas as páginas é layout novo e retém o lote;
+  - no site: bloco "Notas dos hóspedes" na ficha (uma caixa por anúncio, com as notas por tema e "Lida no Booking em …") e linha de notas no cartão (só anúncios da hospedagem inteira, com a data da leitura mais antiga). O demo de Tiradentes tem notas fictícias em quatro hospedagens, uma com 3 avaliações (não aparece).
+- **Frente D · descrição por IA**:
+  1. guia de escrita (`data/ia/descricao/guia.md`) e 3 a 5 exemplos (`data/ia/descricao/exemplos/`), feitos pela equipe; pode começar antes do código. O guia tem um rascunho para a equipe ajustar; o formato dos exemplos está em `exemplos/README.md`;
+  2. `describe.property`: duas passadas, saída estruturada, conferência automática, versão por hash; `pnpm qe describe <destino> [--limit n] [--dry-run]`; depende do texto lido na frente C;
+  3. calibração: amostra de 20 sem publicar, ajuste do guia até a amostra ficar boa;
+  4. publicação e exibição na ficha.
+- **Frente E · preço** (a maior; formato do ADR-0027 revisto em 22/12/2026 depois do teste da busca com datas):
+  1. E1 · Airbnb: busca do mapa com datas em rodízio (1 fim de semana e 2 dias de semana por dia, próximos 60 dias), ocupações de `destino.yaml › precos.ocupacoes` (padrão: 2 adultos), amostras em `price_quote` com validade de 14 dias, `price.collect` e `price.expire` no worker, `pnpm qe prices <destino> [--dry-run]`, contrato da frente 0 trocado para amostras, faixa calculada na leitura e nível de preço na publicação, bloco de preço na ficha e no cartão, sem `Offer`; conferência das taxas comparando a busca com o anúncio aberto;
+  2. E2 · Booking: busca da cidade com datas num Chrome com janela (Xvfb no worker), rolada até o fim; mesmas regras do Airbnb, taxas lidas do cartão, amostra por anúncio (o cartão não traz as categorias de quarto). Se a busca voltar a ser bloqueada, o Booking fica sem preço até a Demand API ou o afiliado.
+
+Ordem: frente 0; depois B, C, D1 e E em paralelo; D2 depois de C e de um primeiro guia; D3 e D4 no fim. Cada frente traz o próprio bloco da ficha; em paralelo, combinar antes onde cada um fica.
 
 ### 6.4 Critérios de aceite para expandir para São Miguel dos Milagres e Gramado
 
 **Produto e dados (Tiradentes no ar há pelo menos 4 semanas)**
 - [ ] ≥ 40 hospedagens publicadas **e** ≥ 60% das hospedagens com anúncio ativo no Booking ou no Airbnb na cidade, todas com evidência por fato e ≥ 1 canal válido.
-  - Denominador: união das últimas 4 rodadas semanais do `ota.discover`, contando cada hospedagem uma vez (anúncio por quarto não conta à parte) e só quando a página do anúncio foi lida com sucesso dentro da validade dos links (14 dias, ADR-0017). Anúncio só descoberto, ou que sumiu e não abre mais, não conta. É o mercado que pode gerar saída; o Cadastur tem cadastros vencidos e não tem quem só anuncia no Airbnb.
+  - Denominador: união das últimas 4 rodadas semanais do `ota.discover`, contando cada hospedagem uma vez (anúncio por quarto não conta à parte) e só quando a página do anúncio foi lida com sucesso dentro da validade dos links (14 dias, ADR-0017). Anúncio só descoberto, ou que sumiu e não abre mais, não conta. Na prática: `external_ref.last_discovered_at` (gravado só pela descoberta) a partir do início da 4ª rodada mais recente, e link do anúncio com leitura bem-sucedida há no máximo 14 dias. É o mercado que pode gerar saída; o Cadastur tem cadastros vencidos e não tem quem só anuncia no Airbnb.
   - O mínimo de 40 impede que um mercado pequeno pareça coberto; a porcentagem impede que 40 pareça bom numa cidade com muitas opções.
 - [ ] ≥ 80% das hospedagens com anúncio ativo no Booking publicadas com tempo a pé medido até a âncora principal.
   - Quem só está no Airbnb publica sem tempo a pé (ADR-0019) e, em Tiradentes, é ~80% das fichas. Esta meta garante o diferencial do produto onde a coordenada existe. No piloto: 63% com a regra de junção antiga e 90% com a atual, antes do desempate pelo Google Places.
@@ -1477,7 +1533,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 **Medição e operação**
 - [ ] Funil completo no PostHog (aquisição → filtro → ficha ou cartão → saída) por página, hospedagem e canal; cliques no banco e no PostHog divergem < 5%, conferido por `click_id`.
 - [ ] Saídas humanas válidas por 100 visitas medidas por semana, por tipo de página.
-- [ ] Resumo diário no Slack funcionando; alertas de lote, portão e revalidação testados.
+- [ ] Resumo diário no Telegram funcionando; alertas de lote, portão e revalidação testados.
 - [ ] Parecer ODbL concluído e atribuições publicadas.
 
 **Prontidão para o próximo destino**

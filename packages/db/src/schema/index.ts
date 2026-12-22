@@ -3,6 +3,7 @@ export * from "./enums";
 export * from "./vocab";
 export * from "./geography";
 export * from "./property";
+export * from "./listing";
 export * from "./attributes";
 export * from "./measurements";
 export * from "./provenance";

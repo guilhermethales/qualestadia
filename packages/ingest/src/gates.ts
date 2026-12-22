@@ -21,6 +21,8 @@ const TRACKED = {
   location: (r: SourceBatch["records"][number]) => !!r.fields.location,
   verified: (r: SourceBatch["records"][number]) => !r.partial && !!r.fields.listing?.verifiedAt,
   amenities: (r: SourceBatch["records"][number]) => (r.fields.amenities?.length ?? 0) > 0,
+  /** Nota sumindo de todas as páginas é layout novo, não "os anúncios perderam a nota". */
+  rating: (r: SourceBatch["records"][number]) => !r.partial && !!r.fields.rating,
 };
 
 /** Contagens do lote guardadas no `import_run` e comparadas com o próximo. */

@@ -53,8 +53,8 @@ Entram só se o piloto mostrar necessidade.
 | Grupo | Motivo |
 |---|---|
 | OpenStreetMap como fonte de hospedagens, Foursquare, Geoapify, HERE, TomTom, Amazon Location | Repetem Overture ou OSM |
-| Expedia (Rapid, Travel Redirect), trivago, KAYAK, Hotelbeds, Nuitée, Duffel, Agoda, Amadeus, Omnibees, Decolar | Preço e distribuição: preço adiado, saída só Booking/Airbnb |
-| Tripadvisor Terra | Avaliações: o produto não exibe nota |
+| Expedia (Rapid, Travel Redirect), trivago, KAYAK, Hotelbeds, Nuitée, Duffel, Agoda, Amadeus, Omnibees, Decolar | Preço e distribuição: preço vem da busca com datas do Booking e do Airbnb (ADR-0027), saída só Booking/Airbnb |
+| Tripadvisor Terra | Avaliações: o produto exibe só as notas do Booking e do Airbnb, lidas pela coleta (ADR-0017) |
 | GIATA, Vervotech | Só fazem sentido com vários catálogos contratados |
 | SerpApi, DataForSEO | Dependem de datas e preço; a coleta direta já casa pousada e anúncio |
 | Inside Airbnb, AirDNA, Lighthouse | Inteligência de mercado; Inside Airbnb não cobre Tiradentes |

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadDemoCatalog, loadDestinationConfig } from "@qe/content";
 import type { AttributeDefinition, Place, Property } from "@qe/domain";
-import { compareTable, listingQuestions, nearby, profileScores } from "./listing";
+import { cardData, compareTable, listingQuestions, nearby, profileScores } from "./listing";
 
 const base = loadDemoCatalog("tiradentes").properties[0]!;
 const config = loadDestinationConfig("tiradentes");
@@ -62,5 +62,28 @@ describe("páginas de lista", () => {
     expect(some.find((q) => q.question.includes("piscina"))?.answer).toContain("b (3 min a pé)");
     const every = listingQuestions([prop("a", 2, pool), prop("b", 3, pool)], "com piscina", anchor);
     expect(every.some((q) => q.question.endsWith("têm piscina?"))).toBe(false);
+  });
+});
+
+describe("cartão das listas: notas e preço", () => {
+  const demo = loadDemoCatalog("tiradentes");
+  const card = (slug: string) => cardData(demo.properties.find((p) => p.slug === slug)!, 1, { regions: demo.regions, config });
+
+  it("notas da hospedagem inteira lado a lado; nível e menor preço de fim de semana, com fonte e coleta", () => {
+    const c = card("pousada-quintal-da-serra");
+    expect(c.ratings).toEqual({
+      items: [
+        { key: expect.any(String), label: "Booking", score: "9,1", scale: 10, reviews: "214 avaliações" },
+        { key: expect.any(String), label: "Airbnb", score: "4,86", scale: 5, reviews: "97 avaliações" },
+      ],
+      readOn: "10/12/2026",
+    });
+    expect(c.price).toEqual({ level: 2, from: "R$ 480", source: "Airbnb", occupancy: "2 adultos", collectedUntil: "18/12" });
+  });
+
+  it("sem nota nem amostra, o cartão não ganha os campos", () => {
+    const c = card("pousada-pedra-do-chafariz");
+    expect(c).not.toHaveProperty("ratings");
+    expect(c).not.toHaveProperty("price");
   });
 });

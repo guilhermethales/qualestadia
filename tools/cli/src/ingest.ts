@@ -3,7 +3,7 @@ import path from "node:path";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { loadAmenityMap, loadDestinationConfig, repoRoot } from "@qe/content";
 import { createDb, schema } from "@qe/db";
-import { importBatch, planVerification, undoMerge, verifyListings, VERIFY_DEFAULTS, type ImportReport, type VerifiableSource } from "@qe/ingest";
+import { collectPrices, importBatch, planVerification, undoMerge, verifyListings, VERIFY_DEFAULTS, type ImportReport, type VerifiableSource } from "@qe/ingest";
 import { ADAPTERS, VERIFY_REVISION_PREFIX, site, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 
 /**
@@ -190,6 +190,46 @@ export async function verifyCommand(args: string[]) {
       if (r.import) printReport(`  lote ${source}`, r.import);
     }
     if (changed) console.log(`para levar ao site: pnpm qe publish ${destination}`);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Fontes com busca com datas (ADR-0027): Booking (Chrome com janela) e Airbnb. */
+const PRICED = (Object.keys(ADAPTERS) as AdapterKey[]).filter((k) => ADAPTERS[k]?.prices) as VerifiableSource[];
+
+/**
+ * `price.collect` à mão: as 3 buscas do rodízio de hoje, por ocupação do destino. O worker faz uma
+ * vez por dia; aqui roda sempre (a amostra repetida no mesmo instante não duplica). `--dry-run` busca e
+ * conta, sem gravar nem apagar.
+ */
+export async function pricesCommand(args: string[]) {
+  const dryRun = args.includes("--dry-run");
+  const [destination, only] = args.filter((a) => !a.startsWith("--"));
+  const sources = only ? PRICED.filter((s) => s === only) : PRICED;
+  if (!destination || !sources.length) throw new Error(`uso: pnpm qe prices <destino> [${PRICED.join("|")}] [--dry-run]`);
+  const config = loadDestinationConfig(destination);
+  const { db, client } = database();
+  try {
+    let written = 0;
+    for (const source of sources) {
+      const r = await collectPrices(db, {
+        destination,
+        source,
+        occupancies: config.prices.occupancies,
+        openReader: () => ADAPTERS[source]!.prices!(destination, { cacheDir: cacheDir(destination), log: console.log }),
+        dryRun,
+        log: console.log,
+      });
+      written += dryRun ? 0 : r.written;
+      console.log(
+        `${source} em ${destination}: ${r.linked} anúncios vinculados · ${r.searches.length} buscas · ${r.written} amostras ${dryRun ? "(prévia, nada gravado)" : "gravadas"} · ${r.expired} vencidas apagadas`,
+      );
+      if (r.aborted) console.log("  ! busca interrompida sem resultado: rodada parada (provável bloqueio)");
+      if (r.empty) console.log("  ! nenhum preço lido em nenhuma busca (bloqueio ou página nova)");
+      if (r.meter) console.log(`  ${r.meter.requests} requisições · ${r.meter.failures} falhas · ${r.meter.blocks} bloqueios`);
+    }
+    if (written) console.log(`para levar ao site: pnpm qe publish ${destination}`);
   } finally {
     await client.end();
   }

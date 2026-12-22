@@ -1,4 +1,4 @@
-# ADR-0017 — Booking e Airbnb: coleta automatizada para achar anúncio, verificar link e publicar quartos e comodidades
+# ADR-0017 — Booking e Airbnb: coleta automatizada para achar anúncio, verificar link e publicar quartos, comodidades e notas
 
 - **Status:** Aceita — ordem dos botões alterada pelo [ADR-0028](0028-saida-so-booking-e-airbnb.md)
 - **Data:** 2026-12-18
@@ -21,10 +21,19 @@ Booking e Airbnb entram como fontes de coleta (`booking_coleta`, `airbnb_coleta`
    - **Coleta indisponível** (erro, bloqueio): nada muda. Um link só é válido se a última verificação bem-sucedida tiver até **14 dias**; passado isso, sai do site até ser verificado de novo. `/ir/` aplica a mesma regra no momento do clique.
 3. **Quartos e comodidades.** A coleta traz categorias de quarto e comodidades do anúncio e **publica direto** (ADR-0015), com o anúncio e a data da coleta como evidência.
    - Comodidade listada no anúncio → `yes`. Comodidade **ausente** do anúncio continua `unknown`, nunca `no` (o anúncio não é uma lista completa).
+   - **Exceção do Airbnb:** o anúncio lista à parte o que **não** é oferecido. Comodidade dessa lista → `no`, só em atributo da hospedagem ou do entorno. O Booking nunca gera `no`.
+   - O mapa `data/fontes/comodidades.yaml` cobre todo o vocabulário útil das duas plataformas (levantado do cache da coleta). Comodidade sem atributo não vira filtro; a ficha pode mostrar a lista do anúncio, com a fonte e a data, sem tratá-la como fato verificado.
    - Curadoria e proprietário estão acima na precedência e substituem o valor da coleta.
    - Booking e Airbnb em desacordo sobre o mesmo campo → proposta, e o valor publicado é mantido.
    - Se a comodidade some do anúncio numa verificação posterior, o fato volta a `unknown`.
-   - "Só no quarto X" continua exigindo estado conhecido em todas as categorias; como a coleta não produz `no`, esse texto só aparece com confirmação da curadoria ou do proprietário.
+   - "Só no quarto X" continua exigindo estado conhecido em todas as categorias; como a coleta não produz `no` por quarto, esse texto só aparece com confirmação da curadoria ou do proprietário.
+4. **Notas.** A mesma leitura do anúncio traz a nota, o número de avaliações e, no Booking, as notas por tema (limpeza, localização etc.). Cada fonte vira um fato datado próprio; as notas **não** se juntam numa só nem passam por precedência.
+   - Exibição: as duas lado a lado, com escala, número de avaliações e fonte ("Booking 9,2 · 312 avaliações", "Airbnb 4,93 · 87 avaliações").
+   - Só aparece com pelo menos 5 avaliações e com leitura bem-sucedida do anúncio há até 14 dias (a mesma regra dos links).
+   - Nota não muda a ordem padrão das listas.
+   - Sem `AggregateRating` no schema.org: as regras do Google não aceitam avaliação vinda de outro site.
+5. **Texto da descrição.** A leitura do anúncio guarda o texto de descrição no bruto (`raw.record`, TTL de 30 dias). Ele não é publicado: só serve de entrada para a descrição escrita por IA e conferida (ADR-0015).
+6. **Preço e quartos com datas.** A busca com datas traz preço e, no Booking, as categorias de quarto. No Airbnb ela funciona com requisição comum; no Booking, só num Chrome com janela (no headless, as datas caem em silêncio; teste de 22/12/2026), e o cartão traz só a opção mais barata, sem as categorias de quarto. Regras no [ADR-0027](0027-preco.md).
 
 Não publicamos textos copiados dos anúncios. Fotos entram pelo fluxo de mídia ([ADR-0009](0009-midia-r2-next-image.md)), que aceita anúncios como origem. O bruto fica em `raw.record` com TTL de 30 dias.
 
@@ -37,6 +46,6 @@ Reverificação manual a cada 90 dias, via PR com checklist (não escala e depen
 - Sem comissão no início; clique registrado para uso futuro.
 
 ## Revisitar quando
-Booking Demand API ou afiliado aprovados; taxa de bloqueio ou de falha da coleta acima do aceitável; custo do serviço relevante.
+Booking Demand API ou afiliado aprovados; taxa de bloqueio ou de falha da coleta acima do aceitável; custo do serviço relevante; muitos `no` do Airbnb contestados pela curadoria.
 
 Ver também: [arquitetura.md](../arquitetura.md), [ADR-0018](0018-politica-de-uso-por-fonte.md).

@@ -51,6 +51,11 @@ export interface DestinationConfig {
   landings: Landing[];
   rules: PlaceRule[];
   publishMinimum: { photos: number; channels: number; requiredAttributes: string[] };
+  /**
+   * Ocupações cotadas pela coleta de preço (ADR-0027), na ordem de exibição. A primeira é a do nível
+   * de preço. Padrão: 2 adultos.
+   */
+  prices: { occupancies: { adults: number; children: number }[] };
 }
 
 /** Âncora principal do destino: a do primeiro filtro de tempo a pé, senão a primeira âncora. */

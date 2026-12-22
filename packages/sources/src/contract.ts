@@ -71,6 +71,21 @@ export interface NormalizedFields {
   linksTo?: string[];
   /** Situação na fonte (Cadastur: cadastro e atividade). */
   active?: boolean;
+  /**
+   * Nota do anúncio na escala da fonte (Booking 0–10, Airbnb 0–5), como a página mostra (ADR-0017).
+   * Ausente = a página não mostrou nota (anúncio novo, poucas avaliações). Vai para `listing_rating`,
+   * não para `claim`: nota não é fato da hospedagem e nunca se junta com a de outra fonte.
+   */
+  rating?: ListingRatingRead;
+}
+
+/** Nota lida de uma página de anúncio. */
+export interface ListingRatingRead {
+  score: number;
+  scale: 5 | 10;
+  reviewCount: number;
+  /** Notas por tema, na ordem da página. `key` é o código da fonte (`hotel_clean`, `CLEANLINESS`). */
+  subscores?: { key: string; label: string; score: number }[];
 }
 
 export interface ExternalRecord {
@@ -120,10 +135,44 @@ export interface SourceAdapter<Input = void> {
   policy: SourcePolicy;
   mode: ListMode;
   collect(destination: string, ctx: CollectContext, input: Input): Promise<SourceBatch>;
+  /**
+   * Revisão mais recente publicada pela fonte, sem baixar a lista (só fontes de lista completa:
+   * competência do Cadastur, release do Overture). O worker confere antes de coletar e não baixa de
+   * novo uma revisão já importada.
+   */
+  latestRevision?(): Promise<string>;
   /** Fotos de um registro (capacidade `media` da §4.3), lidas da página dele na hora. */
   media?(ctx: { log?: (line: string) => void }): Promise<MediaReader>;
   /** Releitura de anúncios já conhecidos, um por vez (`ota.verify`, ADR-0017). */
   listings?(destination: string, ctx: ListingContext): Promise<ListingReader>;
+  /** Busca com datas: o total de cada anúncio para uma estadia e ocupação (`price.collect`, ADR-0027). */
+  prices?(destination: string, ctx: ListingContext): Promise<PriceReader>;
+}
+
+/** Estadia e ocupação de uma busca de preço. Datas AAAA-MM-DD. */
+export interface PriceQuery {
+  checkin: string;
+  checkout: string;
+  adults: number;
+  children: number;
+}
+
+/** Preço de um anúncio na busca com datas. */
+export interface PriceRead {
+  externalId: string;
+  /** Total da estadia em centavos, já com desconto. */
+  total: number;
+  taxesIncluded: "yes" | "no" | "unknown";
+  /** Como a fonte mostrou o preço (para conferir depois). */
+  raw?: unknown;
+}
+
+/** Leitor de preços de uma fonte. Uma instância serve a várias buscas, com pausa entre as páginas. */
+export interface PriceReader {
+  /** `complete = false`: a busca parou no meio (erro, bloqueio). O que veio vale, mas falta o resto. */
+  search(query: PriceQuery): Promise<{ reads: PriceRead[]; complete: boolean }>;
+  meter: { summary(): MeterSummary };
+  close(): Promise<void>;
 }
 
 export interface ListingContext {

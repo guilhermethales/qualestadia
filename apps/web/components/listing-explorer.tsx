@@ -129,6 +129,30 @@ function ListingCard({ card: c, pageType, anchorLabel, eager }: { card: CardData
           </p>
         )}
         {c.note && <p className="text-sm font-medium">{c.note}</p>}
+        {c.ratings && (
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
+            {c.ratings.items.map((r) => (
+              <span key={r.key}>
+                <span className="text-muted">{r.label}</span> <span className="font-semibold text-ink">{r.score}</span>
+                <span className="text-muted">/{r.scale} ({r.reviews})</span>
+              </span>
+            ))}
+            <span className="text-xs text-muted">notas de {c.ratings.readOn}</span>
+          </p>
+        )}
+        {c.price && (
+          <p className="text-sm">
+            {c.price.level && (
+              <span className="mr-2 font-semibold text-ink" title={`Nível de preço ${c.price.level} de 4, comparado com as outras hospedagens do guia no ${c.price.source}`}>
+                {"$".repeat(c.price.level)}
+                <span className="sr-only"> (nível de preço {c.price.level} de 4 no {c.price.source})</span>
+              </span>
+            )}
+            <span className="text-muted">Fim de semana a partir de</span> <span className="font-semibold text-ink">{c.price.from}</span>
+            <span className="text-muted">/noite no {c.price.source}</span>
+            <span className="block text-xs text-muted">{c.price.occupancy} · coletado até {c.price.collectedUntil}</span>
+          </p>
+        )}
         {c.facts.length > 0 && (
           <ul className="flex flex-wrap gap-1.5 text-xs">
             {c.facts.map((f) => <li key={f} className="rounded-full bg-accent-soft px-2 py-0.5">{f}</li>)}

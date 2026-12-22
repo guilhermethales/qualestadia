@@ -66,6 +66,52 @@ const media = z
   })
   .strict();
 
+const listingChannel = z.enum(["booking", "airbnb"]);
+
+const rating = z
+  .object({
+    linkId: z.uuid(),
+    channel: listingChannel,
+    score: z.number().nonnegative(),
+    scale: z.union([z.literal(5), z.literal(10)]),
+    reviewCount: z.number().int().nonnegative(),
+    subscores: z.array(z.object({ key: z.string(), label: z.string(), score: z.number().nonnegative() }).strict()).optional(),
+    // Só o dia: a validade conta em dias de calendário (`isRatingShown`), e data-hora a quebraria.
+    observedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "dia da leitura (AAAA-MM-DD)"),
+  })
+  .strict()
+  .refine((r) => r.score <= r.scale, "nota acima da escala")
+  .refine((r) => (r.subscores ?? []).every((x) => x.score <= r.scale), "nota por tema acima da escala");
+
+const stayDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "data AAAA-MM-DD");
+
+const priceSample = z
+  .object({
+    linkId: z.uuid(),
+    channel: listingChannel,
+    checkin: stayDate,
+    checkout: stayDate,
+    adults: z.number().int().positive(),
+    children: z.number().int().nonnegative().optional(),
+    roomType: slug.optional(),
+    total: z.number().int().positive(),
+    taxesIncluded: z.enum(["yes", "no", "unknown"]),
+    collectedAt: z.iso.datetime({ offset: true }),
+    validUntil: z.iso.datetime({ offset: true }),
+  })
+  .strict()
+  .refine((q) => q.checkout > q.checkin, "checkout depois do checkin")
+  .refine((q) => Date.parse(q.validUntil) > Date.parse(q.collectedAt), "validade antes da coleta");
+
+const priceLevel = z
+  .object({
+    linkId: z.uuid(),
+    level: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+    adults: z.number().int().positive(),
+    children: z.number().int().nonnegative(),
+  })
+  .strict();
+
 export const propertySchema = z
   .object({
     id: z.uuid(),
@@ -78,8 +124,10 @@ export const propertySchema = z
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
     locationPrecision: z.enum(["entrance", "rooftop", "listing", "approx", "unknown"]),
-    /** Texto editorial; ausente na maioria das hospedagens que vêm só das fontes. */
+    /** Texto editorial da curadoria; quando existe, vence a descrição gerada. */
     summary: z.string().min(1).optional(),
+    /** Descrição escrita por IA e conferida (ADR-0015). */
+    description: z.object({ text: z.string().min(1), generatedAt: isoDate }).strict().optional(),
     editorialNote: z.string().optional(),
     highlights: z.array(z.object({ label: z.string(), detail: z.string().optional() }).strict()),
     attributes: attributeMap,
@@ -110,10 +158,20 @@ export const propertySchema = z
     measurements: z.array(measurement),
     links: z.array(bookingLink),
     media: z.array(media),
+    ratings: z.array(rating).min(1).optional(),
+    priceSamples: z.array(priceSample).min(1).optional(),
+    priceLevels: z.array(priceLevel).min(1).optional(),
     sponsored: z.boolean().optional(),
     updatedAt: isoDate,
   })
-  .strict();
+  .strict()
+  .refine((p) => !(p.summary && p.description), "summary da curadoria e descrição gerada juntas: a curadoria vence")
+  .refine((p) => [...(p.ratings ?? []), ...(p.priceSamples ?? [])].every((x) => p.links.some((l) => l.id === x.linkId && l.channel === x.channel)), {
+    message: "nota ou amostra de preço de um anúncio sem link publicado do mesmo canal",
+  })
+  .refine((p) => (p.priceLevels ?? []).every((x) => p.links.some((l) => l.id === x.linkId)), {
+    message: "nível de preço de um anúncio sem link publicado",
+  });
 
 export const placeSchema = z
   .object({
@@ -256,6 +314,16 @@ export const destinationFileSchema = z
       canais: z.number().int().nonnegative(),
       atributos_obrigatorios: z.array(z.string()).default([]),
     }),
+    /** Ocupações cotadas pela coleta de preço (ADR-0027); a primeira é a do nível de preço. */
+    precos: z
+      .object({
+        ocupacoes: z
+          .array(z.object({ adultos: z.number().int().min(1).max(8), criancas: z.number().int().min(0).max(6).default(0) }).strict())
+          .min(1)
+          .max(2),
+      })
+      .strict()
+      .default({ ocupacoes: [{ adultos: 2, criancas: 0 }] }),
   })
   .strict();
 
@@ -291,6 +359,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
       conditions: r.condicoes.map((c) => ({ attribute: c.atributo, state: c.estado, value: c.valor })),
       mode: r.modo,
     })),
+    prices: { occupancies: raw.precos.ocupacoes.map((o) => ({ adults: o.adultos, children: o.criancas })) },
     publishMinimum: {
       photos: raw.publicacao_minima.fotos,
       channels: raw.publicacao_minima.canais,

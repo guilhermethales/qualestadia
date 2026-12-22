@@ -15,7 +15,7 @@ import { importBatch, type ImportReport } from "./import";
  * - **Saiu do ar** (404/410): o link fica `broken` e sai do site na próxima publicação. Se anúncios
  *   demais somem na mesma rodada, nada muda (é mais provável bloqueio do que saída em massa).
  * - **Não deu para ler** (erro, bloqueio, página de outro anúncio): nada muda. Sem leitura há mais de
- *   14 dias, o link sai do site sozinho (`withCurrentLinks`). Leituras seguidas sem sucesso param a
+ *   14 dias, o link sai do site sozinho (`withCurrentListingData`). Leituras seguidas sem sucesso param a
  *   rodada: a fonte está bloqueando.
  *
  * Cada link é relido quando a última checagem tem `staleAfterDays` dias ou mais. Com o job diário,

@@ -113,6 +113,12 @@ describe("importBatch", () => {
     const merges = await db.select().from(schema.propertyMerge).where(eq(schema.propertyMerge.survivorId, viaBooking.id));
     expect(merges).toHaveLength(1);
     expect(merges[0]!.rule).toBe("name_distance");
+    // A busca por cidade marca a descoberta; a lista completa (Overture) não.
+    const refs = await db.select().from(schema.externalRef).where(eq(schema.externalRef.propertyId, viaBooking.id));
+    expect(Object.fromEntries(refs.map((x) => [x.externalId, x.lastDiscoveredAt?.toISOString() ?? null]))).toEqual({
+      "pousada-do-largo": `${DAY}T09:00:00.000Z`,
+      "ov-1": null,
+    });
   });
 
   it("site oficial liga-se à hospedagem do mesmo domínio e não cria ficha", async () => {

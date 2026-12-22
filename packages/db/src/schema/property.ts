@@ -65,6 +65,11 @@ export const property = pgTable(
     publishedAt: timestamp("published_at", { withTimezone: true }),
     /** Encerramento (`status = 'closed'`): a ficha responde 410 (§5.2). */
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    /**
+     * Última rodada do `media.ingest` que leu um anúncio desta hospedagem. Abaixo do mínimo de fotos,
+     * ela volta à rodada depois de 7 dias (não a cada disparo); junção zera, porque chegam anúncios.
+     */
+    mediaCheckedAt: timestamp("media_checked_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

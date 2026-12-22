@@ -1,38 +1,78 @@
-import type { JobsOptions } from "bullmq";
+import type { Job, JobsOptions } from "bullmq";
 import type { PublicationReason } from "@qe/db/schema";
 import type { VerifiableSource } from "@qe/ingest";
+import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
 
 /**
  * Filas, jobs e agendamentos do worker (docs/arquitetura.md §4.9). Ids customizados usam `__` como
  * separador: o BullMQ não aceita `:`.
  *
- * - Uma fila de `ota.verify` por fonte, com um job por vez: a pausa entre páginas vale por fonte,
- *   e o Booking e o Airbnb não esperam um pelo outro.
- * - Uma fila de publicação: `publish.destination` (junta as mudanças de uma janela) e
- *   `publish.revalidate` (reenvia ao site as revalidações pendentes).
+ * - Uma fila por fonte coletada (Booking, Airbnb), com tudo que abre páginas dela: descoberta,
+ *   `ota.verify`, preços (`price.collect`) e, na do Booking, as fotos (que também abrem o Chrome). Um job por vez: a pausa
+ *   entre páginas vale para todo o tráfego da fonte, e o Booking e o Airbnb não esperam um pelo outro.
+ * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
+ * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
+ * - `publish`: publicação do destino (junta as mudanças de uma janela) e revalidação do site.
+ * - `ops`: operação (ADR-0024): envio dos alertas e o `sweeper.reconcile`. Separada para não esperar
+ *   atrás de uma coleta.
+ *
+ * Toda fila tem concorrência global 1 (`setGlobalConcurrency` na subida): no deploy, o contêiner
+ * novo sobe antes de o antigo sair, e os dois não rodam dois jobs da mesma fila ao mesmo tempo.
  */
 export const QUEUES = {
-  verifyBooking: "ota-verify-booking",
-  verifyAirbnb: "ota-verify-airbnb",
+  sourceBooking: "source-booking",
+  sourceAirbnb: "source-airbnb",
+  datasets: "datasets",
+  measure: "measure",
   publish: "publish",
+  ops: "ops",
 } as const;
 
-export const VERIFY_QUEUE: Record<VerifiableSource, string> = {
-  booking_coleta: QUEUES.verifyBooking,
-  airbnb_coleta: QUEUES.verifyAirbnb,
+/** Filas de antes da fila por fonte: esvaziadas na subida (os agendamentos delas não têm mais consumidor). */
+export const LEGACY_QUEUES = ["ota-verify-booking", "ota-verify-airbnb"];
+
+export const SOURCE_QUEUE: Record<VerifiableSource, string> = {
+  booking_coleta: QUEUES.sourceBooking,
+  airbnb_coleta: QUEUES.sourceAirbnb,
 };
 
-export const VERIFIABLE_SOURCES = Object.keys(VERIFY_QUEUE) as VerifiableSource[];
+export const VERIFIABLE_SOURCES = Object.keys(SOURCE_QUEUE) as VerifiableSource[];
+
+/** Fontes de lista completa importadas pelo worker quando sai revisão nova. */
+export type DatasetSource = "cadastur" | "overture";
+export const DATASET_SOURCES: DatasetSource[] = ["cadastur", "overture"];
 
 export const JOBS = {
+  otaDiscover: "ota.discover",
   otaVerify: "ota.verify",
+  priceCollect: "price.collect",
+  mediaIngest: "media.ingest",
+  importDiscover: "import.discover",
+  measureRoute: "measure.route",
   publishDestination: "publish.destination",
   publishRevalidate: "publish.revalidate",
+  opsNotify: "ops.notify",
+  sweeperReconcile: "sweeper.reconcile",
 } as const;
 
-export interface VerifyJobData {
+export interface SourceJobData {
   source: VerifiableSource;
   destination: string;
+}
+
+export interface DatasetJobData {
+  source: DatasetSource;
+  destination: string;
+}
+
+export interface DestinationJobData {
+  destination: string;
+}
+
+export interface MeasureJobData {
+  destination: string;
+  /** Varredura: mede de novo todos os pares (o OSM muda). */
+  refresh?: boolean;
 }
 
 export interface PublishJobData {
@@ -52,26 +92,112 @@ export const VERIFY_CRON: Record<VerifiableSource, string> = {
 };
 
 /**
+ * `ota.discover` (busca por cidade) é conferido todo dia às 02:00, antes do `ota.verify`, e só roda
+ * quando a última descoberta da fonte no destino tem `DISCOVER_EVERY_DAYS` dias ou mais: semanal, no
+ * mesmo dia da semana, e uma semana perdida (worker fora) é recuperada no dia seguinte, não a cada
+ * deploy. Booking e Airbnb rodam juntos, cada um na sua fila.
+ */
+export const DISCOVER_CRON = "0 2 * * *";
+export const DISCOVER_EVERY_DAYS = 6;
+
+/**
+ * `price.collect` (ADR-0027): 3 buscas com datas por dia, por fonte e por ocupação, depois do
+ * `ota.verify` e das fotos e antes da publicação de conferência. O Booking abre o Chrome com janela
+ * (Xvfb no contêiner). A recuperação na subida não coleta duas vezes no mesmo dia.
+ */
+export const PRICE_CRON = "0 6 * * *";
+export const PRICE_SOURCES: VerifiableSource[] = ["booking_coleta", "airbnb_coleta"];
+
+/** Cadastur e Overture: consulta diária da revisão publicada (barata); só baixa revisão nova. */
+export const DATASETS_CRON = "0 1 * * *";
+
+/** Fotos de quem ainda está abaixo do mínimo (cada hospedagem espera 7 dias entre leituras). */
+export const MEDIA_CRON = "0 5 * * *";
+
+/** Medições pendentes (par novo, coordenada mudou), todo dia; varredura completa no dia 1. */
+export const MEASURE_CRON = "30 5 * * *";
+export const MEASURE_REFRESH_CRON = "0 3 1 * *";
+
+/**
  * Publicação de conferência, todo dia depois do `ota.verify`: leva ao site a mudança cujo pedido de
  * publicação se perdeu (fila fora do ar logo depois de gravar no banco, tentativas esgotadas). Sem
  * mudança, não cria versão.
  */
 export const PUBLISH_DAILY_CRON = "30 6 * * *";
-export const publishDailySchedulerId = (destination: string) => `publish__daily__${destination}`;
 
 /** Reenvio das revalidações pendentes (cada uma respeita a própria espera entre tentativas). */
 export const REVALIDATE_EVERY_MS = 10 * 60_000;
 export const REVALIDATE_SCHEDULER_ID = "revalidate";
 
+/**
+ * Envio dos alertas: logo depois de cada alerta novo e, de reserva, a cada minuto (alerta gravado
+ * pela CLI, envio que falhou, pedido que se perdeu). Sem alerta pendente, o job só consulta o banco.
+ */
+export const NOTIFY_EVERY_MS = 60_000;
+export const NOTIFY_SCHEDULER_ID = "notify";
+export const notifyDedupId = "notify";
+
+/**
+ * `sweeper.reconcile` (§4.9): a cada 15 min, disparado por um relógio do próprio processo, não por um
+ * agendamento do Redis (se o Redis perder os dados, é ele quem recria os agendamentos). Os dois
+ * contêineres de um deploy caem no mesmo job (deduplicação).
+ */
+export const SWEEP_EVERY_MS = 15 * 60_000;
+export const sweeperDedupId = "sweeper";
+
+/** Job rodando, ou pronto e esperando, há mais que isto: fila parada. A descoberta leva ~45 min. */
+export const QUEUE_STUCK_MS = 3 * 3_600_000;
+
+/** Pedido de publicação sem atendimento depois da janela da publicação e mais esta folga: perdido. */
+export const LOST_PUBLISH_GRACE_MS = 10 * 60_000;
+
+/** Agendamentos que existem desde a subida, com ou sem destino: se sumirem, o Redis perdeu os dados. */
+export const GLOBAL_SCHEDULERS = [NOTIFY_SCHEDULER_ID, REVALIDATE_SCHEDULER_ID];
+
+/** Espera antes de medir ou buscar fotos depois de uma mudança: mudanças próximas caem no mesmo job. */
+export const FOLLOW_UP_DELAY_MS = 2 * 60_000;
+
 export const verifySchedulerId = (source: VerifiableSource, destination: string) => `verify__${source}__${destination}`;
 /** Rodada de recuperação na subida (o worker pode ter ficado fora no horário agendado). */
 export const verifyCatchUpId = (source: VerifiableSource, destination: string) => `${verifySchedulerId(source, destination)}__catchup`;
+export const discoverSchedulerId = (source: VerifiableSource, destination: string) => `discover__${source}__${destination}`;
+export const discoverCatchUpId = (source: VerifiableSource, destination: string) => `${discoverSchedulerId(source, destination)}__catchup`;
+export const priceSchedulerId = (source: VerifiableSource, destination: string) => `price__${source}__${destination}`;
+export const priceCatchUpId = (source: VerifiableSource, destination: string) => `${priceSchedulerId(source, destination)}__catchup`;
+export const datasetSchedulerId = (source: DatasetSource, destination: string) => `dataset__${source}__${destination}`;
+export const datasetCatchUpId = (source: DatasetSource, destination: string) => `${datasetSchedulerId(source, destination)}__catchup`;
+export const mediaSchedulerId = (destination: string) => `media__daily__${destination}`;
+export const measureSchedulerId = (destination: string) => `measure__daily__${destination}`;
+export const measureRefreshSchedulerId = (destination: string) => `measure__refresh__${destination}`;
+export const publishDailySchedulerId = (destination: string) => `publish__daily__${destination}`;
 export const publishDedupId = (destination: string) => `publish__${destination}`;
+export const mediaDedupId = (destination: string) => `media__${destination}`;
+export const measureDedupId = (destination: string) => `measure__${destination}`;
 
 const keep = { removeOnComplete: { count: 200 }, removeOnFail: { count: 500 } } satisfies JobsOptions;
 
 /** Falha do job inteiro (Chrome não subiu, banco fora): tenta de novo em 15 e 30 min. */
 export const VERIFY_JOB_OPTS: JobsOptions = { ...keep, attempts: 3, backoff: { type: "exponential", delay: 15 * 60_000 } };
+
+/** Descoberta e listas completas: tentativas espaçadas (coleta longa; bloqueio passa com o tempo). */
+export const COLLECT_JOB_OPTS: JobsOptions = { ...keep, attempts: 3, backoff: { type: "exponential", delay: 30 * 60_000 } };
+
+/** Fotos e medições agendadas: a próxima rodada pega o que esta não fez. */
+export const FOLLOW_UP_JOB_OPTS: JobsOptions = { ...keep, attempts: 3, backoff: { type: "exponential", delay: 5 * 60_000 } };
+
+/**
+ * Job de acompanhamento depois de uma mudança no destino (medição ou fotos). Como na publicação, as
+ * mudanças da janela caem no mesmo job, e uma mudança durante a rodada gera mais uma no fim.
+ */
+function followUpJob<T>(name: string, data: T, dedupId: string, delayMs: number) {
+  return { name, data, opts: { ...FOLLOW_UP_JOB_OPTS, delay: delayMs, deduplication: { id: dedupId, keepLastIfActive: true } } satisfies JobsOptions };
+}
+
+export const mediaJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =>
+  followUpJob<DestinationJobData>(JOBS.mediaIngest, { destination }, mediaDedupId(destination), delayMs);
+
+export const measureJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =>
+  followUpJob<MeasureJobData>(JOBS.measureRoute, { destination }, measureDedupId(destination), delayMs);
 
 /**
  * Publicação do destino depois de uma mudança. A primeira mudança abre a janela (`delay`); as
@@ -89,6 +215,82 @@ export function publishJob(destination: string, reason: PublicationReason, delay
       attempts: 5,
       backoff: { type: "exponential", delay: 60_000 },
     } satisfies JobsOptions,
+  };
+}
+
+/** Envio dos alertas pendentes; os pedidos seguidos caem no mesmo job. Sem nova tentativa: o próximo envio já vem em 1 min. */
+export function notifyJob() {
+  return { name: JOBS.opsNotify, data: {}, opts: { ...keep, deduplication: { id: notifyDedupId, keepLastIfActive: true } } satisfies JobsOptions };
+}
+
+/** Rodada do `sweeper.reconcile`. Sem nova tentativa: a próxima vem em 15 min. */
+export function sweeperJob() {
+  return { name: JOBS.sweeperReconcile, data: {}, opts: { ...keep, deduplication: { id: sweeperDedupId } } satisfies JobsOptions };
+}
+
+/** O que a checagem de fila parada lê de um job (o BullMQ guarda `delay` desde a criação). */
+export interface QueuedJob {
+  id?: string;
+  name: string;
+  timestamp: number;
+  delay?: number;
+  processedOn?: number;
+}
+
+const duration = (ms: number) => {
+  const min = Math.floor(ms / 60_000);
+  return min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}` : `${min} min`;
+};
+
+/**
+ * Fila parada (alerta de estado, `queue_stuck`): job rodando há mais de `QUEUE_STUCK_MS` (travou sem
+ * cair), ou pronto para rodar e esperando há mais que isso (nenhum consumidor pegando). Job adiado
+ * (`delayed`) não conta: ainda não chegou a hora dele.
+ */
+export function stuckQueueAlert(queue: string, { active, waiting }: { active: QueuedJob[]; waiting: QueuedJob[] }, now: Date): AlertInput | null {
+  const t = now.getTime();
+  const parts: string[] = [];
+  const running = active.filter((j) => j.processedOn && t - j.processedOn > QUEUE_STUCK_MS).sort((a, b) => a.processedOn! - b.processedOn!);
+  if (running.length) {
+    const j = running[0]!;
+    parts.push(`${j.name} (job ${j.id}) rodando há ${duration(t - j.processedOn!)}, desde ${formatWhen(new Date(j.processedOn!))}`);
+  }
+  const ready = (j: QueuedJob) => j.timestamp + (j.delay ?? 0);
+  const late = waiting.filter((j) => t - ready(j) > QUEUE_STUCK_MS).sort((a, b) => ready(a) - ready(b));
+  if (late.length) {
+    const j = late[0]!;
+    parts.push(`${late.length === 1 ? "1 job esperando" : `${late.length} jobs esperando`} há mais de ${duration(QUEUE_STUCK_MS)}; o mais antigo: ${j.name}, pronto desde ${formatWhen(new Date(ready(j)))}`);
+  }
+  if (!parts.length) return null;
+  return {
+    key: alertKey("queue_stuck", queue),
+    level: "error",
+    title: `Fila ${queue} parada`,
+    body: `${parts.join("; ")}. Veja o painel da fila e o log do worker; um restart do worker devolve o job travado à fila.`,
+    data: { queue, running: running.length, waiting: late.length },
+  };
+}
+
+/** Esgotou as tentativas (ou o erro não admite nova tentativa): a partir daí, ninguém tenta de novo sozinho. */
+export function isFinalFailure(job: Job, error: Error | undefined): boolean {
+  return job.attemptsMade >= (job.opts.attempts ?? 1) || error?.name === "UnrecoverableError";
+}
+
+/**
+ * Alerta de job que falhou de vez. Um problema por fila, job, fonte e destino: o mesmo job falhando
+ * todo dia soma ocorrências e é reavisado a cada 24 h, não a cada rodada.
+ */
+export function jobFailedAlert(queue: string, job: Job, error: Error | undefined): AlertInput {
+  const data = (job.data ?? {}) as { source?: string; destination?: string };
+  const tries = job.attemptsMade === 1 ? "1 tentativa" : `${job.attemptsMade} tentativas`;
+  const reason = (error?.message ?? job.failedReason ?? "sem mensagem de erro").slice(0, 500);
+  return {
+    key: alertKey("job_failed", queue, job.name, data.source, data.destination),
+    level: "error",
+    title: `${job.name}${data.source ? ` (${data.source})` : ""} falhou depois de ${tries}`,
+    body: `${reason} · fila ${queue}, job ${job.id}`,
+    destination: data.destination,
+    data: { queue, job: job.name, jobId: job.id, attemptsMade: job.attemptsMade },
   };
 }
 

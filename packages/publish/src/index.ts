@@ -11,3 +11,4 @@ export { propertyGate, type DraftReason } from "./gates";
 export { computeRedirects, propertyPath, type Redirect, type RedirectInput } from "./redirects";
 export { undoPublication, listPublications, type PublicationSummary } from "./undo";
 export { sendPendingRevalidations, backoffMs, type RevalidateOptions, type RevalidateReport } from "./revalidate";
+export { requestPublication, lostPublishRequests, type LostPublishRequest } from "./requests";

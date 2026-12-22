@@ -31,6 +31,7 @@ export const overture: SourceAdapter = {
   key: "overture",
   policy: POLICIES.overture,
   mode: "full_list",
+  latestRevision: () => latestRelease(new Meter("overture")),
   async collect(destination, ctx) {
     const meter = new Meter("overture");
     const area = await destinationArea(destination, ctx.cacheDir);

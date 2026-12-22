@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { loadAttributeDefinitions, loadDestinationConfig } from "@qe/content";
 import { schema, type AnyDatabase } from "@qe/db";
-import { applyCriteria, catalogAsOf, isBookable, withCurrentLinks, type Criterion, type Property, type SortSpec } from "@qe/domain";
+import { applyCriteria, catalogAsOf, isBookable, withCurrentListingData, type Criterion, type Property, type SortSpec } from "@qe/domain";
 import { isProductionEnv } from "./env";
 import type { CatalogReader, DestinationBundle } from "./index";
 import { nearbyOf, type CatalogRouting, type ClosedProperty } from "./routing";
@@ -95,7 +95,7 @@ export class DbCatalogReader implements CatalogReader {
       .select({ data: pubProperty.data })
       .from(pubProperty)
       .where(eq(pubProperty.publicationId, cur.publicationId));
-    return rows.map((r) => withCurrentLinks(r.data, cur.asOf));
+    return rows.map((r) => withCurrentListingData(r.data, cur.asOf));
   }
 
   /** Listas, contagens e sitemap: só hospedagens publicadas e reserváveis agora (ADR-0020). */
@@ -111,7 +111,7 @@ export class DbCatalogReader implements CatalogReader {
       .select({ data: pubProperty.data })
       .from(pubProperty)
       .where(and(eq(pubProperty.publicationId, cur.publicationId), eq(pubProperty.slug, slug)));
-    return row ? withCurrentLinks(row.data, cur.asOf) : null;
+    return row ? withCurrentListingData(row.data, cur.asOf) : null;
   }
 
   /** Link de uma hospedagem publicada DESTE destino, na versão no ar. */
@@ -128,7 +128,7 @@ export class DbCatalogReader implements CatalogReader {
       )
       .where(and(eq(pubBookingLink.publicationId, cur.publicationId), eq(pubBookingLink.id, linkId)));
     if (!row) return null;
-    const property = withCurrentLinks(row.data, cur.asOf);
+    const property = withCurrentListingData(row.data, cur.asOf);
     const link = property.links.find((l) => l.id === linkId);
     return link ? { destination: dest, property, link } : null;
   }

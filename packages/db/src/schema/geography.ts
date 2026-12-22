@@ -1,4 +1,4 @@
-import { bigint, boolean, foreignKey, index, integer, pgTable, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { createdAt, geoLineString, geoMultiPolygon, geoPoint, id, updatedAt } from "./columns";
 import { placeArticle, placeKind, placePrecision, regionKind } from "./enums";
 import { publication } from "./publication";
@@ -16,6 +16,17 @@ export const destination = pgTable(
     /** Faixas de inclinação (`destino.yaml › inclinacao`). */
     slopeFlatMaxPct: integer("slope_flat_max_pct").notNull().default(5),
     slopeGentleMaxPct: integer("slope_gentle_max_pct").notNull().default(10),
+    /**
+     * Último pedido de publicação do worker depois de uma mudança, gravado antes de o pedido entrar
+     * na fila. Mais novo que `publish_checked_at` = pedido ainda não atendido; se o pedido se perdeu
+     * (Redis), o `sweeper.reconcile` pede de novo.
+     */
+    publishRequestedAt: timestamp("publish_requested_at", { withTimezone: true }),
+    /**
+     * Início da última publicação que olhou o destino inteiro (publicou, nada mudou, nada aprovado ou
+     * segura depois de um desfazer). Pedido feito antes disso já foi atendido.
+     */
+    publishCheckedAt: timestamp("publish_checked_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
