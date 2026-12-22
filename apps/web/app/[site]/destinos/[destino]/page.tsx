@@ -9,7 +9,7 @@ import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { Mdx } from "@/components/mdx";
 import { getBundle, getPortalDestination, getRaioX, publishedGuides } from "@/lib/data";
 import { staysSoonText } from "@/lib/format";
-import { originOf, requireSite } from "@/lib/site";
+import { crossSiteUrl, requireSite } from "@/lib/site";
 
 /**
  * Visão geral do destino NO PORTAL (ADR-0002): escolher o destino. Não repete catálogo, fichas nem seleções.
@@ -43,7 +43,7 @@ async function Overview({ params }: { params: Promise<{ destino: string }> }) {
   const doc = await getPortalDestination(destino);
   if (!guide || !doc) notFound();
   const [bundle, raio] = await Promise.all([getBundle(destino), getRaioX(destino)]);
-  const guideOrigin = originOf(guide);
+  const guideHome = crossSiteUrl(guide);
   const anchorPlace = bundle.places.find((p) => p.slug === raio.anchor);
   const fm = doc.frontmatter;
   return (
@@ -75,8 +75,8 @@ async function Overview({ params }: { params: Promise<{ destino: string }> }) {
         </section>
       </div>
       <Mdx source={doc.body} />
-      {guideOrigin ? (
-        <PortalToGuideLink href={guideOrigin} destination={destino} position="overview" className="inline-block rounded-lg bg-accent px-5 py-3 font-medium text-accent-ink">
+      {guideHome ? (
+        <PortalToGuideLink href={guideHome} destination={destino} position="overview" className="inline-block rounded-lg bg-accent px-5 py-3 font-medium text-accent-ink">
           {bundle.hasStays ? "Ver hospedagens no guia" : "Abrir o guia"} {guide.name}
         </PortalToGuideLink>
       ) : (
