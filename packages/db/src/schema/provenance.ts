@@ -62,6 +62,12 @@ export const externalRef = pgTable(
     contentHash: text("content_hash"),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    /**
+     * Última vez que a busca por cidade (`ota.discover`, lote de descoberta) trouxe o anúncio. O
+     * `last_seen_at` também anda com o `ota.verify`; este não. É o denominador da cobertura da F2
+     * (§6.4: anúncios vistos nas últimas 4 rodadas da descoberta).
+     */
+    lastDiscoveredAt: timestamp("last_discovered_at", { withTimezone: true }),
     /** Ausência contada por revisão distinta da fonte, nunca por execução (§4.5). */
     missingRevisions: integer("missing_revisions").notNull().default(0),
     lastMissingRevision: text("last_missing_revision"),

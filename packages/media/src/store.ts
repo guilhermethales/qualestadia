@@ -13,21 +13,42 @@ export interface MediaStore {
 
 export const storageKeyFor = (contentHash: string, ext: string) => `media/${contentHash}.${ext}`;
 
-/**
- * R2 pelas variáveis `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_MEDIA_BUCKET` e
- * `R2_MEDIA_PUBLIC_URL`. O token só precisa de leitura e escrita de objetos nos buckets.
- */
-export function r2StoreFromEnv(env: NodeJS.ProcessEnv = process.env): MediaStore {
-  const need = ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_MEDIA_BUCKET", "R2_MEDIA_PUBLIC_URL"] as const;
-  const missing = need.filter((k) => !env[k]);
+/** Acesso ao bucket de mídia no R2. O token só precisa de leitura e escrita de objetos nos buckets. */
+export interface R2MediaConfig {
+  endpoint: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  publicUrl: string;
+}
+
+/** Variáveis do R2 de mídia, na ordem dos campos de `R2MediaConfig`. */
+export const R2_MEDIA_ENV = ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_MEDIA_BUCKET", "R2_MEDIA_PUBLIC_URL"] as const;
+
+/** Configuração do R2 pelas variáveis `R2_MEDIA_ENV`; lança erro com as que faltam. */
+export function r2MediaConfigFromEnv(env: NodeJS.ProcessEnv = process.env): R2MediaConfig {
+  const missing = R2_MEDIA_ENV.filter((k) => !env[k]);
   if (missing.length) throw new Error(`R2 not configured: missing ${missing.join(", ")}`);
+  return {
+    endpoint: env.R2_ENDPOINT!,
+    accessKeyId: env.R2_ACCESS_KEY_ID!,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY!,
+    bucket: env.R2_MEDIA_BUCKET!,
+    publicUrl: env.R2_MEDIA_PUBLIC_URL!,
+  };
+}
+
+/** R2 pelas variáveis `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_MEDIA_BUCKET` e `R2_MEDIA_PUBLIC_URL`. */
+export const r2StoreFromEnv = (env: NodeJS.ProcessEnv = process.env): MediaStore => r2Store(r2MediaConfigFromEnv(env));
+
+export function r2Store(config: R2MediaConfig): MediaStore {
   const client = new S3Client({
     region: "auto",
-    endpoint: env.R2_ENDPOINT,
-    credentials: { accessKeyId: env.R2_ACCESS_KEY_ID!, secretAccessKey: env.R2_SECRET_ACCESS_KEY! },
+    endpoint: config.endpoint,
+    credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
   });
-  const bucket = env.R2_MEDIA_BUCKET!;
-  const base = env.R2_MEDIA_PUBLIC_URL!.replace(/\/+$/, "");
+  const bucket = config.bucket;
+  const base = config.publicUrl.replace(/\/+$/, "");
   return {
     async put(key, body, contentType) {
       await client.send(

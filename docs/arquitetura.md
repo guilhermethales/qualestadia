@@ -973,20 +973,20 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 
 | Job | Gatilho | Frequência inicial | Concorrência / chave | Em falha |
 |---|---|---|---|---|
-| `import.discover` (cadastur) | Manual ao abrir destino; arquivo trimestral novo | Trimestral | 1 por fonte×destino | Lote não promovido; alerta; dado anterior intacto |
-| `import.discover` (overture) | Release nova do Overture; manual ao abrir destino | Mensal | 1 por fonte×destino | Idem |
+| `import.discover` (cadastur) | Arquivo trimestral novo: a competência publicada no CKAN é conferida todo dia às 01:00 e na subida do worker (só os metadados) | Trimestral | Fila `datasets`, um job por vez | Lote não promovido; alerta; dado anterior intacto |
+| `import.discover` (overture) | Release nova do Overture (lista do bucket conferida todo dia às 01:00 e na subida) | Mensal | Fila `datasets` | Idem |
 | `import.normalize_match` | Fim do discover | Por lote | Por lote | Lote retido |
 | `enrich.official_site` | Candidato novo; reverificação | A cada 90 dias por hospedagem | 2 simultâneos; 1 por domínio | Sem sugestão; nada muda |
 | `proposals.open_pr` | Propostas novas | Diário (1 PR por destino, atualizado) | 1 por destino | Retry; propostas ficam no banco |
 | `curation.sync` | Merge em `main` (Action) | Por merge | Lock global por destino; idempotente por SHA | Retry 3×; estado anterior mantido; alerta |
 | `measure.straight_line` | Coordenada nova ou alterada | Por evento | — | Retry |
-| `measure.route` | Coordenada (> 25 m), âncora nova; varredura | Por evento + mensal | Limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event` |
+| `measure.route` | Importação promovida ou `ota.verify` com mudança (o job calcula os pares: novo, coordenada > 25 m, âncora nova); diário às 05:30; varredura no dia 1 às 03:00 | Por evento + diário + mensal | Fila `measure`; limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event`; cota esgotada para a rodada, e o resto fica para o próximo disparo |
 | `measure.rule` | Lugar entra ou sai de uma regra; coordenada; rotas | Por evento + mensal | Por regra×destino | Idem |
 | `links.check_official` | Agendado (só quando o site oficial for habilitado — ADR-0028) | Semanal (só sites oficiais) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
-| `ota.discover` | Busca por cidade no Booking e no Airbnb; candidata nova; hospedagem sem link | Semanal (cidade) + por evento + semanal para quem continua sem link | Fila própria; limite de taxa por fonte | Nada muda; tenta na próxima rodada |
+| `ota.discover` | Busca por cidade no Booking e no Airbnb: conferida todo dia às 02:00 e na subida, coleta quando a última descoberta da fonte no destino tem 6 dias ou mais. (Depois: candidata nova; hospedagem sem link) | Semanal (cidade), no mesmo dia da semana | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; tenta na próxima rodada |
 | `ota.verify` | Agendado (04:00 Booking, 04:30 Airbnb) e na subida do worker | Diário; cada link é relido quando a última checagem tem 6 dias ou mais (semanal por link, com novas tentativas antes de vencer) | Uma fila por fonte, um job por vez; pausa entre páginas | Falha da coleta não muda nada; 404/410 deixa o link `broken`; anúncios fora do ar demais na mesma rodada viram alerta, não `broken`; sem verificação bem-sucedida há > 14 dias, o link sai do site |
 | `ota.rooms` | Vínculo novo; junto com `ota.verify` | Semanal | Idem | Valores publicados mantidos; nada muda |
-| `media.ingest` | Hospedagem nova ou vínculo novo com site oficial, API ou anúncio; ativo novo no YAML | Por evento + semanal para quem tem menos fotos que o mínimo | 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
+| `media.ingest` | Importação promovida (hospedagem ou anúncio novo; junção zera a espera); diário às 05:00; ativo novo no YAML | Por evento + diário; quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`) | Fila do Booking (abre o Chrome); 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
 | `places.observation_expiry` | Agendado | Diário | — | Observação vencida some |
 | `publish.destination` | Mudanças pendentes no destino; conferência diária às 06:30 | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
@@ -996,6 +996,16 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
 | `price.*` | — | **adiado** | — | — |
+
+**Filas e encadeamento no worker** (`apps/backend`):
+- **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure` e `publish`. Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
+- **Por evento** quer dizer "olhar o destino de novo":
+  - importação promovida pede `measure.route`, `media.ingest` e `publish.destination` do destino;
+  - `ota.verify` com mudança pede medição e publicação;
+  - medição ou foto nova pede publicação.
+
+  Cada job calcula a partir do banco o que falta, então pedir de novo é barato. Pedidos seguidos caem no mesmo job (deduplicação com janela: 2 min para medição e fotos, 15 min para a publicação).
+- **Recuperação pela idade, não pela subida.** Na subida, o worker enfileira uma rodada de cada job, mas cada uma só faz o que está vencido: descoberta com 6 dias ou mais, revisão nova do Cadastur ou do Overture, links com checagem de 6 dias ou mais, pares sem medição, hospedagens sem fotos na vez. O worker sobe de novo a cada merge na `main`, e a descoberta (30 a 45 min por fonte) não se repete a cada deploy.
 
 ---
 
@@ -1217,7 +1227,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 ### 5.10 Ambientes, CI e responsabilidades
 
-- **Ambientes**: Railway `staging` (Postgres e Redis próprios; importações reais de Tiradentes) e `production`. Preview da Vercel por PR → staging. Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate`.
+- **Ambientes**: Railway `staging` (Postgres e Redis próprios; importações reais de Tiradentes) e `production`. Preview da Vercel por PR → staging. Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate` (comando de pré-deploy `apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL`); migração que falha cancela o deploy.
 - **Usuários do banco** (ADR-0005): `qe_web` lê só `pub.*` e insere cliques; `qe_worker` escreve e publica; `qe_migrate` altera o schema; `qe_readonly` serve ao diagnóstico e ao validador. O `qe_migrate` é o dono do banco e não é superusuário. A migração cria `qe_web`, `qe_worker` e `qe_readonly` como papéis sem login, com as permissões.
 - **Provisionamento do banco**, uma vez por ambiente, antes da primeira migração:
   1. Um superusuário (no Railway, o `postgres`) roda `packages/db/scripts/provision.sql`. O script instala o PostGIS, que só superusuário instala, e cria o `qe_migrate` como dono do banco, com permissão de criar papéis.
@@ -1441,14 +1451,19 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
     - o pedido de publicação não se perde: o banco é gravado antes de o pedido entrar na fila, então a nova tentativa de um `ota.verify` (falhou ou o worker caiu) pede a publicação mesmo sem mudança nova, e a publicação diária de conferência leva ao site o que ainda faltar. Sem mudança, nenhuma das duas cria versão;
     - no staging (Railway, us-west2): serviços `Redis` e `worker`, ligado à `main`, com deploy só depois da CI.
 
-    Falta: levar ao worker importação (descoberta), curadoria, medições e fotos, com os agendamentos da §4.9; `sweeper.reconcile`; migrações no deploy; `main.api.ts` com health e Bull Board; Sentry, `ops_*` e resumo no Slack.
+    Feito depois (frente A1): descoberta semanal do Booking e do Airbnb, Cadastur e Overture a cada revisão nova, medições e fotos no worker, com os agendamentos e o encadeamento da §4.9:
+    - `external_ref.last_discovered_at`, gravado só pela descoberta: o denominador da cobertura da F2 (§6.4). A migração preenche com o `first_seen_at` dos anúncios já descobertos;
+    - fotos: quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`; junção zera); `pnpm qe media:ingest --all` ignora a espera;
+    - migrações no deploy: comando de pré-deploy do Railway (`apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL` do `qe_migrate`).
+
+    Falta: curadoria no worker (vem com o robô de PR, passo 8); `sweeper.reconcile`; `main.api.ts` com health e Bull Board; Sentry, `ops_*` e resumo no Slack.
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.
 
 ### 6.4 Critérios de aceite para expandir para São Miguel dos Milagres e Gramado
 
 **Produto e dados (Tiradentes no ar há pelo menos 4 semanas)**
 - [ ] ≥ 40 hospedagens publicadas **e** ≥ 60% das hospedagens com anúncio ativo no Booking ou no Airbnb na cidade, todas com evidência por fato e ≥ 1 canal válido.
-  - Denominador: união das últimas 4 rodadas semanais do `ota.discover`, contando cada hospedagem uma vez (anúncio por quarto não conta à parte) e só quando a página do anúncio foi lida com sucesso dentro da validade dos links (14 dias, ADR-0017). Anúncio só descoberto, ou que sumiu e não abre mais, não conta. É o mercado que pode gerar saída; o Cadastur tem cadastros vencidos e não tem quem só anuncia no Airbnb.
+  - Denominador: união das últimas 4 rodadas semanais do `ota.discover`, contando cada hospedagem uma vez (anúncio por quarto não conta à parte) e só quando a página do anúncio foi lida com sucesso dentro da validade dos links (14 dias, ADR-0017). Anúncio só descoberto, ou que sumiu e não abre mais, não conta. Na prática: `external_ref.last_discovered_at` (gravado só pela descoberta) a partir do início da 4ª rodada mais recente, e link do anúncio com leitura bem-sucedida há no máximo 14 dias. É o mercado que pode gerar saída; o Cadastur tem cadastros vencidos e não tem quem só anuncia no Airbnb.
   - O mínimo de 40 impede que um mercado pequeno pareça coberto; a porcentagem impede que 40 pareça bom numa cidade com muitas opções.
 - [ ] ≥ 80% das hospedagens com anúncio ativo no Booking publicadas com tempo a pé medido até a âncora principal.
   - Quem só está no Airbnb publica sem tempo a pé (ADR-0019) e, em Tiradentes, é ~80% das fichas. Esta meta garante o diferencial do produto onde a coordenada existe. No piloto: 63% com a regra de junção antiga e 90% com a atual, antes do desempate pelo Google Places.

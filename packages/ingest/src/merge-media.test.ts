@@ -79,7 +79,11 @@ describe("junção com fotos", () => {
   it("desfazer devolve também a foto coletada depois da junção, pelo anúncio de onde veio", async () => {
     const booking = await property("pousada-b", "booking_coleta", "pousada-b");
     const airbnb = await property("pousada-b-airbnb", "airbnb_coleta", "222");
+    // A sobrevivente já tinha passado pela rodada de fotos: com o anúncio que chega, volta à próxima.
+    await db.update(schema.property).set({ mediaCheckedAt: tick() }).where(eq(schema.property.id, booking.id));
     const mergeId = await merge(booking.id, airbnb.id);
+    const [survivor] = await db.select({ at: schema.property.mediaCheckedAt }).from(schema.property).where(eq(schema.property.id, booking.id));
+    expect(survivor!.at).toBeNull();
     // Depois da junção, o media.ingest grava na sobrevivente as fotos dos dois anúncios.
     const fromBooking = await photo({ ...booking }, "b1", 0);
     const fromAirbnb = await photo({ ...airbnb, id: booking.id }, "a1", 1);

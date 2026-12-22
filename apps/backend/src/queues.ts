@@ -6,33 +6,66 @@ import type { VerifiableSource } from "@qe/ingest";
  * Filas, jobs e agendamentos do worker (docs/arquitetura.md §4.9). Ids customizados usam `__` como
  * separador: o BullMQ não aceita `:`.
  *
- * - Uma fila de `ota.verify` por fonte, com um job por vez: a pausa entre páginas vale por fonte,
- *   e o Booking e o Airbnb não esperam um pelo outro.
- * - Uma fila de publicação: `publish.destination` (junta as mudanças de uma janela) e
- *   `publish.revalidate` (reenvia ao site as revalidações pendentes).
+ * - Uma fila por fonte coletada (Booking, Airbnb), com tudo que abre páginas dela: descoberta,
+ *   `ota.verify` e, na do Booking, as fotos (que também abrem o Chrome). Um job por vez: a pausa
+ *   entre páginas vale para todo o tráfego da fonte, e o Booking e o Airbnb não esperam um pelo outro.
+ * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
+ * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
+ * - `publish`: publicação do destino (junta as mudanças de uma janela) e revalidação do site.
+ *
+ * Toda fila tem concorrência global 1 (`setGlobalConcurrency` na subida): no deploy, o contêiner
+ * novo sobe antes de o antigo sair, e os dois não rodam dois jobs da mesma fila ao mesmo tempo.
  */
 export const QUEUES = {
-  verifyBooking: "ota-verify-booking",
-  verifyAirbnb: "ota-verify-airbnb",
+  sourceBooking: "source-booking",
+  sourceAirbnb: "source-airbnb",
+  datasets: "datasets",
+  measure: "measure",
   publish: "publish",
 } as const;
 
-export const VERIFY_QUEUE: Record<VerifiableSource, string> = {
-  booking_coleta: QUEUES.verifyBooking,
-  airbnb_coleta: QUEUES.verifyAirbnb,
+/** Filas de antes da fila por fonte: esvaziadas na subida (os agendamentos delas não têm mais consumidor). */
+export const LEGACY_QUEUES = ["ota-verify-booking", "ota-verify-airbnb"];
+
+export const SOURCE_QUEUE: Record<VerifiableSource, string> = {
+  booking_coleta: QUEUES.sourceBooking,
+  airbnb_coleta: QUEUES.sourceAirbnb,
 };
 
-export const VERIFIABLE_SOURCES = Object.keys(VERIFY_QUEUE) as VerifiableSource[];
+export const VERIFIABLE_SOURCES = Object.keys(SOURCE_QUEUE) as VerifiableSource[];
+
+/** Fontes de lista completa importadas pelo worker quando sai revisão nova. */
+export type DatasetSource = "cadastur" | "overture";
+export const DATASET_SOURCES: DatasetSource[] = ["cadastur", "overture"];
 
 export const JOBS = {
+  otaDiscover: "ota.discover",
   otaVerify: "ota.verify",
+  mediaIngest: "media.ingest",
+  importDiscover: "import.discover",
+  measureRoute: "measure.route",
   publishDestination: "publish.destination",
   publishRevalidate: "publish.revalidate",
 } as const;
 
-export interface VerifyJobData {
+export interface SourceJobData {
   source: VerifiableSource;
   destination: string;
+}
+
+export interface DatasetJobData {
+  source: DatasetSource;
+  destination: string;
+}
+
+export interface DestinationJobData {
+  destination: string;
+}
+
+export interface MeasureJobData {
+  destination: string;
+  /** Varredura: mede de novo todos os pares (o OSM muda). */
+  refresh?: boolean;
 }
 
 export interface PublishJobData {
@@ -52,26 +85,77 @@ export const VERIFY_CRON: Record<VerifiableSource, string> = {
 };
 
 /**
+ * `ota.discover` (busca por cidade) é conferido todo dia às 02:00, antes do `ota.verify`, e só roda
+ * quando a última descoberta da fonte no destino tem `DISCOVER_EVERY_DAYS` dias ou mais: semanal, no
+ * mesmo dia da semana, e uma semana perdida (worker fora) é recuperada no dia seguinte, não a cada
+ * deploy. Booking e Airbnb rodam juntos, cada um na sua fila.
+ */
+export const DISCOVER_CRON = "0 2 * * *";
+export const DISCOVER_EVERY_DAYS = 6;
+
+/** Cadastur e Overture: consulta diária da revisão publicada (barata); só baixa revisão nova. */
+export const DATASETS_CRON = "0 1 * * *";
+
+/** Fotos de quem ainda está abaixo do mínimo (cada hospedagem espera 7 dias entre leituras). */
+export const MEDIA_CRON = "0 5 * * *";
+
+/** Medições pendentes (par novo, coordenada mudou), todo dia; varredura completa no dia 1. */
+export const MEASURE_CRON = "30 5 * * *";
+export const MEASURE_REFRESH_CRON = "0 3 1 * *";
+
+/**
  * Publicação de conferência, todo dia depois do `ota.verify`: leva ao site a mudança cujo pedido de
  * publicação se perdeu (fila fora do ar logo depois de gravar no banco, tentativas esgotadas). Sem
  * mudança, não cria versão.
  */
 export const PUBLISH_DAILY_CRON = "30 6 * * *";
-export const publishDailySchedulerId = (destination: string) => `publish__daily__${destination}`;
 
 /** Reenvio das revalidações pendentes (cada uma respeita a própria espera entre tentativas). */
 export const REVALIDATE_EVERY_MS = 10 * 60_000;
 export const REVALIDATE_SCHEDULER_ID = "revalidate";
 
+/** Espera antes de medir ou buscar fotos depois de uma mudança: mudanças próximas caem no mesmo job. */
+export const FOLLOW_UP_DELAY_MS = 2 * 60_000;
+
 export const verifySchedulerId = (source: VerifiableSource, destination: string) => `verify__${source}__${destination}`;
 /** Rodada de recuperação na subida (o worker pode ter ficado fora no horário agendado). */
 export const verifyCatchUpId = (source: VerifiableSource, destination: string) => `${verifySchedulerId(source, destination)}__catchup`;
+export const discoverSchedulerId = (source: VerifiableSource, destination: string) => `discover__${source}__${destination}`;
+export const discoverCatchUpId = (source: VerifiableSource, destination: string) => `${discoverSchedulerId(source, destination)}__catchup`;
+export const datasetSchedulerId = (source: DatasetSource, destination: string) => `dataset__${source}__${destination}`;
+export const datasetCatchUpId = (source: DatasetSource, destination: string) => `${datasetSchedulerId(source, destination)}__catchup`;
+export const mediaSchedulerId = (destination: string) => `media__daily__${destination}`;
+export const measureSchedulerId = (destination: string) => `measure__daily__${destination}`;
+export const measureRefreshSchedulerId = (destination: string) => `measure__refresh__${destination}`;
+export const publishDailySchedulerId = (destination: string) => `publish__daily__${destination}`;
 export const publishDedupId = (destination: string) => `publish__${destination}`;
+export const mediaDedupId = (destination: string) => `media__${destination}`;
+export const measureDedupId = (destination: string) => `measure__${destination}`;
 
 const keep = { removeOnComplete: { count: 200 }, removeOnFail: { count: 500 } } satisfies JobsOptions;
 
 /** Falha do job inteiro (Chrome não subiu, banco fora): tenta de novo em 15 e 30 min. */
 export const VERIFY_JOB_OPTS: JobsOptions = { ...keep, attempts: 3, backoff: { type: "exponential", delay: 15 * 60_000 } };
+
+/** Descoberta e listas completas: tentativas espaçadas (coleta longa; bloqueio passa com o tempo). */
+export const COLLECT_JOB_OPTS: JobsOptions = { ...keep, attempts: 3, backoff: { type: "exponential", delay: 30 * 60_000 } };
+
+/** Fotos e medições agendadas: a próxima rodada pega o que esta não fez. */
+export const FOLLOW_UP_JOB_OPTS: JobsOptions = { ...keep, attempts: 3, backoff: { type: "exponential", delay: 5 * 60_000 } };
+
+/**
+ * Job de acompanhamento depois de uma mudança no destino (medição ou fotos). Como na publicação, as
+ * mudanças da janela caem no mesmo job, e uma mudança durante a rodada gera mais uma no fim.
+ */
+function followUpJob<T>(name: string, data: T, dedupId: string, delayMs: number) {
+  return { name, data, opts: { ...FOLLOW_UP_JOB_OPTS, delay: delayMs, deduplication: { id: dedupId, keepLastIfActive: true } } satisfies JobsOptions };
+}
+
+export const mediaJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =>
+  followUpJob<DestinationJobData>(JOBS.mediaIngest, { destination }, mediaDedupId(destination), delayMs);
+
+export const measureJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =>
+  followUpJob<MeasureJobData>(JOBS.measureRoute, { destination }, measureDedupId(destination), delayMs);
 
 /**
  * Publicação do destino depois de uma mudança. A primeira mudança abre a janela (`delay`); as

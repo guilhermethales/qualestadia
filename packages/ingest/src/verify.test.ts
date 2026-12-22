@@ -190,6 +190,11 @@ describe("verifyListings", () => {
 
     // A checagem de hoje (sucesso ou quebrado) tira os dois da próxima rodada.
     expect(await planVerification(db, { destination: "tiradentes", source: "booking_coleta", now: NOW })).toEqual([]);
+
+    // A releitura anda com o last_seen_at, não com o last_discovered_at (denominador da cobertura).
+    const [ref] = await db.select().from(schema.externalRef).where(eq(schema.externalRef.externalId, "pousada-a"));
+    expect(day(ref!.lastSeenAt)).toBe("2026-12-21");
+    expect(day(ref!.lastDiscoveredAt)).toBe("2026-12-10");
   });
 
   it("reimportar a leitura antiga não desfaz o quebrado nem a verificação mais nova", async () => {

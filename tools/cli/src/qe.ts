@@ -20,7 +20,7 @@
  *   pnpm qe verify <destino> [booking_coleta|airbnb_coleta] [--limit n] [--all] [--dry-run]
  *                                    ota.verify (ADR-0017): relê os anúncios vinculados com checagem
  *                                    de 6 dias ou mais e importa; 404/410 deixa o link quebrado
- *   pnpm qe media:ingest <destino> [--limit n] [--dry-run]
+ *   pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
  *                                    rota a pé com elevação (ORS) de cada hospedagem com localização
@@ -642,7 +642,7 @@ else if (cmd === "publish:list") await publishListCommand(args);
 else if (cmd === "publish:revalidate") await publishRevalidateCommand();
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | media:ingest <destino> [--limit n] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate",
   );
   process.exit(cmd ? 1 : 0);
 }

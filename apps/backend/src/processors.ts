@@ -1,41 +1,89 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { Inject } from "@nestjs/common";
 import { DelayedError, type Job } from "bullmq";
-import { CONFIG, OtaVerifyService, PublishService } from "./services";
+import type { VerifyReport } from "@qe/ingest";
 import type { WorkerConfig } from "./config";
-import { JOBS, QUEUES, type PublishJobData, type VerifyJobData } from "./queues";
+import { JOBS, QUEUES, type DatasetJobData, type DestinationJobData, type MeasureJobData, type PublishJobData, type SourceJobData } from "./queues";
+import { CONFIG, DatasetImportService, MeasureService, MediaService, OtaDiscoverService, OtaVerifyService, PublishService } from "./services";
 
 /**
- * Consumidores das filas. Um job por vez em cada fila: o `ota.verify` respeita a pausa entre páginas
- * da fonte; a publicação de um destino já é serializada pela trava do destino no banco.
+ * Consumidores das filas. Um job por vez em cada fila (aqui e, na subida, `setGlobalConcurrency`):
+ * a fila de uma fonte respeita a pausa entre páginas dela; a publicação de um destino já é
+ * serializada pela trava do destino no banco.
  */
 
-@Processor(QUEUES.verifyBooking, { concurrency: 1 })
-export class BookingVerifyProcessor extends WorkerHost {
-  constructor(@Inject(OtaVerifyService) private readonly verify: OtaVerifyService) {
-    super();
-  }
+/** Nova tentativa: o job já tinha começado antes (falhou ou o worker caiu no meio). */
+const isRetry = (job: Job) => job.attemptsStarted > 1;
 
-  async process(job: Job<VerifyJobData>) {
-    return summarize(await this.verify.run(job.data, { retry: job.attemptsStarted > 1 }));
-  }
-}
-
-@Processor(QUEUES.verifyAirbnb, { concurrency: 1 })
-export class AirbnbVerifyProcessor extends WorkerHost {
-  constructor(@Inject(OtaVerifyService) private readonly verify: OtaVerifyService) {
-    super();
-  }
-
-  async process(job: Job<VerifyJobData>) {
-    return summarize(await this.verify.run(job.data, { retry: job.attemptsStarted > 1 }));
-  }
-}
+const unknownJob = (queue: string, job: Job) => new Error(`unknown job in queue ${queue}: ${job.name}`);
 
 /** Resultado guardado no job (aparece no painel da fila): contagens, sem a lista de mudanças. */
-function summarize(r: Awaited<ReturnType<OtaVerifyService["run"]>>) {
+function summarizeVerify(r: VerifyReport) {
   const { import: imp, ...rest } = r;
   return { ...rest, import: imp ? { status: imp.status, runId: imp.runId, gateFailures: imp.gateFailures } : null };
+}
+
+/** Fila de uma fonte coletada: descoberta, `ota.verify` e (na do Booking) fotos. */
+abstract class SourceProcessor extends WorkerHost {
+  protected abstract readonly queue: string;
+
+  constructor(
+    private readonly verify: OtaVerifyService,
+    private readonly discover: OtaDiscoverService,
+    private readonly media: MediaService,
+  ) {
+    super();
+  }
+
+  async process(job: Job) {
+    const retry = isRetry(job);
+    if (job.name === JOBS.otaVerify) return summarizeVerify(await this.verify.run(job.data as SourceJobData, { retry }));
+    if (job.name === JOBS.otaDiscover) return this.discover.run(job.data as SourceJobData, { retry });
+    if (job.name === JOBS.mediaIngest) return this.media.run(job.data as DestinationJobData, { retry });
+    throw unknownJob(this.queue, job);
+  }
+}
+
+@Processor(QUEUES.sourceBooking, { concurrency: 1 })
+export class BookingSourceProcessor extends SourceProcessor {
+  protected readonly queue = QUEUES.sourceBooking;
+
+  constructor(@Inject(OtaVerifyService) verify: OtaVerifyService, @Inject(OtaDiscoverService) discover: OtaDiscoverService, @Inject(MediaService) media: MediaService) {
+    super(verify, discover, media);
+  }
+}
+
+@Processor(QUEUES.sourceAirbnb, { concurrency: 1 })
+export class AirbnbSourceProcessor extends SourceProcessor {
+  protected readonly queue = QUEUES.sourceAirbnb;
+
+  constructor(@Inject(OtaVerifyService) verify: OtaVerifyService, @Inject(OtaDiscoverService) discover: OtaDiscoverService, @Inject(MediaService) media: MediaService) {
+    super(verify, discover, media);
+  }
+}
+
+@Processor(QUEUES.datasets, { concurrency: 1 })
+export class DatasetsProcessor extends WorkerHost {
+  constructor(@Inject(DatasetImportService) private readonly datasets: DatasetImportService) {
+    super();
+  }
+
+  async process(job: Job) {
+    if (job.name !== JOBS.importDiscover) throw unknownJob(QUEUES.datasets, job);
+    return this.datasets.run(job.data as DatasetJobData, { retry: isRetry(job) });
+  }
+}
+
+@Processor(QUEUES.measure, { concurrency: 1 })
+export class MeasureProcessor extends WorkerHost {
+  constructor(@Inject(MeasureService) private readonly measure: MeasureService) {
+    super();
+  }
+
+  async process(job: Job) {
+    if (job.name !== JOBS.measureRoute) throw unknownJob(QUEUES.measure, job);
+    return this.measure.run(job.data as MeasureJobData, { retry: isRetry(job) });
+  }
 }
 
 @Processor(QUEUES.publish, { concurrency: 1 })
@@ -49,7 +97,7 @@ export class PublishProcessor extends WorkerHost {
 
   async process(job: Job, token?: string) {
     if (job.name === JOBS.publishRevalidate) return this.publisher.revalidate();
-    if (job.name !== JOBS.publishDestination) throw new Error(`job desconhecido na fila ${QUEUES.publish}: ${job.name}`);
+    if (job.name !== JOBS.publishDestination) throw unknownJob(QUEUES.publish, job);
     const r = await this.publisher.publish(job.data as PublishJobData);
     // Publicação recente demais (outra, ou uma manual): volta para a fila no fim da janela.
     if (r.status === "too_soon") {

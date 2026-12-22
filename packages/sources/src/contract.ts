@@ -120,6 +120,12 @@ export interface SourceAdapter<Input = void> {
   policy: SourcePolicy;
   mode: ListMode;
   collect(destination: string, ctx: CollectContext, input: Input): Promise<SourceBatch>;
+  /**
+   * Revisão mais recente publicada pela fonte, sem baixar a lista (só fontes de lista completa:
+   * competência do Cadastur, release do Overture). O worker confere antes de coletar e não baixa de
+   * novo uma revisão já importada.
+   */
+  latestRevision?(): Promise<string>;
   /** Fotos de um registro (capacidade `media` da §4.3), lidas da página dele na hora. */
   media?(ctx: { log?: (line: string) => void }): Promise<MediaReader>;
   /** Releitura de anúncios já conhecidos, um por vez (`ota.verify`, ADR-0017). */

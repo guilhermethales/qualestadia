@@ -38,6 +38,12 @@ importers:
       '@qe/ingest':
         specifier: workspace:*
         version: link:../../packages/ingest
+      '@qe/measure':
+        specifier: workspace:*
+        version: link:../../packages/measure
+      '@qe/media':
+        specifier: workspace:*
+        version: link:../../packages/media
       '@qe/publish':
         specifier: workspace:*
         version: link:../../packages/publish

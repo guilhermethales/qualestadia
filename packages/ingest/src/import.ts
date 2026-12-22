@@ -266,10 +266,12 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
   // Parcial não apaga sinal que já se sabia.
   const signals = rec.partial && ref?.signals ? { ...ref.signals, ...stripUndefined(recordSignals(rec)) } : recordSignals(rec);
   const seenAt = new Date(rec.fetchedAt);
+  // Só a busca por cidade conta como descoberta (cobertura da F2); o `ota.verify` relê o que já se conhece.
+  const discovered = batch.mode === "discovery" ? { lastDiscoveredAt: seenAt } : {};
   if (!ref) {
     [ref] = await tx
       .insert(er)
-      .values({ sourceId: ctx.sourceId, externalId: rec.externalId, url: rec.url ?? null, contentHash: rec.contentHash, firstSeenAt: seenAt, lastSeenAt: seenAt, signals })
+      .values({ sourceId: ctx.sourceId, externalId: rec.externalId, url: rec.url ?? null, contentHash: rec.contentHash, firstSeenAt: seenAt, lastSeenAt: seenAt, ...discovered, signals })
       .returning();
     ctx.bump("new");
   } else {
@@ -277,7 +279,7 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
     else ctx.bump("unchanged");
     [ref] = await tx
       .update(er)
-      .set({ url: rec.url ?? ref.url, contentHash: rec.contentHash, lastSeenAt: seenAt, signals, missingRevisions: 0, lastMissingRevision: null })
+      .set({ url: rec.url ?? ref.url, contentHash: rec.contentHash, lastSeenAt: seenAt, ...discovered, signals, missingRevisions: 0, lastMissingRevision: null })
       .where(eq(er.id, ref.id))
       .returning();
   }
