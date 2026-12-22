@@ -169,7 +169,7 @@ type EnvVars = Record<string, string | undefined>;
  * Ambiente explícito (ADR-0025, ADR-0026). Configuração ambígua derruba o build/requisição em vez de cair em "development":
  * - valor fora de production | staging | development → erro;
  * - na Vercel (VERCEL definido), QE_ENV é obrigatório — sem ele, um deploy público ficaria sem senha e com dados fictícios;
- * - deploy de produção da Vercel (VERCEL_ENV=production) exige QE_ENV=production.
+ * - o deploy de produção da Vercel aceita QE_ENV=staging: enquanto não há produção, a `main` é o staging (ADR-0025).
  * Fora da Vercel, sem QE_ENV = development (máquina local).
  */
 export function resolveQeEnv(env: EnvVars = process.env): QeEnv {
@@ -180,8 +180,6 @@ export function resolveQeEnv(env: EnvVars = process.env): QeEnv {
     if (env.VERCEL) throw new Error("QE_ENV é obrigatório nos deploys da Vercel (production ou staging).");
     return "development";
   }
-  if (env.VERCEL_ENV === "production" && raw !== "production")
-    throw new Error(`Deploy de produção da Vercel com QE_ENV=${raw}. Use QE_ENV=production.`);
   return raw as QeEnv;
 }
 
