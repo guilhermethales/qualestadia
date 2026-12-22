@@ -861,7 +861,7 @@ export const precedence = {
 | Booking Demand API | licenciado | aprovação | aprovação | aprovação | aprovação (cache sem prazo publicado) | aprovação ("estimado/a partir de") | aprovação | conforme contrato | futuro |
 | Expedia Rapid | licenciado | aprovação | aprovação | aprovação | aprovação | aprovação | aprovação | refresh diário | futuro |
 | Expedia Group Affiliate | oficial | — | — | — | — | validar | — | — | futuro (links) |
-| Booking (coleta) | coleta_* | ✔ hospedagens da cidade; acha o anúncio | verifica o link; publica comodidades e nota; lê a descrição (só entrada da IA) | ✔ publica (busca com datas) | ✔ fotos (origem registrada) | ✘ busca com datas bloqueada (ADR-0027) | — | raw 30 dias, schema isolado | **ativo** (ADR-0017) até a Demand API |
+| Booking (coleta) | coleta_* | ✔ hospedagens da cidade; acha o anúncio | verifica o link; publica comodidades e nota; lê a descrição (só entrada da IA) | ✔ publica (busca com datas) | ✔ fotos (origem registrada) | ✔ busca com datas num Chrome com janela (Xvfb no worker; ADR-0027) | — | raw 30 dias, schema isolado | **ativo** (ADR-0017) até a Demand API |
 | Airbnb (coleta) | coleta_* | ✔ hospedagens da cidade; acha o anúncio (vínculo por proposta) | verifica o link; publica comodidades (com "não oferecido") e nota; lê a descrição (só entrada da IA) | ✔ publica | ✔ fotos (origem registrada) | ✔ amostras de preço pela busca com datas (ADR-0027) | — | raw 30 dias, schema isolado | **ativo** (ADR-0017); sem API nem programa aberto |
 
 ### 4.5 Atualização incremental, listas completas e reconciliação
@@ -971,7 +971,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 
 **Evolução**:
 - Faixa informada pela pousada (`observed_range`, via YAML, validade de 60 dias, aviso a partir do dia 45): prevista, não entra agora.
-- Booking: Chrome com janela (Xvfb) como última tentativa; depois, Demand API ou afiliado aprovados.
+- Booking: Demand API ou afiliado aprovados substituem a busca com janela.
 - Família de 4 por destino (`precos.ocupacoes`), sem mudar código.
 - Preço para as datas do visitante exige rota no `backend-api` com cache curto em Redis. É o primeiro gatilho real de API própria.
 
@@ -1004,7 +1004,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `sweeper.reconcile` | Relógio do próprio worker (não um agendamento do Redis, que ele precisa poder recriar) e na subida | 15 min | Fila `ops`, deduplicado (os dois contêineres de um deploy caem no mesmo job) | Manda `/fail` ao vigia externo; a próxima rodada vem em 15 min |
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
-| `price.collect` | Agendado por fonte e destino (hoje só o Airbnb); na subida, se ainda não coletou no dia | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
+| `price.collect` | Agendado por fonte e destino (Booking e Airbnb); na subida, se ainda não coletou no dia | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
 | `price.expire` | Dentro do `price.collect` | Diário, antes das buscas | — | Apaga amostras da fonte no destino vencidas há mais de 7 dias; as vencidas já saem do site na leitura |
 | `describe.property` | Entradas da hospedagem mudaram (hash); guia ou exemplos mudaram; diário para conferência | Por evento + diário | Fila `describe`; limite de taxa do provedor de IA | Reprovou na conferência 3 vezes: sem descrição, `job_event` e alerta; falha do provedor mantém a descrição anterior |
 
@@ -1496,7 +1496,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
   4. publicação e exibição na ficha.
 - **Frente E · preço** (a maior; formato do ADR-0027 revisto em 22/12/2026 depois do teste da busca com datas):
   1. E1 · Airbnb: busca do mapa com datas em rodízio (1 fim de semana e 2 dias de semana por dia, próximos 60 dias), ocupações de `destino.yaml › precos.ocupacoes` (padrão: 2 adultos), amostras em `price_quote` com validade de 14 dias, `price.collect` e `price.expire` no worker, `pnpm qe prices <destino> [--dry-run]`, contrato da frente 0 trocado para amostras, faixa calculada na leitura e nível de preço na publicação, bloco de preço na ficha e no cartão, sem `Offer`; conferência das taxas comparando a busca com o anúncio aberto;
-  2. E2 · Booking: uma tentativa com Chrome com janela (Xvfb no worker). Passou: mesmas regras, e os quartos do Booking vêm da mesma busca. Não passou: resultado registrado no ADR-0027, e o Booking fica sem preço até a Demand API ou o afiliado.
+  2. E2 · Booking: busca da cidade com datas num Chrome com janela (Xvfb no worker), rolada até o fim; mesmas regras do Airbnb, taxas lidas do cartão, amostra por anúncio (o cartão não traz as categorias de quarto). Se a busca voltar a ser bloqueada, o Booking fica sem preço até a Demand API ou o afiliado.
 
 Ordem: frente 0; depois B, C, D1 e E em paralelo; D2 depois de C e de um primeiro guia; D3 e D4 no fim. Cada frente traz o próprio bloco da ficha; em paralelo, combinar antes onde cada um fica.
 

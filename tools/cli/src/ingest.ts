@@ -195,7 +195,7 @@ export async function verifyCommand(args: string[]) {
   }
 }
 
-/** Fontes com busca com datas (ADR-0027): hoje só o Airbnb (a do Booking é bloqueada). */
+/** Fontes com busca com datas (ADR-0027): Booking (Chrome com janela) e Airbnb. */
 const PRICED = (Object.keys(ADAPTERS) as AdapterKey[]).filter((k) => ADAPTERS[k]?.prices) as VerifiableSource[];
 
 /**

@@ -128,6 +128,7 @@ describe("filas", () => {
       discoverCatchUpId("airbnb_coleta", "tiradentes"),
       priceSchedulerId("airbnb_coleta", "tiradentes"),
       priceCatchUpId("airbnb_coleta", "tiradentes"),
+      priceSchedulerId("booking_coleta", "tiradentes"),
       datasetSchedulerId("cadastur", "tiradentes"),
       datasetCatchUpId("overture", "tiradentes"),
       mediaSchedulerId("tiradentes"),
@@ -188,9 +189,13 @@ describe("fila parada", () => {
 describe("plano de agendamentos", () => {
   const ids = (plan: ReturnType<typeof schedulePlan>, queue: string) => plan.schedulers[queue]!.map((s) => s.id);
 
-  it("por destino: descoberta e verify por fonte, preços no Airbnb, listas completas, publicação; medição e fotos só com ORS e R2", () => {
+  it("por destino: descoberta, verify e preços por fonte, listas completas, publicação; medição e fotos só com ORS e R2", () => {
     const off = schedulePlan(["tiradentes"], { media: false, measure: false });
-    expect(ids(off, QUEUES.sourceBooking)).toEqual([verifySchedulerId("booking_coleta", "tiradentes"), discoverSchedulerId("booking_coleta", "tiradentes")]);
+    expect(ids(off, QUEUES.sourceBooking)).toEqual([
+      verifySchedulerId("booking_coleta", "tiradentes"),
+      discoverSchedulerId("booking_coleta", "tiradentes"),
+      priceSchedulerId("booking_coleta", "tiradentes"),
+    ]);
     expect(ids(off, QUEUES.sourceAirbnb)).toEqual([
       verifySchedulerId("airbnb_coleta", "tiradentes"),
       discoverSchedulerId("airbnb_coleta", "tiradentes"),
@@ -202,7 +207,7 @@ describe("plano de agendamentos", () => {
     expect(ids(off, QUEUES.measure)).toEqual([]);
     expect(ids(off, QUEUES.publish)).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
     expect(off.catchUps[QUEUES.measure]).toEqual([]);
-    expect(off.catchUps[QUEUES.sourceBooking]!.map((j) => j.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify]);
+    expect(off.catchUps[QUEUES.sourceBooking]!.map((j) => j.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify, JOBS.priceCollect]);
 
     const on = schedulePlan(["tiradentes"], { media: true, measure: true });
     expect(ids(on, QUEUES.sourceBooking)).toContain(mediaSchedulerId("tiradentes"));
@@ -570,12 +575,16 @@ describe("jobs do worker em banco efêmero", () => {
       const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.publish), asQueue(q.ops));
       await service.onApplicationBootstrap();
       for (const x of Object.values(q)) expect(x.concurrency).toBe(1);
-      expect(q.booking.upserts.map((u) => u.id)).toEqual([verifySchedulerId("booking_coleta", "tiradentes"), discoverSchedulerId("booking_coleta", "tiradentes")]);
+      expect(q.booking.upserts.map((u) => u.id)).toEqual([
+        verifySchedulerId("booking_coleta", "tiradentes"),
+        discoverSchedulerId("booking_coleta", "tiradentes"),
+        priceSchedulerId("booking_coleta", "tiradentes"),
+      ]);
       expect(q.booking.removed).toEqual([verifySchedulerId("booking_coleta", "cidade-que-saiu")]);
       // Sem ORS: a medição agendada antes sai.
       expect(q.measure.removed).toEqual([measureSchedulerId("tiradentes")]);
       expect(q.publish.removed).toEqual([publishDailySchedulerId("cidade-que-saiu")]);
-      expect(q.booking.added.map((a) => a.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify]);
+      expect(q.booking.added.map((a) => a.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify, JOBS.priceCollect]);
       expect(q.datasets.added.map((a) => (a.data as { source: string }).source)).toEqual(["cadastur", "overture"]);
       // Alertas: envio a cada minuto e, na subida, o que ficou pendente.
       expect(q.ops.upserts.map((u) => u.id)).toEqual([NOTIFY_SCHEDULER_ID]);
@@ -706,7 +715,7 @@ describe("jobs do worker em banco efêmero", () => {
       expect(r.recreated![QUEUES.publish]).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
       expect(q.booking.removed).toEqual([]);
       // Recuperação só nas filas onde faltava algo (aqui, todas).
-      expect(q.booking.added.map((a) => a.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify]);
+      expect(q.booking.added.map((a) => a.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify, JOBS.priceCollect]);
       const [lost] = await db.select().from(schema.opsAlert).where(eq(schema.opsAlert.key, "schedules_lost"));
       expect(lost).toMatchObject({ level: "warn", title: "Agendamentos recriados: o Redis perdeu os dados" });
     });

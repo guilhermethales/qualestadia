@@ -12,6 +12,9 @@ RUN pnpm install --frozen-lockfile --filter "@qe/backend..."
 
 # Chrome do coletor do Booking (ADR-0017): o Playwright instala o navegador e as bibliotecas do sistema.
 RUN pnpm --filter @qe/sources exec playwright install --with-deps chrome
+# Xvfb: a busca com datas do Booking (preços, ADR-0027) só responde a um Chrome com janela. O
+# worker sobe o Xvfb sozinho quando precisa (`displayEnv` de @qe/sources).
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production
 WORKDIR /app/apps/backend

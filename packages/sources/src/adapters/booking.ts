@@ -2,8 +2,22 @@ import { chromium, type Browser, type Page } from "playwright";
 import { stripAccents } from "@qe/domain";
 import { destinationArea, inArea } from "../area";
 import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
-import type { ExternalRecord, ListingContext, ListingRatingRead, ListingRead, ListingReader, MediaReader, NormalizedFields, PhotoRef, SourceAdapter } from "../contract";
+import type {
+  ExternalRecord,
+  ListingContext,
+  ListingRatingRead,
+  ListingRead,
+  ListingReader,
+  MediaReader,
+  NormalizedFields,
+  PhotoRef,
+  PriceRead,
+  PriceReader,
+  SourceAdapter,
+} from "../contract";
+import { displayEnv } from "../display";
 import { Meter, politePause } from "../http";
+import { brlToCents } from "./airbnb";
 import { POLICIES } from "../policies";
 
 /**
@@ -427,12 +441,202 @@ async function bookingListings(destination: string, ctx: ListingContext): Promis
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Preços (ADR-0027, E2): busca da cidade com datas, Chrome com janela */
+/* ------------------------------------------------------------------ */
+
+/** Preço de um cartão da busca com datas, lido do texto do cartão. */
+export interface BookingCardPrice {
+  nights: number;
+  adults: number;
+  children: number;
+  /** Total da estadia em centavos, já com desconto. */
+  total: number;
+  taxesIncluded: PriceRead["taxesIncluded"];
+  /** Linhas do cartão de onde saiu o preço (vão para o bruto). */
+  lines: string[];
+}
+
+/**
+ * Texto de um cartão: "2 diárias, 2 adultos | R$ 1.200R$ 960 | Preço original: R$ 1.200. Preço atual:
+ * R$ 960. | Impostos e taxas incluídos". Taxas: "incluídos" vira `yes`; "+ R$ 80 de impostos e taxas"
+ * vira `no` (o total fica sem elas); sem nenhuma das duas, `unknown`.
+ */
+export function bookingCardPrice(text: string): BookingCardPrice | undefined {
+  const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const stayLine = lines.find((l) => /^\d+ diárias?, \d+ adultos?/.test(l));
+  const stay = stayLine?.match(/^(\d+) diárias?, (\d+) adultos?(?:, (\d+) crianças?)?/);
+  const priceLine = lines.find((l) => /^Preço atual: R\$/.test(l) || /Preço atual: R\$/.test(l)) ?? lines.find((l) => /^Preço: R\$/.test(l));
+  const amount = priceLine?.match(/(?:Preço atual|Preço): (R\$\s?[\d.]+(?:,\d{2})?)/)?.[1];
+  const total = amount ? brlToCents(amount) : undefined;
+  if (!stay || total === undefined || total <= 0) return undefined;
+  const taxLine = lines.find((l) => /impostos e taxas/i.test(l));
+  const taxesIncluded = !taxLine ? "unknown" : /incluíd/i.test(taxLine) ? "yes" : /^\+\s?R\$/.test(taxLine) ? "no" : "unknown";
+  return {
+    nights: Number(stay[1]),
+    adults: Number(stay[2]),
+    children: Number(stay[3] ?? 0),
+    total,
+    taxesIncluded,
+    lines: [stayLine!, priceLine!, ...(taxLine ? [taxLine] : [])],
+  };
+}
+
+/** Chrome com janela: a busca com datas descarta as datas e marca robô quando o Chrome é headless. */
+async function launchWithWindow(): Promise<Browser> {
+  return chromium.launch({
+    channel: "chrome",
+    headless: false,
+    args: ["--disable-blink-features=AutomationControlled", "--window-size=1366,900"],
+    ignoreDefaultArgs: ["--enable-automation"],
+    env: { ...process.env, ...(await displayEnv()) } as Record<string, string>,
+  });
+}
+
+const CARD = '[data-testid="property-card"]';
+
+/**
+ * Fecha o que cobre a lista e impede a rolagem: o convite de login do Genius (só no fechar, sem
+ * entrar) e o banner de cookies (recusando os opcionais).
+ */
+async function dismissOverlays(page: Page) {
+  await page.getByRole("button", { name: /^(Recusar|Rejeitar)/ }).first().click({ timeout: 500 }).catch(() => {});
+  const dialog = page.locator('[role="dialog"]');
+  if (!(await dialog.count())) return;
+  const close = dialog.locator('button[aria-label*="Fechar" i], button[aria-label*="Ignorar" i], button[aria-label*="Dismiss" i], button[aria-label*="Close" i]');
+  if (await close.count()) await close.first().click({ timeout: 1000 }).catch(() => {});
+  else await page.keyboard.press("Escape").catch(() => {});
+  await page.waitForTimeout(500);
+}
+/** Rolagens seguidas sem cartão novo e sem botão de mais resultados: a lista acabou. */
+const IDLE_ROUNDS = 3;
+const MAX_ROUNDS = 80;
+
+/**
+ * Leitor de preços do Booking: a busca da cidade com datas e ocupação, rolando a lista até o fim
+ * ("Ver mais resultados"). Um Chrome com janela para a rodada inteira; a primeira página é a da
+ * cidade (aquecimento e o `dest_id` da busca). Cada cartão traz o total da estadia para a ocupação.
+ */
+async function bookingPrices(destination: string, ctx: ListingContext): Promise<PriceReader> {
+  const meter = new Meter("booking");
+  const area = await destinationArea(destination, ctx.cacheDir);
+  const browser = await launchWithWindow();
+  const page = await newPage(browser);
+  const cities: { name: string; destId: string }[] = [];
+  for (const city of area.municipalities) {
+    const citySlug = stripAccents(city.name.toLowerCase()).replace(/\s+/g, "-");
+    const res = await page.goto(`${BASE}/city/br/${citySlug}.pt-br.html`, { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(2500);
+    const html = await page.content();
+    const destId = html.match(/dest_id['"]?\s*[:=]\s*['"]?(-\d+)/)?.[1];
+    if (!res || res.status() >= 400 || !destId) {
+      meter.fail(`city ${citySlug}: HTTP ${res?.status()}${destId ? "" : ", no dest_id"}`);
+      continue;
+    }
+    meter.ok(html.length);
+    cities.push({ name: city.name, destId });
+    await page.getByRole("button", { name: /^(Recusar|Rejeitar)/ }).first().click({ timeout: 2000 }).catch(() => {});
+    await politePause(2000);
+  }
+  if (!cities.length) {
+    await browser.close();
+    throw new Error(`booking: no city search id for ${destination}`);
+  }
+
+  return {
+    meter,
+    async search(q) {
+      const reads = new Map<string, PriceRead>();
+      let complete = true;
+      for (const city of cities) {
+        const params = new URLSearchParams({
+          ss: city.name,
+          dest_id: city.destId,
+          dest_type: "city",
+          checkin: q.checkin,
+          checkout: q.checkout,
+          group_adults: String(q.adults),
+          no_rooms: "1",
+          group_children: String(q.children),
+          selected_currency: "BRL",
+          lang: "pt-br",
+        });
+        // Idade das crianças é obrigatória na busca do Booking: 10 anos, sem efeito no preço na maioria das hospedagens.
+        for (let i = 0; i < q.children; i++) params.append("age", "10");
+        const url = `${BASE}/searchresults.pt-br.html?${params}`;
+        const res = await page.goto(url, { waitUntil: "domcontentloaded" }).catch((e: Error) => (meter.fail(`search: ${e.message}`), null));
+        await page.waitForTimeout(5000);
+        if (!res || res.status() >= 400) {
+          if (res) meter.fail(`search: HTTP ${res.status()}`, res.status() === 403 || res.status() === 429);
+          complete = false;
+          continue;
+        }
+        const html = await page.content();
+        const robot = /b_agent_is_robot['"]?\s*[:=]\s*['"]?(1|true)/.test(html);
+        // Bloqueio silencioso: a busca vira a página da cidade, sem as datas.
+        if (robot || !page.url().includes("searchresults") || !page.url().includes(`checkin=${q.checkin}`)) {
+          meter.fail(`search ${q.checkin}: blocked (${robot ? "robot" : page.url().slice(0, 80)})`, true);
+          complete = false;
+          continue;
+        }
+        meter.ok(html.length);
+        const announced = Number((await page.evaluate(() => document.body.innerText)).match(/: ([\d.]+) acomodaç\w+ encontrad/)?.[1]?.replace(/\./g, "") ?? NaN);
+        let last = 0;
+        let idle = 0;
+        let rounds = 0;
+        for (; rounds < MAX_ROUNDS && idle < IDLE_ROUNDS; rounds++) {
+          await dismissOverlays(page);
+          await page.mouse.wheel(0, 4000);
+          await page.waitForTimeout(1200);
+          const more = page.getByRole("button", { name: /(Ver|Carregar) mais resultados/i });
+          const hasMore = (await more.count()) > 0;
+          if (hasMore) {
+            await more.first().click().catch(() => {});
+            meter.ok(0);
+            await page.waitForTimeout(2500);
+          }
+          const n = await page.locator(CARD).count();
+          idle = n > last || hasMore ? 0 : idle + 1;
+          last = n;
+        }
+        // A lista anunciada inclui as sem disponibilidade (poucas): bem menos cartões que isso é rolagem que parou.
+        const short = Number.isFinite(announced) && last < announced * 0.8;
+        if (rounds >= MAX_ROUNDS || short) {
+          complete = false;
+          meter.extractionFailed(`search ${q.checkin}`, new Error(`list stopped at ${last} of ${announced} cards`));
+        }
+        const cards = await page.locator(CARD).evaluateAll((els) =>
+          els.map((el) => ({ href: (el.querySelector('a[data-testid="title-link"]') as HTMLAnchorElement | null)?.href ?? "", text: (el as HTMLElement).innerText })),
+        );
+        let priced = 0;
+        for (const c of cards) {
+          const slug = bookingSlugOf(c.href);
+          const p = bookingCardPrice(c.text);
+          if (!slug || !p) continue;
+          // Cartão com outra estadia ou ocupação (a busca trocou algo): não é amostra desta busca.
+          const nights = Math.round((Date.parse(q.checkout) - Date.parse(q.checkin)) / 86_400_000);
+          if (p.nights !== nights || p.adults !== q.adults || p.children !== q.children) continue;
+          priced++;
+          if (!reads.has(slug)) reads.set(slug, { externalId: slug, total: p.total, taxesIncluded: p.taxesIncluded, raw: { lines: p.lines } });
+        }
+        ctx.log?.(
+          `  booking ${city.name} ${q.checkin}→${q.checkout}, ${q.adults} adultos: ${priced} com preço em ${cards.length} cartões${Number.isFinite(announced) ? ` (${announced} anunciadas)` : ""}, ${rounds} rolagens`,
+        );
+        await politePause(3000);
+      }
+      return { reads: [...reads.values()], complete };
+    },
+    close: () => browser.close(),
+  };
+}
+
 export const booking: SourceAdapter = {
   key: "booking_coleta",
   policy: POLICIES.booking_coleta,
   mode: "discovery",
   media: bookingMedia,
   listings: bookingListings,
+  prices: bookingPrices,
   async collect(destination, ctx) {
     const meter = new Meter("booking");
     const asOf = ctx.asOf ?? new Date();

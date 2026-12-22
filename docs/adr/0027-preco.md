@@ -10,7 +10,8 @@ Quem lê a ficha quase nunca vai viajar na data que a coleta escolheu: "R$ 1.034
 
 O teste de 22/12/2026 em Tiradentes mostrou:
 - **Airbnb:** a busca do mapa com datas (a mesma da descoberta, com `checkin`, `checkout` e `adults`) traz o total de cada anúncio para a estadia, já com desconto e "oferta especial", e o detalhe "2 noites x R$ 517". Funciona com requisição comum, sem navegador.
-- **Booking:** a busca da cidade com datas responde "0 propriedades com disponibilidade" e ignora as datas, com nome ou código da cidade e depois de passar por uma página comum. A página do hotel aberta com datas perde as datas e não mostra preço; nela, o Booking marca o navegador como robô. É o bloqueio silencioso já visto no piloto.
+- **Booking:** com o Chrome headless da coleta, a busca da cidade com datas responde "0 propriedades com disponibilidade" e ignora as datas, com nome ou código da cidade e depois de passar por uma página comum. A página do hotel aberta com datas perde as datas e não mostra preço; nela, o Booking marca o navegador como robô. É o bloqueio silencioso já visto no piloto.
+- **Booking com janela (E2, 22/12/2026):** o mesmo Chrome, com janela em vez de headless, abre a busca com datas sem marca de robô. Cada cartão traz "2 diárias, 2 adultos", o total da estadia já com desconto e as taxas ("Impostos e taxas incluídos" ou "+R$ 94 em impostos e taxas"). Rolando a lista até o fim ("Ver mais resultados"), 3 buscas seguidas trouxeram 311, 296 e 304 hospedagens com preço, em 34 requisições, 4 MB e 4 min. Com as mesmas opções em headless, a busca volta para a página da cidade e o hotel marca robô: o que muda é a janela.
 
 ## Decisão
 Preço aparece como **faixa por noite, calculada a partir de estadias reais coletadas**, separada por fonte, por tipo de dia e por ocupação. Nunca é "o preço da hospedagem" e nunca aparece sem fonte, ocupação, quantidade de datas e período da coleta.
@@ -25,7 +26,7 @@ Preço aparece como **faixa por noite, calculada a partir de estadias reais cole
 
 **Fontes**
 - **Airbnb:** a busca do mapa com datas. As taxas ficam `unknown` ("taxas a confirmar"). Na conferência de 22/12/2026, o total da busca era igual ao "Total" do anúncio aberto com as mesmas datas, e o detalhamento do anúncio trazia só "2 noites x R$ 326,50", sem taxa de serviço, limpeza ou imposto em linha separada. O valor final só aparece no checkout, que pede login; por isso as taxas continuam a confirmar.
-- **Booking:** fica **sem preço** enquanto a busca com datas estiver bloqueada. Antes de desistir, uma tentativa com prazo: Chrome com janela (Xvfb no worker) em vez de headless. Se passar, entra com as mesmas regras, e a mesma busca traz as categorias de quarto (ADR-0017). Se não passar, este ADR registra o resultado, e o Booking espera a Demand API ou o afiliado.
+- **Booking:** a busca da cidade com datas, num Chrome com janela (no worker, sobre um Xvfb que ele mesmo sobe), rolada até o fim. Mesmas regras do Airbnb. As taxas vêm do cartão: "incluídos" vira `yes`; "+R$ X em impostos e taxas" vira `no`, e o total fica sem elas. O cartão mostra só a opção mais barata para a ocupação, não as categorias de quarto: a amostra vale para o anúncio, sem quarto. Se a busca voltar a ser bloqueada (sem datas ou com marca de robô), a rodada para, as amostras anteriores valem até vencer e o job vira alerta; aí o Booking espera a Demand API ou o afiliado.
 
 **Exibição**
 - **Faixa:** para cada anúncio publicado e cada tipo de dia, o menor e o maior preço por noite entre as amostras válidas. O preço por noite é o total da estadia dividido pelo número de noites, arredondado para reais. Com menos de 3 amostras num tipo de dia, aquela linha não aparece.
@@ -52,12 +53,12 @@ Preço aparece como **faixa por noite, calculada a partir de estadias reais cole
 - **Juntar Booking e Airbnb num número só:** anúncios e taxas diferentes, comparação enganosa.
 
 ## Consequências
-- 3 buscas com datas por dia, por fonte e por ocupação. No Airbnb de Tiradentes, cerca de 95 páginas por busca (a busca divide o mapa quando passa de ~270 resultados; com datas, ~730 anúncios na área): ~280 páginas, ~250 MB e ~12 min por dia, na fila do Airbnb.
+- 3 buscas com datas por dia, por fonte e por ocupação. No Airbnb de Tiradentes, cerca de 95 páginas por busca (a busca divide o mapa quando passa de ~270 resultados; com datas, ~730 anúncios na área): ~280 páginas, ~250 MB e ~12 min por dia, na fila do Airbnb. No Booking, uma página por busca e ~11 cliques em "Ver mais resultados": ~35 requisições, ~4 MB e ~4 min por dia, na fila do Booking.
 - Feriados e eventos entram na faixa como qualquer data. Se distorcerem demais, as datas de evento do destino passam a ficar fora da faixa e ganham exibição própria.
 - O site é publicado de novo todo dia depois da coleta. Amostras vencidas saem na leitura, sem esperar a publicação.
 - Política de uso: `publicar_preco` ligado para `booking_coleta` e `airbnb_coleta` (ADR-0018). Mais páginas lidas por dia: mais risco de bloqueio e de atrito com o futuro afiliado do Booking (mesmo risco aceito no ADR-0017).
 
 ## Revisitar quando
-Booking Demand API ou afiliado aprovados (passa a ser a fonte do preço do Booking); busca com datas do Airbnb bloqueada com frequência; visitantes pedindo preço para as próprias datas (exige rota no `backend-api` com cache curto, §4.8); destino com muita casa para grupos (ligar a família de 4 em `precos.ocupacoes`).
+Booking Demand API ou afiliado aprovados (passa a ser a fonte do preço do Booking); busca com datas do Airbnb ou do Booking (com janela) bloqueada com frequência; visitantes pedindo preço para as próprias datas (exige rota no `backend-api` com cache curto, §4.8); destino com muita casa para grupos (ligar a família de 4 em `precos.ocupacoes`).
 
 Ver também: [arquitetura.md §4.8](../arquitetura.md#48-preço-faixa-por-noite-a-partir-de-datas-coletadas), [ADR-0017](0017-booking-airbnb-coleta.md), [ADR-0018](0018-politica-de-uso-por-fonte.md), [ADR-0028](0028-saida-so-booking-e-airbnb.md).

@@ -1,7 +1,7 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
 import { airbnbPhotos, airbnbRecord, airbnbStayPrice, brlToCents, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
-import { bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
 import { contentHash, htmlToText, isFresh, kindFrom, tidyName } from "./common";
@@ -131,6 +131,25 @@ describe("Booking", () => {
     // "Just a moment": 200 na URL certa, título no lugar do nome, nada do hotel.
     expect(missingHotelData({ facilities: [] })).toEqual(["hotel id", "coordinates", "facilities"]);
     expect(missingHotelData({ ...detail, hotelId: "123", facilities: [] })).toEqual(["facilities"]);
+  });
+  it("preço do cartão da busca com datas: total com desconto, ocupação e taxas", () => {
+    const card = (...lines: string[]) => ["Pousada Exemplo", "Abre numa nova janela", "Quarto Duplo", ...lines, "Ver disponibilidade"].join("\n");
+    expect(bookingCardPrice(card("2 diárias, 2 adultos", "R$ 600", "Preço: R$ 600", "Impostos e taxas incluídos"))).toEqual({
+      nights: 2,
+      adults: 2,
+      children: 0,
+      total: 60_000,
+      taxesIncluded: "yes",
+      lines: ["2 diárias, 2 adultos", "Preço: R$ 600", "Impostos e taxas incluídos"],
+    });
+    // Com desconto, vale o preço atual.
+    expect(bookingCardPrice(card("2 diárias, 2 adultos", "R$ 1.200R$ 960", "Preço original: R$ 1.200. Preço atual: R$ 960.", "Impostos e taxas incluídos"))?.total).toBe(96_000);
+    // Taxas à parte: o total fica sem elas.
+    expect(bookingCardPrice(card("2 diárias, 2 adultos", "R$ 937", "Preço: R$ 937", "+R$ 94 em impostos e taxas"))).toMatchObject({ total: 93_700, taxesIncluded: "no" });
+    expect(bookingCardPrice(card("2 diárias, 2 adultos, 1 criança", "Preço: R$ 1.540"))).toMatchObject({ children: 1, total: 154_000, taxesIncluded: "unknown" });
+    // Sem datas (busca bloqueada) ou sem preço: não é amostra.
+    expect(bookingCardPrice(card("Ver disponibilidade"))).toBeUndefined();
+    expect(bookingCardPrice(card("2 diárias, 2 adultos", "Esgotado"))).toBeUndefined();
   });
 });
 
