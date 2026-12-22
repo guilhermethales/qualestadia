@@ -51,7 +51,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/[site]">) {
       <body className="flex min-h-full flex-col font-sans" style={vars}>
         <AnalyticsInit site={site.slug} destination={site.kind === "guide" ? site.destination : undefined} />
         <DemoBanner show={showDemo} />
-        <SiteHeader site={site} />
+        <SiteHeader site={site} live={bundle !== null} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8">{children}</main>
         <SiteFooter site={site} usesOsm={site.kind === "guide"} />
       </body>

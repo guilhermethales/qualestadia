@@ -30,13 +30,20 @@ export interface PortalSite extends BaseSite {
   kind: "portal";
 }
 
+/** `section`: só aparece quando o destino tem conteúdo nela (ver `getOpenSections` no web). */
+export interface NavItem {
+  href: string;
+  label: string;
+  section?: "tours" | "comparisons" | "arrival";
+}
+
 export interface GuideSite extends BaseSite {
   kind: "guide";
   /** Slug do destino em data/destinos e content/. */
   destination: string;
   /** Selo de endosso (ADR-0001). */
   endorsement: string;
-  nav: { href: string; label: string }[];
+  nav: NavItem[];
 }
 
 export type Site = PortalSite | GuideSite;
@@ -66,10 +73,13 @@ export const portal: PortalSite = {
   theme: baseTheme,
 };
 
-const guideNav = [
+/** Menu único de todos os guias. As seleções ficam dentro de Hospedagens; Como medimos, no rodapé. */
+const guideNav: NavItem[] = [
+  { href: "/", label: "Onde ficar" },
   { href: "/hospedagens", label: "Hospedagens" },
-  { href: "/selecoes", label: "Seleções" },
-  { href: "/como-medimos", label: "Como medimos" },
+  { href: "/o-que-fazer", label: "O que fazer", section: "tours" },
+  { href: "/comparacoes", label: "Comparações", section: "comparisons" },
+  { href: "/como-chegar", label: "Como chegar", section: "arrival" },
 ];
 
 export const tiradentes: GuideSite = {

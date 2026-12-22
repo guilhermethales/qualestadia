@@ -3,11 +3,15 @@ import { getSite, guides, type Site } from "@qe/sites";
 import {
   findBundle,
   getAnchorsIndex,
+  getArrival,
   getArticles,
+  getComparisonsIndex,
   getLanding,
   getPortalDestination,
   getRegionsIndex,
+  getOpenSections,
   getSelectionsIndex,
+  getToursIndex,
   latest,
   listProperties,
   publishedGuides,
@@ -56,13 +60,17 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     const selections = await getSelectionsIndex(dest);
     return selections.filter((s) => s.indexable).map((s) => ({ path: `/selecoes/${s.slug}`, lastmod: s.lastmod }));
   }
-  const [props, selections, articles, regions, anchors, landings] = await Promise.all([
+  const [props, selections, articles, regions, anchors, landings, tours, comparisons, open, arrival] = await Promise.all([
     listProperties(dest),
     getSelectionsIndex(dest),
     getArticles(dest),
     getRegionsIndex(dest),
     getAnchorsIndex(dest),
     Promise.all(bundle.config.landings.map((l) => getLanding(dest, l.slug))),
+    getToursIndex(dest),
+    getComparisonsIndex(dest).then((cs) => cs.filter((c) => c.indexable)),
+    getOpenSections(dest),
+    getArrival(dest),
   ]);
   const catalog = latest(...props.map((p) => p.updatedAt));
   return [
@@ -73,6 +81,11 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     ...landings.filter((l) => l?.indexable).map((l) => ({ path: `/hospedagens/${l!.landing.slug}`, lastmod: l!.lastmod })),
     ...regions.filter((r) => r.indexable).map((r) => ({ path: `/regioes/${r.slug}`, lastmod: r.lastmod })),
     ...anchors.filter((a) => a.indexable).map((a) => ({ path: `/perto-de/${a.slug}`, lastmod: a.lastmod })),
+    ...(arrival ? [{ path: "/como-chegar", lastmod: arrival.frontmatter.updated }] : []),
+    ...(open.tours ? [{ path: "/o-que-fazer", lastmod: latest(...tours.map((t) => t.updated)) }] : []),
+    ...tours.map((t) => ({ path: `/o-que-fazer/${t.slug}`, lastmod: t.updated })),
+    ...(open.comparisons ? [{ path: "/comparacoes", lastmod: latest(...comparisons.map((c) => c.lastmod)) }] : []),
+    ...comparisons.map((c) => ({ path: `/comparacoes/${c.slug}`, lastmod: c.lastmod })),
     ...articles.map((a) => ({ path: `/guia/${a.slug}`, lastmod: a.updated })),
   ];
 }

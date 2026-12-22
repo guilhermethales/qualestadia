@@ -1,0 +1,45 @@
+---
+# Copie para content/<site>/passeios/<slug>.mdx. O slug do arquivo vira a URL /o-que-fazer/<slug>.
+title: "<Passeio>, em <destino>: o que ver e como planejar"
+description: Uma frase (30–170 caracteres) que responde à busca e diz o que a página tem.
+updated: 2026-12-22
+nome: <Nome curto do passeio>
+tipo: trilha               # caminhada | igreja | museu | monumento | trem | praia | natureza | bate_volta | trilha
+ordem: 1                   # posição em /o-que-fazer (1 = primeiro)
+# De 80 a 600 caracteres: o que é, se vale a pena e o cuidado principal.
+resposta: O que é o passeio, para quem vale e quanto tempo pede. Termine com o cuidado que mais faz diferença na hora de planejar a visita.
+# Slug de data/destinos/<destino>/geografia.yaml › lugares. Se for âncora, a página lista as hospedagens a até 10 min a pé.
+# lugar: largo-das-forras
+# Para passeio longe das âncoras: de onde faz sentido sair. Sem isto, usa a âncora principal.
+ponto_de_partida: largo-das-forras
+ficha:
+  duracao: Meio dia
+  como_chegar: De onde sai e como se vai
+  entrada: Gratuita        # comece com Gratuita, Paga ou Em parte paga. Não escreva o valor
+  horario: Das 8h às 17h
+  bom_para: Quem gosta de caminhar
+  se_chover: Não. Explique o motivo   # comece com Sim, Não ou Em parte
+  conferido_em: 2026-12-22 # dia em que você abriu as fontes; depois de 180 dias o validate avisa
+# Só para tipo: trilha, e aí é obrigatório. Sem fonte confiável, não publique a trilha.
+trilha:
+  distancia_km: 3.5
+  percurso: ida e volta
+  subida_m: 200            # opcional
+  dificuldade: moderada    # facil | moderada | dificil
+  situacao: Se está aberta, quem confirma e o que mudou por último.
+  fonte: { titulo: Órgão que administra o parque, url: https://example.com/trilha }
+# foto: opcional; mesmo formato de templates/home.mdx › fotos.
+perguntas:
+  - pergunta: <Pergunta real de quem vai>?
+    resposta: Resposta em uma ou duas frases, com o fato e a condição.
+# Mínimo de 2, de preferência a oficial primeiro. Se discordarem, diga isso no texto.
+fontes:
+  - titulo: Site oficial
+    url: https://example.com/oficial
+  - titulo: Segunda fonte
+    url: https://example.com/segunda
+---
+
+## O que ver, na ordem
+
+O roteiro, com o que não está nos outros guias: a ordem certa, o que passa batido, o erro mais comum.

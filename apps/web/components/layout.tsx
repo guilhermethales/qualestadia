@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { site as siteParam } from "next/root-params";
 import { getSite, type Site } from "@qe/sites";
+import { getOpenSections } from "@/lib/data";
 import { absoluteUrl } from "@/lib/site";
 
 export function DemoBanner({ show }: { show: boolean }) {
@@ -12,19 +13,20 @@ export function DemoBanner({ show }: { show: boolean }) {
   );
 }
 
-export function SiteHeader({ site }: { site: Site }) {
+export async function SiteHeader({ site, live }: { site: Site; /** O guia tem versão publicada. */ live: boolean }) {
+  const open = site.kind === "guide" && live ? await getOpenSections(site.destination) : { tours: false, comparisons: false, arrival: false };
   return (
     <header className="border-b border-line bg-surface">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 py-4">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
         <Link href="/" className="flex items-center gap-2 font-serif text-xl font-semibold text-ink">
           <span aria-hidden className="grid size-7 place-items-center rounded-full bg-brand text-sm text-white">
             {site.name.slice(0, 1)}
           </span>
           {site.name}
         </Link>
-        <nav aria-label="Principal" className="flex flex-wrap gap-5 text-sm text-ink">
+        <nav aria-label="Principal" className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink">
           {site.kind === "guide" ? (
-            site.nav.map((n) => (
+            site.nav.filter((n) => !n.section || open[n.section]).map((n) => (
               <Link key={n.href} href={n.href} className="hover:underline">
                 {n.label}
               </Link>

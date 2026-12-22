@@ -1,17 +1,23 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
 import { getCatalogReader } from "@qe/catalog";
-import { guides, type GuideSite } from "@qe/sites";
+import { guides, type GuideSite, type NavItem } from "@qe/sites";
 import {
   listArticles,
+  listComparisons,
   listSelections,
+  listTours,
+  loadArrival,
   loadArticle,
+  loadComparison,
   loadGuideHome,
   loadPortalDestination,
   loadSelection,
+  loadTour,
 } from "@qe/content";
 import {
   applyCriteria,
+  criteriaReferences,
   DEFAULT_MIN_RESULTS,
   defaultSort,
   effectiveMeasurement,
@@ -182,6 +188,80 @@ export async function getAnchorsIndex(dest: string) {
       const near = nearby(all, pl.slug);
       return { slug: pl.slug, count: near.length, indexable: near.length >= DEFAULT_MIN_RESULTS, lastmod: latest(...near.map((p) => p.updatedAt)) };
     });
+}
+
+/** Comparação com as hospedagens de cada lado na ordem padrão do destino (tempo a pé até a âncora principal). */
+export async function getComparison(dest: string, slug: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `comparison:${dest}/${slug}`);
+  const doc = loadComparison(dest, slug);
+  const b = await findBundle(dest);
+  if (!doc || !b) return null;
+  const all = await getCatalogReader().listProperties(dest);
+  const sides = doc.sides.map((s) => ({ ...s, properties: s.criteria && applyCriteria(all, s.criteria, sideSort(s.criteria) ?? defaultSort(b.config)) }));
+  return { slug: doc.slug, frontmatter: doc.frontmatter, body: doc.body, sides, indexable: enoughOnEachSide(sides, doc.frontmatter.min_results) };
+}
+
+/** Lado definido por tempo a pé até um ponto: da mais perto desse ponto para a mais longe. */
+function sideSort(criteria: Criterion): SortSpec | undefined {
+  const [place] = criteriaReferences(criteria).places;
+  return place ? { walkTime: place } : undefined;
+}
+
+function enoughOnEachSide(sides: { properties?: Property[] }[], min: number): boolean {
+  return sides.every((s) => !s.properties || s.properties.length >= min);
+}
+
+export async function getComparisonsIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const all = await getCatalogReader().listProperties(dest);
+  return listComparisons(dest).map((c) => {
+    const sides = c.sides.map((s) => ({ name: s.name, criteria: s.criteria, properties: s.criteria && applyCriteria(all, s.criteria) }));
+    return {
+      slug: c.slug,
+      title: c.frontmatter.title,
+      description: c.frontmatter.description,
+      answer: c.frontmatter.resposta,
+      photo: c.frontmatter.foto,
+      places: sides.flatMap((s) => (s.criteria ? criteriaReferences(s.criteria).places : [])),
+      sides: sides.map((s) => ({ name: s.name, count: s.properties?.length })),
+      indexable: enoughOnEachSide(sides, c.frontmatter.min_results),
+      lastmod: latest(c.frontmatter.updated, ...sides.flatMap((s) => (s.properties ?? []).map((p) => p.updatedAt))),
+    };
+  });
+}
+
+export async function getTour(dest: string, slug: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `tour:${dest}/${slug}`);
+  return loadTour(dest, slug);
+}
+
+export async function getToursIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return listTours(dest).map((t) => ({ slug: t.slug, ...t.frontmatter }));
+}
+
+/** Com menos páginas que isto, a seção fica fora do menu e a página de índice sai como noindex. */
+export const MIN_SECTION_PAGES = 3;
+
+export async function getArrival(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadArrival(dest);
+}
+
+/** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Como chegar" é uma página só. */
+export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
+  const [tours, comparisons, arrival] = await Promise.all([getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest)]);
+  return { arrival: arrival !== null, tours: tours.length >= MIN_SECTION_PAGES, comparisons: comparisons.filter((c) => c.indexable).length >= MIN_SECTION_PAGES };
 }
 
 /** Hospedagem encerrada da versão no ar (página 410), com as reserváveis mais perto. */

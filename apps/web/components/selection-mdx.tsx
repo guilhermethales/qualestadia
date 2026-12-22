@@ -17,6 +17,19 @@ import { PropertyGrid } from "./listing";
  * Componentes permitidos no MDX (ver content/AGENTS.md). Hospedagens só são citadas via <Hospedagem slug>,
  * para a CI barrar citação de hospedagem demo ou não publicada.
  */
+export function SelectionCards({ items }: { items: { slug: string; title: string; description: string }[] }) {
+  return (
+    <ul className="grid gap-4 md:grid-cols-2">
+      {items.map((s) => (
+        <li key={s.slug} className="rounded-xl border border-line bg-paper p-5">
+          <Link href={`/selecoes/${s.slug}`} className="font-semibold hover:underline">{s.title}</Link>
+          <p className="mt-1 text-sm text-muted">{s.description}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function selectionComponents(opts: {
   properties: Property[];
   published: Property[];

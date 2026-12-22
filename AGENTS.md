@@ -20,7 +20,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 | `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`; redirects e encerradas da versão no ar. Suíte de equivalência JSON × banco. |
 | `sites/` | Um registro por site: domínio, tema, navegação. |
 | `data/` | Catálogo de atributos, configuração de destino, dados fictícios. |
-| `content/<site>/` | MDX editorial: home, visão do destino, seleções, artigos. |
+| `content/<site>/` | MDX editorial: home, visão do destino, seleções, comparações, passeios, como chegar, artigos. |
 | `templates/` | Modelos para copiar ao criar página/destino. O `pnpm validate` confere cada um contra o schema. |
 | `docs/` | `arquitetura.md`, `adr/` (decisões) e `research/` (pesquisas de fontes e relatórios dos pilotos). |
 | `tools/cli` | `pnpm qe`: `validate` (roda na CI), dados fictícios, curadoria, importação, fotos, publicação e regiões. |
@@ -47,6 +47,10 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Medir tempo a pé:** `DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino>` mede o que falta (par novo ou coordenada que mudou > 25 m); `--all` mede tudo de novo e `--dry-run` só lista, sem chamar o ORS. Rota absurda e par sem rota ficam em `job_event`. Depois, `pnpm qe publish <destino>`.
 - **Publicar um destino:** `DATABASE_URL=… R2_MEDIA_PUBLIC_URL=… pnpm qe publish <destino> --dry-run` mostra o que entraria (publicadas, rascunhos por motivo, diferenças, slugs trocados, listas abaixo do mínimo); sem `--dry-run`, põe no ar e revalida o site se `REVALIDATE_URL` e `REVALIDATE_SECRET` estiverem definidos. Conteúdo igual ao no ar não cria versão.
 - **Desfazer uma publicação:** `pnpm qe publish:list <destino>` e `pnpm qe publish:undo <destino> [versão]`. Depois disso a publicação fica segura até você corrigir os dados e rodar `pnpm qe publish <destino> --force`.
+- **Nova comparação:** copie `templates/comparacao.mdx` para `content/<site>/comparacoes/<slug>.mdx`. São sempre dois lados, com os mesmos critérios das seleções; números, notas, mapa e hospedagens saem dos dados. Lado sem `criterios` = fora do guia (outra cidade). Rode `pnpm validate`.
+- **Novo passeio ou trilha:** copie `templates/passeio.mdx` para `content/<site>/passeios/<slug>.mdx`. Exige duas fontes e o dia da conferência; trilha exige também distância, dificuldade, situação do acesso e fonte. Rode `pnpm validate`.
+- **Como chegar:** copie `templates/como-chegar.mdx` para `content/<site>/como-chegar.mdx` (um por cidade). A página, o item do menu, a home e o sitemap aparecem sozinhos quando o arquivo existe. Rode `pnpm validate`.
+- **Menu dos guias:** um só para todos (`sites/index.ts › guideNav`). “O que fazer” e “Comparações” aparecem sozinhas quando a cidade tem 3 páginas ou mais na seção; “Como chegar”, quando tem o arquivo.
 - **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`.
 - **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
 - **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.

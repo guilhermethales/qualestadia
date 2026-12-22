@@ -1,0 +1,74 @@
+---
+# Copie para content/<site>/como-chegar.mdx (um por cidade). A URL é sempre /como-chegar.
+# Com o arquivo no lugar, a página entra sozinha no menu, na home e no sitemap.
+title: "Como chegar a <destino>: carro, ônibus e avião"
+description: Uma frase (30–170 caracteres) com as origens e os meios que a página cobre.
+updated: 2026-12-22
+# De 80 a 600 caracteres: o melhor jeito, a distância das capitais mais perto e o cuidado que mais pega.
+resposta: O jeito mais prático de chegar, quanto tempo leva saindo da capital mais perto e o cuidado que mais faz diferença na viagem até a cidade.
+conferido_em: 2026-12-22    # dia em que você abriu as fontes; depois de 180 dias o validate avisa
+# foto: opcional; mesmo formato de templates/home.mdx › fotos.
+
+# De onde vem a maior parte dos visitantes, a mais procurada primeiro. Mínimo de 2.
+# Cada origem tem carro, onibus ou os dois. Meios: carro | onibus | taxi | transfer | aviao | trem | barco
+origens:
+  - cidade: <Capital>
+    distancia_km: 200
+    melhor: { meio: carro, motivo: Por que este é o melhor jeito saindo daqui. }
+    carro:
+      tempo: Cerca de 3h            # sem trânsito nem paradas
+      estradas: BR-000 e BR-111     # na ordem em que aparecem
+      passos:
+        - Siga pela BR-000 até o trevo de <cidade>.
+        - Pegue a BR-111 até a entrada de <destino>.
+      pedagios: "Uma praça, em <cidade>"   # opcional; onde fica, nunca o valor
+      atencao: Obra, trecho sem acostamento ou saída fácil de perder.   # opcional
+    onibus:
+      empresa: <Viação>
+      embarque: <Rodoviária de saída>
+      desembarque: <Cidade onde o ônibus para>
+      tempo: Cerca de 4h
+      saidas: Várias por dia        # horário exato só com fonte da própria empresa
+      atencao: O que muda ou o que confirmar antes de comprar.          # opcional
+  - cidade: <Outra cidade>
+    distancia_km: 90
+    melhor: { meio: onibus, motivo: Por que este é o melhor jeito saindo daqui. }
+    onibus: { empresa: <Viação>, embarque: <Rodoviária>, desembarque: <Destino>, tempo: 1h30, saidas: De hora em hora }
+
+# Opcional: só se houver aeroporto útil para a viagem.
+aeroportos:
+  - nome: <Aeroporto>
+    codigo: XXX                     # código IATA
+    distancia_km: 100
+    voos: Quem voa para lá e de onde
+    seguir: Como ir do aeroporto até a cidade
+
+# Opcional: só se o transporte regular para em outra cidade ou se falta balsa, trilha ou estrada de terra.
+trecho_final:
+  de: <Cidade de conexão>
+  texto: Por que é preciso trocar ali e qual é a distância que falta.
+  opcoes:
+    - { meio: onibus, nome: Ônibus local, tempo: 40 min, saidas: De hora em hora, embarque: Rodoviária, bom_para: Quem viaja leve }
+    - { meio: taxi, nome: Táxi, tempo: 20 min, saidas: A qualquer hora, embarque: Ponto da rodoviária, bom_para: Quem tem mala ou chega à noite }
+
+# Opcional: liga a chegada à hospedagem. Use landing (destino.yaml › landings) OU perto_de (âncora), nunca os dois.
+# Bloco sem hospedagens suficientes some da página.
+onde_ficar:
+  - { chegada: Vem de carro, motivo: Por que vale procurar vaga no local., landing: com-estacionamento }
+  - { chegada: Vem de ônibus, motivo: Por que vale ficar perto deste ponto., perto_de: ancora-do-destino }
+
+# Distância e tempo por origem já viram pergunta sozinhos. Escreva aqui as outras.
+perguntas:
+  - pergunta: <Pergunta real de quem vai>?
+    resposta: Resposta em uma ou duas frases, com o fato e a condição.
+# Mínimo de 2, de preferência empresa, concessionária ou governo primeiro.
+fontes:
+  - titulo: Fonte oficial
+    url: https://example.com/oficial
+  - titulo: Segunda fonte
+    url: https://example.com/segunda
+---
+
+## Chegando de carro ao centro
+
+O que o passo a passo não cobre: onde dá para parar, rua fechada, o que os guias antigos ainda dizem e já mudou.

@@ -42,6 +42,8 @@ export interface MapPoint {
   lat: number;
   lng: number;
   walkMin?: number;
+  /** Comparações: 0 ou 1 = o lado; 2 = nos dois. */
+  group?: number;
 }
 
 export interface Pick {

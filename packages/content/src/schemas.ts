@@ -406,6 +406,9 @@ const cityPhoto = z
   })
   .strict();
 
+const questions = z.array(z.object({ pergunta: z.string().endsWith("?"), resposta: z.string().min(20) }).strict());
+const sources = z.array(z.object({ titulo: z.string().min(3), url: z.url() }).strict());
+
 /**
  * Home do guia. Só `headline` e `intro` são obrigatórios: cada bloco opcional ausente some da página
  * ou usa o padrão calculado dos dados. Modelo comentado em `templates/home.mdx`.
@@ -425,10 +428,175 @@ export const guideHomeFrontmatter = z
       .max(4)
       .optional(),
     regioes: z.array(z.object({ slug, para_quem: z.string(), texto: z.string() }).strict()).default([]),
-    perguntas: z.array(z.object({ pergunta: z.string().endsWith("?"), resposta: z.string().min(20) }).strict()).default([]),
-    fontes: z.array(z.object({ titulo: z.string(), url: z.url() }).strict()).default([]),
+    perguntas: questions.default([]),
+    fontes: sources.default([]),
   })
   .strict();
+
+/**
+ * Comparação entre dois lados (`comparacoes/*.mdx`). O texto traz o que só quem conhece sabe; os números
+ * de hospedagem saem dos critérios de cada lado. Lado sem `criterios` fica fora do guia (outra cidade):
+ * aparece só com texto.
+ */
+export const comparisonFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    /** Veredito: a frase que responde à pergunta do título. */
+    resposta: z.string().min(80).max(600),
+    lados: z
+      .array(z.object({ nome: z.string().min(3).max(40), escolha_se: z.array(z.string().min(10)).min(2).max(5), criterios: z.unknown().optional() }).strict())
+      .length(2, "uma comparação tem exatamente 2 lados"),
+    /** Linhas escritas da tabela, um valor por lado, na ordem de `lados`. */
+    linhas: z.array(z.object({ criterio: z.string().min(3).max(40), valores: z.array(z.string().min(3)).length(2) }).strict()).min(3),
+    foto: cityPhoto.optional(),
+    perguntas: questions.default([]),
+    fontes: sources.min(1),
+    min_results: z.number().int().positive().default(3),
+  })
+  .strict();
+
+/** Tipos de passeio, na ordem em que aparecem em /o-que-fazer. */
+export const TOUR_KINDS = ["caminhada", "igreja", "museu", "monumento", "trem", "praia", "natureza", "bate_volta", "trilha"] as const;
+export type TourKind = (typeof TOUR_KINDS)[number];
+
+/** Passeio (`passeios/*.mdx`). Trilha é um passeio com dados de segurança obrigatórios. */
+export const tourFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    /** Nome curto, para cartões e trilha de navegação. */
+    nome: z.string().min(3).max(60),
+    tipo: z.enum(TOUR_KINDS),
+    ordem: z.number().int().positive().default(99),
+    /** O que é e se vale a pena, em duas ou três frases. */
+    resposta: z.string().min(80).max(600),
+    /** Slug em `geografia.yaml › lugares`, se o passeio é ali. */
+    lugar: slug.optional(),
+    /** Âncora usada para sugerir hospedagem, quando `lugar` não é âncora. Padrão: a principal do destino. */
+    ponto_de_partida: slug.optional(),
+    ficha: z
+      .object({
+        duracao: z.string().min(3),
+        como_chegar: z.string().min(3),
+        entrada: z.string().regex(/^(Gratuita|Paga|Em parte paga)/, "comece com Gratuita, Paga ou Em parte paga"),
+        horario: z.string().min(3),
+        bom_para: z.string().min(3),
+        se_chover: z.string().regex(/^(Sim|Não|Em parte)/, "comece com Sim, Não ou Em parte"),
+        /** Dia em que horário, entrada e acesso foram conferidos nas fontes. */
+        conferido_em: isoDate,
+      })
+      .strict(),
+    trilha: z
+      .object({
+        distancia_km: z.number().positive(),
+        /** De onde até onde a distância conta. */
+        percurso: z.string().min(5),
+        subida_m: z.number().int().nonnegative().optional(),
+        dificuldade: z.enum(["facil", "moderada", "dificil"]),
+        /** Situação do acesso e o que confirmar antes de ir. */
+        situacao: z.string().min(20),
+        fonte: z.object({ titulo: z.string().min(3), url: z.url() }).strict(),
+      })
+      .strict()
+      .optional(),
+    foto: cityPhoto.optional(),
+    perguntas: questions.default([]),
+    fontes: sources.min(2, "um passeio precisa de ao menos 2 fontes"),
+  })
+  .strict()
+  .refine((t) => (t.tipo === "trilha") === (t.trilha !== undefined), { path: ["trilha"], message: "obrigatório quando tipo = trilha, e só nele" });
+
+/** Meios de transporte de `como-chegar.mdx`. */
+export const TRANSPORT_MODES = ["carro", "onibus", "taxi", "transfer", "aviao", "trem", "barco"] as const;
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
+
+/**
+ * Como chegar (`como-chegar.mdx`, um por destino). Cada bloco opcional ausente some da página, para servir
+ * a cidade com ou sem ônibus direto, aeroporto, trem ou barco. Modelo comentado em `templates/como-chegar.mdx`.
+ */
+export const arrivalFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    /** O melhor jeito de chegar e o cuidado principal. */
+    resposta: z.string().min(80).max(600),
+    /** Dia em que rotas, empresas e horários foram conferidos nas fontes. */
+    conferido_em: isoDate,
+    foto: cityPhoto.optional(),
+    origens: z
+      .array(
+        z
+          .object({
+            cidade: z.string().min(2).max(40),
+            distancia_km: z.number().int().positive(),
+            /** O meio que recomendamos a partir dali, e por quê. */
+            melhor: z.object({ meio: z.enum(TRANSPORT_MODES), motivo: z.string().min(10).max(160) }).strict(),
+            carro: z
+              .object({
+                tempo: z.string().min(2).max(40),
+                /** Estradas principais, na ordem. */
+                estradas: z.string().min(3).max(80),
+                passos: z.array(z.string().min(10)).min(1).max(8),
+                /** Onde há cobrança, sem o valor. */
+                pedagios: z.string().min(5).optional(),
+                atencao: z.string().min(10).optional(),
+              })
+              .strict()
+              .optional(),
+            onibus: z
+              .object({
+                empresa: z.string().min(2),
+                embarque: z.string().min(3),
+                desembarque: z.string().min(3),
+                tempo: z.string().min(2).max(40),
+                saidas: z.string().min(3),
+                atencao: z.string().min(10).optional(),
+              })
+              .strict()
+              .optional(),
+          })
+          .strict()
+          .refine((o) => o.carro !== undefined || o.onibus !== undefined, "informe carro, ônibus ou os dois"),
+      )
+      .min(2)
+      .refine((xs) => new Set(xs.map((x) => x.cidade)).size === xs.length, "cidade de origem repetida"),
+    aeroportos: z
+      .array(
+        z
+          .object({
+            nome: z.string().min(3),
+            codigo: z.string().regex(/^[A-Z]{3}$/, "código IATA de 3 letras"),
+            distancia_km: z.number().int().positive(),
+            voos: z.string().min(5),
+            seguir: z.string().min(5),
+          })
+          .strict(),
+      )
+      .default([]),
+    /** Último trecho, quando o transporte regular para em outra cidade. */
+    trecho_final: z
+      .object({
+        de: z.string().min(2).max(60),
+        texto: z.string().min(20),
+        opcoes: z
+          .array(z.object({ meio: z.enum(TRANSPORT_MODES), nome: z.string().min(3), tempo: z.string().min(2), saidas: z.string().min(3), embarque: z.string().min(3), bom_para: z.string().min(3) }).strict())
+          .min(1),
+      })
+      .strict()
+      .optional(),
+    /** Onde ficar conforme a chegada: leva a uma faceta (`landing`) ou a uma âncora (`perto_de`) do destino. */
+    onde_ficar: z
+      .array(
+        z
+          .object({ chegada: z.string().min(5).max(60), motivo: z.string().min(10).max(220), landing: slug.optional(), perto_de: slug.optional() })
+          .strict()
+          .refine((o) => (o.landing === undefined) !== (o.perto_de === undefined), "informe landing ou perto_de, um só"),
+      )
+      .default([]),
+    perguntas: questions.default([]),
+    fontes: sources.min(2, "como chegar precisa de ao menos 2 fontes"),
+  })
+  .strict();
+
+export type Arrival = z.infer<typeof arrivalFrontmatter>;
 
 export const portalDestinationFrontmatter = z
   .object({
@@ -439,4 +607,4 @@ export const portalDestinationFrontmatter = z
   })
   .strict();
 
-export type ContentKind = "home" | "destino" | "guia" | "selecoes";
+export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "como-chegar";

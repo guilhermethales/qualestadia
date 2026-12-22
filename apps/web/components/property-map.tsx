@@ -13,13 +13,23 @@ export interface MapAnchor {
   lng: number;
 }
 
+/** O primeiro lado usa a cor do tema; o segundo e "nos dois" têm cor própria. */
+const GROUP_COLORS: (string | undefined)[] = [undefined, "#c07f10", "#8a6fc4"];
+
 const ANCHOR_BADGE = "flex size-9 items-center justify-center rounded-full border-2 border-paper bg-brand text-white shadow-md";
 
 /**
  * Mapa das hospedagens com localização exata (Leaflet + OpenStreetMap). A biblioteca e as imagens do
  * mapa só carregam quando a seção chega perto da tela. O mesmo conteúdo está em texto na página.
  */
-export function PropertyMap({ points, anchors, label, fit }: { points: MapPoint[]; anchors: MapAnchor[]; label: string; fit?: boolean }) {
+export function PropertyMap({ points, anchors, label, fit, groups }: {
+  points: MapPoint[];
+  anchors: MapAnchor[];
+  label: string;
+  fit?: boolean;
+  /** Nomes dos lados de uma comparação; cada ponto diz o seu em `group`. */
+  groups?: string[];
+}) {
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLUListElement>(null);
 
@@ -55,7 +65,7 @@ export function PropertyMap({ points, anchors, label, fit }: { points: MapPoint[
         }
         const tip = document.createElement("span");
         tip.textContent = p.name;
-        L.circleMarker([p.lat, p.lng], { radius: 7, weight: 2, color: color("--qe-paper"), fillColor: color("--qe-accent"), fillOpacity: 1 })
+        L.circleMarker([p.lat, p.lng], { radius: 7, weight: 2, color: color("--qe-paper"), fillColor: GROUP_COLORS[p.group ?? 0] ?? color("--qe-accent"), fillOpacity: 1 })
           .bindTooltip(tip)
           .bindPopup(popup)
           .addTo(map);
@@ -99,10 +109,12 @@ export function PropertyMap({ points, anchors, label, fit }: { points: MapPoint[
     <div className="space-y-3">
       <div ref={box} role="region" aria-label={label} className="isolate h-[420px] w-full overflow-hidden rounded-xl border border-line bg-accent-soft" />
       <ul ref={legend} aria-label="Legenda do mapa" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <li className="flex items-center gap-2">
-          <span aria-hidden className="size-3.5 rounded-full bg-accent" />
-          Hospedagem
-        </li>
+        {(groups ?? ["Hospedagem"]).map((g, i) => (
+          <li key={g} className="flex items-center gap-2">
+            <span aria-hidden className="size-3.5 rounded-full bg-accent" style={GROUP_COLORS[i] ? { background: GROUP_COLORS[i] } : undefined} />
+            {g}
+          </li>
+        ))}
         {anchors.map((a) => (
           <li key={a.name} className="flex items-center gap-2">
             <span data-anchor-icon className="text-brand"><PlaceIcon kind={a.kind} /></span>

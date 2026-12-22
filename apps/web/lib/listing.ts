@@ -145,18 +145,20 @@ interface ProfileRule {
   match: (p: Property, anchor: string) => boolean;
   /** Só entra na conta quem tem trajeto medido. */
   needsWalk?: boolean;
+  /** Atributos que a regra lê: numa comparação, só há vencedor se os dois lados têm o dado. */
+  keys?: string[];
   /** Conta casas para temporada, que em geral só têm localização aproximada. */
   countsHouses?: boolean;
 }
 
 const PROFILES: ProfileRule[] = [
-  { profile: "Casal", criterion: "Piscina ou jardim, a até 10 min a pé", needsWalk: true, match: (p, a) => (yes(p, "piscina") || yes(p, "jardim")) && withinMin(p, a, 10) },
-  { profile: "Família", criterion: "Piscina e vaga na propriedade", match: (p) => yes(p, "piscina") && yes(p, "estacionamento", "na_propriedade") },
+  { profile: "Casal", criterion: "Piscina ou jardim, a até 10 min a pé", needsWalk: true, keys: ["piscina", "jardim"], match: (p, a) => (yes(p, "piscina") || yes(p, "jardim")) && withinMin(p, a, 10) },
+  { profile: "Família", criterion: "Piscina e vaga na propriedade", keys: ["piscina", "estacionamento"], match: (p) => yes(p, "piscina") && yes(p, "estacionamento", "na_propriedade") },
   { profile: "Grupo de amigos", criterion: "Casa para temporada", countsHouses: true, match: (p) => p.kind === "casa" },
   { profile: "Quem está a pé", criterion: "Até 10 min a pé", needsWalk: true, match: (p, a) => withinMin(p, a, 10) },
   { profile: "Quem evita ladeira", criterion: "Caminho plano", needsWalk: true, match: (p, a) => effectiveMeasurement(p, { place: a }, "walk")?.slopeClass === "flat" },
-  { profile: "Quem está de carro", criterion: "Vaga na propriedade", match: (p) => yes(p, "estacionamento", "na_propriedade") },
-  { profile: "Quem quer descansar", criterion: "Piscina ou jardim", match: (p) => yes(p, "piscina") || yes(p, "jardim") },
+  { profile: "Quem está de carro", criterion: "Vaga na propriedade", keys: ["estacionamento"], match: (p) => yes(p, "estacionamento", "na_propriedade") },
+  { profile: "Quem quer descansar", criterion: "Piscina ou jardim", keys: ["piscina", "jardim"], match: (p) => yes(p, "piscina") || yes(p, "jardim") },
 ];
 
 /** Perfis que dependem de dado que o guia não tem (preço adiado, sem categoria): ficam sem nota, à vista. */
@@ -164,6 +166,11 @@ const UNSCORED: Pick<ProfileScore, "profile" | "criterion" | "evidence">[] = [
   { profile: "Quem busca luxo", criterion: "Categoria e serviços", evidence: "Ainda sem dado para dar nota. Veja fotos e serviços no anúncio." },
   { profile: "Quem quer economizar", criterion: "Preço da diária", evidence: "O guia não mostra preço. Compare a diária no Booking ou no Airbnb." },
 ];
+
+/** Cada atributo do perfil está confirmado em ao menos uma hospedagem da lista. */
+export function hasProfileData(props: Property[], profile: string): boolean {
+  return (PROFILES.find((r) => r.profile === profile)?.keys ?? []).every((k) => props.some((p) => yes(p, k)));
+}
 
 function share(props: Property[], rule: ProfileRule, anchor: string | undefined): { hits: Property[]; base: number } | undefined {
   if (rule.needsWalk && !anchor) return undefined;

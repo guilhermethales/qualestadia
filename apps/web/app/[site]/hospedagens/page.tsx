@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { site as siteParam } from "next/root-params";
 import { defaultSort, mainAnchor } from "@qe/domain";
 import { FilterPanel } from "@/components/filters";
+import { Section } from "@/components/guide-home";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getBundle, listProperties } from "@/lib/data";
+import { SelectionCards } from "@/components/selection-mdx";
+import { getBundle, getSelectionsIndex, listProperties } from "@/lib/data";
 import { requireGuide } from "@/lib/site";
 
 /**
@@ -30,6 +32,7 @@ export default async function Catalog() {
   const anchorSlug = mainAnchor(config);
   const anchor = bundle.places.find((p) => p.slug === anchorSlug);
   const properties = await listProperties(site.destination, undefined, defaultSort(config));
+  const selections = (await getSelectionsIndex(site.destination)).filter((s) => s.indexable);
   const title = `Todas as hospedagens em ${config.name}`;
   const subject = `em ${config.name}`;
   return (
@@ -45,6 +48,9 @@ export default async function Catalog() {
         <aside><FilterPanel config={config} state={{ tokens: [] }} anchorPlace={anchor} /></aside>
         <PropertyGrid properties={properties} bundle={bundle} anchor={anchor} pageType="catalog" columns={3} />
       </div>
+      {selections.length > 0 && (
+        <Section id="selecoes" title="Seleções" intro="Listas prontas para buscas específicas."><SelectionCards items={selections} /></Section>
+      )}
       <ListingInsights site={site} bundle={bundle} path="/hospedagens" title={title} subject={subject} properties={properties} all={properties} anchor={anchor} />
     </div>
   );

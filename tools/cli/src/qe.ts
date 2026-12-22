@@ -67,12 +67,18 @@ import {
   toCurationRecord,
   demoCatalogPath,
   listArticles,
+  listComparisons,
+  listTours,
+  readComparison,
+  tourFrontmatter,
   listDestinationSlugs,
   listSelections,
   loadAttributeDefinitions,
   loadDemoCatalog,
   loadDestinationConfig,
   loadGuideHome,
+  loadArrival,
+  arrivalFrontmatter,
   readGuideHome,
   loadPortalDestination,
   articleFrontmatter,
@@ -279,6 +285,71 @@ function validateGuideHome(
     if (!existsSync(path.join(repoRoot(), "apps/web/public", f.arquivo))) err(w, `foto não encontrada: apps/web/public${f.arquivo}`);
 }
 
+/** Lugares e regiões reais vêm do geografia.yaml; o catálogo fictício pode ter outros. */
+function geographyOr(slug: string, known: { places: Set<string>; regions: Set<string> }) {
+  const geo = loadDestinationGeography(slug);
+  return {
+    places: geo ? new Set([...known.places, ...geo.places.map((p) => p.slug)]) : known.places,
+    regions: geo ? new Set([...known.regions, ...geo.regions.map((r) => r.slug)]) : known.regions,
+  };
+}
+
+function checkPhoto(w: string, photo: { arquivo: string } | undefined) {
+  if (photo && !existsSync(path.join(repoRoot(), "apps/web/public", photo.arquivo))) err(w, `foto não encontrada: apps/web/public${photo.arquivo}`);
+}
+
+function validateComparisons(
+  slug: string,
+  known: { places: Set<string>; regions: Set<string>; attrs: Set<string>; rules: Set<string> },
+  published: PublishedView["properties"],
+) {
+  const { places, regions } = geographyOr(slug, known);
+  for (const c of attempt(`content/${slug}/comparacoes`, () => listComparisons(slug)) ?? []) {
+    const w = `content/${slug}/comparacoes/${c.slug}.mdx`;
+    checkPhoto(w, c.frontmatter.foto);
+    for (const side of c.sides) {
+      if (!side.criteria) continue;
+      const refs = criteriaReferences(side.criteria);
+      for (const a of refs.attributes) if (!known.attrs.has(a)) err(w, `lado "${side.name}": atributo desconhecido "${a}"`);
+      for (const p of refs.places) if (!places.has(p)) err(w, `lado "${side.name}": lugar desconhecido "${p}"`);
+      for (const r of refs.rules) if (!known.rules.has(r)) err(w, `lado "${side.name}": regra desconhecida "${r}"`);
+      for (const r of refs.regions) if (!regions.has(r)) err(w, `lado "${side.name}": região desconhecida "${r}"`);
+      const n = applyCriteria(published, side.criteria).length;
+      if (n < c.frontmatter.min_results)
+        warn(w, `lado "${side.name}": ${n} resultado(s) < min_results ${c.frontmatter.min_results}: a página sai como noindex e fora do sitemap`);
+    }
+  }
+}
+
+function validateTours(slug: string, knownPlaces: Set<string>) {
+  const { places } = geographyOr(slug, { places: knownPlaces, regions: new Set() });
+  for (const t of attempt(`content/${slug}/passeios`, () => listTours(slug)) ?? []) {
+    const w = `content/${slug}/passeios/${t.slug}.mdx`;
+    const { lugar, ponto_de_partida, foto, ficha, updated } = t.frontmatter;
+    checkPhoto(w, foto);
+    for (const p of [lugar, ponto_de_partida]) if (p && !places.has(p)) err(w, `lugar desconhecido "${p}"`);
+    if (ficha.conferido_em > updated) err(w, "ficha.conferido_em é depois de updated");
+    const age = (Date.now() - Date.parse(ficha.conferido_em)) / 86_400_000;
+    if (age > 180) warn(w, `horário e acesso conferidos há ${Math.floor(age)} dias: confira de novo nas fontes`);
+  }
+}
+
+function validateArrival(slug: string, config: DestinationConfig, knownPlaces: Set<string>) {
+  const w = `content/${slug}/como-chegar.mdx`;
+  const doc = attempt(w, () => loadArrival(slug));
+  if (!doc) return;
+  const { foto, onde_ficar, conferido_em, updated } = doc.frontmatter;
+  checkPhoto(w, foto);
+  for (const o of onde_ficar) {
+    if (o.landing && !config.landings.some((l) => l.slug === o.landing)) err(w, `onde_ficar: landing desconhecida "${o.landing}"`);
+    // As páginas /perto-de/ só existem para âncoras.
+    if (o.perto_de && !(config.anchors.includes(o.perto_de) && knownPlaces.has(o.perto_de))) err(w, `onde_ficar: "${o.perto_de}" não é âncora do destino`);
+  }
+  if (conferido_em > updated) err(w, "conferido_em é depois de updated");
+  const age = (Date.now() - Date.parse(conferido_em)) / 86_400_000;
+  if (age > 180) warn(w, `rotas e horários conferidos há ${Math.floor(age)} dias: confira de novo nas fontes`);
+}
+
 function validateContent(slug: string, config: DestinationConfig, view: PublishedView) {
   const published = view.properties;
   const places = new Set(view.places.map((p) => p.slug));
@@ -301,6 +372,9 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
     if (n < s.frontmatter.min_results)
       warn(w, `${n} resultado(s) < min_results ${s.frontmatter.min_results}: a página sai como noindex e fora do sitemap`);
   }
+  validateComparisons(slug, { places, regions, attrs, rules }, published);
+  validateTours(slug, places);
+  validateArrival(slug, config, places);
   for (const l of config.landings) {
     const n = published.filter((p) => matchesToken(config, p, l.filter)).length;
     if (n < l.minResults) warn(`data/destinos/${slug}/destino.yaml › landing ${l.slug}`, `${n} resultado(s) < ${l.minResults}: noindex`);
@@ -369,6 +443,9 @@ function validateTemplates() {
     parseCriteria(frontmatter.criteria);
     parseSort(frontmatter.sort);
   });
+  attempt("templates/comparacao.mdx", () => readComparison(path.join(dir, "comparacao.mdx")));
+  attempt("templates/passeio.mdx", () => readMdx(path.join(dir, "passeio.mdx"), tourFrontmatter));
+  attempt("templates/como-chegar.mdx", () => readMdx(path.join(dir, "como-chegar.mdx"), arrivalFrontmatter));
   attempt("templates/home.mdx", () => readGuideHome(path.join(dir, "home.mdx")));
   attempt("templates/artigo.mdx", () => readMdx(path.join(dir, "artigo.mdx"), articleFrontmatter));
 }

@@ -6,9 +6,12 @@ import { site as siteParam } from "next/root-params";
 import type { GuideSite } from "@qe/sites";
 import { JsonLd, PageHeader } from "@/components/layout";
 import { BarTable, BestStays, CityGallery, dataQuestions, GuideHero, QuestionList, RegionGuide, Section, Shortcuts } from "@/components/guide-home";
+import { ComparisonCards } from "@/components/comparison";
 import { Mdx } from "@/components/mdx";
 import { PropertyMap } from "@/components/property-map";
-import { getArticles, getBundle, getGuideHome, getGuideOverview, getLanding, getRaioX, getSelectionsIndex, latest, publishedGuides } from "@/lib/data";
+import { SelectionCards } from "@/components/selection-mdx";
+import { TourCards } from "@/components/tour";
+import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getLanding, getOpenSections, getRaioX, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
 import { formatDate, plural } from "@/lib/format";
 import { absoluteUrl, requireSite } from "@/lib/site";
 
@@ -66,12 +69,16 @@ async function PortalHome() {
 
 async function GuideHome({ site }: { site: GuideSite }) {
   const dest = site.destination;
-  const [home, bundle, overview, selections, articles] = await Promise.all([
+  const [home, bundle, overview, selections, articles, comparisons, tours, open, arrival] = await Promise.all([
     getGuideHome(dest),
     getBundle(dest),
     getGuideOverview(dest),
     getSelectionsIndex(dest),
     getArticles(dest),
+    getComparisonsIndex(dest),
+    getToursIndex(dest),
+    getOpenSections(dest),
+    getArrival(dest),
   ]);
   if (!overview) notFound();
   const { config } = bundle;
@@ -177,14 +184,27 @@ async function GuideHome({ site }: { site: GuideSite }) {
 
       {selections.some((s) => s.indexable) && (
         <Section id="selecoes" title="Seleções">
-          <ul className="grid gap-4 md:grid-cols-2">
-            {selections.filter((s) => s.indexable).map((s) => (
-              <li key={s.slug} className="rounded-xl border border-line bg-paper p-5">
-                <Link href={`/selecoes/${s.slug}`} className="font-semibold hover:underline">{s.title}</Link>
-                <p className="mt-1 text-sm text-muted">{s.description}</p>
-              </li>
-            ))}
-          </ul>
+          <SelectionCards items={selections.filter((s) => s.indexable)} />
+        </Section>
+      )}
+
+      {open.comparisons && (
+        <Section id="comparacoes" title={`Em dúvida sobre onde ficar em ${config.name}?`} intro="As dúvidas mais comuns, com os dois lados comparados.">
+          <ComparisonCards items={comparisons.filter((c) => c.indexable).slice(0, 4)} />
+        </Section>
+      )}
+
+      {open.tours && (
+        <Section id="o-que-fazer" title={`O que fazer em ${config.name}`}>
+          <TourCards items={tours.slice(0, 3)} />
+          <p><Link href="/o-que-fazer" className="underline">Ver todos os passeios em {config.name}</Link></p>
+        </Section>
+      )}
+
+      {arrival && (
+        <Section id="como-chegar" title={`Como chegar a ${config.name}`}>
+          <p className="max-w-3xl">{arrival.frontmatter.resposta}</p>
+          <p><Link href="/como-chegar" className="underline">Ver rotas de carro, ônibus e avião</Link></p>
         </Section>
       )}
 

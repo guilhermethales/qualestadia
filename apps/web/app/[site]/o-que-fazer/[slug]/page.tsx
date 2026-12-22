@@ -1,0 +1,114 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { site as siteParam } from "next/root-params";
+import { listTours } from "@qe/content";
+import { deLugar, mainAnchor } from "@qe/domain";
+import { Track } from "@/components/analytics";
+import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
+import { QuestionList, Section } from "@/components/guide-home";
+import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { PropertyGrid, RelatedPages } from "@/components/listing";
+import { Mdx } from "@/components/mdx";
+import { PropertyMap } from "@/components/property-map";
+import { selectionComponents } from "@/components/selection-mdx";
+import { TourCards, TourSheetList, TrailFacts } from "@/components/tour";
+import { getBundle, getTour, getToursIndex, listNearby, listProperties, publishedGuides } from "@/lib/data";
+import { mapPoints } from "@/lib/guide-overview";
+import { NEAR_MIN } from "@/lib/listing";
+import { requireGuide } from "@/lib/site";
+import { TOUR_KIND_LABEL } from "@/lib/tours";
+
+/** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
+export const ensureStatic = "navigation";
+/** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
+export const instant = false;
+
+const STAYS = 4;
+
+export async function generateStaticParams() {
+  return (await publishedGuides()).flatMap((g) => listTours(g.destination).map((t) => ({ site: g.slug, slug: t.slug })));
+}
+
+export async function generateMetadata(props: PageProps<"/[site]/o-que-fazer/[slug]">): Promise<Metadata> {
+  const site = requireGuide(await siteParam());
+  const { slug } = await props.params;
+  const t = await getTour(site.destination, slug);
+  if (!t) return {};
+  const { title, description, foto } = t.frontmatter;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/o-que-fazer/${slug}` },
+    ...(foto ? { openGraph: { images: [{ url: foto.arquivo, alt: foto.alt }] } } : {}),
+  };
+}
+
+export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[slug]">) {
+  const site = requireGuide(await siteParam());
+  const { slug } = await props.params;
+  const [t, bundle, tours, published] = await Promise.all([getTour(site.destination, slug), getBundle(site.destination), getToursIndex(site.destination), listProperties(site.destination)]);
+  if (!t) notFound();
+  const { config, places } = bundle;
+  const fm = t.frontmatter;
+  const path = `/o-que-fazer/${slug}`;
+  const spot = places.find((p) => p.slug === fm.lugar);
+  // Caminhada só é medida até âncora: passeio fora delas sugere hospedagem pelo ponto de partida.
+  const anchorSlug = spot?.isAnchor ? spot.slug : (fm.ponto_de_partida ?? mainAnchor(config));
+  const anchor = places.find((p) => p.slug === anchorSlug && p.isAnchor);
+  const near = anchor ? await listNearby(site.destination, anchor.slug) : [];
+  const mapPlaces = [anchor, spot].filter((p, i, xs) => p !== undefined && xs.indexOf(p) === i).map((p) => p!);
+  const questions = fm.perguntas.map((q) => ({ question: q.pergunta, answer: q.resposta }));
+  const others = tours.filter((x) => x.slug !== slug).slice(0, 3);
+  const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });
+
+  return (
+    <div className="space-y-12">
+      <div className="space-y-6">
+        <PageHeader title={fm.title}>
+          <Breadcrumbs items={[{ href: "/", label: config.name }, { href: "/o-que-fazer", label: "O que fazer" }, { label: fm.nome }]} />
+          <p className="text-sm text-brand">{TOUR_KIND_LABEL[fm.tipo]}</p>
+        </PageHeader>
+        <Answer text={fm.resposta} updated={fm.updated} />
+        {fm.foto && <LeadPhoto photo={fm.foto} />}
+      </div>
+
+      <Section id="ficha" title="Para se planejar"><TourSheetList sheet={fm.ficha} /></Section>
+      {fm.trilha && <Section id="trilha" title="Dados da trilha"><TrailFacts trail={fm.trilha} /></Section>}
+      {t.body.trim() && <Mdx source={t.body} components={{ Hospedagem }} />}
+      {questions.length > 0 && <Section id="perguntas" title={`Perguntas sobre ${fm.nome}`}><QuestionList items={questions} /></Section>}
+
+      {anchor && near.length > 0 && (
+        <Section
+          id="onde-ficar"
+          title={`Onde ficar perto ${deLugar(anchor)}`}
+          intro={anchor === spot ? `Hospedagens a até ${NEAR_MIN} minutos a pé do passeio, medidos pelo trajeto na rua.` : `Hospedagens a até ${NEAR_MIN} minutos a pé ${deLugar(anchor)}, um bom ponto de partida para este passeio.`}
+        >
+          <PropertyGrid properties={near.slice(0, STAYS)} bundle={bundle} anchor={anchor} pageType="collection" />
+          {near.length > STAYS && <p><Link href={`/perto-de/${anchor.slug}`} className="underline">Ver as {near.length} hospedagens perto {deLugar(anchor)}</Link></p>}
+        </Section>
+      )}
+
+      {mapPlaces.length > 0 && (
+        <Section id="mapa" title="No mapa">
+          <PropertyMap points={mapPoints(near, anchor?.slug)} anchors={mapPlaces.map((p) => ({ name: p.name, kind: p.kind, lat: p.lat, lng: p.lng }))} label={`Mapa: ${fm.nome}`} />
+        </Section>
+      )}
+
+      {others.length > 0 && <Section id="outros" title={`Outros passeios em ${config.name}`}><TourCards items={others} /></Section>}
+      <SourceList items={fm.fontes} checked={fm.ficha.conferido_em} />
+      <RelatedPages bundle={bundle} dest={site.destination} path={path} />
+
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": articleGraph(site, path, {
+            title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions,
+            about: { "@type": "TouristAttraction", name: fm.nome, containedInPlace: { "@type": "Place", name: config.name }, ...(spot ? { geo: { "@type": "GeoCoordinates", latitude: spot.lat, longitude: spot.lng } } : {}) },
+          }),
+        }}
+      />
+      <Track event="tour_viewed" props={{ page_type: "tour", page_slug: slug }} />
+    </div>
+  );
+}
