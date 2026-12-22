@@ -92,6 +92,8 @@ TELEGRAM_BOT_TOKEN=… TELEGRAM_CHAT_ID=… pnpm qe ops:alert-test [--db]  # con
 DATABASE_URL=… pnpm qe ops:check [destino]  # alertas de estado que o sweeper abriria agora (só lê)
 ```
 
+**Nada vai direto na `main`.** Toda mudança (código, conteúdo, curadoria, docs) sai de uma branch, passa no `pnpm check` e entra por PR com a CI verde. A `main` é o que o worker do staging roda e o que vai para produção; commit ou push direto nela, mesmo pequeno, fica sem revisão e pode quebrar o build de todos.
+
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.
 
 **Idioma:** código em inglês (identificadores, nomes de arquivos e pastas, tipos, campos de dados internos, mensagens de log e de erro técnico). Português só em documentação (`docs/`, comentários), texto exibido no site e arquivos editados pela curadoria (`content/`, `data/*.yaml`).
