@@ -8,6 +8,7 @@ import type { PublicationReason } from "@qe/db/schema";
 import { importBatch, verifyListings, type ImportReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
 import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
+import { dispatchAlerts, logNotifier, raiseAlert, telegramNotifier, type AlertInput, type DispatchReport, type Notifier } from "@qe/ops";
 import { publishDestination, sendPendingRevalidations, type PublishReport, type RevalidateReport } from "@qe/publish";
 import { ADAPTERS, VERIFY_REVISION_PREFIX, airbnb, booking, type CollectContext, type ListingReader, type SourceBatch } from "@qe/sources";
 import { sourceCacheDir, type WorkerConfig } from "./config";
@@ -23,6 +24,8 @@ import {
   MEASURE_CRON,
   MEASURE_REFRESH_CRON,
   MEDIA_CRON,
+  NOTIFY_EVERY_MS,
+  NOTIFY_SCHEDULER_ID,
   PUBLISH_DAILY_CRON,
   PUBLISH_DAILY_OPTS,
   QUEUES,
@@ -42,6 +45,7 @@ import {
   measureSchedulerId,
   mediaJob,
   mediaSchedulerId,
+  notifyJob,
   publishDailySchedulerId,
   publishJob,
   verifyCatchUpId,
@@ -67,6 +71,7 @@ type Log = (line: string) => void;
  * - `listings`: leitor de anúncios do `ota.verify`.
  * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
  * - `media`: leitores de fotos e o R2; `router`: o ORS.
+ * - `notifier`: canal dos alertas (Telegram; sem ele, o log).
  */
 export interface WorkerDeps {
   listings(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<ListingReader>;
@@ -74,6 +79,7 @@ export interface WorkerDeps {
   latestRevision(source: DatasetSource): Promise<string>;
   media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
   router(apiKey: string, log: Log): Router;
+  notifier(config: WorkerConfig, log: Log): Notifier;
 }
 
 const adapter = (source: string) => {
@@ -99,6 +105,7 @@ export const realDeps: WorkerDeps = {
     return { store: r2Store(config.r2), readers: { booking_coleta: () => booking.media!({ log }), airbnb_coleta: () => airbnb.media!({ log }) } };
   },
   router: (apiKey, log) => orsRouter({ apiKey, log }),
+  notifier: (config, log) => (config.telegram ? telegramNotifier(config.telegram) : logNotifier(log)),
 };
 
 /** Banco do worker (`qe_worker`), conexão direta com prepared statements (ver `createDb`). */
@@ -115,6 +122,55 @@ export class DatabaseService implements OnApplicationShutdown {
 
   async onApplicationShutdown() {
     await this.end();
+  }
+}
+
+/**
+ * Alertas (ADR-0024): grava no banco e pede o envio. Se o pedido se perder (Redis fora do ar), o
+ * envio agendado a cada minuto leva o alerta; se a gravação falhar, o erro fica no log.
+ */
+@Injectable()
+export class AlertService {
+  private readonly logger = new Logger("alert");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @InjectQueue(QUEUES.ops) private readonly opsQueue: Queue,
+  ) {}
+
+  async raise(input: AlertInput): Promise<void> {
+    const line = `${input.destination ? `${input.destination} ` : ""}${input.title}${input.body ? `: ${input.body}` : ""}`;
+    if (input.level === "error") this.logger.error(line);
+    else this.logger.warn(line);
+    await raiseAlert(this.database.db, input);
+    try {
+      const job = notifyJob();
+      await this.opsQueue.add(job.name, job.data, job.opts);
+    } catch (e) {
+      this.logger.warn(`pedido de envio não entrou na fila (vai no envio agendado): ${(e as Error).message}`);
+    }
+  }
+}
+
+/** `ops.notify`: envia os alertas pendentes pelo canal configurado. */
+@Injectable()
+export class NotifyService {
+  private readonly logger = new Logger("ops.notify");
+  private readonly notifier: Notifier;
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) deps: WorkerDeps,
+  ) {
+    this.notifier = deps.notifier(config, (line) => this.logger.log(line));
+  }
+
+  async run(): Promise<DispatchReport> {
+    const r = await dispatchAlerts(this.database.db, { notifier: this.notifier, env: this.config.env });
+    if (r.error) this.logger.warn(`${r.sent} alerta(s) enviados; ${r.pending} ficam para o próximo envio (${this.notifier.channel}): ${r.error}`);
+    else if (r.sent) this.logger.log(`${r.sent} alerta(s) enviados em ${r.messages} mensagem(ns) (${this.notifier.channel})`);
+    return r;
   }
 }
 
@@ -458,6 +514,10 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
     });
   }
   plan.schedulers[QUEUES.publish]!.push({ id: REVALIDATE_SCHEDULER_ID, repeat: { every: REVALIDATE_EVERY_MS }, template: { name: JOBS.publishRevalidate, data: {} } });
+  // Alertas: a cada minuto e na subida (o que ficou pendente com o worker fora).
+  const notify = notifyJob();
+  plan.schedulers[QUEUES.ops]!.push({ id: NOTIFY_SCHEDULER_ID, repeat: { every: NOTIFY_EVERY_MS }, template: { name: notify.name, data: notify.data, opts: { removeOnComplete: notify.opts.removeOnComplete, removeOnFail: notify.opts.removeOnFail } } });
+  plan.catchUps[QUEUES.ops]!.push(notify);
   return plan;
 }
 
@@ -479,6 +539,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.datasets) datasets: Queue,
     @InjectQueue(QUEUES.measure) measure: Queue,
     @InjectQueue(QUEUES.publish) publish: Queue,
+    @InjectQueue(QUEUES.ops) ops: Queue,
   ) {
     this.queues = {
       [QUEUES.sourceBooking]: sourceBooking,
@@ -486,6 +547,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       [QUEUES.datasets]: datasets,
       [QUEUES.measure]: measure,
       [QUEUES.publish]: publish,
+      [QUEUES.ops]: ops,
     };
   }
 
@@ -514,7 +576,11 @@ export class SchedulesService implements OnApplicationBootstrap {
         }
       for (const job of plan.catchUps[name] ?? []) await queue.add(job.name, job.data, job.opts);
     }
-    const off = [!features.measure && "medição (sem ORS_API_KEY)", !features.media && "fotos (sem as variáveis R2_*)"].filter(Boolean);
+    const off = [
+      !features.measure && "medição (sem ORS_API_KEY)",
+      !features.media && "fotos (sem as variáveis R2_*)",
+      !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",
+    ].filter(Boolean);
     this.logger.log(`agendado para ${destinations.join(", ") || "nenhum destino"}${off.length ? `; desligado: ${off.join(", ")}` : ""} (${TIMEZONE})`);
   }
 }

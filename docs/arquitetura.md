@@ -61,7 +61,7 @@
 | Conteúdo editorial | **MDX no repositório** | PR + preview + CI; a IA edita com naturalidade |
 | Fatos curados | **YAML no repositório**, com evidência por fato, sincronizado pelo worker | Sem sistema novo; histórico e revisão em PR |
 | Analytics | **PostHog** (já usado pela equipe) + tabela própria de cliques | Funil por destino/página/hospedagem/canal; relatórios para pousadas a partir do banco |
-| Erros e operação | **Sentry**, Bull Board, tabelas `import_run`/`job_event`, views `ops_*`, resumo diário no Slack | Observabilidade sem painel próprio |
+| Erros e operação | **Sentry**, Bull Board, tabelas `import_run`/`job_event`, views `ops_*`, alertas e resumo diário num grupo do Telegram | Observabilidade sem painel próprio |
 | Rotas a pé e elevação | **OpenRouteService** (foot-walking, `elevation=true`) | Durações podem ser guardadas (Google proíbe); dá subida/descida para inclinação |
 
 Unidades de deploy: **3 serviços** — `web` (Vercel), `backend-api` e `backend-worker` (Railway, mesma imagem) — mais **Postgres/PostGIS** e **Redis** gerenciados no Railway, **R2** na Cloudflare. Dois ambientes: `staging` e `production` (§5.10).
@@ -86,7 +86,7 @@ Unidades de deploy: **3 serviços** — `web` (Vercel), `backend-api` e `backend
 | CMS | Adiado | Editor sem git com frequência semanal |
 | Busca dedicada (Meilisearch/Typesense) | Adiada | Busca textual entre destinos, tolerância a erro de digitação, > ~5 mil hospedagens, ou contagem de facetas com p95 > 300 ms |
 | Painel de curadoria | Adiado | Ver §5.12 |
-| Metabase | Adiado | Quando o resumo no Slack não bastar |
+| Metabase | Adiado | Quando o resumo no Telegram não bastar |
 
 ---
 
@@ -203,6 +203,7 @@ qualestadia/
 │  ├─ ingest/                 importador: lote → import_run, bruto, external_ref, afirmações, casamento, resolução
 │  ├─ media/                  media.ingest: fotos dos anúncios → R2 e media_asset (ADR-0009)
 │  ├─ publish/                publish.destination: tabelas internas → portões → pub.*; redirects, desfazer, revalidação
+│  ├─ ops/                    alertas (ops_alert) e envio pelo Telegram (ADR-0024)
 │  ├─ content/                schemas zod de MDX/YAML, loaders, validadores de CI
 │  └─ ui/                     componentes compartilhados + temas por site
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
@@ -214,7 +215,7 @@ qualestadia/
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
 ├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, artigo.mdx, home.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
-│  ├─ cli/                    `pnpm qe`: validate, demo:*, curation:sync, import*, media:ingest, publish*, geo:regions
+│  ├─ cli/                    `pnpm qe`: validate, demo:*, curation:sync, import*, media:ingest, publish*, geo:regions, ops:alert-test
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
 ├─ docs/                      arquitetura.md, adr/, research/ (pesquisas e pilotos), runbooks/
 ├─ AGENTS.md                  (+ AGENTS.md por pasta)
@@ -889,7 +890,7 @@ export const precedence = {
 | Mecanismo | Como |
 |---|---|
 | Idempotência | **A garantia fica no Postgres**, não no Redis: `import_run` único por `(fonte, destino, revisão da fonte)`; upsert por `(source, external_id)`; observação única por `(sujeito, campo, fonte, registro externo, revisão da fonte)` (depois de uma junção, dois anúncios da mesma fonte na mesma hospedagem têm cada um a sua); medição atual única por alvo e válida só para as coordenadas usadas (ADR-0013); publicação com lock por destino. Reaplicar a mesma revisão (arquivo, release, coleta ou SHA) é no-op. O `jobId` determinístico só evita o mesmo job duas vezes **ao mesmo tempo**: o BullMQ esquece o id quando o job é limpo. O BullMQ não aceita `:` em id customizado; o separador é `__` (`import__cadastur__tiradentes__2026-12`, `sync__{sha}`, `measure__{property}__{alvo}`) |
-| Retries | Backoff exponencial, 3–5 tentativas conforme o job. Depois disso → `failed` + alerta no Slack |
+| Retries | Backoff exponencial, 3–5 tentativas conforme o job. Depois disso → `failed` + alerta no Telegram |
 | Reprocessamento | `pnpm qe rerun <run-id>` reprocessa a partir de `raw.record` (dentro do TTL), sem buscar a fonte de novo |
 | Concorrência | Concorrência por fila e limitador por fonte (BullMQ); advisory lock do Postgres por destino em `sync` e `publish`; `updated_at` com checagem otimista no resolvedor |
 | Fila fora da transação | Job `sweeper.reconcile` a cada 15 min relê o estado do banco (claims aceitos sem resolução, medições pendentes, revalidações não confirmadas) e reenfileira |
@@ -992,19 +993,21 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | `publish.destination` | Mudanças pendentes no destino; conferência diária às 06:30 | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
 | `publish.revalidate` | `pending_revalidation` sem confirmação | Logo após cada publicação; reenvio com backoff | Singleton | Reenvia até confirmar; teto ISR de 24 h garante convergência |
 | `publish.prune` | Agendado | Diário | — | Mantém as últimas 10 publicações por destino |
+| `ops.notify` | Alerta novo; a cada 1 min e na subida | Por evento + 1 min | Fila `ops`, um job por vez | O alerta continua pendente no banco e vai no envio seguinte; a falha do próprio envio não vira alerta (laço) |
 | `sweeper.reconcile` | Agendado | 15 min | Singleton | Alerta se backlog crescer |
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
 | `price.*` | — | **adiado** | — | — |
 
 **Filas e encadeamento no worker** (`apps/backend`):
-- **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure` e `publish`. Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
+- **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure`, `publish` e `ops` (envio dos alertas, que não espera atrás de uma coleta). Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
 - **Por evento** quer dizer "olhar o destino de novo":
   - importação promovida pede `measure.route`, `media.ingest` e `publish.destination` do destino;
   - `ota.verify` com mudança pede medição e publicação;
   - medição ou foto nova pede publicação.
 
   Cada job calcula a partir do banco o que falta, então pedir de novo é barato. Pedidos seguidos caem no mesmo job (deduplicação com janela: 2 min para medição e fotos, 15 min para a publicação).
+- **Alertas (ADR-0024):** job que esgota as tentativas vira alerta. O alerta é gravado em `ops_alert` (uma linha por problema) e o `ops.notify` envia ao grupo do Telegram, com o ambiente (`QE_ENV`) no começo da mensagem. O mesmo problema de novo soma ocorrências; o reaviso sai depois de 24 h, se ele continuou acontecendo. Envio que falha fica pendente e vai no seguinte. A tentativa que ainda vai ser repetida fica só no log e no painel da fila.
 - **Recuperação pela idade, não pela subida.** Na subida, o worker enfileira uma rodada de cada job, mas cada uma só faz o que está vencido: descoberta com 6 dias ou mais, revisão nova do Cadastur ou do Overture, links com checagem de 6 dias ou mais, pares sem medição, hospedagens sem fotos na vez. O worker sobe de novo a cada merge na `main`, e a descoberta (30 a 45 min por fonte) não se repete a cada deploy.
 
 ---
@@ -1201,7 +1204,7 @@ WHERE prev_at IS NULL OR created_at - prev_at > interval '30 minutes';
 | Site oficial / motor de reservas (desligado — ADR-0028) | Quando habilitado: clique + `utm_source=<guia>&utm_medium=referral` (com `utm: true` no link) | Relatório da pousada ou integração com o motor |
 | Expedia / Decolar | — | Programas de afiliados (Expedia Group; Decolar via Awin) |
 
-### 5.7 Métricas operacionais (views `ops_*` + resumo diário no Slack)
+### 5.7 Métricas operacionais (views `ops_*` + resumo diário no Telegram)
 
 - **Cobertura**: % das hospedagens com anúncio ativo no Booking ou no Airbnb que estão publicadas, por destino (denominador: união das últimas 4 rodadas do `ota.discover`, uma por hospedagem, só com página do anúncio lida nos últimos 14 dias; anúncio por quarto não conta à parte) — é a meta da §6.4; % do Cadastur publicada (só acompanhamento); % de atributos obrigatórios conhecidos; % com ≥ 1 canal; % com fotos suficientes.
 - **Frescor**: idade de evidências e links (por `reverify_months`); links OTA sem verificação bem-sucedida há mais de 7 dias; taxa de falha e de bloqueio da coleta; observações de lugar vencidas; (futuro) idade das cotações.
@@ -1456,7 +1459,9 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
     - fotos: quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`; junção zera); `pnpm qe media:ingest --all` ignora a espera;
     - migrações no deploy: comando de pré-deploy do Railway (`apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL` do `qe_migrate`).
 
-    Falta: curadoria no worker (vem com o robô de PR, passo 8); `sweeper.reconcile`; `main.api.ts` com health e Bull Board; Sentry, `ops_*` e resumo no Slack.
+    Feito depois (frente A2, em andamento): alertas no Telegram (`ops_alert`, `@qe/ops`, `ops.notify`); job que esgota as tentativas vira alerta.
+
+    Falta: curadoria no worker (vem com o robô de PR, passo 8); `sweeper.reconcile` e os alertas por estado (lote retido, revalidação, fila parada); encerramento pelos dois sinais; `main.api.ts` com health e Bull Board; Sentry; `ops_*` e resumo no Telegram.
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.
 
 ### 6.4 Critérios de aceite para expandir para São Miguel dos Milagres e Gramado
@@ -1485,7 +1490,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 **Medição e operação**
 - [ ] Funil completo no PostHog (aquisição → filtro → ficha ou cartão → saída) por página, hospedagem e canal; cliques no banco e no PostHog divergem < 5%, conferido por `click_id`.
 - [ ] Saídas humanas válidas por 100 visitas medidas por semana, por tipo de página.
-- [ ] Resumo diário no Slack funcionando; alertas de lote, portão e revalidação testados.
+- [ ] Resumo diário no Telegram funcionando; alertas de lote, portão e revalidação testados.
 - [ ] Parecer ODbL concluído e atribuições publicadas.
 
 **Prontidão para o próximo destino**

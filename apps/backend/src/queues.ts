@@ -1,6 +1,7 @@
-import type { JobsOptions } from "bullmq";
+import type { Job, JobsOptions } from "bullmq";
 import type { PublicationReason } from "@qe/db/schema";
 import type { VerifiableSource } from "@qe/ingest";
+import { alertKey, type AlertInput } from "@qe/ops";
 
 /**
  * Filas, jobs e agendamentos do worker (docs/arquitetura.md §4.9). Ids customizados usam `__` como
@@ -12,6 +13,7 @@ import type { VerifiableSource } from "@qe/ingest";
  * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
  * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
  * - `publish`: publicação do destino (junta as mudanças de uma janela) e revalidação do site.
+ * - `ops`: operação (ADR-0024): envio dos alertas. Separada para não esperar atrás de uma coleta.
  *
  * Toda fila tem concorrência global 1 (`setGlobalConcurrency` na subida): no deploy, o contêiner
  * novo sobe antes de o antigo sair, e os dois não rodam dois jobs da mesma fila ao mesmo tempo.
@@ -22,6 +24,7 @@ export const QUEUES = {
   datasets: "datasets",
   measure: "measure",
   publish: "publish",
+  ops: "ops",
 } as const;
 
 /** Filas de antes da fila por fonte: esvaziadas na subida (os agendamentos delas não têm mais consumidor). */
@@ -46,6 +49,7 @@ export const JOBS = {
   measureRoute: "measure.route",
   publishDestination: "publish.destination",
   publishRevalidate: "publish.revalidate",
+  opsNotify: "ops.notify",
 } as const;
 
 export interface SourceJobData {
@@ -114,6 +118,14 @@ export const PUBLISH_DAILY_CRON = "30 6 * * *";
 export const REVALIDATE_EVERY_MS = 10 * 60_000;
 export const REVALIDATE_SCHEDULER_ID = "revalidate";
 
+/**
+ * Envio dos alertas: logo depois de cada alerta novo e, de reserva, a cada minuto (alerta gravado
+ * pela CLI, envio que falhou, pedido que se perdeu). Sem alerta pendente, o job só consulta o banco.
+ */
+export const NOTIFY_EVERY_MS = 60_000;
+export const NOTIFY_SCHEDULER_ID = "notify";
+export const notifyDedupId = "notify";
+
 /** Espera antes de medir ou buscar fotos depois de uma mudança: mudanças próximas caem no mesmo job. */
 export const FOLLOW_UP_DELAY_MS = 2 * 60_000;
 
@@ -173,6 +185,34 @@ export function publishJob(destination: string, reason: PublicationReason, delay
       attempts: 5,
       backoff: { type: "exponential", delay: 60_000 },
     } satisfies JobsOptions,
+  };
+}
+
+/** Envio dos alertas pendentes; os pedidos seguidos caem no mesmo job. Sem nova tentativa: o próximo envio já vem em 1 min. */
+export function notifyJob() {
+  return { name: JOBS.opsNotify, data: {}, opts: { ...keep, deduplication: { id: notifyDedupId, keepLastIfActive: true } } satisfies JobsOptions };
+}
+
+/** Esgotou as tentativas (ou o erro não admite nova tentativa): a partir daí, ninguém tenta de novo sozinho. */
+export function isFinalFailure(job: Job, error: Error | undefined): boolean {
+  return job.attemptsMade >= (job.opts.attempts ?? 1) || error?.name === "UnrecoverableError";
+}
+
+/**
+ * Alerta de job que falhou de vez. Um problema por fila, job, fonte e destino: o mesmo job falhando
+ * todo dia soma ocorrências e é reavisado a cada 24 h, não a cada rodada.
+ */
+export function jobFailedAlert(queue: string, job: Job, error: Error | undefined): AlertInput {
+  const data = (job.data ?? {}) as { source?: string; destination?: string };
+  const tries = job.attemptsMade === 1 ? "1 tentativa" : `${job.attemptsMade} tentativas`;
+  const reason = (error?.message ?? job.failedReason ?? "sem mensagem de erro").slice(0, 500);
+  return {
+    key: alertKey("job_failed", queue, job.name, data.source, data.destination),
+    level: "error",
+    title: `${job.name}${data.source ? ` (${data.source})` : ""} falhou depois de ${tries}`,
+    body: `${reason} · fila ${queue}, job ${job.id}`,
+    destination: data.destination,
+    data: { queue, job: job.name, jobId: job.id, attemptsMade: job.attemptsMade },
   };
 }
 

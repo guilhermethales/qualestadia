@@ -1,0 +1,23 @@
+{
+  "name": "@qe/ops",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Operação (ADR-0024): alertas gravados no banco e enviados ao Telegram; o worker e a CLI usam as mesmas funções",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qe/db": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
+}

@@ -14,6 +14,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `measure` | `measure.route` | Depois de uma importação ou `ota.verify` com mudança, todo dia às 05:30 e na subida; varredura completa no dia 1 às 03:00 | Rotas a pé que faltam (`measureDestination` de `@qe/measure`). Só com `ORS_API_KEY` |
 | `publish` | `publish.destination` | 15 min depois da primeira mudança e todo dia às 06:30 (conferência) | Publica o destino (`publishDestination`) e revalida o site. Sem mudança, não cria versão |
 | `publish` | `publish.revalidate` | A cada 10 min | Reenvia ao site as revalidações pendentes |
+| `ops` | `ops.notify` | Logo depois de cada alerta novo, a cada minuto e na subida | Envia ao grupo do Telegram os alertas pendentes em `ops_alert` (`dispatchAlerts` de `@qe/ops`). Sem o Telegram configurado, só no log |
 
 - **Uma fila por fonte**, com tudo que abre páginas dela: na do Booking ficam descoberta, `ota.verify` e fotos (as três usam o Chrome). Cada fila processa um job por vez, com concorrência global 1 (`setGlobalConcurrency`). Por isso a pausa entre as páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair. O Booking e o Airbnb não esperam um pelo outro.
 - **Encadeamento por evento:**
@@ -27,6 +28,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
   - O Cadastur e o Overture só baixam revisão que o destino ainda não tem.
 - Cada link é relido uma vez por semana. Se a leitura falhar, o worker tenta de novo nos dias seguintes, bem antes dos 14 dias de validade (ADR-0017).
 - **Agendamentos:** recriados a cada subida para os destinos que têm configuração em `data/destinos/` e já existem no banco. Agendamento fora do plano é removido (destino que saiu, medição sem `ORS_API_KEY`, fotos sem R2). As filas antigas `ota-verify-*` são esvaziadas na subida.
+- **Alertas (ADR-0024):** job que esgota as tentativas (ou falha com erro que não admite nova tentativa) vira alerta. O alerta é gravado em `ops_alert` antes do envio; se o Telegram falhar, vai no envio seguinte. O mesmo problema (fila, job, fonte e destino) soma ocorrências e só é reavisado depois de 24 h. A tentativa que ainda vai ser repetida fica só no log. As falhas da própria fila `ops` não viram alerta (seria um laço); ficam no log.
 - **Pedido perdido:** todo job grava no banco antes de pedir o passo seguinte. Se o pedido se perder (Redis fora do ar, worker caiu), a nova tentativa do job pede de novo mesmo sem mudança nova. A publicação das 06:30 leva ao site o que ainda faltar.
 
 ## Variáveis
@@ -41,6 +43,8 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `REVALIDATE_URL`, `REVALIDATE_SECRET` | não | Revalidação do site. Sem elas, a revalidação fica pendente no banco e o teto de 24 h do ISR leva a versão ao ar |
 | `QE_SOURCE_CACHE_ROOT` | não | Cache das fontes (padrão `.cache/sources` na raiz do repositório). No Railway, um volume |
 | `QE_PUBLISH_DELAY_MS` | não | Janela que junta as mudanças numa publicação (padrão 15 min) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | não | Alertas no grupo do Telegram (bot `@qualestadia_ops_bot`). Vão juntas; sem elas, os alertas ficam no banco e no log. Para conferir: `pnpm qe ops:alert-test` |
+| `QE_ENV` | com o Telegram | `production`, `staging` ou `development`: abre cada mensagem, para um alerta do staging nunca parecer da produção |
 | `MIGRATE_DATABASE_URL` | só no pré-deploy | Postgres com o usuário `qe_migrate`, para `pnpm --filter @qe/backend migrate` |
 
 ## Local
@@ -59,7 +63,8 @@ Com destinos no banco local, a subida já dispara a recuperação: descoberta ve
   - `DATABASE_URL` com `qe_worker` em `postgres.railway.internal:5432`;
   - `MIGRATE_DATABASE_URL` com `qe_migrate`, no mesmo endereço;
   - `REDIS_URL=${{Redis.REDIS_URL}}`;
-  - as `R2_*`, a `ORS_API_KEY` e `QE_SOURCE_CACHE_ROOT` apontando para o volume.
+  - as `R2_*`, a `ORS_API_KEY` e `QE_SOURCE_CACHE_ROOT` apontando para o volume;
+  - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (grupo do staging) e `QE_ENV=staging`.
 - **Volume** para o cache das fontes (`QE_SOURCE_CACHE_ROOT`). Sem ele, cada deploy apaga os detalhes já lidos, e a descoberta seguinte relê centenas de páginas.
 - **Imagem:** `apps/backend/Dockerfile`. Leva o Chrome e as bibliotecas do sistema (`playwright install --with-deps chrome`, só amd64). O Chrome não roda no Docker emulado do Mac (QEMU); só dá para conferir numa máquina amd64.
 - **Redis:** modelo Redis do Railway (com volume em `/data`), com `--appendonly yes --maxmemory-policy noeviction` acrescentados ao comando de início do modelo:

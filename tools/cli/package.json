@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Monorepo CLI (pnpm qe): validate data/, content/ and templates/; demo data; curation sync; source imports; route measurements; publication",
+  "description": "Monorepo CLI (pnpm qe): validate data/, content/ and templates/; demo data; curation sync; source imports; route measurements; publication; ops alerts",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
@@ -16,6 +16,7 @@
     "@qe/ingest": "workspace:*",
     "@qe/measure": "workspace:*",
     "@qe/media": "workspace:*",
+    "@qe/ops": "workspace:*",
     "@qe/publish": "workspace:*",
     "@qe/sources": "workspace:*",
     "drizzle-orm": "^0.45.4",

@@ -10,14 +10,17 @@ import { importBatch, type VerifyReport } from "@qe/ingest";
 import type { Router } from "@qe/measure";
 import { memoryStore } from "@qe/media";
 import type { PublishReport } from "@qe/publish";
+import type { AlertInput, Notifier } from "@qe/ops";
 import { contentHash, type ExternalRecord, type ListingReader, type NormalizedFields, type SourceBatch } from "@qe/sources";
 import { DEFAULT_PUBLISH_DELAY_MS, loadWorkerConfig, type WorkerConfig } from "./config";
-import { AirbnbSourceProcessor, BookingSourceProcessor, DatasetsProcessor, PublishProcessor } from "./processors";
+import { AirbnbSourceProcessor, BookingSourceProcessor, DatasetsProcessor, OpsProcessor, PublishProcessor } from "./processors";
 import {
   DISCOVER_CRON,
   JOBS,
   LEGACY_QUEUES,
   MEASURE_REFRESH_CRON,
+  NOTIFY_EVERY_MS,
+  NOTIFY_SCHEDULER_ID,
   QUEUES,
   REVALIDATE_SCHEDULER_ID,
   TIMEZONE,
@@ -32,6 +35,7 @@ import {
   mediaDedupId,
   mediaJob,
   mediaSchedulerId,
+  notifyJob,
   publishDailySchedulerId,
   publishDedupId,
   publishJob,
@@ -40,10 +44,12 @@ import {
 } from "./queues";
 import { redisDurabilityProblems } from "./redis";
 import {
+  AlertService,
   DatasetImportService,
   FollowUpService,
   MeasureService,
   MediaService,
+  NotifyService,
   OtaDiscoverService,
   OtaVerifyService,
   SchedulesService,
@@ -74,6 +80,15 @@ describe("configuração", () => {
       r2: { endpoint: "https://r2.test", accessKeyId: "k", secretAccessKey: "s", bucket: "media", publicUrl: "https://media.test" },
     });
     expect(() => loadWorkerConfig({ ...base, R2_ENDPOINT: "https://r2.test" })).toThrow(/R2_ACCESS_KEY_ID.*R2_MEDIA_PUBLIC_URL/);
+  });
+
+  it("Telegram opcional, com as duas variáveis e o QE_ENV", () => {
+    expect(loadWorkerConfig(base)).toMatchObject({ telegram: undefined, env: "development" });
+    const tg = { TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "-1" };
+    expect(loadWorkerConfig({ ...base, ...tg, QE_ENV: "staging" })).toMatchObject({ telegram: { botToken: "t", chatId: "-1" }, env: "staging" });
+    expect(() => loadWorkerConfig({ ...base, ...tg })).toThrow(/QE_ENV é obrigatório/);
+    expect(() => loadWorkerConfig({ ...base, TELEGRAM_CHAT_ID: "-1", QE_ENV: "staging" })).toThrow(/worker: .*falta TELEGRAM_BOT_TOKEN/);
+    expect(() => loadWorkerConfig({ ...base, QE_ENV: "prod" })).toThrow(/worker: QE_ENV inválido/);
   });
 });
 
@@ -156,6 +171,17 @@ describe("plano de agendamentos", () => {
     expect(on.catchUps[QUEUES.measure]).toEqual([measureJob("tiradentes", 0)]);
     expect(on.catchUps[QUEUES.sourceBooking]).toContainEqual(mediaJob("tiradentes", 0));
   });
+
+  it("alertas: um envio a cada minuto, fora dos destinos, e um na subida", () => {
+    for (const destinations of [[], ["tiradentes", "milagres"]]) {
+      const plan = schedulePlan(destinations, { media: false, measure: false });
+      expect(plan.schedulers[QUEUES.ops]).toEqual([
+        { id: NOTIFY_SCHEDULER_ID, repeat: { every: NOTIFY_EVERY_MS }, template: { name: JOBS.opsNotify, data: {}, opts: { removeOnComplete: { count: 200 }, removeOnFail: { count: 500 } } } },
+      ]);
+      expect(plan.catchUps[QUEUES.ops]).toEqual([notifyJob()]);
+    }
+    expect(notifyJob().opts.deduplication).toEqual({ id: "notify", keepLastIfActive: true });
+  });
 });
 
 /** Fila falsa: guarda o que foi enfileirado e agendado. */
@@ -182,7 +208,7 @@ describe("jobs do worker em banco efêmero", () => {
   let db: AnyDatabase;
   let client: Awaited<ReturnType<typeof createTestDb>>["client"];
   const database = () => ({ db }) as DatabaseService;
-  const base: WorkerConfig = { databaseUrl: "", redisUrl: "", sourceCacheRoot: "/tmp/qe-worker-test", publishDelayMs: 1000 };
+  const base: WorkerConfig = { databaseUrl: "", redisUrl: "", sourceCacheRoot: "/tmp/qe-worker-test", publishDelayMs: 1000, env: "development" };
   const full: WorkerConfig = { ...base, orsApiKey: "ors", r2: { endpoint: "x", accessKeyId: "x", secretAccessKey: "x", bucket: "x", publicUrl: "https://media.test" } };
 
   const LARGO = { lat: -21.1105, lng: -44.177 };
@@ -223,6 +249,7 @@ describe("jobs do worker em banco efêmero", () => {
     },
     media: () => ({ store: memoryStore(), readers: {} }),
     router: () => router,
+    notifier: () => ({ channel: "fake", send: async () => {} }),
     ...over,
   });
   /** Filas falsas do encadeamento; `reset` entre os testes. */
@@ -438,8 +465,9 @@ describe("jobs do worker em banco efêmero", () => {
         datasets: fakeQueue(),
         measure: fakeQueue([measureSchedulerId("tiradentes")]),
         publish: fakeQueue([publishDailySchedulerId("cidade-que-saiu")]),
+        ops: fakeQueue(),
       };
-      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.publish));
+      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.publish), asQueue(q.ops));
       await service.onApplicationBootstrap();
       for (const x of Object.values(q)) expect(x.concurrency).toBe(1);
       expect(q.booking.upserts.map((u) => u.id)).toEqual([verifySchedulerId("booking_coleta", "tiradentes"), discoverSchedulerId("booking_coleta", "tiradentes")]);
@@ -449,9 +477,48 @@ describe("jobs do worker em banco efêmero", () => {
       expect(q.publish.removed).toEqual([publishDailySchedulerId("cidade-que-saiu")]);
       expect(q.booking.added.map((a) => a.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify]);
       expect(q.datasets.added.map((a) => (a.data as { source: string }).source)).toEqual(["cadastur", "overture"]);
+      // Alertas: envio a cada minuto e, na subida, o que ficou pendente.
+      expect(q.ops.upserts.map((u) => u.id)).toEqual([NOTIFY_SCHEDULER_ID]);
+      expect(q.ops.added.map((a) => a.name)).toEqual([JOBS.opsNotify]);
+    });
+  });
+
+  describe("alertas", () => {
+    it("o alerta é gravado e pede o envio; sem fila, fica gravado para o envio agendado", async () => {
+      const ops = fakeQueue();
+      await new AlertService(database(), asQueue(ops)).raise({ key: "teste__fila", level: "warn", title: "lote retido", destination: "tiradentes" });
+      expect(ops.added).toEqual([notifyJob()]);
+      const down = fakeQueue();
+      down.add = async () => {
+        throw new Error("Redis fora do ar");
+      };
+      await new AlertService(database(), asQueue(down)).raise({ key: "teste__sem_fila", level: "error", title: "falhou" });
+      const rows = await db.select({ key: schema.opsAlert.key, destinationId: schema.opsAlert.destinationId }).from(schema.opsAlert);
+      expect(rows.map((r) => r.key).sort()).toEqual(["teste__fila", "teste__sem_fila"]);
+      expect(rows.find((r) => r.key === "teste__fila")!.destinationId).not.toBeNull();
+    });
+
+    it("ops.notify envia os pendentes pelo canal, com o ambiente, e não reenvia", async () => {
+      const sent: string[] = [];
+      const notifier: Notifier = { channel: "fake", send: async (html) => void sent.push(html) };
+      const service = new NotifyService(database(), { ...base, env: "staging" }, deps({ notifier: () => notifier }));
+      const r = await service.run();
+      expect(r).toMatchObject({ sent: 2, messages: 1, pending: 0 });
+      expect(sent[0]).toMatch(/^<b>\[staging\]<\/b> 2 alertas\n\n🔴 <b>falhou<\/b>/);
+      expect(sent[0]).toContain("🟠 <b>lote retido</b>\ntiradentes");
+      expect(await service.run()).toMatchObject({ due: 0, sent: 0 });
+      expect(await new OpsProcessor(service).process({ name: JOBS.opsNotify } as Job)).toMatchObject({ due: 0 });
+      await expect(new OpsProcessor(service).process({ name: "outro" } as Job)).rejects.toThrow(/unknown job in queue ops/);
     });
   });
 });
+
+/** Alertas falsos: guarda o que seria gravado. */
+function fakeAlerts() {
+  const raised: AlertInput[] = [];
+  return { raised, service: { raise: async (a: AlertInput) => void raised.push(a) } as unknown as AlertService };
+}
+const noAlerts = fakeAlerts().service;
 
 describe("processadores", () => {
   const services = () => {
@@ -469,7 +536,7 @@ describe("processadores", () => {
 
   it("a fila da fonte despacha pelo nome do job e avisa quando é nova tentativa", async () => {
     const s = services();
-    const booking = new BookingSourceProcessor(s.verify, s.discover, s.media);
+    const booking = new BookingSourceProcessor(s.verify, s.discover, s.media, noAlerts);
     await booking.process(job(JOBS.otaVerify));
     await booking.process(job(JOBS.otaDiscover, 2));
     await booking.process(job(JOBS.mediaIngest));
@@ -478,17 +545,51 @@ describe("processadores", () => {
       [JOBS.otaDiscover, { retry: true }],
       [JOBS.mediaIngest, { retry: false }],
     ]);
-    await expect(new AirbnbSourceProcessor(s.verify, s.discover, s.media).process(job("outro"))).rejects.toThrow(/source-airbnb: outro/);
-    const datasets = new DatasetsProcessor(s.datasets);
+    await expect(new AirbnbSourceProcessor(s.verify, s.discover, s.media, noAlerts).process(job("outro"))).rejects.toThrow(/source-airbnb: outro/);
+    const datasets = new DatasetsProcessor(s.datasets, noAlerts);
     await datasets.process(job(JOBS.importDiscover, 3));
     expect(s.calls.at(-1)).toMatchObject({ job: JOBS.importDiscover, opts: { retry: true } });
     await expect(datasets.process(job(JOBS.otaVerify))).rejects.toThrow(/unknown job/);
   });
 
+  it("job que esgota as tentativas vira alerta; tentativa que ainda volta, não", async () => {
+    const a = fakeAlerts();
+    const p = new DatasetsProcessor(services().datasets, a.service);
+    const failed = (attemptsMade: number) =>
+      ({ id: "42", name: JOBS.importDiscover, data: { source: "cadastur", destination: "tiradentes" }, attemptsMade, opts: { attempts: 3 } }) as unknown as Job;
+    await p.onFailed(failed(1), new Error("CKAN fora do ar"));
+    await p.onFailed(failed(2), new Error("CKAN fora do ar"));
+    expect(a.raised).toEqual([]);
+    await p.onFailed(failed(3), new Error("CKAN fora do ar"));
+    expect(a.raised).toEqual([
+      {
+        key: "job_failed__datasets__import.discover__cadastur__tiradentes",
+        level: "error",
+        title: "import.discover (cadastur) falhou depois de 3 tentativas",
+        body: "CKAN fora do ar · fila datasets, job 42",
+        destination: "tiradentes",
+        data: { queue: "datasets", job: JOBS.importDiscover, jobId: "42", attemptsMade: 3 },
+      },
+    ]);
+    // Erro que não admite nova tentativa avisa na hora; job sem tentativas configuradas também.
+    const unrecoverable = Object.assign(new Error("lote inválido"), { name: "UnrecoverableError" });
+    await p.onFailed(failed(1), unrecoverable);
+    await p.onFailed({ id: "7", name: JOBS.publishRevalidate, data: {}, attemptsMade: 1, opts: {} } as unknown as Job, new Error("x"));
+    expect(a.raised.map((r) => r.key)).toEqual([
+      "job_failed__datasets__import.discover__cadastur__tiradentes",
+      "job_failed__datasets__import.discover__cadastur__tiradentes",
+      "job_failed__datasets__publish.revalidate__-__-",
+    ]);
+    // Banco fora do ar: o evento não derruba o worker.
+    const broken = new DatasetsProcessor(services().datasets, { raise: async () => Promise.reject(new Error("banco fora")) } as unknown as AlertService);
+    await expect(broken.onFailed(failed(3), new Error("x"))).resolves.toBeUndefined();
+    await expect(p.onFailed(undefined, new Error("x"))).resolves.toBeUndefined();
+  });
+
   it("verify guarda no job só as contagens do lote", async () => {
     const verify = { run: async () => ({ planned: 1, import: { status: "promoted", runId: "r", gateFailures: [], counts: {}, changes: ["muito texto"] } }) as unknown as VerifyReport } as unknown as OtaVerifyService;
     const s = services();
-    const r = await new BookingSourceProcessor(verify, s.discover, s.media).process(job(JOBS.otaVerify));
+    const r = await new BookingSourceProcessor(verify, s.discover, s.media, noAlerts).process(job(JOBS.otaVerify));
     expect(r).toEqual({ planned: 1, import: { status: "promoted", runId: "r", gateFailures: [] } });
   });
 });
@@ -502,7 +603,7 @@ describe("processador da publicação", () => {
   };
 
   it("publicação recente demais volta para a fila no fim da janela", async () => {
-    const p = new PublishProcessor({ publish: async () => report("too_soon") } as unknown as PublishService, { publishDelayMs: 60_000 } as WorkerConfig);
+    const p = new PublishProcessor({ publish: async () => report("too_soon") } as unknown as PublishService, { publishDelayMs: 60_000 } as WorkerConfig, noAlerts);
     const { job: j, moved } = job(JOBS.publishDestination);
     const before = Date.now();
     await expect(p.process(j, "token")).rejects.toBeInstanceOf(DelayedError);
@@ -511,7 +612,7 @@ describe("processador da publicação", () => {
 
   it("revalidação e job desconhecido", async () => {
     let revalidated = 0;
-    const p = new PublishProcessor({ revalidate: async () => void revalidated++ } as unknown as PublishService, {} as WorkerConfig);
+    const p = new PublishProcessor({ revalidate: async () => void revalidated++ } as unknown as PublishService, {} as WorkerConfig, noAlerts);
     await p.process(job(JOBS.publishRevalidate).job);
     expect(revalidated).toBe(1);
     await expect(p.process(job("outro").job)).rejects.toThrow(/unknown job/);

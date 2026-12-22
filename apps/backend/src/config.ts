@@ -1,6 +1,7 @@
 import path from "node:path";
 import { repoRoot } from "@qe/content";
 import { R2_MEDIA_ENV, r2MediaConfigFromEnv, type R2MediaConfig } from "@qe/media";
+import { opsEnvFromEnv, telegramConfigFromEnv, type OpsEnv, type TelegramConfig } from "@qe/ops";
 
 /**
  * Configuração do worker, lida do ambiente na subida. Falta de variável obrigatória derruba a subida
@@ -17,6 +18,10 @@ import { R2_MEDIA_ENV, r2MediaConfigFromEnv, type R2MediaConfig } from "@qe/medi
  * - `QE_SOURCE_CACHE_ROOT`: pasta do cache das fontes (padrão `.cache/sources` na raiz do repo). No
  *   Railway, um volume: sem ele, cada deploy apaga os detalhes já lidos e a descoberta relê tudo.
  * - `QE_PUBLISH_DELAY_MS`: janela que junta as mudanças numa publicação (padrão 15 min).
+ * - `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`: alertas no grupo do Telegram (ADR-0024). Sem eles, os
+ *   alertas são gravados no banco e vão só para o log.
+ * - `QE_ENV` (`production`, `staging`, `development`): abre cada mensagem. Obrigatório com o Telegram,
+ *   para um alerta do staging nunca parecer da produção.
  */
 export interface WorkerConfig {
   databaseUrl: string;
@@ -29,6 +34,9 @@ export interface WorkerConfig {
   revalidate?: { endpoint: string; secret: string };
   sourceCacheRoot: string;
   publishDelayMs: number;
+  /** Grupo do Telegram dos alertas; ausente = só o log. */
+  telegram?: TelegramConfig;
+  env: OpsEnv;
 }
 
 export const DEFAULT_PUBLISH_DELAY_MS = 15 * 60_000;
@@ -50,6 +58,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
   }
   const delay = env.QE_PUBLISH_DELAY_MS ? Number(env.QE_PUBLISH_DELAY_MS) : DEFAULT_PUBLISH_DELAY_MS;
   if (!Number.isFinite(delay) || delay < 0) throw new Error("worker: QE_PUBLISH_DELAY_MS deve ser um número de milissegundos ≥ 0");
+  const telegram = withPrefix(() => telegramConfigFromEnv(env));
+  if (telegram && !env.QE_ENV) throw new Error("worker: com o Telegram, QE_ENV é obrigatório (production, staging ou development)");
   return {
     databaseUrl: env.DATABASE_URL!,
     redisUrl,
@@ -59,7 +69,17 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     revalidate: env.REVALIDATE_URL ? { endpoint: env.REVALIDATE_URL, secret: env.REVALIDATE_SECRET! } : undefined,
     sourceCacheRoot: env.QE_SOURCE_CACHE_ROOT || path.join(repoRoot(), ".cache/sources"),
     publishDelayMs: delay,
+    telegram,
+    env: withPrefix(() => opsEnvFromEnv(env)),
   };
+}
+
+function withPrefix<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    throw new Error(`worker: ${(e as Error).message}`);
+  }
 }
 
 /** Pasta de cache das fontes de um destino (a mesma da CLI: área, detalhes já lidos). */

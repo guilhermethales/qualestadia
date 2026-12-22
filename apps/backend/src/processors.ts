@@ -1,10 +1,30 @@
-import { Processor, WorkerHost } from "@nestjs/bullmq";
-import { Inject } from "@nestjs/common";
+import { OnWorkerEvent, Processor, WorkerHost } from "@nestjs/bullmq";
+import { Inject, Logger } from "@nestjs/common";
 import { DelayedError, type Job } from "bullmq";
 import type { VerifyReport } from "@qe/ingest";
 import type { WorkerConfig } from "./config";
-import { JOBS, QUEUES, type DatasetJobData, type DestinationJobData, type MeasureJobData, type PublishJobData, type SourceJobData } from "./queues";
-import { CONFIG, DatasetImportService, MeasureService, MediaService, OtaDiscoverService, OtaVerifyService, PublishService } from "./services";
+import {
+  JOBS,
+  QUEUES,
+  isFinalFailure,
+  jobFailedAlert,
+  type DatasetJobData,
+  type DestinationJobData,
+  type MeasureJobData,
+  type PublishJobData,
+  type SourceJobData,
+} from "./queues";
+import {
+  AlertService,
+  CONFIG,
+  DatasetImportService,
+  MeasureService,
+  MediaService,
+  NotifyService,
+  OtaDiscoverService,
+  OtaVerifyService,
+  PublishService,
+} from "./services";
 
 /**
  * Consumidores das filas. Um job por vez em cada fila (aqui e, na subida, `setGlobalConcurrency`):
@@ -23,16 +43,42 @@ function summarizeVerify(r: VerifyReport) {
   return { ...rest, import: imp ? { status: imp.status, runId: imp.runId, gateFailures: imp.gateFailures } : null };
 }
 
-/** Fila de uma fonte coletada: descoberta, `ota.verify` e (na do Booking) fotos. */
-abstract class SourceProcessor extends WorkerHost {
+/**
+ * Consumidor que avisa quando um job falha de vez (esgotou as tentativas): vira alerta no Telegram
+ * (ADR-0024). As falhas que ainda vão ser tentadas de novo ficam só no log e no painel da fila.
+ */
+export abstract class AlertingProcessor extends WorkerHost {
   protected abstract readonly queue: string;
+  private readonly failures = new Logger("job.failed");
 
+  constructor(protected readonly alerts: AlertService) {
+    super();
+  }
+
+  /** Evento do BullMQ: o retorno não é esperado por ninguém, então nenhum erro pode escapar daqui. */
+  @OnWorkerEvent("failed")
+  async onFailed(job: Job | undefined, error: Error | undefined) {
+    if (!job) return;
+    const final = isFinalFailure(job, error);
+    this.failures.warn(`${this.queue} ${job.name} ${job.id}: tentativa ${job.attemptsMade}${final ? " (última)" : ""} falhou: ${error?.message ?? job.failedReason}`);
+    if (!final) return;
+    try {
+      await this.alerts.raise(jobFailedAlert(this.queue, job, error));
+    } catch (e) {
+      this.failures.error(`alerta de ${job.name} ${job.id} não foi gravado: ${(e as Error).message}`);
+    }
+  }
+}
+
+/** Fila de uma fonte coletada: descoberta, `ota.verify` e (na do Booking) fotos. */
+abstract class SourceProcessor extends AlertingProcessor {
   constructor(
     private readonly verify: OtaVerifyService,
     private readonly discover: OtaDiscoverService,
     private readonly media: MediaService,
+    alerts: AlertService,
   ) {
-    super();
+    super(alerts);
   }
 
   async process(job: Job) {
@@ -48,8 +94,13 @@ abstract class SourceProcessor extends WorkerHost {
 export class BookingSourceProcessor extends SourceProcessor {
   protected readonly queue = QUEUES.sourceBooking;
 
-  constructor(@Inject(OtaVerifyService) verify: OtaVerifyService, @Inject(OtaDiscoverService) discover: OtaDiscoverService, @Inject(MediaService) media: MediaService) {
-    super(verify, discover, media);
+  constructor(
+    @Inject(OtaVerifyService) verify: OtaVerifyService,
+    @Inject(OtaDiscoverService) discover: OtaDiscoverService,
+    @Inject(MediaService) media: MediaService,
+    @Inject(AlertService) alerts: AlertService,
+  ) {
+    super(verify, discover, media, alerts);
   }
 }
 
@@ -57,15 +108,25 @@ export class BookingSourceProcessor extends SourceProcessor {
 export class AirbnbSourceProcessor extends SourceProcessor {
   protected readonly queue = QUEUES.sourceAirbnb;
 
-  constructor(@Inject(OtaVerifyService) verify: OtaVerifyService, @Inject(OtaDiscoverService) discover: OtaDiscoverService, @Inject(MediaService) media: MediaService) {
-    super(verify, discover, media);
+  constructor(
+    @Inject(OtaVerifyService) verify: OtaVerifyService,
+    @Inject(OtaDiscoverService) discover: OtaDiscoverService,
+    @Inject(MediaService) media: MediaService,
+    @Inject(AlertService) alerts: AlertService,
+  ) {
+    super(verify, discover, media, alerts);
   }
 }
 
 @Processor(QUEUES.datasets, { concurrency: 1 })
-export class DatasetsProcessor extends WorkerHost {
-  constructor(@Inject(DatasetImportService) private readonly datasets: DatasetImportService) {
-    super();
+export class DatasetsProcessor extends AlertingProcessor {
+  protected readonly queue = QUEUES.datasets;
+
+  constructor(
+    @Inject(DatasetImportService) private readonly datasets: DatasetImportService,
+    @Inject(AlertService) alerts: AlertService,
+  ) {
+    super(alerts);
   }
 
   async process(job: Job) {
@@ -75,9 +136,14 @@ export class DatasetsProcessor extends WorkerHost {
 }
 
 @Processor(QUEUES.measure, { concurrency: 1 })
-export class MeasureProcessor extends WorkerHost {
-  constructor(@Inject(MeasureService) private readonly measure: MeasureService) {
-    super();
+export class MeasureProcessor extends AlertingProcessor {
+  protected readonly queue = QUEUES.measure;
+
+  constructor(
+    @Inject(MeasureService) private readonly measure: MeasureService,
+    @Inject(AlertService) alerts: AlertService,
+  ) {
+    super(alerts);
   }
 
   async process(job: Job) {
@@ -87,12 +153,15 @@ export class MeasureProcessor extends WorkerHost {
 }
 
 @Processor(QUEUES.publish, { concurrency: 1 })
-export class PublishProcessor extends WorkerHost {
+export class PublishProcessor extends AlertingProcessor {
+  protected readonly queue = QUEUES.publish;
+
   constructor(
     @Inject(PublishService) private readonly publisher: PublishService,
     @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(AlertService) alerts: AlertService,
   ) {
-    super();
+    super(alerts);
   }
 
   async process(job: Job, token?: string) {
@@ -105,5 +174,21 @@ export class PublishProcessor extends WorkerHost {
       throw new DelayedError();
     }
     return { status: r.status, publicationId: r.publicationId, published: r.counts.published, drafts: r.counts.draftTotal, diff: r.counts.diff };
+  }
+}
+
+/**
+ * Fila `ops`: envio dos alertas. Não avisa as próprias falhas (um alerta de envio falho pediria outro
+ * envio, em laço); o envio agendado tenta de novo a cada minuto, e a falha fica no log.
+ */
+@Processor(QUEUES.ops, { concurrency: 1 })
+export class OpsProcessor extends WorkerHost {
+  constructor(@Inject(NotifyService) private readonly notify: NotifyService) {
+    super();
+  }
+
+  async process(job: Job) {
+    if (job.name !== JOBS.opsNotify) throw unknownJob(QUEUES.ops, job);
+    return this.notify.run();
   }
 }
