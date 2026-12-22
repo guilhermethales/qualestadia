@@ -3,7 +3,7 @@ import { site as siteParam } from "next/root-params";
 import { portal } from "@qe/sites";
 import { PageHeader } from "@/components/layout";
 import { getBundle, publishedGuides } from "@/lib/data";
-import { originOf, requireGuide } from "@/lib/site";
+import { crossSiteUrl, requireGuide } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Outros destinos", alternates: { canonical: "/outros-destinos" } };
 
@@ -14,19 +14,19 @@ export default async function OtherDestinations() {
   const others = await Promise.all(
     (await publishedGuides()).filter((g) => g.slug !== current.slug).map(async (g) => ({ g, name: (await getBundle(g.destination)).config.name })),
   );
-  const portalOrigin = originOf(portal);
+  const portalHome = crossSiteUrl(portal);
   return (
     <div className="space-y-6">
       <PageHeader title="Outros destinos" intro={`${current.name} é ${current.endorsement}.`} />
       <ul className="space-y-2">
         {others.map(({ g, name }) => {
-          const href = portalOrigin ? `${portalOrigin}/destinos/${g.destination}` : undefined;
+          const href = crossSiteUrl(portal, `/destinos/${g.destination}`);
           return <li key={g.slug}>{href ? <a href={href} className="underline">{name}</a> : name}</li>;
         })}
       </ul>
-      {portalOrigin && (
+      {portalHome && (
         <p>
-          <a href={`${portalOrigin}/`} className="font-medium text-accent underline">
+          <a href={portalHome} className="font-medium text-accent underline">
             Ver todos os destinos no {portal.name}
           </a>
         </p>
