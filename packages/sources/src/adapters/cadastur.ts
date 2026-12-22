@@ -55,7 +55,7 @@ export const cadastur: SourceAdapter = {
     mkdirSync(ctx.cacheDir, { recursive: true });
     const file = path.join(ctx.cacheDir, `cadastur-${digitsOnly(String(quarterOf(revision)))}.xlsx`);
     if (!existsSync(file)) {
-      const res = await fetchChecked(latest.url, meter, {}, 300000);
+      const res = await fetchChecked(latest.url, meter, {}, { timeoutMs: 300000 });
       const buf = Buffer.from(await res.arrayBuffer());
       meter.ok(buf.length);
       writeFileSync(file, buf);

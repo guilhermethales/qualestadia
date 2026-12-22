@@ -1,0 +1,18 @@
+# Redis local para o worker (ADR-0007): persistência AOF e sem descarte de chaves, como no Railway.
+# O worker confere as duas configurações na subida e não sobe sem elas. Porta 6380 para não colidir
+# com um Redis instalado na máquina.
+services:
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6380:6379"
+    volumes:
+      - qe-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  qe-redis:

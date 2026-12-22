@@ -2,3 +2,4 @@ export { importBatch, slugify, type ImportInput, type ImportReport } from "./imp
 export { matchDestination, mergeProperties, undoMerge, UndoMergeError } from "./merge";
 export { BATCH_GATE_LIMITS, batchCounts, batchGateFailures } from "./gates";
 export { recordFacts, recordSignals, listingRoomSlug, type Fact } from "./facts";
+export { planVerification, verifyListings, VERIFY_DEFAULTS, type PlanInput, type VerifiableSource, type VerifyInput, type VerifyPlanItem, type VerifyReport } from "./verify";

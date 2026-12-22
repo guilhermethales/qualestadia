@@ -1,6 +1,6 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
-import { airbnbPhotos, airbnbRecord, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
+import { airbnbPhotos, airbnbRecord, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
 import { bookingPhotos, bookingRecord, bookingSlugOf, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
@@ -133,6 +133,20 @@ describe("Airbnb", () => {
       { url: "https://a0.muscache.com/im/pictures/3.jpg", downloadUrl: "https://a0.muscache.com/im/pictures/3.jpg?im_w=1440", caption: undefined, area: undefined },
     ]);
     expect(() => airbnbPhotos("123", page("456", node("456")))).toThrow(/belongs to listing 456/);
+  });
+  it("releitura: nome e coordenada da página são os mesmos campos da busca (mesmo registro da descoberta)", () => {
+    const n = {
+      ...node("123"),
+      description: { name: { localizedStringWithTranslationPreference: "Pousada X, Quarto 2" } },
+      location: { coordinate: { latitude: -21.1304, longitude: -44.1647 } },
+    };
+    const hit = listingHit("123", page("123", n));
+    expect(hit).toEqual({ id: "123", name: "Pousada X, Quarto 2", title: "", lat: -21.1304, lng: -44.1647 });
+    const d: ListingDetail = { ...parseListingDetail("123", page("123", n)), fetchedAt: "2026-12-20" };
+    const fromSearch = airbnbRecord({ id: "123", name: "Pousada X, Quarto 2", title: "", lat: -21.1304, lng: -44.1647 }, d, true, asOf);
+    expect(airbnbRecord(hit, d, true, asOf).contentHash).toBe(fromSearch.contentHash);
+    expect(() => listingHit("123", page("456", { ...n, id: b64("StayListing:456") }))).toThrow(/belongs to listing 456/);
+    expect(() => listingHit("123", page("123", node("123")))).toThrow(/name missing/);
   });
 });
 

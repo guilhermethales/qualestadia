@@ -17,6 +17,9 @@
  *                                    (qe_worker); lote que falha nos portões fica retido
  *   pnpm qe import:promote <run>     promove um lote retido, a partir do bruto guardado
  *   pnpm qe import:undo-merge <id>   desfaz uma junção automática (ADR-0029)
+ *   pnpm qe verify <destino> [booking_coleta|airbnb_coleta] [--limit n] [--all] [--dry-run]
+ *                                    ota.verify (ADR-0017): relê os anúncios vinculados com checagem
+ *                                    de 6 dias ou mais e importa; 404/410 deixa o link quebrado
  *   pnpm qe media:ingest <destino> [--limit n] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
@@ -43,7 +46,7 @@ import { parse as parseYaml } from "yaml";
 import { catalogSource, DbCatalogReader } from "@qe/catalog";
 import { createDb, publishDemoCatalog } from "@qe/db";
 import { syncCuration } from "@qe/curation";
-import { importCommand, promoteCommand, undoMergeCommand } from "./ingest";
+import { importCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { mediaIngestCommand } from "./media";
 import { measureCommand } from "./measure";
 import { geoRegionsCommand } from "./geo";
@@ -603,6 +606,7 @@ else if (cmd === "demo:generate") {
 } else if (cmd === "import") await importCommand(args);
 else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
+else if (cmd === "verify") await verifyCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
@@ -612,7 +616,7 @@ else if (cmd === "publish:list") await publishListCommand(args);
 else if (cmd === "publish:revalidate") await publishRevalidateCommand();
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | media:ingest <destino> [--limit n] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | media:ingest <destino> [--limit n] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate",
   );
   process.exit(cmd ? 1 : 0);
 }

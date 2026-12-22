@@ -75,8 +75,18 @@ export type MeterSummary = ReturnType<Meter["summary"]>;
 /** Falha de transporte já registrada no medidor. */
 export class FetchError extends Error {}
 
+/** O alvo não existe mais (404/410), já registrado no medidor como `gone`, não como falha. */
+export class GoneError extends FetchError {}
+
+export interface FetchOptions {
+  timeoutMs?: number;
+  /** 404 e 410 dizem que o alvo sumiu (`GoneError`, fora da taxa de falha), não que a coleta falhou. */
+  goneOnNotFound?: boolean;
+}
+
 /** GET com timeout e registro da falha no medidor. Lança FetchError em erro de rede ou status ≥ 400. */
-export async function fetchChecked(url: string, meter: Meter, init: RequestInit = {}, timeoutMs = 60000): Promise<Response> {
+export async function fetchChecked(url: string, meter: Meter, init: RequestInit = {}, opts: FetchOptions = {}): Promise<Response> {
+  const timeoutMs = opts.timeoutMs ?? 60000;
   let res: Response;
   try {
     res = await fetch(url, {
@@ -89,6 +99,10 @@ export async function fetchChecked(url: string, meter: Meter, init: RequestInit 
     throw new FetchError((e as Error).message, { cause: e });
   }
   if (!res.ok) {
+    if (opts.goneOnNotFound && (res.status === 404 || res.status === 410)) {
+      meter.targetGone(`${res.status} ${url}`);
+      throw new GoneError(`HTTP ${res.status} at ${url}`);
+    }
     meter.fail(`${res.status} ${url}`, [202, 403, 429].includes(res.status));
     throw new FetchError(`HTTP ${res.status} at ${url}`);
   }
@@ -96,8 +110,8 @@ export async function fetchChecked(url: string, meter: Meter, init: RequestInit 
 }
 
 /** GET de texto: registra a requisição uma vez (sucesso, ou falha se o corpo não chegar inteiro). */
-export async function fetchText(url: string, meter: Meter, init: RequestInit = {}): Promise<string> {
-  const res = await fetchChecked(url, meter, init);
+export async function fetchText(url: string, meter: Meter, init: RequestInit = {}, opts: FetchOptions = {}): Promise<string> {
+  const res = await fetchChecked(url, meter, init, opts);
   let text: string;
   try {
     text = await res.text();

@@ -3,8 +3,8 @@ import path from "node:path";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { loadAmenityMap, loadDestinationConfig, repoRoot } from "@qe/content";
 import { createDb, schema } from "@qe/db";
-import { importBatch, undoMerge, type ImportReport } from "@qe/ingest";
-import { ADAPTERS, site, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
+import { importBatch, planVerification, undoMerge, verifyListings, VERIFY_DEFAULTS, type ImportReport, type VerifiableSource } from "@qe/ingest";
+import { ADAPTERS, VERIFY_REVISION_PREFIX, site, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 
 /**
  * Comandos do importador (passo 6 da §6.3). Rodam na máquina de quem opera ou no worker, contra
@@ -112,7 +112,7 @@ export async function promoteCommand(args: string[]) {
       source: adapter,
       destination: run.destination,
       revision: run.revision,
-      mode: adapter === "cadastur" || adapter === "overture" ? "full_list" : "discovery",
+      mode: run.revision.startsWith(VERIFY_REVISION_PREFIX) ? "verify" : adapter === "cadastur" || adapter === "overture" ? "full_list" : "discovery",
       collectedAt: run.revision,
       complete: true,
       meter: { source: adapter, requests: 0, failures: 0, blocks: 0, gone: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
@@ -134,6 +134,62 @@ export async function undoMergeCommand(args: string[]) {
   try {
     const r = await undoMerge(db, mergeId);
     console.log(`junção desfeita: ${r.absorbedId} separada de ${r.survivorId}; o par não volta a juntar sozinho.`);
+  } finally {
+    await client.end();
+  }
+}
+
+const VERIFIABLE: VerifiableSource[] = ["booking_coleta", "airbnb_coleta"];
+
+/**
+ * `pnpm qe verify <destino> [booking_coleta|airbnb_coleta] [--limit n] [--all] [--dry-run]`: o
+ * `ota.verify` (ADR-0017) à mão, o mesmo que o worker roda todo dia. Relê a página de cada anúncio
+ * vinculado cuja última checagem tem 6 dias ou mais (`--all`: todos) e importa o que leu; 404/410
+ * deixa o link quebrado. `--dry-run` só lista o que seria relido, sem abrir nenhuma página.
+ * Depois, `pnpm qe publish <destino>` leva as verificações ao site.
+ */
+export async function verifyCommand(args: string[]) {
+  const i = args.indexOf("--limit");
+  const limit = i >= 0 ? Number(args[i + 1]) : undefined;
+  const dryRun = args.includes("--dry-run");
+  const all = args.includes("--all");
+  const [destination, only] = args.filter((a, j) => !a.startsWith("--") && args[j - 1] !== "--limit");
+  const sources = only ? VERIFIABLE.filter((s) => s === only) : VERIFIABLE;
+  if (!destination || !sources.length || (limit !== undefined && !(limit > 0)))
+    throw new Error(`uso: pnpm qe verify <destino> [${VERIFIABLE.join("|")}] [--limit n] [--all] [--dry-run]`);
+  const config = loadDestinationConfig(destination);
+  const { db, client } = database();
+  try {
+    let changed = false;
+    for (const source of sources) {
+      if (dryRun) {
+        const plan = await planVerification(db, { destination, source, all, limit });
+        const oldest = plan[0]?.verifiedAt?.toISOString().slice(0, 10);
+        console.log(`${source} em ${destination}: ${plan.length} links a reler${oldest ? ` (verificação mais antiga: ${oldest})` : ""}; prévia, nada lido nem gravado`);
+        continue;
+      }
+      const adapter = ADAPTERS[source]!;
+      const r = await verifyListings(db, {
+        destination,
+        destinationName: config.name,
+        source,
+        all,
+        limit,
+        amenities: loadAmenityMap(),
+        openReader: () => adapter.listings!(destination, { cacheDir: cacheDir(destination), log: console.log }),
+        log: console.log,
+      });
+      changed ||= r.changed;
+      const rd = r.read;
+      console.log(`${source} em ${destination}: ${r.planned} a reler (checagem com ${VERIFY_DEFAULTS.staleAfterDays} dias ou mais${all ? "; --all: todos" : ""})`);
+      if (!r.planned) continue;
+      console.log(`  lidos ${rd.ok} · fora do ar ${rd.gone} (${r.broken} links quebrados) · sem leitura ${rd.unavailable}${rd.blocked ? ` (${rd.blocked} bloqueios)` : ""}`);
+      if (r.aborted) console.log(`  ! parou antes do fim: ${VERIFY_DEFAULTS.maxConsecutiveFailures} leituras seguidas sem sucesso. O resto fica para a próxima rodada.`);
+      if (r.goneSuspicious) console.log("  ! anúncios fora do ar demais de uma vez: nenhum link marcado como quebrado (job_event, job = 'ota.verify')");
+      for (const e of r.errors.slice(0, 5)) console.log(`    ${e}`);
+      if (r.import) printReport(`  lote ${source}`, r.import);
+    }
+    if (changed) console.log(`para levar ao site: pnpm qe publish ${destination}`);
   } finally {
     await client.end();
   }

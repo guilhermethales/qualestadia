@@ -1,13 +1,13 @@
 export * from "./contract";
 export { POLICIES, allowsField, useForField } from "./policies";
-export { Meter, FetchError, fetchChecked, fetchText, politePause, sleep, USER_AGENT, type MeterSummary } from "./http";
+export { Meter, FetchError, GoneError, fetchChecked, fetchText, politePause, sleep, USER_AGENT, type FetchOptions, type MeterSummary } from "./http";
 export { destinationArea, inArea, type DestinationArea } from "./area";
 export { buildRegionAreas, osmNeighbourhoods, OVERPASS_ENDPOINTS, type Neighbourhood, type RegionAreasResult, type RegionSpec } from "./regions";
 export { canonical, contentHash, isFresh, isoDay, kindFrom, readCache, sha256, tidyName, writeCache } from "./common";
 export { cadastur, quarterOf } from "./adapters/cadastur";
 export { overture } from "./adapters/overture";
 export { booking, bookingPhotos, bookingRecord, bookingSlugOf, type HotelDetail } from "./adapters/booking";
-export { airbnb, airbnbPhotos, airbnbRecord, parseListingDetail, type ListingDetail, type SearchHit } from "./adapters/airbnb";
+export { airbnb, airbnbPhotos, airbnbRecord, listingHit, parseListingDetail, type ListingDetail, type SearchHit } from "./adapters/airbnb";
 export { site, siteRecord, readSite, jsonLdTypes, type SiteInput, type SiteProbe } from "./adapters/site";
 
 import type { AdapterKey, SourceAdapter } from "./contract";
