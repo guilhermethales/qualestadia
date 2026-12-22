@@ -19,7 +19,7 @@ const ANCHOR_BADGE = "flex size-9 items-center justify-center rounded-full borde
  * Mapa das hospedagens com localização exata (Leaflet + OpenStreetMap). A biblioteca e as imagens do
  * mapa só carregam quando a seção chega perto da tela. O mesmo conteúdo está em texto na página.
  */
-export function PropertyMap({ points, anchors, label }: { points: MapPoint[]; anchors: MapAnchor[]; label: string }) {
+export function PropertyMap({ points, anchors, label, fit }: { points: MapPoint[]; anchors: MapAnchor[]; label: string; fit?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLUListElement>(null);
 
@@ -75,8 +75,8 @@ export function PropertyMap({ points, anchors, label }: { points: MapPoint[]; an
       }
 
       const main = anchors[0];
-      if (main) map.setView([main.lat, main.lng], 15);
-      else if (points.length) map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [24, 24] });
+      if (main && !(fit && points.length)) map.setView([main.lat, main.lng], 15);
+      else if (points.length) map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [32, 32], maxZoom: 16 });
     }
 
     const seen = new IntersectionObserver(
@@ -93,7 +93,7 @@ export function PropertyMap({ points, anchors, label }: { points: MapPoint[]; an
       seen.disconnect();
       cleanup?.();
     };
-  }, [points, anchors]);
+  }, [points, anchors, fit]);
 
   return (
     <div className="space-y-3">

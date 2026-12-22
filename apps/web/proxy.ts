@@ -108,10 +108,13 @@ export async function proxy(req: NextRequest) {
     if (routing?.closed.includes(propertySlug)) rewritten.pathname = `/${site.slug}/encerrada/${propertySlug}`;
   }
 
-  const res = NextResponse.rewrite(rewritten);
-
   const isFilterCombo =
     url.pathname.startsWith("/hospedagens") && (url.searchParams.has("f") || url.searchParams.has("ate"));
+  // `/hospedagens` é estática; a combinação de filtros é lida a cada pedido, em outra rota.
+  if (isFilterCombo && url.pathname === "/hospedagens") rewritten.pathname = `/${site.slug}/filtrar`;
+
+  const res = NextResponse.rewrite(rewritten);
+
   if (e !== "production") res.headers.set("X-Robots-Tag", "noindex, nofollow");
   else if (isFilterCombo || url.pathname.startsWith("/ir/") || url.pathname.startsWith("/busca"))
     res.headers.set("X-Robots-Tag", "noindex, follow");

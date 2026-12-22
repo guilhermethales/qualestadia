@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { defaultSort, filterStateToCriteria, mainAnchor, parseFilterParams } from "@qe/domain";
-import { Track } from "@/components/analytics";
+import { defaultSort, mainAnchor } from "@qe/domain";
 import { FilterPanel } from "@/components/filters";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
-import { PropertyList } from "@/components/property";
+import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { getBundle, listProperties } from "@/lib/data";
-import { plural } from "@/lib/format";
 import { requireGuide } from "@/lib/site";
+
+/**
+ * Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>.
+ * Com filtro (?f=, ?ate=), o proxy leva para `/filtrar`, que lê a URL a cada pedido.
+ */
+export const ensureStatic = "navigation";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { config } = await getBundle(site.destination);
-  // Combinações (?f=, ?ate=) recebem X-Robots-Tag: noindex,follow no proxy; canonical sempre aponta para cá.
   return {
     title: `Todas as hospedagens em ${config.name}`,
     description: `Hospedagens em ${config.name} com filtros por caminhada, estacionamento e estrutura, da mais perto para a mais longe.`,
@@ -22,53 +23,29 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function Catalog(props: PageProps<"/[site]/hospedagens">) {
+export default async function Catalog() {
   const site = requireGuide(await siteParam());
   const bundle = await getBundle(site.destination);
+  const { config } = bundle;
+  const anchorSlug = mainAnchor(config);
+  const anchor = bundle.places.find((p) => p.slug === anchorSlug);
+  const properties = await listProperties(site.destination, undefined, defaultSort(config));
+  const title = `Todas as hospedagens em ${config.name}`;
+  const subject = `em ${config.name}`;
   return (
-    <div className="space-y-8">
-      <PageHeader
-        title={`Todas as hospedagens em ${bundle.config.name}`}
-        intro="Use os filtros para recortar por caminhada, estacionamento e estrutura. A lista vem da mais perto para a mais longe."
-      >
-        <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { label: "Hospedagens" }]} />
-      </PageHeader>
-      <Suspense fallback={<p className="text-muted">Carregando hospedagens…</p>}>
-        <FilteredCatalog dest={site.destination} searchParams={props.searchParams} />
-      </Suspense>
-    </div>
-  );
-}
-
-async function FilteredCatalog({
-  dest,
-  searchParams,
-}: {
-  dest: string;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const sp = await searchParams;
-  const bundle = await getBundle(dest);
-  const state = parseFilterParams(bundle.config, { f: sp.f, ate: sp.ate });
-  const criteria = filterStateToCriteria(bundle.config, state);
-  const anchor = mainAnchor(bundle.config);
-  const anchorPlace = bundle.places.find((p) => p.slug === anchor);
-  const properties = await listProperties(dest, criteria, defaultSort(bundle.config));
-  const active = state.tokens.length > 0 || state.walkMax;
-  return (
-    <div className="grid gap-6 md:grid-cols-[260px_1fr]">
-      <aside><FilterPanel config={bundle.config} state={state} anchorPlace={anchorPlace} /></aside>
-      <section className="space-y-3">
-        <p className="font-medium">{plural(properties.length, "hospedagem", "hospedagens")}</p>
-        {active && (
-          <Track
-            event="filter_applied"
-            props={{ page_type: "catalog", filters: state.tokens, walk_max: state.walkMax ?? null, result_count: properties.length, zero_results: properties.length === 0 }}
-          />
-        )}
-        <PropertyList properties={properties} regions={bundle.regions} anchor={anchor} anchorPlace={anchorPlace} pageType="catalog" />
-        {properties.length === 0 && <Link href="/hospedagens" className="underline">Ver todas</Link>}
-      </section>
+    <div className="space-y-12">
+      <div className="space-y-6">
+        <PageHeader title={title} intro="Use os filtros para recortar por caminhada, estacionamento e estrutura. A lista vem da mais perto para a mais longe.">
+          <Breadcrumbs items={[{ href: "/", label: config.name }, { label: "Hospedagens" }]} />
+        </PageHeader>
+        <ListingAnswer properties={properties} subject={subject} anchor={anchor} bundle={bundle} />
+        <ListingMetrics properties={properties} anchor={anchor} />
+      </div>
+      <div className="grid gap-6 md:grid-cols-[240px_1fr]">
+        <aside><FilterPanel config={config} state={{ tokens: [] }} anchorPlace={anchor} /></aside>
+        <PropertyGrid properties={properties} bundle={bundle} anchor={anchor} pageType="catalog" columns={3} />
+      </div>
+      <ListingInsights site={site} bundle={bundle} path="/hospedagens" title={title} subject={subject} properties={properties} all={properties} anchor={anchor} />
     </div>
   );
 }

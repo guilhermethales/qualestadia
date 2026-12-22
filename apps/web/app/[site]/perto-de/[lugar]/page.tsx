@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
-import { deLugar, effectiveMeasurement, minutes } from "@qe/domain";
+import { deLugar } from "@qe/domain";
 import { Track } from "@/components/analytics";
-import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
-import { PropertyList } from "@/components/property";
-import { getAnchorsIndex, getBundle, publishedGuides, rankByWalk } from "@/lib/data";
-import { absoluteUrl, requireGuide } from "@/lib/site";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
+import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
+import { getAnchorsIndex, getBundle, listNearby, listProperties, publishedGuides } from "@/lib/data";
+import { NEAR_MIN } from "@/lib/listing";
+import { requireGuide } from "@/lib/site";
 
-/** Páginas de ponto-âncora: "Hospedagens perto de X", ordenadas por tempo a pé (ADR-0020). */
+/** Páginas de ponto-âncora: "Hospedagens perto de X", só as a até 10 min a pé, da mais perto para a mais longe (ADR-0020). */
+/** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
+export const ensureStatic = "navigation";
+/** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
+export const instant = false;
+
 export async function generateStaticParams() {
   const all = await Promise.all(
     (await publishedGuides()).map(async (g) =>
@@ -26,57 +31,44 @@ export async function generateMetadata(props: PageProps<"/[site]/perto-de/[lugar
   const place = b.places.find((p) => p.slug === lugar && p.isAnchor);
   if (!place) return {};
   return {
-    title: `Hospedagens perto ${deLugar(place)}`,
-    description: `Hospedagens em ${b.config.name} da mais perto para a mais longe ${deLugar(place)}, com o tempo a pé medido pelo trajeto.`,
+    title: `Hospedagens perto ${deLugar(place)}, ${b.config.name}`,
+    description: `Hospedagens a até ${NEAR_MIN} min a pé ${deLugar(place)}, em ${b.config.name}: tempo a pé medido na rua, mapa, estacionamento e para quem cada uma serve.`,
     alternates: { canonical: `/perto-de/${lugar}` },
-    // Portão por lista (§4.7): menos de 3 com tempo a pé medido → fora do índice e do sitemap.
+    // Portão por lista (§4.7): menos de 3 a até 10 min a pé → fora do índice e do sitemap.
     ...(index.find((x) => x.slug === lugar)?.indexable ? {} : { robots: { index: false, follow: true } }),
   };
 }
 
-export default function NearPage(props: PageProps<"/[site]/perto-de/[lugar]">) {
-  return (
-    <Suspense fallback={<p className="text-muted">Carregando…</p>}>
-      <Near params={props.params} />
-    </Suspense>
-  );
-}
-
-async function Near({ params }: { params: Promise<{ lugar: string }> }) {
+export default async function NearPage(props: PageProps<"/[site]/perto-de/[lugar]">) {
   const site = requireGuide(await siteParam());
-  const { lugar } = await params;
+  const { lugar } = await props.params;
   const b = await getBundle(site.destination);
   const place = b.places.find((p) => p.slug === lugar && p.isAnchor);
   if (!place) notFound();
-  const ranked = await rankByWalk(site.destination, lugar);
-  const times = ranked
-    .map((p) => effectiveMeasurement(p, { place: lugar }, "walk")?.durationS)
-    .filter((x): x is number => x !== undefined);
-  const within10 = times.filter((t) => t <= 600).length;
+  const [near, all] = await Promise.all([listNearby(site.destination, lugar), listProperties(site.destination)]);
+  const title = `Hospedagens perto ${deLugar(place)}`;
+  const subject = `perto ${deLugar(place)}`;
   return (
-    <div className="space-y-6">
-      <PageHeader title={`Hospedagens perto ${deLugar(place)}`} intro={place.description}>
-        <Breadcrumbs items={[{ href: "/", label: b.config.name }, { label: `Perto ${deLugar(place)}` }]} />
-      </PageHeader>
-      {times.length > 0 && (
-        <p className="text-lg">
-          {within10} de {ranked.length} hospedagens ficam a até 10 min a pé {deLugar(place)}; a mais perto, a{" "}
-          {minutes(Math.min(...times))} min.
-        </p>
-      )}
-      <PropertyList properties={ranked} regions={b.regions} anchor={lugar} anchorPlace={place} pageType="poi" />
-      <Track event="collection_viewed" props={{ page_type: "poi", page_slug: lugar, result_count: ranked.length }} />
-      <JsonLd
-        data={[
-          { "@context": "https://schema.org", "@type": "Place", name: place.name, geo: { "@type": "GeoCoordinates", latitude: place.lat, longitude: place.lng } },
-          {
-            "@context": "https://schema.org",
-            "@type": "ItemList",
-            name: `Hospedagens perto de ${place.name}`,
-            itemListElement: ranked.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: absoluteUrl(site, `/hospedagem/${p.slug}`), name: p.name })),
-          },
-        ]}
+    <div className="space-y-12">
+      <div className="space-y-6">
+        <PageHeader title={title} intro={place.description}>
+          <Breadcrumbs items={[{ href: "/", label: b.config.name }, { label: `Perto ${deLugar(place)}` }]} />
+        </PageHeader>
+        <ListingAnswer properties={near} subject={subject} anchor={place} bundle={b} nearMin={NEAR_MIN} />
+        <ListingMetrics properties={near} anchor={place} />
+      </div>
+      <PropertyGrid properties={near} bundle={b} anchor={place} pageType="poi" />
+      <ListingInsights
+        site={site}
+        bundle={b}
+        path={`/perto-de/${lugar}`}
+        title={title}
+        subject={subject}
+        properties={near}
+        all={all}
+        anchor={place}
       />
+      <Track event="collection_viewed" props={{ page_type: "poi", page_slug: lugar, result_count: near.length }} />
     </div>
   );
 }

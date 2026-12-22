@@ -35,7 +35,7 @@ async function Article({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const [a, bundle, published] = await Promise.all([getArticle(site.destination, slug), getBundle(site.destination), listProperties(site.destination)]);
   if (!a) notFound();
-  const { Hospedagem } = selectionComponents({ properties: [], published, regions: bundle.regions, attributes: bundle.attributes });
+  const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });
   return (
     <article className="space-y-6">
       <PageHeader title={a.frontmatter.title} intro={a.frontmatter.description}>

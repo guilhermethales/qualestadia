@@ -27,6 +27,7 @@ import {
 } from "@qe/domain";
 
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
+import { nearby } from "./listing";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
 export function latest(...dates: (string | undefined)[]): string | undefined {
@@ -89,12 +90,12 @@ export async function getProperty(dest: string, slug: string): Promise<Property 
   return getCatalogReader().getProperty(dest, slug);
 }
 
-/** Lista ordenada por tempo a pé até um ponto (páginas /perto-de/). */
-export async function rankByWalk(dest: string, place: string): Promise<Property[]> {
+/** Hospedagens a até `NEAR_MIN` minutos a pé de um ponto, da mais perto para a mais longe (páginas /perto-de/). */
+export async function listNearby(dest: string, place: string): Promise<Property[]> {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`, `poi:${dest}/${place}`);
-  return getCatalogReader().listProperties(dest, { sort: { walkTime: place } });
+  return nearby(await getCatalogReader().listProperties(dest, { sort: { walkTime: place } }), place);
 }
 
 export async function getLanding(dest: string, slug: string) {
@@ -153,7 +154,7 @@ export async function getSelectionsIndex(dest: string) {
 
 /**
  * Portão por lista das regiões e dos pontos-âncora (§4.7): abaixo de 3 reserváveis (nos pontos,
- * com tempo a pé medido) a página fica `noindex` e fora do sitemap.
+ * a até `NEAR_MIN` minutos a pé) a página fica `noindex` e fora do sitemap.
  */
 export async function getRegionsIndex(dest: string) {
   "use cache";
@@ -178,8 +179,8 @@ export async function getAnchorsIndex(dest: string) {
   return b.places
     .filter((pl) => pl.isAnchor)
     .map((pl) => {
-      const measured = all.filter((p) => effectiveMeasurement(p, { place: pl.slug }, "walk"));
-      return { slug: pl.slug, count: measured.length, indexable: measured.length >= DEFAULT_MIN_RESULTS, lastmod: latest(...measured.map((p) => p.updatedAt)) };
+      const near = nearby(all, pl.slug);
+      return { slug: pl.slug, count: near.length, indexable: near.length >= DEFAULT_MIN_RESULTS, lastmod: latest(...near.map((p) => p.updatedAt)) };
     });
 }
 

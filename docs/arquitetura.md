@@ -1013,7 +1013,7 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 | Faceta landing | `<guia>/hospedagens/com-estacionamento` | sim, se `is_landing` e ≥ `min_results` |
 | Filtros combinados | `<guia>/hospedagens?f=hidro,estacionamento&ate=10` | não (`noindex,follow`; canonical → faceta ou catálogo) |
 | Região | `<guia>/regioes/centro-historico` | sim |
-| Ponto-âncora | `<guia>/perto-de/largo-das-forras` | sim |
+| Ponto-âncora | `<guia>/perto-de/largo-das-forras` | sim, se ≥ 3 a até 10 min a pé (a página só lista essas) |
 | Ficha | `<guia>/hospedagem/pousada-exemplo-das-forras` | sim, se `published` |
 | Seleção editorial | `<guia>/selecoes/hidro-a-15-min-do-largo-das-forras` | sim, se ≥ `min_results` |
 | Artigo do guia | `<guia>/guia/onde-ficar-em-tiradentes` | sim |
@@ -1070,6 +1070,7 @@ Nenhum preço vai para `schema.org/Offer` enquanto não houver cotação real.
 **Listas que convertem** (catálogo, região, landing, seleção, "perto de"):
 
 - **Ordem padrão**: tempo a pé até a âncora principal do destino (a do primeiro filtro de tempo; senão a primeira âncora); o nome só desempata. "Por nome" só quando a seleção declara `sort: name`. Hospedagem sem medição vai para o fim, sem "X min". Patrocínio nunca muda a ordem (`defaultSort` em `packages/domain`).
+- **Páginas de lista** (perto de, faceta, região, seleção, catálogo): um template só (`apps/web/components/listing.tsx`, contas em `lib/listing.ts`), com resposta curta, números, cartões, "para quem é", comparação, mapa, gráficos e perguntas, tudo calculado dos dados. São estáticas (`ensureStatic`), com o conteúdo inteiro no HTML. O visitante escolhe 12, 24, 48 ou todas por página (`?por=`, `?pagina=`), sem mudar o canonical. Combinação de filtros é lida a cada pedido em `/filtrar`, para onde o proxy leva `/hospedagens?f=…`. Perfil sem dado (luxo, economia) fica "sem nota".
 - **Saída direto do cartão**: cada cartão tem "Ver no Booking" / "Ver no Airbnb" ao lado de "Ver hospedagem", pelo mesmo `/ir/`, com `page_type` da lista e `position` do cartão. Só anúncio por quarto → o botão leva o nome do quarto.
 
 ### 5.4 Renderização, cache e revalidação por tipo de página
