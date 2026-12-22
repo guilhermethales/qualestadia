@@ -1,0 +1,133 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { site as siteParam } from "next/root-params";
+import { listComparisons } from "@qe/content";
+import { criteriaReferences, mainAnchor } from "@qe/domain";
+import { Track } from "@/components/analytics";
+import { ChooseCards, DuelTable, duelNote, SideBySide } from "@/components/comparison";
+import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
+import { QuestionList, Section } from "@/components/guide-home";
+import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { PropertyGrid, RelatedPages } from "@/components/listing";
+import { Mdx } from "@/components/mdx";
+import { PropertyMap } from "@/components/property-map";
+import { selectionComponents } from "@/components/selection-mdx";
+import { bestOfEach, groupedPoints, profileDuel, sharedIds, sideBySide } from "@/lib/comparison";
+import { getBundle, getComparison, listProperties, publishedGuides } from "@/lib/data";
+import { plural } from "@/lib/format";
+import { requireGuide } from "@/lib/site";
+
+/** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
+export const ensureStatic = "navigation";
+/** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
+export const instant = false;
+
+export async function generateStaticParams() {
+  return (await publishedGuides()).flatMap((g) => listComparisons(g.destination).map((c) => ({ site: g.slug, slug: c.slug })));
+}
+
+export async function generateMetadata(props: PageProps<"/[site]/comparacoes/[slug]">): Promise<Metadata> {
+  const site = requireGuide(await siteParam());
+  const { slug } = await props.params;
+  const c = await getComparison(site.destination, slug);
+  if (!c) return {};
+  const { title, description, foto } = c.frontmatter;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/comparacoes/${slug}` },
+    ...(foto ? { openGraph: { images: [{ url: foto.arquivo, alt: foto.alt }] } } : {}),
+    ...(c.indexable ? {} : { robots: { index: false, follow: true } }),
+  };
+}
+
+export default async function ComparisonPage(props: PageProps<"/[site]/comparacoes/[slug]">) {
+  const site = requireGuide(await siteParam());
+  const { slug } = await props.params;
+  const [c, bundle, all] = await Promise.all([getComparison(site.destination, slug), getBundle(site.destination), listProperties(site.destination)]);
+  if (!c) notFound();
+  const { config, places } = bundle;
+  const fm = c.frontmatter;
+  const path = `/comparacoes/${slug}`;
+  const place = (s: string | undefined) => places.find((p) => p.slug === s);
+  // Pontos de medida: a âncora principal primeiro e, depois, as citadas nos critérios dos lados.
+  const sideAnchors = c.sides.map((s) => place(s.criteria && criteriaReferences(s.criteria).places[0]));
+  const anchor = place(mainAnchor(config));
+  const anchors = [...new Set([anchor, ...sideAnchors])].filter((p) => p !== undefined);
+  const names = c.sides.map((s) => s.name) as [string, string];
+  const [a, b] = c.sides;
+  const duel = a?.properties && b?.properties && c.indexable ? profileDuel(a.properties, b.properties, all, anchor?.slug) : [];
+  const best = bestOfEach(c.sides);
+  const points = groupedPoints(c.sides, anchor?.slug);
+  const shared = sharedIds(c.sides);
+  const listed = c.sides.flatMap((s, i) => (s.properties?.length ? [i] : []));
+  const questions = fm.perguntas.map((q) => ({ question: q.pergunta, answer: q.resposta }));
+  const { Hospedagem } = selectionComponents({ properties: [], published: all, bundle, attributes: bundle.attributes });
+
+  return (
+    <div className="space-y-12">
+      <div className="space-y-6">
+        <PageHeader title={fm.title}>
+          <Breadcrumbs items={[{ href: "/", label: config.name }, { href: "/comparacoes", label: "Comparações" }, { label: names.join(" ou ") }]} />
+        </PageHeader>
+        <Answer text={fm.resposta} updated={fm.updated} />
+        {fm.foto && <LeadPhoto photo={fm.foto} />}
+      </div>
+
+      <Section id="lado-a-lado" title="Lado a lado" intro={listed.length > 0 ? "Os números saem das hospedagens publicadas no guia. “A confirmar” quer dizer que falta o dado, não que falta na hospedagem." : undefined}>
+        <SideBySide
+          caption={`${names[0]} e ${names[1]}, lado a lado`}
+          names={names}
+          written={fm.linhas.map((l) => ({ label: l.criterio, values: l.valores }))}
+          computed={listed.length > 0 ? sideBySide(c.sides, anchors) : []}
+        />
+        {shared.size > 0 && <p className="text-sm text-muted">{plural(shared.size, "hospedagem atende", "hospedagens atendem")} aos dois lados e {shared.size === 1 ? "conta" : "contam"} em ambos.</p>}
+      </Section>
+
+      <Section id="qual-escolher" title="Qual escolher?">
+        <ChooseCards sides={c.sides} />
+      </Section>
+
+      {duel.length > 0 && (
+        <Section id="para-quem" title="Qual é melhor para cada perfil?" intro={duelNote(anchor)}>
+          <DuelTable rows={duel} names={names} caption="Notas por perfil de viajante" />
+        </Section>
+      )}
+
+      {c.body.trim() && <Mdx source={c.body} components={{ Hospedagem }} />}
+
+      {listed.map((i) => (
+        <Section key={names[i]} id={`onde-ficar-${i + 1}`} title={`Onde ficar: ${names[i]}`} intro={best[i]!.length < c.sides[i]!.properties!.length ? `${best[i]!.length} de ${c.sides[i]!.properties!.length}, na ordem do guia${best[i]!.some((p) => shared.has(p.id)) || shared.size === 0 ? "" : ", sem repetir as que atendem aos dois lados"}. Pagamento não muda a ordem.` : undefined}>
+          <PropertyGrid properties={best[i]!} bundle={bundle} anchor={sideAnchors[i] ?? anchor} pageType="collection" />
+        </Section>
+      ))}
+
+      {points.length > 0 && (
+        <Section id="mapa" title="No mapa" intro="Só aparecem as hospedagens com localização exata.">
+          <PropertyMap
+            points={points}
+            anchors={anchors.map((p) => ({ name: p.name, kind: p.kind, lat: p.lat, lng: p.lng }))}
+            groups={listed.length === 2 ? [...names, ...(points.some((p) => p.group === 2) ? ["Nos dois"] : [])] : undefined}
+            label={`Mapa: ${names[0]} e ${names[1]}`}
+            fit
+          />
+        </Section>
+      )}
+
+      {questions.length > 0 && <Section id="perguntas" title="Perguntas frequentes"><QuestionList items={questions} /></Section>}
+      <SourceList items={fm.fontes} checked={fm.updated} />
+      <RelatedPages bundle={bundle} dest={site.destination} path={path} />
+
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": articleGraph(site, path, {
+            title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions,
+            about: [{ "@type": "Place", name: config.name }, ...anchors.map((p) => ({ "@type": "Place", name: p.name, geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } }))],
+          }),
+        }}
+      />
+      <Track event="collection_viewed" props={{ page_type: "comparison", page_slug: slug, result_count: points.length }} />
+    </div>
+  );
+}

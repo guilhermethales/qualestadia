@@ -8,6 +8,7 @@ import { PortalToGuideLink } from "@/components/analytics";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { Mdx } from "@/components/mdx";
 import { getBundle, getPortalDestination, getRaioX, publishedGuides } from "@/lib/data";
+import { staysSoonText } from "@/lib/format";
 import { originOf, requireSite } from "@/lib/site";
 
 /**
@@ -22,7 +23,7 @@ export async function generateMetadata(props: PageProps<"/[site]/destinos/[desti
   const doc = await getPortalDestination(destino);
   // Antes do Suspense: o 404 sai com status 404, não como página "não encontrada" com 200.
   if (!doc || !getGuideByDestination(destino)) notFound();
-  await getBundle(destino); // destino sem versão publicada: 404
+  await getBundle(destino); // destino fora do ar: 404
   return { title: doc.frontmatter.title, description: doc.frontmatter.description, alternates: { canonical: `/destinos/${destino}` } };
 }
 
@@ -60,14 +61,23 @@ async function Overview({ params }: { params: Promise<{ destino: string }> }) {
           <p className="mt-2 text-sm">{fm.quando_ir}</p>
         </section>
         <section className="rounded-xl bg-accent-soft p-5">
-          <h2 className="font-semibold">Raio-X</h2>
-          <p className="mt-2 text-sm">{raio.total} hospedagens no guia{anchorPlace ? `; ${raio.nearCount} a até 10 min a pé ${deLugar(anchorPlace)}` : ""}.</p>
+          {bundle.hasStays ? (
+            <>
+              <h2 className="font-semibold">Raio-X</h2>
+              <p className="mt-2 text-sm">{raio.total} hospedagens no guia{anchorPlace ? `; ${raio.nearCount} a até 10 min a pé ${deLugar(anchorPlace)}` : ""}.</p>
+            </>
+          ) : (
+            <>
+              <h2 className="font-semibold">Hospedagens em breve</h2>
+              <p className="mt-2 text-sm">{staysSoonText(bundle.config.name)}</p>
+            </>
+          )}
         </section>
       </div>
       <Mdx source={doc.body} />
       {guideOrigin ? (
         <PortalToGuideLink href={guideOrigin} destination={destino} position="overview" className="inline-block rounded-lg bg-accent px-5 py-3 font-medium text-accent-ink">
-          Ver hospedagens no guia {guide.name}
+          {bundle.hasStays ? "Ver hospedagens no guia" : "Abrir o guia"} {guide.name}
         </PortalToGuideLink>
       ) : (
         <p className="text-muted">O guia {guide.name} abre em breve.</p>

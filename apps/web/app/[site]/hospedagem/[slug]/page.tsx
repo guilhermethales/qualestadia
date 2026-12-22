@@ -20,14 +20,14 @@ import {
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { ChannelButtons, PriceSection, RatingsSection } from "@/components/property";
-import { getBundle, getProperty, publishedGuides, type Bundle } from "@/lib/data";
+import { type Bundle, getProperty, getStaysBundle, guidesWithStays } from "@/lib/data";
 import { formatDate, KIND_LABEL, plural } from "@/lib/format";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
 export async function generateStaticParams() {
   const reader = getCatalogReader();
   const perGuide = await Promise.all(
-    (await publishedGuides()).map(async (g) => (await reader.listProperties(g.destination)).map((p) => ({ site: g.slug, slug: p.slug }))),
+    (await guidesWithStays()).map(async (g) => (await reader.listProperties(g.destination)).map((p) => ({ site: g.slug, slug: p.slug }))),
   );
   return perGuide.flat();
 }
@@ -35,7 +35,7 @@ export async function generateStaticParams() {
 export async function generateMetadata(props: PageProps<"/[site]/hospedagem/[slug]">): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { slug } = await props.params;
-  const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getBundle(site.destination)]);
+  const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getStaysBundle(site.destination)]);
   if (!p) return {};
   return {
     title: p.name,
@@ -65,7 +65,7 @@ function valueLabel(def: AttributeDefinition | undefined, v: AttributeValue): st
 async function PropertyDetail({ params }: { params: Promise<{ slug: string }> }) {
   const site = requireGuide(await siteParam());
   const { slug } = await params;
-  const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getBundle(site.destination)]);
+  const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getStaysBundle(site.destination)]);
   if (!p) notFound();
   const defs = new Map(bundle.attributes.map((a) => [a.key, a]));
   const region = bundle.regions.find((r) => r.slug === p.region);

@@ -17,6 +17,8 @@ pnpm dev
 - Portal: http://localhost:3000
 - Guia de Tiradentes: http://tiradentes.localhost:3000
 - Guia de São Miguel dos Milagres: http://milagres.localhost:3000
+- Guia de Paraty: http://paraty.localhost:3000
+- Guia de Gramado e Canela: http://gramado.localhost:3000
 - Sem DNS para `*.localhost`? Use `http://localhost:3000/?__site=tiradentes`.
 
 Uma faixa no topo avisa que os dados são fictícios. A produção recusa `CATALOG_SOURCE=json`.

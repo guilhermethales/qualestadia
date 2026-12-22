@@ -5,10 +5,12 @@ import {
   Church,
   Coffee,
   Droplets,
+  Footprints,
   Landmark,
   LayoutGrid,
   MapPin,
   Mountain,
+  Route,
   Ship,
   ShoppingCart,
   SquareParking,
@@ -17,7 +19,13 @@ import {
   Umbrella,
   Waves,
   type LucideIcon,
+  Bus,
+  Car,
+  CarTaxiFront,
+  Plane,
+  Van,
 } from "lucide-react";
+import type { TourKind, TransportMode } from "@qe/content";
 import type { PlaceKind } from "@qe/domain";
 
 /** Ícones dos atalhos da home. Tipo de lugar ou atributo sem ícone próprio cai no genérico. */
@@ -31,6 +39,28 @@ const PLACE_ICONS: Partial<Record<PlaceKind, LucideIcon>> = {
   praia: Umbrella,
   supermercado: ShoppingCart,
   mirante: Mountain,
+};
+
+const TOUR_ICONS: Record<TourKind, LucideIcon> = {
+  caminhada: Footprints,
+  igreja: Church,
+  museu: Landmark,
+  monumento: Droplets,
+  trem: TrainFront,
+  praia: Umbrella,
+  natureza: Trees,
+  bate_volta: Route,
+  trilha: Mountain,
+};
+
+const TRANSPORT_ICONS: Record<TransportMode, LucideIcon> = {
+  carro: Car,
+  onibus: Bus,
+  taxi: CarTaxiFront,
+  transfer: Van,
+  aviao: Plane,
+  trem: TrainFront,
+  barco: Ship,
 };
 
 /** Por chave de atributo (`data/atributos.yaml`). */
@@ -48,6 +78,16 @@ const ATTRIBUTE_ICONS: Record<string, LucideIcon> = {
 
 export function PlaceIcon({ kind }: { kind: PlaceKind }) {
   const Icon = PLACE_ICONS[kind] ?? MapPin;
+  return <Icon aria-hidden className="size-5 shrink-0" />;
+}
+
+export function TourIcon({ kind }: { kind: TourKind }) {
+  const Icon = TOUR_ICONS[kind];
+  return <Icon aria-hidden className="size-5 shrink-0" />;
+}
+
+export function TransportIcon({ mode }: { mode: TransportMode }) {
+  const Icon = TRANSPORT_ICONS[mode];
   return <Icon aria-hidden className="size-5 shrink-0" />;
 }
 

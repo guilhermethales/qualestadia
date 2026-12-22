@@ -1,17 +1,29 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
 import { getCatalogReader } from "@qe/catalog";
-import { guides, type GuideSite } from "@qe/sites";
+import { guides, type GuideSite, type NavItem } from "@qe/sites";
 import {
+  hasCityContent,
   listArticles,
+  listComparisons,
   listSelections,
+  listTours,
+  loadArrival,
+  loadSeason,
   loadArticle,
+  loadAttributeDefinitions,
+  loadComparison,
+  loadDestinationConfig,
+  loadDestinationGeography,
   loadGuideHome,
   loadPortalDestination,
   loadSelection,
+  loadTour,
+  MIN_SECTION_PAGES,
 } from "@qe/content";
 import {
   applyCriteria,
+  criteriaReferences,
   DEFAULT_MIN_RESULTS,
   defaultSort,
   effectiveMeasurement,
@@ -27,6 +39,7 @@ import {
 } from "@qe/domain";
 
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
+import { nearby } from "./listing";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
 export function latest(...dates: (string | undefined)[]): string | undefined {
@@ -41,23 +54,39 @@ export function latest(...dates: (string | undefined)[]): string | undefined {
 
 export interface Bundle {
   config: DestinationConfig;
+  /** Tem versão publicada. `false` = guia só com conteúdo ("hospedagens em breve"). */
+  hasStays: boolean;
   isDemo: boolean;
   regions: Region[];
   places: Place[];
   attributes: AttributeDefinition[];
 }
 
-/** Bundle do destino, ou `null` se ele não tem versão publicada. */
+/**
+ * Bundle do destino. Sem versão publicada, a cidade que já tem conteúdo (`hasCityContent`) abre só
+ * com ele, e regiões e lugares vêm do `geografia.yaml`, se houver; sem conteúdo, `null` (fora do ar).
+ * Quando a primeira versão é publicada, a tag do destino revalida e as hospedagens entram sozinhas.
+ */
 export async function findBundle(dest: string): Promise<Bundle | null> {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
   const b = await getCatalogReader().destination(dest);
-  return b ? { ...b, attributes: [...b.attributes.values()] } : null;
+  if (b) return { ...b, hasStays: true, attributes: [...b.attributes.values()] };
+  if (!hasCityContent(dest)) return null;
+  const geo = loadDestinationGeography(dest);
+  return {
+    config: loadDestinationConfig(dest),
+    hasStays: false,
+    isDemo: false,
+    regions: geo?.regions ?? [],
+    places: geo?.places ?? [],
+    attributes: loadAttributeDefinitions(),
+  };
 }
 
 /**
- * Para as páginas de um guia: destino sem versão publicada não existe para o site (404).
+ * Para as páginas de um guia: destino sem versão publicada nem conteúdo não existe para o site (404).
  * Fora do `use cache`, porque o `notFound()` é uma exceção de controle.
  */
 export async function getBundle(dest: string): Promise<Bundle> {
@@ -66,13 +95,26 @@ export async function getBundle(dest: string): Promise<Bundle> {
   return b;
 }
 
+/** Para as páginas de hospedagem (listas, seleções, fichas): 404 enquanto o destino não tem versão publicada. */
+export async function getStaysBundle(dest: string): Promise<Bundle> {
+  const b = await getBundle(dest);
+  if (!b.hasStays) notFound();
+  return b;
+}
+
 /**
- * Guias com versão publicada, na ordem do registro (`sites/`). Os destinos entram no ar um de cada
- * vez: um guia registrado sem publicação fica fora do portal, dos sitemaps e das páginas geradas.
+ * Guias no ar, na ordem do registro (`sites/`): com versão publicada ou só com conteúdo. Os destinos
+ * entram um de cada vez: os outros ficam fora do portal, dos sitemaps e das páginas geradas.
  */
 export async function publishedGuides(): Promise<GuideSite[]> {
   const live = await Promise.all(guides.map(async (g) => (await findBundle(g.destination)) !== null));
   return guides.filter((_, i) => live[i]);
+}
+
+/** Guias com hospedagens publicadas: só eles geram páginas de lista, seleção e ficha. */
+export async function guidesWithStays(): Promise<GuideSite[]> {
+  const stays = await Promise.all(guides.map(async (g) => (await findBundle(g.destination))?.hasStays));
+  return guides.filter((_, i) => stays[i]);
 }
 
 export async function listProperties(dest: string, criteria?: Criterion, sort?: SortSpec): Promise<Property[]> {
@@ -89,12 +131,12 @@ export async function getProperty(dest: string, slug: string): Promise<Property 
   return getCatalogReader().getProperty(dest, slug);
 }
 
-/** Lista ordenada por tempo a pé até um ponto (páginas /perto-de/). */
-export async function rankByWalk(dest: string, place: string): Promise<Property[]> {
+/** Hospedagens a até `NEAR_MIN` minutos a pé de um ponto, da mais perto para a mais longe (páginas /perto-de/). */
+export async function listNearby(dest: string, place: string): Promise<Property[]> {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`, `poi:${dest}/${place}`);
-  return getCatalogReader().listProperties(dest, { sort: { walkTime: place } });
+  return nearby(await getCatalogReader().listProperties(dest, { sort: { walkTime: place } }), place);
 }
 
 export async function getLanding(dest: string, slug: string) {
@@ -153,7 +195,7 @@ export async function getSelectionsIndex(dest: string) {
 
 /**
  * Portão por lista das regiões e dos pontos-âncora (§4.7): abaixo de 3 reserváveis (nos pontos,
- * com tempo a pé medido) a página fica `noindex` e fora do sitemap.
+ * a até `NEAR_MIN` minutos a pé) a página fica `noindex` e fora do sitemap.
  */
 export async function getRegionsIndex(dest: string) {
   "use cache";
@@ -178,9 +220,87 @@ export async function getAnchorsIndex(dest: string) {
   return b.places
     .filter((pl) => pl.isAnchor)
     .map((pl) => {
-      const measured = all.filter((p) => effectiveMeasurement(p, { place: pl.slug }, "walk"));
-      return { slug: pl.slug, count: measured.length, indexable: measured.length >= DEFAULT_MIN_RESULTS, lastmod: latest(...measured.map((p) => p.updatedAt)) };
+      const near = nearby(all, pl.slug);
+      return { slug: pl.slug, count: near.length, indexable: near.length >= DEFAULT_MIN_RESULTS, lastmod: latest(...near.map((p) => p.updatedAt)) };
     });
+}
+
+/** Comparação com as hospedagens de cada lado na ordem padrão do destino (tempo a pé até a âncora principal). */
+export async function getComparison(dest: string, slug: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `comparison:${dest}/${slug}`);
+  const doc = loadComparison(dest, slug);
+  const b = await findBundle(dest);
+  if (!doc || !b) return null;
+  const all = await getCatalogReader().listProperties(dest);
+  const sides = doc.sides.map((s) => ({ ...s, properties: s.criteria && applyCriteria(all, s.criteria, sideSort(s.criteria) ?? defaultSort(b.config)) }));
+  return { slug: doc.slug, frontmatter: doc.frontmatter, body: doc.body, sides, indexable: enoughOnEachSide(sides, doc.frontmatter.min_results) };
+}
+
+/** Lado definido por tempo a pé até um ponto: da mais perto desse ponto para a mais longe. */
+function sideSort(criteria: Criterion): SortSpec | undefined {
+  const [place] = criteriaReferences(criteria).places;
+  return place ? { walkTime: place } : undefined;
+}
+
+function enoughOnEachSide(sides: { properties?: Property[] }[], min: number): boolean {
+  return sides.every((s) => !s.properties || s.properties.length >= min);
+}
+
+export async function getComparisonsIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const all = await getCatalogReader().listProperties(dest);
+  return listComparisons(dest).map((c) => {
+    const sides = c.sides.map((s) => ({ name: s.name, criteria: s.criteria, properties: s.criteria && applyCriteria(all, s.criteria) }));
+    return {
+      slug: c.slug,
+      title: c.frontmatter.title,
+      description: c.frontmatter.description,
+      answer: c.frontmatter.resposta,
+      photo: c.frontmatter.foto,
+      places: sides.flatMap((s) => (s.criteria ? criteriaReferences(s.criteria).places : [])),
+      sides: sides.map((s) => ({ name: s.name, count: s.properties?.length })),
+      indexable: enoughOnEachSide(sides, c.frontmatter.min_results),
+      lastmod: latest(c.frontmatter.updated, ...sides.flatMap((s) => (s.properties ?? []).map((p) => p.updatedAt))),
+    };
+  });
+}
+
+export async function getTour(dest: string, slug: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `tour:${dest}/${slug}`);
+  return loadTour(dest, slug);
+}
+
+export async function getToursIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return listTours(dest).map((t) => ({ slug: t.slug, ...t.frontmatter }));
+}
+
+export async function getArrival(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadArrival(dest);
+}
+
+export async function getSeason(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadSeason(dest);
+}
+
+/** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
+export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
+  const [bundle, tours, comparisons, arrival, season] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest)]);
+  return { stays: !!bundle?.hasStays, arrival: arrival !== null, season: season !== null, tours: tours.length >= MIN_SECTION_PAGES, comparisons: comparisons.filter((c) => c.indexable).length >= MIN_SECTION_PAGES };
 }
 
 /** Hospedagem encerrada da versão no ar (página 410), com as reserváveis mais perto. */

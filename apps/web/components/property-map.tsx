@@ -11,7 +11,12 @@ export interface MapAnchor {
   kind: PlaceKind;
   lat: number;
   lng: number;
+  /** Página do lugar: o nome vira link na legenda e no balão do marcador. */
+  href?: string;
 }
+
+/** O primeiro lado usa a cor do tema; o segundo e "nos dois" têm cor própria. */
+const GROUP_COLORS: (string | undefined)[] = [undefined, "#c07f10", "#8a6fc4"];
 
 const ANCHOR_BADGE = "flex size-9 items-center justify-center rounded-full border-2 border-paper bg-brand text-white shadow-md";
 
@@ -19,7 +24,14 @@ const ANCHOR_BADGE = "flex size-9 items-center justify-center rounded-full borde
  * Mapa das hospedagens com localização exata (Leaflet + OpenStreetMap). A biblioteca e as imagens do
  * mapa só carregam quando a seção chega perto da tela. O mesmo conteúdo está em texto na página.
  */
-export function PropertyMap({ points, anchors, label }: { points: MapPoint[]; anchors: MapAnchor[]; label: string }) {
+export function PropertyMap({ points, anchors, label, fit, groups }: {
+  points: MapPoint[];
+  anchors: MapAnchor[];
+  label: string;
+  fit?: boolean;
+  /** Nomes dos lados de uma comparação; cada ponto diz o seu em `group`. */
+  groups?: string[];
+}) {
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLUListElement>(null);
 
@@ -55,7 +67,7 @@ export function PropertyMap({ points, anchors, label }: { points: MapPoint[]; an
         }
         const tip = document.createElement("span");
         tip.textContent = p.name;
-        L.circleMarker([p.lat, p.lng], { radius: 7, weight: 2, color: color("--qe-paper"), fillColor: color("--qe-accent"), fillOpacity: 1 })
+        L.circleMarker([p.lat, p.lng], { radius: 7, weight: 2, color: color("--qe-paper"), fillColor: GROUP_COLORS[p.group ?? 0] ?? color("--qe-accent"), fillOpacity: 1 })
           .bindTooltip(tip)
           .bindPopup(popup)
           .addTo(map);
@@ -69,14 +81,22 @@ export function PropertyMap({ points, anchors, label }: { points: MapPoint[]; an
         badge.className = ANCHOR_BADGE;
         const icon = icons?.[i]?.cloneNode(true);
         if (icon) badge.append(icon);
-        L.marker([a.lat, a.lng], { icon: L.divIcon({ html: badge, className: "", iconSize: [36, 36] }), alt: a.name, zIndexOffset: 1000 })
+        const marker = L.marker([a.lat, a.lng], { icon: L.divIcon({ html: badge, className: "", iconSize: [36, 36] }), alt: a.name, zIndexOffset: 1000 })
           .bindTooltip(name, { permanent: i === 0, direction: "top", offset: [0, -18] })
           .addTo(map);
+        if (a.href) {
+          const link = document.createElement("a");
+          link.href = a.href;
+          link.textContent = a.name;
+          marker.bindPopup(link);
+        }
       }
 
       const main = anchors[0];
-      if (main) map.setView([main.lat, main.lng], 15);
-      else if (points.length) map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [24, 24] });
+      // Sem hospedagem no mapa, os lugares são o assunto: mostra todos.
+      if (!points.length && anchors.length > 1) map.fitBounds(L.latLngBounds(anchors.map((a) => [a.lat, a.lng])), { padding: [40, 40], maxZoom: 15 });
+      else if (main && !(fit && points.length)) map.setView([main.lat, main.lng], 15);
+      else if (points.length) map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [32, 32], maxZoom: 16 });
     }
 
     const seen = new IntersectionObserver(
@@ -93,20 +113,22 @@ export function PropertyMap({ points, anchors, label }: { points: MapPoint[]; an
       seen.disconnect();
       cleanup?.();
     };
-  }, [points, anchors]);
+  }, [points, anchors, fit]);
 
   return (
     <div className="space-y-3">
       <div ref={box} role="region" aria-label={label} className="isolate h-[420px] w-full overflow-hidden rounded-xl border border-line bg-accent-soft" />
       <ul ref={legend} aria-label="Legenda do mapa" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <li className="flex items-center gap-2">
-          <span aria-hidden className="size-3.5 rounded-full bg-accent" />
-          Hospedagem
-        </li>
+        {(groups ?? (points.length ? ["Hospedagem"] : [])).map((g, i) => (
+          <li key={g} className="flex items-center gap-2">
+            <span aria-hidden className="size-3.5 rounded-full bg-accent" style={GROUP_COLORS[i] ? { background: GROUP_COLORS[i] } : undefined} />
+            {g}
+          </li>
+        ))}
         {anchors.map((a) => (
           <li key={a.name} className="flex items-center gap-2">
             <span data-anchor-icon className="text-brand"><PlaceIcon kind={a.kind} /></span>
-            {a.name}
+            {a.href ? <a href={a.href} className="underline">{a.name}</a> : a.name}
           </li>
         ))}
       </ul>

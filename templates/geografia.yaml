@@ -7,6 +7,7 @@
 # perto de uma divisa, pode cair na região vizinha.
 #
 # Nomes em bairros_osm: exatamente como no OSM (place=suburb, neighbourhood, quarter, hamlet ou village).
+# Dois bairros com o mesmo nome (o "Centro" de cada município)? Use a referência no lugar do nome: [node/2369791660].
 # Nome que não existe no OSM faz o geo:regions parar e sugerir parecidos.
 contorno_raio_m: 600
 

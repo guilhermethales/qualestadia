@@ -4,9 +4,12 @@ import matter from "gray-matter";
 import { parse as parseYaml } from "yaml";
 import type { AttributeDefinition, DestinationCatalog, DestinationConfig } from "@qe/domain";
 import {
+  arrivalFrontmatter,
+  seasonFrontmatter,
   articleFrontmatter,
   attributesFileSchema,
   catalogSchema,
+  comparisonFrontmatter,
   ContentError,
   destinationFileSchema,
   guideHomeFrontmatter,
@@ -15,6 +18,7 @@ import {
   portalDestinationFrontmatter,
   selectionFrontmatter,
   toDestinationConfig,
+  tourFrontmatter,
 } from "./schemas";
 import { curationFileSchema, toCurationRecord, type CurationRecord } from "./curation";
 import { amenityMapFileSchema, toAmenityMap, type AmenityMap } from "./amenities";
@@ -189,11 +193,17 @@ function contentDir(site: string, ...parts: string[]) {
   return path.join(repoRoot(), "content", site, ...parts);
 }
 
+/** gray-matter converte datas YAML em Date, em qualquer nível; volta para string ISO (AAAA-MM-DD). */
+function isoDates(v: unknown): unknown {
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (Array.isArray(v)) return v.map(isoDates);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, isoDates(x)]));
+  return v;
+}
+
 export function readMdx<F>(file: string, schema: { safeParse(x: unknown): { success: boolean; data?: F; error?: unknown } }): MdxDoc<F> {
   const { data, content } = matter(readFileSync(file, "utf8"));
-  // gray-matter converte datas YAML em Date; normaliza para string ISO
-  for (const [k, v] of Object.entries(data)) if (v instanceof Date) data[k] = v.toISOString().slice(0, 10);
-  const r = schema.safeParse(data);
+  const r = schema.safeParse(isoDates(data));
   if (!r.success) fail(file, r.error);
   return { slug: path.basename(file, ".mdx"), file, frontmatter: r.data as F, body: content };
 }
@@ -223,6 +233,56 @@ export function loadSelection(site: string, slug: string) {
 
 export function listSelections(site: string) {
   return listMdx(contentDir(site, "selecoes")).map((f) => loadSelection(site, path.basename(f, ".mdx"))!);
+}
+
+/** Lê uma comparação e converte os critérios de cada lado (`undefined` = lado fora do guia). */
+export function readComparison(file: string) {
+  const doc = readMdx(file, comparisonFrontmatter);
+  try {
+    return {
+      ...doc,
+      sides: doc.frontmatter.lados.map((l, i) => ({
+        name: l.nome,
+        chooseIf: l.escolha_se,
+        criteria: l.criterios === undefined ? undefined : parseCriteria(l.criterios, `lados[${i}].criterios`),
+      })),
+    };
+  } catch (e) {
+    fail(file, e);
+  }
+}
+
+export function loadComparison(site: string, slug: string) {
+  const file = contentDir(site, "comparacoes", `${slug}.mdx`);
+  return existsSync(file) ? readComparison(file) : null;
+}
+
+export function listComparisons(site: string) {
+  return listMdx(contentDir(site, "comparacoes")).map(readComparison);
+}
+
+export function loadTour(site: string, slug: string) {
+  const file = contentDir(site, "passeios", `${slug}.mdx`);
+  return existsSync(file) ? readMdx(file, tourFrontmatter) : null;
+}
+
+/** Passeios na ordem do campo `ordem`; empate, por nome. */
+export function listTours(site: string) {
+  return listMdx(contentDir(site, "passeios"))
+    .map((f) => readMdx(f, tourFrontmatter))
+    .sort((a, b) => a.frontmatter.ordem - b.frontmatter.ordem || a.frontmatter.nome.localeCompare(b.frontmatter.nome, "pt-BR"));
+}
+
+/** Página "Como chegar" do destino; `null` = a cidade ainda não tem. */
+export function loadArrival(site: string) {
+  const file = contentDir(site, "como-chegar.mdx");
+  return existsSync(file) ? readMdx(file, arrivalFrontmatter) : null;
+}
+
+/** Página "Quando ir" do destino; `null` = a cidade ainda não tem. */
+export function loadSeason(site: string) {
+  const file = contentDir(site, "quando-ir.mdx");
+  return existsSync(file) ? readMdx(file, seasonFrontmatter) : null;
 }
 
 export function loadArticle(site: string, slug: string) {
@@ -260,6 +320,18 @@ export function readGuideHome(file: string) {
 export function loadPortalDestination(site: string) {
   const file = contentDir(site, "destino.mdx");
   return existsSync(file) ? readMdx(file, portalDestinationFrontmatter) : null;
+}
+
+/** Com menos páginas que isto, a seção do guia fica fora do menu e a página de índice sai como noindex. */
+export const MIN_SECTION_PAGES = 3;
+
+/**
+ * A cidade tem conteúdo para abrir o guia antes das hospedagens: `home.mdx`, `destino.mdx` e os
+ * passeios (no mínimo da seção) ou o "Como chegar". Vale para o site e para o `pnpm validate`.
+ */
+export function hasCityContent(site: string): boolean {
+  if (!loadGuideHome(site) || !loadPortalDestination(site)) return false;
+  return loadArrival(site) !== null || listTours(site).length >= MIN_SECTION_PAGES;
 }
 
 /** Todos os arquivos MDX do repo (para a validação de CI). */

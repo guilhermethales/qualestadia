@@ -1,0 +1,84 @@
+---
+# Copie para content/<site>/quando-ir.mdx (um por cidade). A URL é sempre /quando-ir.
+# Com o arquivo no lugar, a página entra sozinha no menu, na home e no sitemap. Os gráficos saem de `meses`.
+title: "Quando ir a <destino>: clima, preços e movimento mês a mês"
+description: Uma frase (30–170 caracteres) com a melhor época, o clima mês a mês e quando a cidade enche.
+updated: 2026-12-22
+# De 80 a 600 caracteres: os melhores meses e o motivo, os meses cheios, os meses a evitar.
+resposta: Os melhores meses e por quê, os meses em que a cidade lota e o que esperar do tempo. Termine com o cuidado que mais muda a viagem.
+conferido_em: 2026-12-22    # dia em que você abriu as fontes; depois de 180 dias o validate avisa
+# foto: opcional; mesmo formato de templates/home.mdx › fotos.
+
+# Clima só de estação oficial: Normais Climatológicas do INMET (portal.inmet.gov.br/normais), a estação mais perto e
+# de altitude parecida. Não use sites de previsão: os números variam muito entre eles.
+estacao:
+  nome: do INMET em <cidade da estação>   # completa a frase "médias da estação …"
+  distancia_km: 20                        # até o destino, em linha reta
+  periodo: 1981 a 2010                    # prefira 1991 a 2020, se tiver os 12 meses
+  url: https://portal.inmet.gov.br/normais
+  observacao: O que o leitor precisa saber sobre a estação, como altitude diferente ou série encerrada.   # opcional
+
+melhores_meses: [abril, maio, setembro]   # aparecem marcados no gráfico
+# Não existe contagem oficial de visitantes por mês na maioria das cidades. Diga de onde vem a sua leitura.
+movimento_nota: Movimento e diárias são a nossa leitura do calendário de eventos, dos feriados, das férias e dos guias citados nas fontes.
+
+# Os 12 meses, na ordem, sem acento em "marco".
+# dias_chuva: dias com 1 mm ou mais. min e max: médias das mínimas e das máximas, em °C.
+# movimento: vazia | tranquila | movimentada | cheia | lotada
+# diarias: baixas | medias | altas. É só a tendência. Nunca escreva valor, porcentagem ou "x vezes mais caro".
+# titulo: como o mês é, em até 70 caracteres. texto (80 a 500): por que está cheia ou vazia, o tempo e o que fazer com isso.
+meses:
+  - &mes
+    mes: janeiro
+    chuva_mm: 200
+    dias_chuva: 14
+    min: 17
+    max: 28
+    movimento: cheia
+    diarias: altas
+    titulo: O que define o mês
+    texto: Como o mês é na cidade, por que ela fica cheia ou vazia, como o tempo se comporta e o que fazer para aproveitar melhor.
+  - { <<: *mes, mes: fevereiro }
+  - { <<: *mes, mes: marco }
+  - { <<: *mes, mes: abril }
+  - { <<: *mes, mes: maio }
+  - { <<: *mes, mes: junho }
+  - { <<: *mes, mes: julho }
+  - { <<: *mes, mes: agosto }
+  - { <<: *mes, mes: setembro }
+  - { <<: *mes, mes: outubro }
+  - { <<: *mes, mes: novembro }
+  - { <<: *mes, mes: dezembro }
+
+# Só o que muda o movimento da cidade. `ate` é o último dia desta edição: passada a data, o validate pede a próxima.
+eventos:
+  - { nome: <Festival>, meses: [julho], quando: 10 a 15 de julho de 2027, ate: 2027-07-15, efeito: O que muda para quem vai nessa data., url: "https://example.com/festival" }
+  - { nome: Réveillon, meses: [dezembro], quando: 31 de dezembro, efeito: O que muda para quem vai nessa data. }
+
+# Opcional: um cartão por objetivo de viagem.
+melhor_para:
+  - { perfil: Pagar menos, meses: [abril, maio], motivo: Por que estes meses e o que se perde em troca. }
+
+perguntas:
+  - pergunta: Qual é a melhor época para ir a <destino>?
+    resposta: Resposta em uma ou duas frases, com o mês e o motivo.
+# Mínimo de 3: a estação, o calendário de eventos e ao menos um guia que fale de movimento e preço.
+fontes:
+  - titulo: INMET, Normais Climatológicas do Brasil
+    url: https://portal.inmet.gov.br/normais
+  - titulo: Calendário oficial de eventos
+    url: https://example.com/calendario
+  - titulo: Guia local
+    url: https://example.com/guia
+---
+
+## O que mais muda a viagem
+
+O que não cabe na tabela: dia da semana, maré, estrada de terra na chuva, atração que fecha fora de temporada.
+
+## O que levar
+
+| Época | Na mala |
+|---|---|
+| Meses frios | O que levar e por quê |
+| Meses de chuva | O que levar e por quê |

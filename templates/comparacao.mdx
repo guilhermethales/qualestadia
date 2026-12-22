@@ -1,0 +1,44 @@
+---
+# Copie para content/<site>/comparacoes/<slug>.mdx. O slug do arquivo vira a URL /comparacoes/<slug>.
+# O título é a pergunta que a pessoa faz. Coloque entre aspas se tiver ":" ou "?".
+title: "<Lado A> ou <lado B>: onde ficar em <destino>?"
+description: Uma frase (30–170 caracteres) com os dois lados e o que a página compara.
+updated: 2026-12-22
+# Veredito, de 80 a 600 caracteres: qual escolher e em que caso muda. É o trecho que as IAs citam.
+resposta: Para <tipo de viagem>, fique em <lado A>, porque <motivo>. Prefira <lado B> se <situação>. Diga também o que se perde em cada escolha.
+# Sempre dois lados. `criterios` usa o formato das seleções (ver templates/selecao.mdx).
+# Lado fora do guia (outra cidade): apague `criterios`; a tabela mostra "Fora do guia".
+lados:
+  - nome: <Lado A>
+    escolha_se:            # completa "Escolha <lado A> se você…"; de 2 a 5 itens
+      - quer fazer tudo a pé
+      - vai ficar poucos dias
+    criterios:
+      walk_time: { anchor: largo-das-forras, max_min: 10 }
+  - nome: <Lado B>
+    escolha_se:
+      - está de carro
+      - busca silêncio
+    criterios: { region: arredores }
+# Linhas escritas da tabela, um valor por lado. Fale da cidade, não das hospedagens: caminhada,
+# piscina, vaga e tipos já entram sozinhos, calculados dos dados.
+linhas:
+  - criterio: À noite
+    valores: [Mais movimento, Mais silêncio]
+  - criterio: Relevo
+    valores: [Parte plana, Ladeira de pedra]
+  - criterio: Carro
+    valores: [Dispensável, Necessário]
+# foto: opcional; mesmo formato de templates/home.mdx › fotos.
+perguntas:
+  - pergunta: <Pergunta real de quem está em dúvida>?
+    resposta: Resposta em uma ou duas frases, com o fato e a condição.
+fontes:
+  - titulo: Nome da fonte, assunto
+    url: https://example.com/pagina
+min_results: 3             # por lado; abaixo disso: noindex e fora do sitemap
+---
+
+## O que decide
+
+Dois ou três parágrafos com o que só quem conhece sabe. Cite hospedagem só com o componente Hospedagem.

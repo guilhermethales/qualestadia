@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Sobre", alternates: { canonical: "/s
 
 export default async function About() {
   const site = requireSite(await siteParam());
-  if (site.kind === "guide") await getBundle(site.destination); // guia sem versão publicada: 404
+  if (site.kind === "guide") await getBundle(site.destination); // guia fora do ar: 404
   const portalOrigin = originOf(portal);
   // Selo com link só aqui e em /outros-destinos — o rodapé fica sem link (ADR-0001).
   const [before, after] = site.kind === "guide" ? site.endorsement.split(portal.name) : [];

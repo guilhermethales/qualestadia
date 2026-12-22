@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
 import { defaultSort, mainAnchor } from "@qe/domain";
-import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
-import { PropertyList } from "@/components/property";
-import { getBundle, getRegionsIndex, listProperties, publishedGuides } from "@/lib/data";
-import { plural } from "@/lib/format";
-import { absoluteUrl, requireGuide } from "@/lib/site";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
+import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
+import { getRegionsIndex, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
+import { requireGuide } from "@/lib/site";
+
+/** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
+export const ensureStatic = "navigation";
+/** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
+export const instant = false;
 
 export async function generateStaticParams() {
   const all = await Promise.all(
-    (await publishedGuides()).map(async (g) => (await getBundle(g.destination)).regions.map((r) => ({ site: g.slug, regiao: r.slug }))),
+    (await guidesWithStays()).map(async (g) => (await getStaysBundle(g.destination)).regions.map((r) => ({ site: g.slug, regiao: r.slug }))),
   );
   return all.flat();
 }
@@ -19,7 +22,7 @@ export async function generateStaticParams() {
 export async function generateMetadata(props: PageProps<"/[site]/regioes/[regiao]">): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { regiao } = await props.params;
-  const [b, index] = await Promise.all([getBundle(site.destination), getRegionsIndex(site.destination)]);
+  const [b, index] = await Promise.all([getStaysBundle(site.destination), getRegionsIndex(site.destination)]);
   const r = b.regions.find((x) => x.slug === regiao);
   if (!r) return {};
   return {
@@ -31,37 +34,31 @@ export async function generateMetadata(props: PageProps<"/[site]/regioes/[regiao
   };
 }
 
-export default function RegionPage(props: PageProps<"/[site]/regioes/[regiao]">) {
-  return (
-    <Suspense fallback={<p className="text-muted">Carregando…</p>}>
-      <Region params={props.params} />
-    </Suspense>
-  );
-}
-
-async function Region({ params }: { params: Promise<{ regiao: string }> }) {
+export default async function RegionPage(props: PageProps<"/[site]/regioes/[regiao]">) {
   const site = requireGuide(await siteParam());
-  const { regiao } = await params;
-  const b = await getBundle(site.destination);
+  const { regiao } = await props.params;
+  const b = await getStaysBundle(site.destination);
   const r = b.regions.find((x) => x.slug === regiao);
   if (!r) notFound();
-  const anchor = mainAnchor(b.config);
-  const props = await listProperties(site.destination, { region: regiao }, defaultSort(b.config));
+  const anchorSlug = mainAnchor(b.config);
+  const anchor = b.places.find((p) => p.slug === anchorSlug);
+  const [properties, all] = await Promise.all([
+    listProperties(site.destination, { region: regiao }, defaultSort(b.config)),
+    listProperties(site.destination),
+  ]);
+  const title = `Onde ficar: ${r.name}, ${b.config.name}`;
+  const subject = `na região ${r.name}`;
   return (
-    <div className="space-y-6">
-      <PageHeader title={`${r.name}`} intro={r.description}>
-        <Breadcrumbs items={[{ href: "/", label: b.config.name }, { label: r.name }]} />
-      </PageHeader>
-      <p className="font-medium">{plural(props.length, "hospedagem", "hospedagens")}</p>
-      <PropertyList properties={props} regions={b.regions} anchor={anchor} anchorPlace={b.places.find((p) => p.slug === anchor)} pageType="region" />
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "ItemList",
-          name: `Hospedagens: ${r.name}, ${b.config.name}`,
-          itemListElement: props.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: absoluteUrl(site, `/hospedagem/${p.slug}`), name: p.name })),
-        }}
-      />
+    <div className="space-y-12">
+      <div className="space-y-6">
+        <PageHeader title={title} intro={r.description}>
+          <Breadcrumbs items={[{ href: "/", label: b.config.name }, { label: r.name }]} />
+        </PageHeader>
+        <ListingAnswer properties={properties} subject={subject} anchor={anchor} bundle={b} />
+        <ListingMetrics properties={properties} anchor={anchor} />
+      </div>
+      <PropertyGrid properties={properties} bundle={b} anchor={anchor} pageType="region" />
+      <ListingInsights site={site} bundle={b} path={`/regioes/${regiao}`} title={title} subject={subject} properties={properties} all={all} anchor={anchor} fitMap />
     </div>
   );
 }

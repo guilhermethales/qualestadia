@@ -92,7 +92,7 @@ export async function osmNeighbourhoods(
 
 export interface RegionSpec {
   slug: string;
-  /** Nomes como no OSM. Vazio na região `rest`. */
+  /** Nomes como no OSM, ou a referência (`node/<id>`) quando dois bairros têm o mesmo nome. Vazio na região `rest`. */
   neighbourhoods: string[];
   rest: boolean;
 }
@@ -117,7 +117,9 @@ export function buildRegionAreas(area: DestinationArea, regions: RegionSpec[], s
   const muni = multiPolygon(area.polygons) as Area;
   const regionOf = new Map<string, string>();
   for (const r of regions) for (const n of r.neighbourhoods) regionOf.set(n, r.slug);
-  const known = new Set(seeds.map((s) => s.name));
+  // A referência vale mais que o nome: separa o "Centro" de um município do "Centro" do outro.
+  const regionOfSeed = (s: Neighbourhood) => regionOf.get(s.osm) ?? regionOf.get(s.name);
+  const known = new Set(seeds.flatMap((s) => [s.name, s.osm]));
   const missing = regions.flatMap((r) => r.neighbourhoods.filter((n) => !known.has(n)).map((name) => ({ region: r.slug, name })));
 
   const { minLng, minLat, maxLng, maxLat } = area.bbox;
@@ -131,7 +133,7 @@ export function buildRegionAreas(area: DestinationArea, regions: RegionSpec[], s
   for (const r of urban) {
     let acc: Area | null = null;
     seeds.forEach((s, i) => {
-      if (regionOf.get(s.name) !== r.slug) return;
+      if (regionOfSeed(s) !== r.slug) return;
       const cell = voronoi.cellPolygon(i);
       if (!cell) return;
       const near = buffer(point([s.lng, s.lat]), bufferM, { units: "meters", steps: 16 }) as Area;
@@ -156,7 +158,7 @@ export function buildRegionAreas(area: DestinationArea, regions: RegionSpec[], s
   }
   return {
     areas: out,
-    seeds: seeds.map((s) => ({ ...s, region: regionOf.get(s.name) ?? null })),
+    seeds: seeds.map((s) => ({ ...s, region: regionOfSeed(s) ?? null })),
     missing,
   };
 }

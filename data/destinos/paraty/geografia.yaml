@@ -1,0 +1,79 @@
+# Regiões e lugares de Paraty. Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions paraty` e suba o regioes.geojson junto.
+contorno_raio_m: 1000
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: centro-historico
+    nome: Centro Histórico
+    tipo: centro_historico
+    bairros_osm: [Centro Histórico]
+  - slug: pontal
+    nome: Pontal
+    tipo: bairro
+    bairros_osm: [Pontal]
+  - slug: centro
+    nome: Centro e rodoviária
+    tipo: bairro
+    descricao: Centro comercial, Vila Dom Pedro I e Portão de Ferro, fora das ruas de pedra.
+    bairros_osm: [Centro, Vila Dom Pedro I, Portão de Ferro]
+  - slug: cabore
+    nome: Caborê e Portal
+    tipo: bairro
+    bairros_osm: [Caborê, Portal das Artes, Parque Ypê, Portal de Paraty]
+  - slug: jabaquara
+    nome: Jabaquara
+    tipo: praia
+    bairros_osm: [Jabaquara]
+  - slug: ponte-branca
+    nome: Ponte Branca e Pantanal
+    tipo: bairro
+    bairros_osm: [Ponte Branca, Pantanal]
+  - slug: trindade
+    nome: Trindade
+    tipo: praia
+    bairros_osm: [Trindade]
+  - slug: paraty-mirim
+    nome: Paraty-Mirim
+    tipo: praia
+    bairros_osm: [Paraty-Mirim]
+  - slug: arredores
+    nome: Arredores, ilhas e serra
+    tipo: arredores
+    descricao: Praia do Sono, Laranjeiras, Mamanguá, Penha, Tarituba e as outras praias e fazendas do município.
+    resto: true
+
+# Praias: o ponto é o do OSM (meio da areia ou nome da praia), não o acesso.
+lugares:
+  - { slug: praca-da-matriz, nome: Praça da Matriz, tipo: praca, lat: -23.218039, lng: -44.71306, precisao: exact, osm: way/145818781, ancora: true, artigo: a }
+  - { slug: igreja-matriz, nome: Igreja Matriz de Nossa Senhora dos Remédios, tipo: igreja, lat: -23.217912, lng: -44.713677, precisao: exact, osm: way/293483483, artigo: a }
+  - { slug: igreja-de-santa-rita, nome: Igreja de Santa Rita, tipo: igreja, lat: -23.220514, lng: -44.713246, precisao: exact, osm: way/293483482, artigo: a }
+  - { slug: igreja-do-rosario, nome: Igreja do Rosário, tipo: igreja, lat: -23.218869, lng: -44.71423, precisao: exact, osm: way/293483481, artigo: a }
+  - { slug: igreja-das-dores, nome: Igreja das Dores, tipo: igreja, lat: -23.217662, lng: -44.711681, precisao: exact, osm: way/293602246, artigo: a }
+  - { slug: casa-da-cultura, nome: Casa da Cultura, tipo: outro, lat: -23.218841, lng: -44.712113, precisao: exact, osm: way/293413344, artigo: a }
+  - { slug: cais-de-turismo, nome: Cais de Turismo, tipo: cais, lat: -23.221565, lng: -44.709385, precisao: exact, osm: way/293367795, artigo: o }
+  - { slug: rodoviaria-de-paraty, nome: Rodoviária de Paraty, tipo: outro, lat: -23.221299, lng: -44.719122, precisao: exact, osm: relation/3899664, artigo: a }
+  - { slug: forte-defensor-perpetuo, nome: Forte Defensor Perpétuo, tipo: outro, lat: -23.211798, lng: -44.711451, precisao: exact, osm: way/293483478, artigo: o }
+  - { slug: praia-do-pontal, nome: Praia do Pontal, tipo: praia, lat: -23.215117, lng: -44.711478, precisao: exact, osm: way/170170274, artigo: a }
+  - { slug: praia-do-jabaquara, nome: Praia do Jabaquara, tipo: praia, lat: -23.206547, lng: -44.71779, precisao: exact, osm: relation/9681395, artigo: a }
+  - { slug: igreja-da-penha, nome: Igreja da Penha, tipo: igreja, lat: -23.21391, lng: -44.792445, precisao: exact, osm: node/4785053625, artigo: a }
+  - { slug: cachoeira-do-toboga, nome: Cachoeira do Tobogã, tipo: outro, lat: -23.212549, lng: -44.792316, precisao: exact, osm: node/4410402872, artigo: a }
+  - { slug: poco-do-tarzan, nome: Poço do Tarzan, tipo: outro, lat: -23.212327, lng: -44.792561, precisao: exact, osm: node/5230716023, artigo: o }
+  - { slug: cachoeira-da-pedra-branca, nome: Cachoeira da Pedra Branca, tipo: outro, lat: -23.19736, lng: -44.765874, precisao: exact, osm: node/2618101916, artigo: a }
+  - { slug: engenho-d-ouro, nome: Engenho D'Ouro, tipo: outro, lat: -23.214097, lng: -44.792944, precisao: exact, osm: node/3999788366, artigo: o }
+  - { slug: alambique-paratiana, nome: Alambique Paratiana, tipo: outro, lat: -23.217872, lng: -44.76368, precisao: exact, osm: node/11282196969, artigo: o }
+  - { slug: quilombo-do-campinho, nome: Quilombo do Campinho, tipo: outro, lat: -23.2963, lng: -44.7011, precisao: exact, osm: node/4274777810, artigo: o }
+  - { slug: praia-de-paraty-mirim, nome: Praia de Paraty-Mirim, tipo: praia, lat: -23.240075, lng: -44.633404, precisao: exact, osm: node/8303640749, artigo: a }
+  - { slug: pier-de-paraty-mirim, nome: Píer de Paraty-Mirim, tipo: cais, lat: -23.239991, lng: -44.632026, precisao: exact, osm: way/906890348, artigo: o }
+  - { slug: vila-oratorio, nome: Vila Oratório, tipo: outro, lat: -23.330781, lng: -44.661434, precisao: exact, osm: node/9533699887, artigo: a }
+  - { slug: praia-do-sono, nome: Praia do Sono, tipo: praia, lat: -23.334217, lng: -44.632609, precisao: exact, osm: relation/7584795, artigo: a }
+  - { slug: praia-do-cepilho, nome: Praia do Cepilho, tipo: praia, lat: -23.344512, lng: -44.714569, precisao: exact, osm: relation/7580115, artigo: a }
+  - { slug: praia-brava-de-trindade, nome: Praia Brava, tipo: praia, lat: -23.340671, lng: -44.70417, precisao: exact, osm: relation/7580114, artigo: a }
+  - { slug: praia-do-meio, nome: Praia do Meio, tipo: praia, lat: -23.353563, lng: -44.726413, precisao: exact, osm: relation/7580118, artigo: a }
+  - { slug: praia-do-cachadaco, nome: Praia do Cachadaço, tipo: praia, lat: -23.356848, lng: -44.730917, precisao: exact, osm: relation/7580119, artigo: a }
+  - { slug: piscina-do-cachadaco, nome: Piscina natural do Cachadaço, tipo: praia, lat: -23.362422, lng: -44.731202, precisao: exact, osm: node/2616772276, artigo: a }
+  - { slug: pedra-que-engole, nome: Pedra que Engole, tipo: outro, lat: -23.350827, lng: -44.730616, precisao: exact, osm: node/2616772275, artigo: a }
+  - { slug: praia-da-lula, nome: Praia da Lula, tipo: praia, lat: -23.196745, lng: -44.629594, precisao: exact, osm: way/1158929676, artigo: a }
+  - { slug: praia-vermelha, nome: Praia Vermelha, tipo: praia, lat: -23.195877, lng: -44.64457, precisao: exact, osm: relation/7592463, artigo: a }
+  - { slug: praia-da-conceicao, nome: Praia da Conceição, tipo: praia, lat: -23.202417, lng: -44.626902, precisao: exact, osm: relation/7592465, artigo: a }
+  - { slug: ilha-do-algodao, nome: Ilha do Algodão, tipo: praia, lat: -23.212821, lng: -44.600105, precisao: exact, osm: node/12054042413, artigo: a }

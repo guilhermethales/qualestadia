@@ -6,10 +6,14 @@ import { site as siteParam } from "next/root-params";
 import type { GuideSite } from "@qe/sites";
 import { JsonLd, PageHeader } from "@/components/layout";
 import { BarTable, BestStays, CityGallery, dataQuestions, GuideHero, QuestionList, RegionGuide, Section, Shortcuts } from "@/components/guide-home";
+import { ComparisonCards } from "@/components/comparison";
 import { Mdx } from "@/components/mdx";
 import { PropertyMap } from "@/components/property-map";
-import { getArticles, getBundle, getGuideHome, getGuideOverview, getLanding, getRaioX, getSelectionsIndex, latest, publishedGuides } from "@/lib/data";
-import { formatDate, plural } from "@/lib/format";
+import { SelectionCards } from "@/components/selection-mdx";
+import { YearChart } from "@/components/season";
+import { TourCards } from "@/components/tour";
+import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getLanding, getOpenSections, getRaioX, getSeason, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
+import { formatDate, plural, staysSoonText } from "@/lib/format";
 import { absoluteUrl, requireSite } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -55,7 +59,7 @@ async function PortalHome() {
                 </Link>
               </h3>
               <p className="mt-1 text-sm text-muted">{guide.tagline}</p>
-              <p className="mt-3 text-sm">{raio.total} hospedagens no guia</p>
+              <p className="mt-3 text-sm">{bundle.hasStays ? `${raio.total} hospedagens no guia` : "Hospedagens em breve"}</p>
             </li>
           ))}
         </ul>
@@ -66,12 +70,17 @@ async function PortalHome() {
 
 async function GuideHome({ site }: { site: GuideSite }) {
   const dest = site.destination;
-  const [home, bundle, overview, selections, articles] = await Promise.all([
+  const [home, bundle, overview, selections, articles, comparisons, tours, open, arrival, season] = await Promise.all([
     getGuideHome(dest),
     getBundle(dest),
     getGuideOverview(dest),
     getSelectionsIndex(dest),
     getArticles(dest),
+    getComparisonsIndex(dest),
+    getToursIndex(dest),
+    getOpenSections(dest),
+    getArrival(dest),
+    getSeason(dest),
   ]);
   if (!overview) notFound();
   const { config } = bundle;
@@ -80,6 +89,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
   const anchor = bundle.places.find((p) => p.slug === mainAnchor(config));
   const orderedAnchors = [...anchors].sort((a, b) => Number(b.slug === anchor?.slug) - Number(a.slug === anchor?.slug));
   const landings = (await Promise.all(config.landings.map((l) => getLanding(dest, l.slug)))).filter((l) => l?.indexable).map((l) => l!);
+  const combined = selections.filter((s) => s.indexable);
   const [heroPhoto, ...cityPhotos] = fm?.fotos ?? [];
   const timed = overview.regions.filter((r) => r.medianMin !== undefined);
   const updated = latest(fm?.updated, overview.updated);
@@ -99,23 +109,36 @@ async function GuideHome({ site }: { site: GuideSite }) {
 
       <section aria-label="Resposta rápida" className="max-w-3xl space-y-3 text-lg">
         {fm?.resposta && <p>{fm.resposta}</p>}
-        <p>
+        {bundle.hasStays && <p>
           O guia reúne {plural(overview.total, "hospedagem", "hospedagens")} em {config.name}.
           {anchor && overview.measured > 0 && (
             <>
               {" "}Das {overview.measured} com trajeto medido, <strong>{overview.within10} ficam a até 10 minutos a pé {deLugar(anchor)}</strong>.
             </>
           )}
-        </p>
+        </p>}
         <p className="text-sm text-muted">
           {updated && <>Atualizado em <time dateTime={updated}>{formatDate(updated)}</time>. </>}
           <Link href="/como-medimos" className="underline">Como medimos</Link>
         </p>
       </section>
 
-      <Section id="encontre" title="Encontre uma hospedagem para sua viagem">
+      {!bundle.hasStays && (
+        <section aria-labelledby="em-breve" className="max-w-3xl space-y-1 rounded-xl bg-accent-soft p-5">
+          <h2 id="em-breve" className="font-semibold">Hospedagens em breve</h2>
+          <p>{staysSoonText(config.name)}</p>
+        </section>
+      )}
+
+      {bundle.hasStays && <Section id="encontre" title="Encontre uma hospedagem para sua viagem">
         <Shortcuts config={config} anchors={orderedAnchors} landings={landings.map((l) => l.landing)} />
-      </Section>
+        {combined.length > 0 && (
+          <div className="space-y-3 pt-2">
+            <h3 className="font-semibold">Combinações mais procuradas</h3>
+            <SelectionCards items={combined} />
+          </div>
+        )}
+      </Section>}
 
       {overview.picks.length > 0 && (
         <Section
@@ -135,7 +158,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
         </div>
       )}
 
-      {overview.regions.length > 0 && (
+      {bundle.hasStays && overview.regions.length > 0 && (
         <Section id="regioes" title={`Qual é a melhor região para ficar em ${config.name}?`} intro={anchor && timed.length > 0 ? `Da mais perto para a mais longe ${deLugar(anchor)}. O tempo é o do meio entre as hospedagens medidas em cada região.` : undefined}>
           <RegionGuide regions={overview.regions} notes={fm?.regioes ?? []} published={bundle.regions} anchor={anchor} />
         </Section>
@@ -155,7 +178,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
         </Section>
       )}
 
-      <Section id="numeros" title={`As hospedagens de ${config.name} em números`}>
+      {bundle.hasStays && <Section id="numeros" title={`As hospedagens de ${config.name} em números`}>
         <div className="grid gap-4 md:grid-cols-2">
           {anchor && overview.measured > 0 && (
             <BarTable title={`Tempo a pé ${ateLugar(anchor)}`} note={`${overview.measured} hospedagens com trajeto medido`} unit="Hospedagens" bars={overview.walkBands} />
@@ -173,18 +196,33 @@ async function GuideHome({ site }: { site: GuideSite }) {
             <BarTable title="O que elas têm" note="Só o que está confirmado; quem não informou fica de fora" unit="Hospedagens" bars={overview.amenities} />
           )}
         </div>
-      </Section>
+      </Section>}
 
-      {selections.some((s) => s.indexable) && (
-        <Section id="selecoes" title="Seleções">
-          <ul className="grid gap-4 md:grid-cols-2">
-            {selections.filter((s) => s.indexable).map((s) => (
-              <li key={s.slug} className="rounded-xl border border-line bg-paper p-5">
-                <Link href={`/selecoes/${s.slug}`} className="font-semibold hover:underline">{s.title}</Link>
-                <p className="mt-1 text-sm text-muted">{s.description}</p>
-              </li>
-            ))}
-          </ul>
+      {open.comparisons && (
+        <Section id="comparacoes" title={`Em dúvida sobre onde ficar em ${config.name}?`} intro="As dúvidas mais comuns, com os dois lados comparados.">
+          <ComparisonCards items={comparisons.filter((c) => c.indexable).slice(0, 4)} />
+        </Section>
+      )}
+
+      {season && (
+        <Section id="quando-ir" title={`Quando ir a ${config.name}`}>
+          <p className="max-w-3xl">{season.frontmatter.resposta}</p>
+          <YearChart season={season.frontmatter} city={config.name} />
+          <p><Link href="/quando-ir" className="underline">Ver {config.name} mês a mês, com os eventos do ano</Link></p>
+        </Section>
+      )}
+
+      {open.tours && (
+        <Section id="o-que-fazer" title={`O que fazer em ${config.name}`}>
+          <TourCards items={tours.slice(0, 3)} />
+          <p><Link href="/o-que-fazer" className="underline">Ver todos os passeios em {config.name}</Link></p>
+        </Section>
+      )}
+
+      {arrival && (
+        <Section id="como-chegar" title={`Como chegar a ${config.name}`}>
+          <p className="max-w-3xl">{arrival.frontmatter.resposta}</p>
+          <p><Link href="/como-chegar" className="underline">Ver rotas de carro, ônibus e avião</Link></p>
         </Section>
       )}
 
@@ -235,7 +273,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
                 "@type": "TouristDestination",
                 name: config.name,
                 ...(anchor ? { geo: { "@type": "GeoCoordinates", latitude: anchor.lat, longitude: anchor.lng } } : {}),
-                includesAttraction: anchors.map((a) => ({ "@type": "TouristAttraction", name: a.name })),
+                ...(anchors.length > 0 ? { includesAttraction: anchors.map((a) => ({ "@type": "TouristAttraction", name: a.name })) } : {}),
               },
             },
             ...(overview.picks.length > 0

@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SiteLayout({ children }: LayoutProps<"/[site]">) {
   const site = requireSite(await siteParam());
-  // Guia sem versão publicada: o layout renderiza e a página responde 404 (getBundle).
+  // Guia fora do ar (sem versão publicada nem conteúdo): o layout renderiza e a página responde 404 (getBundle).
   const bundle = site.kind === "guide" ? await findBundle(site.destination) : null;
   // Aviso de dados fictícios: no guia, segue a versão no ar; no portal, o modo do catálogo (JSON = demo).
   const showDemo = site.kind === "guide" ? !!bundle?.isDemo : catalogSource() === "json";
@@ -51,7 +51,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/[site]">) {
       <body className="flex min-h-full flex-col font-sans" style={vars}>
         <AnalyticsInit site={site.slug} destination={site.kind === "guide" ? site.destination : undefined} />
         <DemoBanner show={showDemo} />
-        <SiteHeader site={site} />
+        <SiteHeader site={site} live={bundle !== null} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8">{children}</main>
         <SiteFooter site={site} usesOsm={site.kind === "guide"} />
       </body>

@@ -44,7 +44,7 @@ export function Section({ id, title, intro, children }: { id: string; title: str
   );
 }
 
-function PhotoCredit({ photo }: { photo: CityPhoto }) {
+export function PhotoCredit({ photo }: { photo: CityPhoto }) {
   return (
     <>
       Foto: <a href={photo.fonte} className="underline">{photo.credito}</a>,{" "}

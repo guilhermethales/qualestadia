@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 import { mainAnchor } from "@qe/domain";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
 import { loadDestinationConfig } from "@qe/content";
 import { Track } from "@/components/analytics";
-import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
-import { PropertyList } from "@/components/property";
-import { getBundle, getLanding, publishedGuides } from "@/lib/data";
-import { plural } from "@/lib/format";
-import { absoluteUrl, requireGuide } from "@/lib/site";
+import { Breadcrumbs, PageHeader } from "@/components/layout";
+import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
+import { getLanding, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
+import { requireGuide } from "@/lib/site";
+
+/** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
+export const ensureStatic = "navigation";
+/** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
+export const instant = false;
 
 /** Facetas únicas indexáveis (ADR-0020). Abaixo do mínimo → noindex automático. */
 export async function generateStaticParams() {
-  return (await publishedGuides()).flatMap((g) => loadDestinationConfig(g.destination).landings.map((l) => ({ site: g.slug, faceta: l.slug })));
+  return (await guidesWithStays()).flatMap((g) => loadDestinationConfig(g.destination).landings.map((l) => ({ site: g.slug, faceta: l.slug })));
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/hospedagens/[faceta]">): Promise<Metadata> {
@@ -29,37 +32,28 @@ export async function generateMetadata(props: PageProps<"/[site]/hospedagens/[fa
   };
 }
 
-export default function FacetPage(props: PageProps<"/[site]/hospedagens/[faceta]">) {
-  return (
-    <Suspense fallback={<p className="text-muted">Carregando…</p>}>
-      <Facet params={props.params} />
-    </Suspense>
-  );
-}
-
-async function Facet({ params }: { params: Promise<{ faceta: string }> }) {
+export default async function FacetPage(props: PageProps<"/[site]/hospedagens/[faceta]">) {
   const site = requireGuide(await siteParam());
-  const { faceta } = await params;
-  const [data, bundle] = await Promise.all([getLanding(site.destination, faceta), getBundle(site.destination)]);
+  const { faceta } = await props.params;
+  const [data, bundle, all] = await Promise.all([getLanding(site.destination, faceta), getStaysBundle(site.destination), listProperties(site.destination)]);
   if (!data) notFound();
-  const anchor = mainAnchor(bundle.config);
-  const anchorPlace = bundle.places.find((p) => p.slug === anchor);
+  const anchorSlug = mainAnchor(bundle.config);
+  const anchor = bundle.places.find((p) => p.slug === anchorSlug);
+  const { title, description } = data.landing;
+  // "Hospedagens com piscina em X" → "com piscina em X".
+  const subject = title.replace(/^(Hospedagens|Pousadas|Hotéis|Chalés|Casas)\s+/, "");
   return (
-    <div className="space-y-6">
-      <PageHeader title={data.landing.title} intro={data.landing.description}>
-        <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { href: "/hospedagens", label: "Hospedagens" }, { label: data.landing.title }]} />
-      </PageHeader>
-      <p className="font-medium">{plural(data.properties.length, "hospedagem", "hospedagens")}</p>
-      <PropertyList properties={data.properties} regions={bundle.regions} anchor={anchor} anchorPlace={anchorPlace} pageType="facet" />
+    <div className="space-y-12">
+      <div className="space-y-6">
+        <PageHeader title={title} intro={description}>
+          <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { href: "/hospedagens", label: "Hospedagens" }, { label: title }]} />
+        </PageHeader>
+        <ListingAnswer properties={data.properties} subject={subject} anchor={anchor} bundle={bundle} />
+        <ListingMetrics properties={data.properties} anchor={anchor} />
+      </div>
+      <PropertyGrid properties={data.properties} bundle={bundle} anchor={anchor} pageType="facet" />
+      <ListingInsights site={site} bundle={bundle} path={`/hospedagens/${faceta}`} title={title} subject={subject} properties={data.properties} all={all} anchor={anchor} />
       <Track event="collection_viewed" props={{ page_type: "facet", page_slug: faceta, result_count: data.properties.length }} />
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "ItemList",
-          name: data.landing.title,
-          itemListElement: data.properties.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: absoluteUrl(site, `/hospedagem/${p.slug}`), name: p.name })),
-        }}
-      />
     </div>
   );
 }

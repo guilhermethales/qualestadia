@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   deLugar,
-  type PlaceName,
+  type Place,
   criteriaReferences,
   describeRoomAttribute,
   effectiveMeasurement,
@@ -9,22 +9,35 @@ import {
   type AttributeDefinition,
   type Criterion,
   type Property,
-  type Region,
 } from "@qe/domain";
-import { PropertyList } from "./property";
+import type { Bundle } from "@/lib/data";
+import { PropertyGrid } from "./listing";
 
 /**
  * Componentes permitidos no MDX (ver content/AGENTS.md). Hospedagens só são citadas via <Hospedagem slug>,
  * para a CI barrar citação de hospedagem demo ou não publicada.
  */
+export function SelectionCards({ items }: { items: { slug: string; title: string; description: string }[] }) {
+  return (
+    <ul className="grid gap-4 md:grid-cols-2">
+      {items.map((s) => (
+        <li key={s.slug} className="rounded-xl border border-line bg-paper p-5">
+          <Link href={`/selecoes/${s.slug}`} className="font-semibold hover:underline">{s.title}</Link>
+          <p className="mt-1 text-sm text-muted">{s.description}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function selectionComponents(opts: {
   properties: Property[];
   published: Property[];
-  regions: Region[];
+  bundle: Pick<Bundle, "regions" | "config">;
   criteria?: Criterion;
   /** Âncora exibida nos cartões; padrão: a primeira do critério. */
   anchor?: string;
-  anchorPlace?: PlaceName;
+  anchorPlace?: Place;
   attributes: AttributeDefinition[];
 }) {
   const refs = opts.criteria ? criteriaReferences(opts.criteria) : { places: [], attributes: [], rules: [], regions: [] };
@@ -52,16 +65,12 @@ export function selectionComponents(opts: {
   function ListaSelecao() {
     return (
       <div className="not-prose">
-        <PropertyList
+        <PropertyGrid
           properties={opts.properties}
-          regions={opts.regions}
-          anchor={anchor}
-          anchorPlace={opts.anchorPlace}
+          bundle={opts.bundle}
+          anchor={opts.anchorPlace}
           pageType="collection"
-          extra={(p) => {
-            const t = roomAttr ? describeRoomAttribute(p, roomAttr, label(roomAttr)) : undefined;
-            return t ? <p className="text-sm font-medium text-ink">{t}</p> : null;
-          }}
+          note={(p) => (roomAttr ? describeRoomAttribute(p, roomAttr, label(roomAttr)) : undefined)}
         />
       </div>
     );
