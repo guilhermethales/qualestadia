@@ -102,7 +102,7 @@ DATABASE_URL=… pnpm qe ops:check [destino]  # alertas de estado que o sweeper 
 pnpm qe amenities:survey <destino> [--md] [--min n]  # comodidades dos anúncios no cache da coleta: frequência e atributo do mapa
 ```
 
-**Nada vai direto na `main`.** Toda mudança (código, conteúdo, curadoria, docs) sai de uma branch, passa no `pnpm check` e entra por PR com a CI verde. A `main` é o que o worker do staging roda e o que vai para produção; commit ou push direto nela, mesmo pequeno, fica sem revisão e pode quebrar o build de todos.
+**Nada vai direto na `main`.** Toda mudança (código, conteúdo, curadoria, docs) sai de uma branch, passa no `pnpm check` e entra por PR com a CI verde. A `main` é o que o staging roda e a base de tudo o que vai para a produção; commit ou push direto nela, mesmo pequeno, fica sem revisão e pode quebrar o build de todos. A branch `production` (produção da Vercel e do Railway) nunca recebe commit: só a Action de promoção a avança, por fast-forward, até um commit da `main` já testado no staging (ADR-0025, `docs/runbooks/producao.md`).
 
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.
 

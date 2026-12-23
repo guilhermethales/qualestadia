@@ -26,6 +26,8 @@ describe("crossSiteUrl: links entre o portal e os guias", () => {
     expect(crossSiteUrl(tiradentes, "/", {})).toBe("https://tiradentes.staging.qualestadia.com.br/");
     process.env.QE_ENV = "production";
     expect(crossSiteUrl(portal, "/", {})).toBe("https://qualestadia.com.br/");
-    expect(crossSiteUrl(tiradentes, "/", {})).toBeUndefined();
+    expect(crossSiteUrl(tiradentes, "/", {})).toBe("https://ondeficaremtiradentes.com.br/");
+    // Cidade que ainda não abriu na produção: sem endereço.
+    expect(crossSiteUrl(getSite("paraty")!, "/", {})).toBeUndefined();
   });
 });
