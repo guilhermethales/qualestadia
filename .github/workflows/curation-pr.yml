@@ -1,7 +1,10 @@
-# Robô de PR de curadoria (ADR-0011): todo dia, lê as propostas de junção abertas no staging e abre ou
-# atualiza um PR por destino com data/curadoria/<destino>/_juncoes.yaml.
+# Robô de PR de curadoria (ADR-0011): todo dia, lê as propostas de junção abertas e abre ou atualiza
+# um PR por destino com data/curadoria/<destino>/_juncoes.yaml. Lê da produção quando ela existe
+# (ADR-0025: a coleta roda só na produção); antes disso, do staging. As decisões usam fonte e id na
+# fonte, então valem nos dois bancos.
 #
 # Secrets:
+# - PROD_READONLY_URL: banco da produção com o usuário qe_readonly (só lê). Sem ele, o staging;
 # - STAGING_READONLY_URL: banco do staging com o usuário qe_readonly (só lê);
 # - CURATION_BOT_TOKEN: token fine-grained deste repositório (contents, pull requests e workflows: write;
 #   workflows porque juntar a main na branch leva as mudanças de .github/workflows). Com o GITHUB_TOKEN,
@@ -23,7 +26,7 @@ jobs:
   render:
     runs-on: ubuntu-latest
     env:
-      QE_ENV: staging
+      QE_ENV: ${{ secrets.PROD_READONLY_URL != '' && 'production' || 'staging' }}
       GH_TOKEN: ${{ secrets.CURATION_BOT_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +41,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: PR de curadoria por destino
         env:
-          DATABASE_URL: ${{ secrets.STAGING_READONLY_URL }}
+          DATABASE_URL: ${{ secrets.PROD_READONLY_URL || secrets.STAGING_READONLY_URL }}
         run: |
           set -euo pipefail
           git config user.name "qualestadia-bot"

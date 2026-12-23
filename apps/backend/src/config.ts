@@ -24,6 +24,10 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  *   para um alerta do staging nunca parecer da produção.
  * - `HEALTHCHECK_PING_URL`: vigia externo (Healthchecks.io, ADR-0024). Cada rodada do
  *   `sweeper.reconcile` manda um sinal de vida; sem sinal, o Healthchecks.io avisa. Sem ela, nada sai.
+ * - `QE_COLLECT` (`on`, padrão, ou `off`): coleta das fontes (ADR-0025). Com `off`, o worker não agenda
+ *   descoberta, `ota.verify`, preços, Cadastur, Overture, fotos nem medições, e remove na subida os
+ *   agendamentos que existiam; ficam a publicação, a revalidação, os alertas e o sweeper. É o staging
+ *   depois da produção: os dados chegam pela cópia semanal do banco da produção.
  */
 export interface WorkerConfig {
   databaseUrl: string;
@@ -41,6 +45,8 @@ export interface WorkerConfig {
   env: OpsEnv;
   /** Sinal de vida do sweeper; ausente = sem vigia externo. */
   healthcheckUrl?: string;
+  /** Coleta das fontes (descoberta, verify, preços, listas completas, fotos, medições); `QE_COLLECT=off` desliga. */
+  collect: boolean;
 }
 
 export const DEFAULT_PUBLISH_DELAY_MS = 15 * 60_000;
@@ -64,6 +70,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
   if (!Number.isFinite(delay) || delay < 0) throw new Error("worker: QE_PUBLISH_DELAY_MS deve ser um número de milissegundos ≥ 0");
   const telegram = withPrefix(() => telegramConfigFromEnv(env));
   if (telegram && !env.QE_ENV) throw new Error("worker: com o Telegram, QE_ENV é obrigatório (production, staging ou development)");
+  const collect = env.QE_COLLECT || "on";
+  if (collect !== "on" && collect !== "off") throw new Error(`worker: QE_COLLECT deve ser on ou off (veio "${collect}")`);
   return {
     databaseUrl: env.DATABASE_URL!,
     redisUrl,
@@ -76,6 +84,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     telegram,
     env: withPrefix(() => opsEnvFromEnv(env)),
     healthcheckUrl: withPrefix(() => healthcheckUrlFromEnv(env)),
+    collect: collect === "on",
   };
 }
 

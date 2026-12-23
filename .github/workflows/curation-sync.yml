@@ -1,27 +1,33 @@
-# curation.sync depois do merge (ADR-0011): cada commit da main com a CI verde leva a curadoria
-# (data/curadoria, data/atributos.yaml, critérios das seleções e geografia) e as decisões de junção
-# (_juncoes.yaml) daquele commit para o staging, e pede a publicação dos destinos que mudaram.
-# Commit sem mudança na curadoria não grava nada além do registro da revisão.
+# curation.sync depois do merge (ADR-0011, ADR-0025): leva a curadoria (data/curadoria,
+# data/atributos.yaml, critérios das seleções e geografia) e as decisões de junção (_juncoes.yaml) de
+# um commit para o banco, e pede a publicação dos destinos que mudaram. Commit sem mudança na
+# curadoria não grava nada além do registro da revisão.
 #
-# Secret: STAGING_WORKER_URL (banco do staging com o usuário qe_worker).
+# - Staging: cada commit da `main` com a CI verde (secret STAGING_WORKER_URL, qe_worker).
+# - Produção: cada promoção, no push da `production` (promote.yml; secret PROD_WORKER_URL, qe_worker).
+#   Sem o secret (produção ainda não existe), o job só avisa e termina. O primeiro sync da produção é
+#   à mão, para criar o destino (docs/runbooks/producao.md); daí em diante, --existing.
 name: Sync da curadoria
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  push:
+    branches: [production]
 
 permissions:
   contents: read
 
-# Um por vez e sem cancelar: os commits entram em ordem (o sync recusa commit que não descende do último).
+# Um por vez em cada ambiente e sem cancelar: os commits entram em ordem (o sync recusa commit que
+# não descende do último).
 concurrency:
-  group: curation-sync
+  group: curation-sync-${{ github.event_name == 'push' && 'production' || 'staging' }}
   cancel-in-progress: false
 
 jobs:
   sync:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     env:
       QE_ENV: staging
@@ -40,3 +46,37 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.STAGING_WORKER_URL }}
         run: pnpm -s qe curation:sync "${{ github.event.workflow_run.head_sha }}" --existing
+
+  sync-production:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      QE_ENV: production
+      DATABASE_URL: ${{ secrets.PROD_WORKER_URL }}
+    steps:
+      - name: produção configurada?
+        id: ready
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::notice::sem o secret PROD_WORKER_URL: a produção ainda não existe, nada sincronizado"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.ready.outputs.ok == 'true'
+      - name: curation:sync
+        if: steps.ready.outputs.ok == 'true'
+        run: pnpm -s qe curation:sync "${{ github.sha }}" --existing

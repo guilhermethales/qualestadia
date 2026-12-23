@@ -104,6 +104,13 @@ describe("configuração", () => {
     expect(loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "https://hc-ping.com/abc" }).healthcheckUrl).toBe("https://hc-ping.com/abc");
     expect(() => loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "http://hc-ping.com/abc" })).toThrow(/worker: HEALTHCHECK_PING_URL/);
   });
+
+  it("coleta ligada por padrão; QE_COLLECT=off desliga; outro valor derruba a subida", () => {
+    expect(loadWorkerConfig(base).collect).toBe(true);
+    expect(loadWorkerConfig({ ...base, QE_COLLECT: "on" }).collect).toBe(true);
+    expect(loadWorkerConfig({ ...base, QE_COLLECT: "off" }).collect).toBe(false);
+    expect(() => loadWorkerConfig({ ...base, QE_COLLECT: "false" })).toThrow(/QE_COLLECT deve ser on ou off/);
+  });
 });
 
 describe("checagem do Redis (ADR-0007)", () => {
@@ -224,6 +231,17 @@ describe("plano de agendamentos", () => {
     expect(on.catchUps[QUEUES.sourceBooking]).toContainEqual(mediaJob("tiradentes", 0));
   });
 
+  it("sem coleta (QE_COLLECT=off): só a publicação de conferência, a revalidação e os alertas", () => {
+    const plan = schedulePlan(["tiradentes"], { media: true, measure: true, collect: false });
+    for (const q of [QUEUES.sourceBooking, QUEUES.sourceAirbnb, QUEUES.datasets, QUEUES.measure]) {
+      expect(ids(plan, q)).toEqual([]);
+      expect(plan.catchUps[q]).toEqual([]);
+    }
+    expect(ids(plan, QUEUES.publish)).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
+    expect(ids(plan, QUEUES.ops)).toEqual([NOTIFY_SCHEDULER_ID]);
+    expect(plan.catchUps[QUEUES.ops]).toEqual([notifyJob()]);
+  });
+
   it("alertas: um envio a cada minuto, fora dos destinos, e um na subida", () => {
     for (const destinations of [[], ["tiradentes", "milagres"]]) {
       const plan = schedulePlan(destinations, { media: false, measure: false });
@@ -262,7 +280,7 @@ describe("jobs do worker em banco efêmero", () => {
   let db: AnyDatabase;
   let client: Awaited<ReturnType<typeof createTestDb>>["client"];
   const database = () => ({ db }) as DatabaseService;
-  const base: WorkerConfig = { databaseUrl: "", redisUrl: "", sourceCacheRoot: "/tmp/qe-worker-test", publishDelayMs: 1000, env: "development" };
+  const base: WorkerConfig = { databaseUrl: "", redisUrl: "", sourceCacheRoot: "/tmp/qe-worker-test", publishDelayMs: 1000, env: "development", collect: true };
   const full: WorkerConfig = { ...base, orsApiKey: "ors", r2: { endpoint: "x", accessKeyId: "x", secretAccessKey: "x", bucket: "x", publicUrl: "https://media.test" } };
 
   const LARGO = { lat: -21.1105, lng: -44.177 };
@@ -589,6 +607,29 @@ describe("jobs do worker em banco efêmero", () => {
       // Alertas: envio a cada minuto e, na subida, o que ficou pendente.
       expect(q.ops.upserts.map((u) => u.id)).toEqual([NOTIFY_SCHEDULER_ID]);
       expect(q.ops.added.map((a) => a.name)).toEqual([JOBS.opsNotify]);
+    });
+
+    it("sem coleta: remove os agendamentos de coleta que existiam e não enfileira recuperação de coleta", async () => {
+      const q = {
+        booking: fakeQueue([verifySchedulerId("booking_coleta", "tiradentes"), priceSchedulerId("booking_coleta", "tiradentes")]),
+        airbnb: fakeQueue([discoverSchedulerId("airbnb_coleta", "tiradentes")]),
+        datasets: fakeQueue([datasetSchedulerId("cadastur", "tiradentes")]),
+        measure: fakeQueue([measureSchedulerId("tiradentes")]),
+        publish: fakeQueue(),
+        ops: fakeQueue(),
+      };
+      const service = new SchedulesService(database(), { ...full, collect: false }, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.publish), asQueue(q.ops));
+      await service.onApplicationBootstrap();
+      expect(q.booking.removed).toEqual([verifySchedulerId("booking_coleta", "tiradentes"), priceSchedulerId("booking_coleta", "tiradentes")]);
+      expect(q.airbnb.removed).toEqual([discoverSchedulerId("airbnb_coleta", "tiradentes")]);
+      expect(q.datasets.removed).toEqual([datasetSchedulerId("cadastur", "tiradentes")]);
+      expect(q.measure.removed).toEqual([measureSchedulerId("tiradentes")]);
+      for (const x of [q.booking, q.airbnb, q.datasets, q.measure]) {
+        expect(x.upserts).toEqual([]);
+        expect(x.added).toEqual([]);
+      }
+      expect(q.publish.upserts.map((u) => u.id)).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
+      expect(q.ops.upserts.map((u) => u.id)).toEqual([NOTIFY_SCHEDULER_ID]);
     });
   });
 
