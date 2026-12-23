@@ -886,6 +886,7 @@ export const precedence = {
   - Não junta automaticamente: duas hospedagens com fatos da curadoria (vira proposta); duas com vínculo da mesma fonte (dois anúncios do Booking são duas hospedagens; ponto duplicado do Overture não junta duas fichas), salvo quartos do mesmo anfitrião; par cuja junção já foi desfeita.
   - Nome ≥ 0,85 com coordenada aproximada a até 500 m, ou nome ≥ 0,6 com outro sinal (domínio, telefone ou nome ≥ 0,85) e sem coordenadas a mais de 300 m → proposta. Proposta decidida não reabre; proposta aberta cujo par deixou de parecer igual fica `superseded`.
   - Toda junção vai para `property_merge` e pode ser desfeita (`pnpm qe import:undo-merge`). A taxa de junções desfeitas é a métrica de qualidade do casamento.
+  - **Decisões da curadoria** (`data/curadoria/<destino>/_juncoes.yaml` → `merge_decision`, ADR-0011): o robô de PR escreve cada proposta aberta como `pendente`; a curadoria troca para `juntar` ou `separar`. Cada lado é a fonte e o id na fonte, e a decisão vale também para registro importado depois. Elas vêm antes das regras: `juntar` junta com a regra `manual` (mesmo par desfeito, com curadoria nos dois lados ou da mesma fonte) e aceita a proposta; `separar` impede que as duas hospedagens juntem por qualquer regra e recusa a proposta. `import:undo-merge` recusa desfazer o que um `juntar` em vigor cobre.
   - Anúncios por quarto (comum no Airbnb) viram links do quarto na mesma hospedagem, nunca fichas separadas.
 
 ### 4.6 Idempotência, retries, reprocessamento, concorrência e falhas
@@ -988,8 +989,8 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `import.discover` (overture) | Release nova do Overture (lista do bucket conferida todo dia às 01:00 e na subida) | Mensal | Fila `datasets` | Idem |
 | `import.normalize_match` | Fim do discover | Por lote | Por lote | Lote retido |
 | `enrich.official_site` | Candidato novo; reverificação | A cada 90 dias por hospedagem | 2 simultâneos; 1 por domínio | Sem sugestão; nada muda |
-| `proposals.open_pr` | Propostas novas | Diário (1 PR por destino, atualizado) | 1 por destino | Retry; propostas ficam no banco |
-| `curation.sync` | Merge em `main` (Action) | Por merge | Lock global por destino; idempotente por SHA | Retry 3×; estado anterior mantido; alerta |
+| `proposals.open_pr` | Action agendada `curation-pr.yml` (ADR-0011), não o worker: lê as propostas abertas do staging (`qe_readonly`) e roda `pnpm qe proposals:render` | Diário às 09:00 UTC (1 PR por destino, atualizado por cima das decisões já tomadas nele) | `concurrency` da Action | A Action falha; propostas ficam no banco e voltam na rodada seguinte |
+| `curation.sync` | CI verde num commit da `main` (Action `curation-sync.yml`, `workflow_run`, com `--existing`) | Por commit | Um por vez, em ordem; lock por destino; idempotente por SHA | A Action falha; estado anterior mantido; o próximo commit leva tudo |
 | `measure.straight_line` | Coordenada nova ou alterada | Por evento | — | Retry |
 | `measure.route` | Importação promovida ou `ota.verify` com mudança (o job calcula os pares: novo, coordenada > 25 m, âncora nova); diário às 05:30; varredura no dia 1 às 03:00 | Por evento + diário + mensal | Fila `measure`; limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event`; cota esgotada para a rodada, e o resto fica para o próximo disparo |
 | `measure.rule` | Lugar entra ou sai de uma regra; coordenada; rotas | Por evento + mensal | Por regra×destino | Idem |
@@ -1274,6 +1275,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 - **Backup**: restauração testada em staging antes do lançamento.
 - **Redis** (ADR-0007): `maxmemory-policy noeviction` e persistência AOF. O worker confere as duas na subida e não sobe se estiverem erradas (Redis que descarta chaves perde jobs em silêncio). Se o Redis for perdido, o `sweeper.reconcile` recria os agendamentos em até 15 min (sem esperar um deploy), roda a recuperação de cada fila e pede de novo a publicação pendente a partir do banco.
 - **Mídia em dois buckets** (ADR-0009): `qe-media` público, só com fotos aprovadas e servido por domínio próprio (o `next/image` só aceita esse domínio); `qe-evidence` privado, com evidências e coleta bruta, sem acesso público, aberto pelo painel com link assinado de curta duração. Um erro de permissão num não expõe o outro.
+- **Acessos da CI ao staging** (secrets do GitHub): `STAGING_READONLY_URL` (`qe_readonly`, robô de PR de curadoria), `STAGING_WORKER_URL` (`qe_worker`, `curation:sync` depois do merge) e `CURATION_BOT_TOKEN` (token fine-grained do repositório, com contents, pull requests e workflows: write, para o push e o PR do robô; com o `GITHUB_TOKEN`, a CI não rodaria no PR). O Postgres do staging é alcançado pelo proxy TCP público do Railway.
 - **CODEOWNERS**: `content/**`, `data/**`, `sites/**` → Gabriel; `apps/**`, `packages/**`, `.github/**` → Guilherme. Branch `main` protegida.
 - **Checks por tipo de PR**:
 
@@ -1435,7 +1437,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
    O formato real dos dados (quartos, comodidades, fotos) orienta o schema do passo seguinte.
 4. `packages/db` (schema e publicação versionada), `DbCatalogReader`, suíte de equivalência.
-5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. Falta a Action que roda o sync depois do merge e comenta a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas foi feita no passo 9.
+5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. A Action que roda o sync depois do merge veio com o robô de PR (passo 8); falta comentar a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas foi feita no passo 9.
 6. Adaptadores Booking/Airbnb (coleta), Cadastur, Overture e site oficial; casamento de registros com desfazer (ADR-0029), `import_run`, portões de lote. Feito em `@qe/sources` (contrato, política por fonte, adaptadores) e `@qe/ingest` (`pnpm qe import <fonte> <destino>`, `import:promote`, `import:undo-merge`):
    - cada lote grava o bruto com TTL, um `external_ref` por registro (com os sinais do casamento) e uma observação por campo e revisão. Registro parcial (página não lida) não apaga nada;
    - hospedagem nova entra em rascunho; o site oficial só se liga à hospedagem que cita o domínio;
@@ -1466,7 +1468,16 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
    Ladeira recalibrada no mesmo dia: trechos de 100 m em vez de 50 m (`--all`, versão 3). Até o Largo, das 126 publicadas com Booking: plano 16, leve 65, forte 45 (antes 4, 64 e 58); o percentil 90 da inclinação máxima caiu de cerca de 30% para 18%. Até a Matriz, que fica no alto, 87 saem "ladeira forte". Os mesmos valores ainda se repetem em muitas rotas (14,2% em 51), porque o trecho final até a âncora é comum a todas.
 
    Falta: conferir algumas rotas no local para validar a classe de ladeira. Também falta o agendamento por evento e mensal (chega com o worker, passo 10); medição manual pela curadoria; regras de "mais próximo" com matriz (F3); linha reta gravada (`measure.straight_line`), que nada lê ainda.
-8. Robô de PR de curadoria, `enrich.official_site` (sugere).
+8. Robô de PR de curadoria, `enrich.official_site` (sugere). Feito para as junções (ADR-0011):
+   - `data/curadoria/<destino>/_juncoes.yaml` (`pendente`, `juntar`, `separar`, assinados com `por` e `em`), conferido pelo `pnpm validate` (par repetido, `separar` contraditório); modelo em `templates/juncoes.yaml`;
+   - `merge_decision` (migração 0014), gravada pelo `curation:sync`; o casamento aplica as decisões (§4.5) e fecha a proposta do par como `accepted` ou `rejected`, os primeiros estados de decisão gravados;
+   - `pnpm qe proposals:render <destino> [--md <arquivo>]`: reescreve o arquivo a partir das propostas abertas (decisões ficam, pendentes entram e saem) e o corpo do PR, com os dois lados, sinais e links;
+   - Action `curation-pr.yml` (diária, `qe_readonly`): um PR por destino, atualizado por cima das decisões já tomadas nele;
+   - Action `curation-sync.yml`: `curation:sync <sha> --existing` depois da CI verde na `main`; pede a publicação quando algo muda. `--force` pula a conferência do histórico, para fixar a base uma vez (a última revisão sincronizada no staging antes da Action, `64b0ffe`, é de uma branch anterior ao squash e não está na `main`).
+
+   Primeira leitura do staging em 2026-12-23: 122 propostas abertas, todas de junção (Booking × Airbnb 43, Cadastur × outras fontes 60, Overture × Airbnb ou Booking 19).
+
+   Falta: prévia do sync (`--dry-run`) comentada nos PRs de curadoria feitos à mão (exige o `qe_worker` na CI de PR, porque a prévia grava e desfaz); propostas de conflito de valor (Booking × Airbnb; coleta × curadoria) e sugestões do `enrich.official_site`, quando forem gravadas; alerta de estado para PR de curadoria aberto há mais de 7 dias e sync atrasado; curadoria no worker (`/internal/curation/sync`).
 9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`. Feito:
    - regiões e lugares do destino no banco (9.1, `curation:sync` + `geo:regions`);
    - `@qe/publish` (§5.4): montagem a partir das tabelas internas, portões por hospedagem e por lista, slug que segue o nome com 301, encerradas com 410, versões com desfazer e revalidação reenviada até confirmar; comandos `pnpm qe publish*`;
@@ -1489,7 +1500,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
     - alertas no Telegram (`ops_alert`, `@qe/ops`, `ops.notify`); job que esgota as tentativas vira alerta;
     - `sweeper.reconcile` a cada 15 min: agendamentos recriados, pedido de publicação durável (`destination.publish_requested_at` e `publish_checked_at`), alertas de estado que abrem e se resolvem (`ops_alert.resolved_at`), `pnpm qe ops:check` e o sinal de vida ao Healthchecks.io (`HEALTHCHECK_PING_URL`).
 
-    Falta: curadoria no worker (vem com o robô de PR, passo 8); claims aceitos sem resolução no sweeper (com a curadoria); encerramento pelos dois sinais; `main.api.ts` com health e Bull Board; Sentry; `ops_*` e resumo no Telegram.
+    Falta: curadoria no worker (o sync roda numa Action desde o passo 8); claims aceitos sem resolução no sweeper (com a curadoria); encerramento pelos dois sinais; `main.api.ts` com health e Bull Board; Sentry; `ops_*` e resumo no Telegram.
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.
 
 **Dados da ficha: comodidades, notas, descrição e preço** (antes do lançamento; ADR-0015, ADR-0017, ADR-0027). Antes destas frentes, a ficha só tinha as comodidades de 4 atributos e nenhuma nota, descrição ou preço.

@@ -1,0 +1,79 @@
+# Robô de PR de curadoria (ADR-0011): todo dia, lê as propostas de junção abertas no staging e abre ou
+# atualiza um PR por destino com data/curadoria/<destino>/_juncoes.yaml.
+#
+# Secrets:
+# - STAGING_READONLY_URL: banco do staging com o usuário qe_readonly (só lê);
+# - CURATION_BOT_TOKEN: token fine-grained deste repositório (contents, pull requests e workflows: write;
+#   workflows porque juntar a main na branch leva as mudanças de .github/workflows). Com o GITHUB_TOKEN,
+#   o push não dispararia a CI do PR, e a main exige CI verde.
+name: Robô de curadoria
+on:
+  schedule:
+    - cron: "0 9 * * *" # 06:00 em Brasília, depois da descoberta (02:00) e das importações
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curation-pr
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    env:
+      QE_ENV: staging
+      GH_TOKEN: ${{ secrets.CURATION_BOT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.CURATION_BOT_TOKEN }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: PR de curadoria por destino
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_READONLY_URL }}
+        run: |
+          set -euo pipefail
+          git config user.name "qualestadia-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for dir in data/destinos/*/; do
+            slug=$(basename "$dir")
+            branch="curadoria/$slug"
+            file="data/curadoria/$slug/_juncoes.yaml"
+            body="$RUNNER_TEMP/pr-$slug.md"
+            pr=$(gh pr list --head "$branch" --base main --state open --json number -q '.[0].number')
+            if [ -n "$pr" ]; then
+              # PR aberto: continua por cima da branch, para não perder as decisões feitas no PR.
+              git fetch -q origin "$branch"
+              git checkout -q -B "$branch" "origin/$branch"
+              if ! git merge -q --no-edit origin/main; then
+                git merge --abort
+                echo "::warning::$branch tem conflito com a main; resolva no PR #$pr"
+                continue
+              fi
+            else
+              git checkout -q -B "$branch" origin/main
+            fi
+            pnpm -s qe proposals:render "$slug" --md "$body"
+            if [ -n "$(git status --porcelain -- "$file")" ]; then
+              git add -- "$file"
+              git commit -q -m "Curadoria: propostas de junção em $slug"
+            fi
+            if [ -n "$pr" ]; then
+              git push -q origin "$branch"
+              gh pr edit "$pr" --body-file "$body"
+              echo "$slug: PR #$pr atualizado"
+            elif [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+              git push -q --force origin "$branch"
+              gh pr create --base main --head "$branch" --title "Curadoria: junções em $slug" --body-file "$body"
+            else
+              echo "$slug: nada a propor"
+            fi
+          done

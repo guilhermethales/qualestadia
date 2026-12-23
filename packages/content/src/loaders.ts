@@ -23,6 +23,7 @@ import {
   tourFrontmatter,
 } from "./schemas";
 import { curationFileSchema, toCurationRecord, type CurationRecord } from "./curation";
+import { mergeDecisionsFileSchema, toMergeDecisions, type MergeDecision } from "./merge-decisions";
 import { amenityMapFileSchema, toAmenityMap, type AmenityMap } from "./amenities";
 import {
   geographyFileSchema,
@@ -158,12 +159,15 @@ export function loadDemoCatalog(slug: string): DestinationCatalog {
 
 /* -------------------------- curadoria ------------------------------ */
 
-/** Arquivos de curadoria do destino (`data/curadoria/<destino>/*.yaml`), em ordem. */
+/**
+ * Arquivos de curadoria das hospedagens do destino (`data/curadoria/<destino>/*.yaml`), em ordem.
+ * Arquivos que começam com `_` não são de hospedagem (`_juncoes.yaml`).
+ */
 export function curationFiles(destination: string): string[] {
   const dir = path.join(repoRoot(), "data/curadoria", destination);
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
-    .filter((f) => f.endsWith(".yaml"))
+    .filter((f) => f.endsWith(".yaml") && !f.startsWith("_"))
     .map((f) => path.join(dir, f))
     .sort();
 }
@@ -180,6 +184,20 @@ export function loadCurationFile(destination: string, file: string): CurationRec
 /** Todas as hospedagens curadas do destino. Sem cache: o sync lê o estado do commit. */
 export function loadCuration(destination: string): CurationRecord[] {
   return curationFiles(destination).map((f) => loadCurationFile(destination, f));
+}
+
+/** Decisões de junção do destino (`data/curadoria/<destino>/_juncoes.yaml`). */
+export function mergeDecisionsPath(destination: string): string {
+  return path.join(repoRoot(), "data/curadoria", destination, "_juncoes.yaml");
+}
+
+/** Decisões de junção do destino, normalizadas; sem arquivo, nenhuma. Sem cache, como a curadoria. */
+export function loadMergeDecisions(destination: string): MergeDecision[] {
+  const file = mergeDecisionsPath(destination);
+  if (!existsSync(file)) return [];
+  const r = mergeDecisionsFileSchema.safeParse(readYaml(file) ?? {});
+  if (!r.success) fail(file, r.error);
+  return toMergeDecisions(r.data);
 }
 
 /* ---------------------------- MDX ---------------------------------- */
