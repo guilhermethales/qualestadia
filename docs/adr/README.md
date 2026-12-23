@@ -31,3 +31,4 @@
 | [0027](0027-preco.md) | Preço: faixa por noite a partir de datas coletadas, sempre com fonte e período | Aceita |
 | [0028](0028-saida-so-booking-e-airbnb.md) | Saída para reserva: só Booking e Airbnb no lançamento | Aceita |
 | [0029](0029-identidade-e-juncao.md) | Identidade da hospedagem e junção automática com desfazer | Aceita |
+| [0030](0030-tipografia.md) | Tipografia: DM Sans no texto, Newsreader nos títulos | Aceita |
