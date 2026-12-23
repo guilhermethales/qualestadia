@@ -9,6 +9,7 @@ import { collectPrices, importBatch, pricesCollectedToday, verifyListings, type 
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
 import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
 import {
+  COLLECTION_CHECKS,
   alertKey,
   dispatchAlerts,
   logNotifier,
@@ -541,20 +542,28 @@ export interface SchedulePlan {
 }
 
 /**
- * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2.
+ * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2. Sem
+ * coleta (`QE_COLLECT=off`), só a publicação de conferência, a revalidação e os alertas.
  *
  * Recuperação na subida: `ota.verify` (só relê links vencendo), `ota.discover` (só coleta se a última
  * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
-export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean }): SchedulePlan {
+export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; collect?: boolean }): SchedulePlan {
   const plan: SchedulePlan = { schedulers: {}, catchUps: {} };
   for (const q of Object.values(QUEUES)) {
     plan.schedulers[q] = [];
     plan.catchUps[q] = [];
   }
   const cron = (pattern: string) => ({ pattern, tz: TIMEZONE });
+  const collect = features.collect ?? true;
   for (const destination of destinations) {
+    plan.schedulers[QUEUES.publish]!.push({
+      id: publishDailySchedulerId(destination),
+      repeat: cron(PUBLISH_DAILY_CRON),
+      template: { name: JOBS.publishDestination, data: { destination, reason: "rotina" } satisfies PublishJobData, opts: PUBLISH_DAILY_OPTS },
+    });
+    if (!collect) continue;
     for (const source of VERIFIABLE_SOURCES) {
       const q = SOURCE_QUEUE[source];
       const data: SourceJobData = { source, destination };
@@ -594,11 +603,6 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       );
       plan.catchUps[QUEUES.measure]!.push(measureJob(destination, 0));
     }
-    plan.schedulers[QUEUES.publish]!.push({
-      id: publishDailySchedulerId(destination),
-      repeat: cron(PUBLISH_DAILY_CRON),
-      template: { name: JOBS.publishDestination, data: { destination, reason: "rotina" } satisfies PublishJobData, opts: PUBLISH_DAILY_OPTS },
-    });
   }
   plan.schedulers[QUEUES.publish]!.push({ id: REVALIDATE_SCHEDULER_ID, repeat: { every: REVALIDATE_EVERY_MS }, template: { name: JOBS.publishRevalidate, data: {} } });
   // Alertas: a cada minuto e na subida (o que ficou pendente com o worker fora).
@@ -661,7 +665,7 @@ export class SchedulesService implements OnApplicationBootstrap {
 
   async apply({ boot }: { boot: boolean }): Promise<ScheduleReport> {
     const destinations = await this.destinations();
-    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey });
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, collect: this.config.collect });
     const report: ScheduleReport = { destinations, missing: {}, removed: {} };
     for (const [name, queue] of Object.entries(this.queues)) {
       await queue.setGlobalConcurrency(1);
@@ -688,8 +692,9 @@ export class SchedulesService implements OnApplicationBootstrap {
     const { destinations } = await this.apply({ boot: true });
     this.ready = true;
     const off = [
-      !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
-      !this.config.r2 && "fotos (sem as variáveis R2_*)",
+      !this.config.collect && "coleta das fontes, fotos e medição (QE_COLLECT=off)",
+      this.config.collect && !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
+      this.config.collect && !this.config.r2 && "fotos (sem as variáveis R2_*)",
       !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",
       !this.config.healthcheckUrl && "vigia externo (sem HEALTHCHECK_PING_URL)",
     ].filter(Boolean);
@@ -810,7 +815,8 @@ export class SweeperService implements OnApplicationBootstrap, OnApplicationShut
     }
 
     // 3. Alertas de estado.
-    const state = await runStateChecks(db, { now });
+    // Sem coleta, nada relê os links: o envelhecimento deles não é alerta neste ambiente.
+    const state = await runStateChecks(db, { now, skip: this.config.collect ? [] : COLLECTION_CHECKS });
     for (const f of state.failed) this.logger.error(`checagem ${f.check} falhou: ${f.error}`);
     const queues = await this.queueAlerts(now);
     const sync = await syncStateAlerts(db, { alerts: [...state.alerts, ...queues], checks: [...state.checked, "queue_stuck"], now });

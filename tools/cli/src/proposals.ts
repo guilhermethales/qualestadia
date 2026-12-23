@@ -105,7 +105,7 @@ function prBody(destination: string, file: string, pending: MergeDecision[], ope
     "",
     `Arquivo: \`${file}\``,
     "",
-    "Enquanto a proposta está aberta, a hospedagem sem coordenada exata fica em rascunho (ADR-0029). No merge, o `curation:sync` aplica as decisões no staging e pede a publicação.",
+    "Enquanto a proposta está aberta, a hospedagem sem coordenada exata fica em rascunho (ADR-0029). No merge, o `curation:sync` aplica as decisões no staging; na promoção, na produção. Depois, pede a publicação.",
     "",
     `### ${pending.length} pendente(s)`,
     "",

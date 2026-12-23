@@ -242,10 +242,24 @@ const CHECKS: Record<StateCheck, Check> = {
   links_expired: linksExpired,
 };
 
-/** Roda todas as checagens; a que falhar não derruba as outras (e não resolve os alertas dela). */
-export async function runStateChecks(db: AnyDatabase, { now = new Date() }: { now?: Date } = {}): Promise<StateReport> {
+/**
+ * Checagens que só fazem sentido onde o worker coleta: sem `ota.verify` (staging com `QE_COLLECT=off`,
+ * que recebe a cópia semanal da produção), o link envelhece entre uma cópia e outra sem nada a fazer.
+ */
+export const COLLECTION_CHECKS: StateCheck[] = ["links_expiring", "links_expired"];
+
+/**
+ * Roda todas as checagens; a que falhar não derruba as outras (e não resolve os alertas dela).
+ * `skip`: checagens que não se aplicam no ambiente; contam como conferidas e sem nada aberto, para
+ * resolver o que tiver ficado aberto delas.
+ */
+export async function runStateChecks(db: AnyDatabase, { now = new Date(), skip = [] }: { now?: Date; skip?: readonly StateCheck[] } = {}): Promise<StateReport> {
   const report: StateReport = { alerts: [], checked: [], failed: [] };
   for (const name of STATE_CHECKS) {
+    if (skip.includes(name)) {
+      report.checked.push(name);
+      continue;
+    }
     try {
       report.alerts.push(...(await CHECKS[name](db, now)));
       report.checked.push(name);

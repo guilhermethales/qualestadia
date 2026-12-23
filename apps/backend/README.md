@@ -56,6 +56,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | não | Alertas no grupo do Telegram (bot `@qualestadia_ops_bot`). Vão juntas; sem elas, os alertas ficam no banco e no log. Para conferir: `pnpm qe ops:alert-test` |
 | `QE_ENV` | com o Telegram | `production`, `staging` ou `development`: abre cada mensagem, para um alerta do staging nunca parecer da produção |
 | `HEALTHCHECK_PING_URL` | não | Vigia externo: monitor do Healthchecks.io do ambiente (período de 15 min, 15 min de folga). Sem ela, nada sai. A URL é credencial |
+| `QE_COLLECT` | não | `on` (padrão) ou `off`. Com `off`, o worker não agenda descoberta, `ota.verify`, preços, Cadastur, Overture, fotos nem medições, remove na subida os agendamentos deles e não avisa links envelhecendo; ficam a publicação, a revalidação, os alertas e o sweeper. É o staging depois da produção, que recebe a cópia semanal do banco da produção (ADR-0025) |
 | `MIGRATE_DATABASE_URL` | só no pré-deploy | Postgres com o usuário `qe_migrate`, para `pnpm --filter @qe/backend migrate` |
 
 ## Local

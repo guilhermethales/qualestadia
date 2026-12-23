@@ -37,3 +37,36 @@ jobs:
           if QE_ENV=production CATALOG_SOURCE=json pnpm validate; then
             echo "validate deveria falhar com dados fictícios em produção"; exit 1
           fi
+
+  # Páginas contra a versão publicada da produção (ADR-0025): critérios, mínimos e cada
+  # <Hospedagem slug> citado precisam existir no que está no ar. Sem o secret (produção ainda não
+  # existe, ou PR de fork), só avisa.
+  validate-production:
+    runs-on: ubuntu-latest
+    env:
+      QE_ENV: production
+      CATALOG_SOURCE: db
+      DATABASE_URL: ${{ secrets.PROD_READONLY_URL }}
+    steps:
+      - name: produção configurada?
+        id: ready
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::notice::sem o secret PROD_READONLY_URL: validação contra a produção pulada"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.ready.outputs.ok == 'true'
+      - run: pnpm validate
+        if: steps.ready.outputs.ok == 'true'

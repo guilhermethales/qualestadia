@@ -35,24 +35,24 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado. Nada a
 - [ ] Conferir como o portal mostra, na produção, um destino sem domínio (Paraty, Gramado e os demais): o `crossSiteUrl` devolve `undefined` para eles.
 - [ ] Tirar o desvio `?__site=` do `crossSiteUrl` (`apps/web/lib/site.ts`) quando os subdomínios de staging apontarem para a Vercel (seção 3).
 - [ ] Branch `production`:
-  - [ ] Criar a branch a partir da `main`.
-  - [ ] Proteção no GitHub: sem push direto, sem force push e sem apagar; só a Action de promoção avança a branch.
-  - [ ] Action manual "Promover para produção" (`workflow_dispatch`, com o commit como entrada; padrão: o último da `main` com CI verde). Ela confere que o commit está na `main` e que a CI dele passou, e faz o fast-forward da `production`. Recusa o que não for fast-forward. Opcional: GitHub Environment `production` com aprovação obrigatória (gratuito em repositório público).
-- [ ] Actions:
-  - [ ] `curation-sync.yml`: rodar também na produção (secret `PROD_WORKER_URL`, `qe_worker`), no push da `production`, com o SHA promovido. O commit promovido descende do último sincronizado, então o sync aceita.
-  - [ ] `curation-pr.yml`: ler as propostas da produção (secret `PROD_READONLY_URL`, `qe_readonly`). As decisões usam fonte e id na fonte, então valem nos dois bancos.
-  - [ ] CI de páginas: `CATALOG_SOURCE=db pnpm validate` contra a versão publicada da produção. Os slugs da produção podem sair diferentes dos do staging, e um `<Hospedagem slug>` quebraria no ar.
-- [ ] Worker: chave por ambiente para desligar a coleta (descoberta, `ota.verify`, preços, Cadastur, Overture, fotos e medições) e deixar só publicação, revalidação, sweeper e alertas. Hoje o worker agenda tudo para os destinos que estão no banco.
-- [ ] Job ou Action da cópia semanal produção → staging (seção 7).
-- [ ] Merge do PR #16 (robô de junções e sync depois do merge) e decisão sobre o PR #15 (deploy pela CI, com o token do projeto).
+  - [x] Action "Promover para produção" (`.github/workflows/promote.yml`): `gh workflow run promote.yml [-f sha=<commit>]`; sem commit, o último da `main`. Confere que o commit está na `main`, que a CI dele terminou verde e que é fast-forward, e empurra sem `--force`. Usa o `CURATION_BOT_TOKEN` (com o `GITHUB_TOKEN`, o push não dispararia o sync da produção).
+  - [ ] Criar a branch: a primeira promoção cria a `production` no commit promovido.
+  - [ ] Proteção no GitHub (Settings → Rules → Rulesets, alvo `production`): "Restrict updates", "Restrict deletions" e "Block force pushes", com bypass só para "Repository admin" (o token da Action é do dono do repositório). Opcional: GitHub Environment `production` com aprovação obrigatória.
+- [x] Actions:
+  - [x] `curation-sync.yml`: job `sync-production`, no push da `production`, com o SHA promovido e `--existing` (secret `PROD_WORKER_URL`, `qe_worker`). Sem o secret, só avisa.
+  - [x] `curation-pr.yml`: lê as propostas da produção quando `PROD_READONLY_URL` existe; antes, do staging.
+  - [x] `ci.yml`: job `validate-production`, `CATALOG_SOURCE=db pnpm validate` contra a versão publicada da produção (`PROD_READONLY_URL`). Sem o secret, só avisa.
+- [x] Worker: `QE_COLLECT=off` desliga a coleta (descoberta, `ota.verify`, preços, Cadastur, Overture, fotos e medições) e o alerta de links envelhecendo; ficam publicação, revalidação, sweeper e alertas. Padrão `on`.
+- [ ] Cópia semanal produção → staging (seção 7): PR próprio, depois de a produção subir, testado contra os dois bancos.
+- [x] Merge do PR #16 (robô de junções e sync depois do merge); PR #15 fechado (repositório público: o deploy pelo Git da Vercel continua).
 - [ ] Documentação:
   - [x] ADR-0001: nomes que seguem o domínio, domínios registrados.
   - [x] ADR-0025: um projeto na Vercel Hobby, com o staging no Preview; branch `production` com promoção por fast-forward; staging sem coleta e com cópia semanal.
   - [x] `AGENTS.md`: a regra "Nada vai direto na `main`" passa a valer também para a `production`, que só a Action de promoção avança.
   - [x] `docs/arquitetura.md §2.3` e `§5.10`: região, ambientes, branches, coleta só na produção e backup.
-  - [ ] `docs/arquitetura.md §5.10`, item "Acessos da CI ao staging" (chega com o PR #16): acrescentar `PROD_READONLY_URL` e `PROD_WORKER_URL`.
+  - [x] `docs/arquitetura.md §5.10`, item "Acessos da CI ao staging": `PROD_READONLY_URL` e `PROD_WORKER_URL`.
   - [ ] `AGENTS.md`: endereço do staging, variáveis de produção e os comandos com `DATABASE_URL` da produção (na troca da Vercel, seção 6).
-  - [ ] `apps/backend/README.md`: variáveis do worker de produção e a chave que desliga a coleta (junto com a chave).
+  - [x] `apps/backend/README.md`: `QE_COLLECT`.
 
 Depois do primeiro deploy de produção, mudar uma decisão exige ADR novo (`AGENTS.md`). Feche os ADRs acima antes.
 
@@ -89,7 +89,7 @@ Depois do primeiro deploy de produção, mudar uma decisão exige ADR novo (`AGE
 - [ ] Telegram: grupo da produção, ou o mesmo grupo com `QE_ENV=production` no começo de cada mensagem. Conferir com `pnpm qe ops:alert-test --db`.
 - [ ] Healthchecks.io: monitor `worker production` (período de 15 min, 15 min de folga).
 - [ ] PostHog: projeto da produção. Conferir se o `distinct_id` segue o visitante do portal para o guia (ADR-0001).
-- [ ] Secrets do GitHub: `PROD_WORKER_URL` e `PROD_READONLY_URL` (seção 2). O Postgres da produção é alcançado pelo proxy TCP público do Railway.
+- [ ] Secrets do GitHub: `PROD_WORKER_URL` e `PROD_READONLY_URL` (seção 2). Com eles, o sync da produção, o robô de junções lendo da produção e o `validate-production` passam a valer. O Postgres da produção é alcançado pelo proxy TCP público do Railway.
 
 ## 6. Vercel
 
@@ -120,7 +120,7 @@ Um projeto só (`qualestadia`). Hoje o ambiente Production dele faz o papel de s
 
 ## 7. Staging depois da produção
 
-- [ ] Worker do staging com a coleta desligada (chave da seção 2). Continua rodando migrações, publicação, revalidação, sweeper e alertas.
+- [ ] Worker do staging com `QE_COLLECT=off` (variável no Railway, ambiente `staging`). Continua rodando migrações, publicação, revalidação, sweeper e alertas.
 - [ ] Cópia semanal: `pg_dump` da produção restaurado no banco do staging, automatizado. Os papéis (`qe_*`) existem nos dois bancos com senhas diferentes e não vão no dump.
 - [ ] Depois de cada cópia: `pnpm qe publish:revalidate` no staging, para o site do staging mostrar a versão copiada.
 - [ ] Fotos no staging: a versão copiada aponta para as fotos da produção. Defina `R2_MEDIA_PUBLIC_URL` do escopo Preview com o endereço público da produção (só leitura), ou as imagens não carregam.
@@ -131,7 +131,7 @@ Um projeto só (`qualestadia`). Hoje o ambiente Production dele faz o papel de s
 
 O banco da produção é montado pelo pipeline, sem copiar o staging. Curadoria e decisões de junção estão no git e valem nos dois bancos.
 
-1. [ ] Rodar `pnpm qe curation:sync <sha da production>` na produção. Ele grava o destino, as regiões e os lugares, e o worker passa a agendar Tiradentes.
+1. [ ] Rodar `DATABASE_URL=<qe_worker da produção> QE_ENV=production pnpm qe curation:sync <sha da production> tiradentes` (sem `--existing`: é ele que cria o destino; daí em diante, o job `sync-production` usa `--existing`). Ele grava o destino, as regiões e os lugares, e o worker passa a agendar Tiradentes.
 2. [ ] Deixar o worker rodar o primeiro ciclo: descoberta Booking e Airbnb → Cadastur e Overture → `ota.verify` → medições → fotos → preços. Lote retido: conferir o motivo e rodar `pnpm qe import:promote <run>`.
 3. [ ] Confirmar que a coleta de preços do Booking (Chrome sobre Xvfb) roda no worker da produção sem bloqueio no IP novo.
 4. [ ] Decidir as junções no PR do robô, já lendo as propostas da produção (as decisões são tomadas depois do primeiro ciclo na produção, não no staging).
