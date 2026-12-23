@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { schema, type AnyDatabase } from "@qe/db";
 import { pickPriceStays, priceSampleValidUntil, priceStayCandidates, stayToday, type Occupancy, type PriceStay } from "@qe/domain";
 import { POLICIES, allowsField, type MeterSummary, type PriceReader } from "@qe/sources";
@@ -11,17 +11,10 @@ import type { VerifiableSource } from "./verify";
  *
  * - Cada rodada escolhe, por ocupação do destino, 1 estadia de fim de semana e 2 de dia de semana nos
  *   próximos 60 dias: as coletadas em menos dias primeiro (`pickPriceStays`).
- * - A amostra vale 14 dias e nunca depois do check-in. Coleta que falha não apaga nada.
- * - Antes de coletar, apaga as amostras da fonte no destino vencidas há mais de 7 dias (`price.expire`).
+ * - A amostra vale 14 dias e nunca depois do check-in. Vencida, sai do site, mas fica no banco como
+ *   histórico de preços: nada é apagado. Coleta que falha não grava nada.
  * - Busca que parou no meio sem trazer nada interrompe a rodada (a fonte está bloqueando).
  */
-
-export const PRICE_DEFAULTS = {
-  /** Amostras vencidas há mais que isto são apagadas. */
-  keepExpiredDays: 7,
-} as const;
-
-const DAY_MS = 86_400_000;
 
 export interface PriceCollectInput {
   destination: string;
@@ -33,7 +26,7 @@ export interface PriceCollectInput {
   now?: Date;
   /** Estadias a buscar no lugar do rodízio (teste, coleta manual). */
   stays?: PriceStay[];
-  /** Busca e conta, sem gravar nem apagar. */
+  /** Busca e conta, sem gravar. */
   dryRun?: boolean;
   log?: (line: string) => void;
 }
@@ -53,7 +46,6 @@ export interface PriceCollectReport {
   source: VerifiableSource;
   destination: string;
   linked: number;
-  expired: number;
   searches: PriceSearchReport[];
   written: number;
   /** A rodada parou: uma busca não foi até o fim e não trouxe nada. */
@@ -125,21 +117,12 @@ export async function collectPrices(db: AnyDatabase, input: PriceCollectInput): 
   const log = input.log ?? (() => {});
   const { source, destination } = input;
   if (!allowsField(POLICIES[source], "price:quote")) throw new Error(`fonte ${source} sem publicar_preco na política (ADR-0018)`);
-  const report: PriceCollectReport = { source, destination, linked: 0, expired: 0, searches: [], written: 0, aborted: false, empty: false, meter: null };
+  const report: PriceCollectReport = { source, destination, linked: 0, searches: [], written: 0, aborted: false, empty: false, meter: null };
 
   const linked = await linkedListings(db, source, destination);
   report.linked = linked.size;
   const refIds = [...new Set([...linked.values()].map((l) => l.refId))];
 
-  // `price.expire`: amostras da fonte no destino vencidas há mais de 7 dias.
-  if (!input.dryRun && refIds.length) {
-    const pq = schema.priceQuote;
-    const removed = await db
-      .delete(pq)
-      .where(and(inArray(pq.externalRefId, refIds), lt(pq.validUntil, new Date(now.getTime() - PRICE_DEFAULTS.keepExpiredDays * DAY_MS))))
-      .returning({ id: pq.id });
-    report.expired = removed.length;
-  }
   if (!linked.size) return report;
 
   const counts = await stayCounts(db, refIds, now);

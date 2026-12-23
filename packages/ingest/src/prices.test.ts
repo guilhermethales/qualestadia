@@ -127,13 +127,17 @@ describe("collectPrices", () => {
     expect(fake.queries.map((q) => q.checkin)).toEqual(["2026-12-28", "2026-12-29", "2027-01-01"]);
   });
 
-  it("amostras vencidas há mais de 7 dias são apagadas antes da coleta", async () => {
+  it("amostras vencidas ficam no banco como histórico e não contam no rodízio", async () => {
+    const before = (await samples()).length;
+    expect(before).toBeGreaterThan(0);
     const later = new Date("2027-01-04T10:00:00Z");
-    // Venceram no check-in: 23, 25, 27 e 28/12 há mais de 7 dias (limite: 28/12 às 10h UTC); 29/12 não.
-    const r = await collect(fakeReader(() => ({ reads: [], complete: true })).reader, { now: later });
-    expect(r.expired).toBe(8);
-    expect([...new Set((await samples()).map((x) => x.q.checkin))]).toEqual(["2026-12-29", "2027-01-01"]);
+    // Todas venceram (no check-in ou 14 dias depois da coleta), e nenhuma é apagada.
+    const fake = fakeReader(() => ({ reads: [], complete: true }));
+    const r = await collect(fake.reader, { now: later });
     expect(r.empty).toBe(true);
+    expect(await samples()).toHaveLength(before);
+    // O rodízio só olha as válidas: as estadias já coletadas voltam a ser candidatas.
+    expect(fake.queries).toHaveLength(3);
   });
 
   it("busca interrompida sem resultado para a rodada e vira erro no job_event", async () => {
