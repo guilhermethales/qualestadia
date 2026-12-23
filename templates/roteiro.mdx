@@ -1,0 +1,50 @@
+---
+# Copie para content/<site>/roteiros/<n>-dias.mdx (1-dia, 2-dias, 3-dias, 5-dias) → URL /roteiros/<n>-dias
+# Padrão de toda cidade: 1, 2, 3 e 5 dias. Cada página é um plano próprio, não a anterior com um dia a mais.
+title: "O que fazer em <cidade> em 2 dias: roteiro por período"
+description: Resumo do roteiro com o que entra em cada dia e o que decide a ordem, de 30 a 170 caracteres.
+updated: 2026-12-22
+# Igual ao nome do arquivo e ao número de itens em `roteiro`.
+dias: 2
+# De 80 a 600 caracteres: o plano inteiro, para quem só vai ler isto.
+resposta: No primeiro dia faça isto, com aquilo no fim da tarde. No segundo, faça o passeio de fora. Troque a ordem se acontecer tal coisa.
+# Linhas da tabela de /roteiros, de 15 a 180 caracteres cada.
+cabe: Centro a pé e um passeio fora
+para_quem: Quem vai no fim de semana pela primeira vez
+conferido_em: 2026-12-22
+# foto: mesmo formato de templates/home.mdx › fotos.
+# Opcional: hospedagens do bloco "onde ficar", conforme o assunto. Sem o campo, entram as mais perto da âncora principal.
+# `filtros`: slugs de destino.yaml › filtros. `ate_min`: uma das opções de filtros_tempo. O link abre a mesma lista.
+# hospedagens: { titulo: "Onde ficar com crianças", motivo: "Por que estas, para quem lê esta página.", filtros: [piscina], ate_min: 15 }
+# Períodos: manha, tarde, noite, nesta ordem. `passeios`: slugs de content/<site>/passeios (viram link e ponto no mapa).
+# Sem preço. Horário só com fonte. Tempo a pé só medido por rota ou atribuído a uma fonte.
+roteiro:
+  - titulo: "Dia 1: o que este dia resolve"
+    # Opcional: quanto se anda ou dirige, com a medida.
+    como_andar: Tudo a pé. A volta soma X km, medidos pela rota na rua.
+    periodos:
+      - quando: manha
+        texto: O que fazer, em que ordem e o motivo, com o horário que decide o dia.
+        passeios: [slug-do-passeio]
+      - quando: tarde
+        texto: Continue daqui, com o que fecha cedo primeiro.
+    # Opcional. `se` completa a frase "Se …:".
+    plano_b:
+      se: chover
+      texto: Troque a caminhada pelos museus, que são cobertos.
+  - titulo: "Dia 2: o passeio de fora"
+    periodos:
+      - quando: manha
+        texto: Saia cedo, porque o lugar fecha às tantas horas.
+perguntas:
+  - pergunta: Dois dias bastam?
+    resposta: Resposta em uma ou duas frases, com a condição em que ela muda.
+fontes: # no mínimo 3, só links que você abriu
+  - { titulo: "Fonte 1, assunto", url: "https://example.com/1" }
+  - { titulo: "Fonte 2, assunto", url: "https://example.com/2" }
+  - { titulo: "Fonte 3, assunto", url: "https://example.com/3" }
+---
+
+## O que muda conforme o dia em que você chega
+
+Tabela ou lista curta com a troca de ordem.

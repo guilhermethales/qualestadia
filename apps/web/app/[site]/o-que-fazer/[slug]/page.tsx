@@ -8,10 +8,11 @@ import { Track } from "@/components/analytics";
 import { Answer, articleGraph, FactSheet, LeadPhoto, SourceList } from "@/components/editorial";
 import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
-import { PropertyGrid, RelatedPages } from "@/components/listing";
+import { RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { PropertyMap } from "@/components/property-map";
 import { selectionComponents } from "@/components/selection-mdx";
+import { StayPicksSection, StayRow } from "@/components/stays";
 import { TourCards, TourSheetList, TrailFacts } from "@/components/tour";
 import { getBundle, getGuideHome, getTour, getToursIndex, listNearby, listProperties, publishedGuides } from "@/lib/data";
 import { mapPoints } from "@/lib/guide-overview";
@@ -19,14 +20,13 @@ import { NEAR_MIN } from "@/lib/listing";
 import { cityEntity, freeAccess } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
+import { STAY_CARDS } from "@/lib/stays";
 import { TOUR_KIND_LABEL } from "@/lib/tours";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
 export const ensureStatic = "navigation";
 /** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
 export const instant = false;
-
-const STAYS = 4;
 
 export async function generateStaticParams() {
   return (await publishedGuides()).flatMap((g) => listTours(g.destination).map((t) => ({ site: g.slug, slug: t.slug })));
@@ -73,20 +73,22 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
 
       <Section id="ficha" title={`${fm.nome}: tempo, horário e entrada`}><TourSheetList sheet={fm.ficha} /></Section>
       {fm.trilha && <Section id="trilha" title={`${fm.nome}: distância e dificuldade`}><TrailFacts trail={fm.trilha} /></Section>}
-      {fm.dados.length > 0 && <Section id="dados" title={`${fm.nome} em dados`}><FactSheet caption={`${fm.nome} em dados`} items={fm.dados} /></Section>}
-      {t.body.trim() && <Mdx source={t.body} components={{ Hospedagem }} />}
-      {questions.length > 0 && <Section id="perguntas" title={`Perguntas sobre ${fm.nome}`}><QuestionList items={questions} /></Section>}
-
       {anchor && near.length > 0 && (
         <Section
           id="onde-ficar"
           title={`Onde ficar perto ${deLugar(anchor)}`}
           intro={anchor === spot ? `Hospedagens a até ${NEAR_MIN} minutos a pé do passeio, medidos pelo trajeto na rua.` : `Hospedagens a até ${NEAR_MIN} minutos a pé ${deLugar(anchor)}, um bom ponto de partida para este passeio.`}
         >
-          <PropertyGrid properties={near.slice(0, STAYS)} bundle={bundle} anchor={anchor} pageType="collection" />
-          {near.length > STAYS && <p><Link href={`/perto-de/${anchor.slug}`} className="underline">Ver as {near.length} hospedagens perto {deLugar(anchor)}</Link></p>}
+          <StayRow properties={near.slice(0, STAY_CARDS)} bundle={bundle} anchor={anchor} pageType="collection" />
+          {near.length > STAY_CARDS && <p><Link href={`/perto-de/${anchor.slug}`} className="underline">Ver as {near.length} hospedagens perto {deLugar(anchor)}</Link></p>}
         </Section>
       )}
+
+      {near.length === 0 && <StayPicksSection dest={site.destination} />}
+
+      {fm.dados.length > 0 && <Section id="dados" title={`${fm.nome} em dados`}><FactSheet caption={`${fm.nome} em dados`} items={fm.dados} /></Section>}
+      {t.body.trim() && <Mdx source={t.body} components={{ Hospedagem }} />}
+      {questions.length > 0 && <Section id="perguntas" title={`Perguntas sobre ${fm.nome}`}><QuestionList items={questions} /></Section>}
 
       {mapPlaces.length > 0 && (
         <Section id="mapa" title={`${fm.nome} no mapa`}>

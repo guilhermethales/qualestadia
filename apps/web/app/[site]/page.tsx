@@ -8,12 +8,13 @@ import { faqGraph, FactSheet } from "@/components/editorial";
 import { JsonLd, PageHeader } from "@/components/layout";
 import { BarTable, BestStays, CityGallery, dataQuestions, GuideHero, QuestionList, RegionGuide, Section, Shortcuts, toQuestions } from "@/components/guide-home";
 import { ComparisonCards } from "@/components/comparison";
+import { ItineraryCards } from "@/components/itinerary";
 import { Mdx } from "@/components/mdx";
 import { PropertyMap } from "@/components/property-map";
 import { SelectionCards } from "@/components/selection-mdx";
 import { YearChart } from "@/components/season";
 import { TourCards } from "@/components/tour";
-import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getLanding, getOpenSections, getRaioX, getSeason, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
+import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getItinerariesIndex, getItineraryHub, getLanding, getOpenSections, getRaioX, getSeason, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
 import { formatDate, plural, staysSoonText } from "@/lib/format";
 import { cityEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
@@ -86,7 +87,7 @@ async function PortalHome({ site }: { site: Site }) {
 
 async function GuideHome({ site }: { site: GuideSite }) {
   const dest = site.destination;
-  const [home, bundle, overview, selections, articles, comparisons, tours, open, arrival, season] = await Promise.all([
+  const [home, bundle, overview, selections, articles, comparisons, tours, open, arrival, season, itineraries, itineraryHub] = await Promise.all([
     getGuideHome(dest),
     getBundle(dest),
     getGuideOverview(dest),
@@ -97,6 +98,8 @@ async function GuideHome({ site }: { site: GuideSite }) {
     getOpenSections(dest),
     getArrival(dest),
     getSeason(dest),
+    getItinerariesIndex(dest),
+    getItineraryHub(dest),
   ]);
   if (!overview) notFound();
   const { config } = bundle;
@@ -239,6 +242,14 @@ async function GuideHome({ site }: { site: GuideSite }) {
         <Section id="o-que-fazer" title={`O que fazer em ${config.name}`}>
           <TourCards items={tours.slice(0, 3)} />
           <p><Link href="/o-que-fazer" className="underline">Ver todos os passeios em {config.name}</Link></p>
+        </Section>
+      )}
+
+      {open.itineraries && itineraryHub && (
+        <Section id="roteiros" title={`Quantos dias ficar em ${config.name}`}>
+          <p className="max-w-3xl">{itineraryHub.frontmatter.resposta}</p>
+          <ItineraryCards items={itineraries} />
+          <p><Link href="/roteiros" className="underline">Comparar os roteiros em {config.name}</Link></p>
         </Section>
       )}
 

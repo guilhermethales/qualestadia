@@ -8,6 +8,7 @@ import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
+import { StayPicksSection } from "@/components/stays";
 import { WalkSurveyReport } from "@/components/survey";
 import { getArticle, getArticles, getBundle, getGuideHome, getToursIndex, getWalkSurvey, latest, listProperties, publishedGuides } from "@/lib/data";
 import { cityEntity } from "@/lib/entities";
@@ -60,6 +61,7 @@ export default async function ArticlePage(props: PageProps<"/[site]/guia/[slug]"
         {answer ? <Answer text={answer} updated={updated} /> : <p className="text-sm text-muted">Texto revisado em <time dateTime={fm.updated}>{formatDate(fm.updated)}</time>.</p>}
         {fm.foto && <LeadPhoto photo={fm.foto} />}
       </div>
+      <StayPicksSection dest={site.destination} spec={fm.hospedagens} />
       {fm.roteiro && <Itinerary days={fm.roteiro} tours={tours} city={city} />}
       {survey && <WalkSurveyReport survey={survey} place={survey.place} city={city} />}
       {fm.dados.length > 0 && <Section id="em-dados" title="Em dados"><FactSheet caption={fm.title} items={fm.dados} /></Section>}

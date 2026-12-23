@@ -7,6 +7,7 @@ import { AirportTable, LastLegTable, OriginGuide, OriginTable, StayByArrival } f
 import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
 import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { StayPicksSection } from "@/components/stays";
 import { RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { arrivalQuestions } from "@/lib/arrival";
@@ -64,6 +65,8 @@ export default async function ArrivalPage() {
         <Answer text={fm.resposta} updated={fm.updated} />
         {fm.foto && <LeadPhoto photo={fm.foto} />}
       </div>
+
+      <StayPicksSection dest={site.destination} spec={fm.hospedagens} />
 
       <Section id="distancias" title={`Distância e tempo até ${config.name}`} intro="Tempo de carro sem trânsito nem paradas.">
         <OriginTable items={fm.origens} city={config.name} />

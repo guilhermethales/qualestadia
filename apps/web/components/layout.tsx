@@ -14,7 +14,7 @@ export function DemoBanner({ show }: { show: boolean }) {
 }
 
 export async function SiteHeader({ site, live }: { site: Site; /** O guia está no ar. */ live: boolean }) {
-  const open = site.kind === "guide" && live ? await getOpenSections(site.destination) : { stays: false, tours: false, comparisons: false, arrival: false, season: false };
+  const open = site.kind === "guide" && live ? await getOpenSections(site.destination) : { stays: false, tours: false, comparisons: false, arrival: false, season: false, itineraries: false };
   return (
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">

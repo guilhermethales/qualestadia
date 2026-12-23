@@ -34,7 +34,7 @@ export interface PortalSite extends BaseSite {
 export interface NavItem {
   href: string;
   label: string;
-  section?: "stays" | "tours" | "comparisons" | "arrival" | "season";
+  section?: "stays" | "tours" | "comparisons" | "arrival" | "season" | "itineraries";
 }
 
 export interface GuideSite extends BaseSite {
@@ -79,6 +79,7 @@ const guideNav: NavItem[] = [
   { href: "/hospedagens", label: "Hospedagens", section: "stays" },
   { href: "/quando-ir", label: "Quando ir", section: "season" },
   { href: "/o-que-fazer", label: "O que fazer", section: "tours" },
+  { href: "/roteiros", label: "Roteiros", section: "itineraries" },
   { href: "/comparacoes", label: "Comparações", section: "comparisons" },
   { href: "/como-chegar", label: "Como chegar", section: "arrival" },
 ];

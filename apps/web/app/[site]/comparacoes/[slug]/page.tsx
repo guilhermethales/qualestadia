@@ -8,10 +8,11 @@ import { ChooseCards, DuelTable, duelNote, SideBySide } from "@/components/compa
 import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
 import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
-import { PropertyGrid, RelatedPages } from "@/components/listing";
+import { RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { PropertyMap } from "@/components/property-map";
 import { selectionComponents } from "@/components/selection-mdx";
+import { StayPicksSection, StayRow } from "@/components/stays";
 import { bestOfEach, comparisonLabel, groupedPoints, profileDuel, sharedIds, sideBySide } from "@/lib/comparison";
 import { getBundle, getComparison, getGuideHome, listProperties, publishedGuides } from "@/lib/data";
 import { plural } from "@/lib/format";
@@ -86,6 +87,14 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
         <ChooseCards sides={c.sides} />
       </Section>
 
+      {listed.map((i) => (
+        <Section key={names[i]} id={`onde-ficar-${i + 1}`} title={`Onde ficar: ${names[i]}`} intro={best[i]!.length < c.sides[i]!.properties!.length ? `${best[i]!.length} de ${c.sides[i]!.properties!.length}, na ordem do guia${best[i]!.some((p) => shared.has(p.id)) || shared.size === 0 ? "" : ", sem repetir as que atendem aos dois lados"}. Pagamento não muda a ordem.` : undefined}>
+          <StayRow properties={best[i]!} bundle={bundle} anchor={sideAnchors[i] ?? anchor} pageType="collection" />
+        </Section>
+      ))}
+
+      {listed.length === 0 && <StayPicksSection dest={site.destination} />}
+
       {duel.length > 0 && (
         <Section id="para-quem" title={`${either}: qual é melhor para cada perfil?`} intro={duelNote(anchor)}>
           <DuelTable rows={duel} names={[names[0]!, names[1]!]} caption="Notas por perfil de viajante" />
@@ -93,12 +102,6 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
       )}
 
       {c.body.trim() && <Mdx source={c.body} components={{ Hospedagem }} />}
-
-      {listed.map((i) => (
-        <Section key={names[i]} id={`onde-ficar-${i + 1}`} title={`Onde ficar: ${names[i]}`} intro={best[i]!.length < c.sides[i]!.properties!.length ? `${best[i]!.length} de ${c.sides[i]!.properties!.length}, na ordem do guia${best[i]!.some((p) => shared.has(p.id)) || shared.size === 0 ? "" : ", sem repetir as que atendem aos dois lados"}. Pagamento não muda a ordem.` : undefined}>
-          <PropertyGrid properties={best[i]!} bundle={bundle} anchor={sideAnchors[i] ?? anchor} pageType="collection" />
-        </Section>
-      ))}
 
       {points.length > 0 && (
         <Section id="mapa" title={`${both} no mapa`} intro="Só aparecem as hospedagens com localização exata.">

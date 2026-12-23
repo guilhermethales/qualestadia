@@ -484,17 +484,78 @@ const facts = z.array(z.object({ rotulo: z.string().min(3).max(60), valor: z.str
 /** Páginas que falam da mesma coisa (Wikidata, Wikipédia): vira `sameAs` no schema.org. */
 const sameAs = z.array(z.url()).max(5);
 
+/**
+ * Bloco "onde ficar" de uma página de conteúdo, conforme o assunto dela. Usa os filtros do destino
+ * (`destino.yaml`), para o link abrir a mesma lista. Sem o campo, valem as mais perto da âncora principal.
+ */
+const staysBlock = z
+  .object({
+    titulo: z.string().min(10).max(80),
+    /** Por que estas, para quem lê esta página. */
+    motivo: z.string().min(20).max(200),
+    filtros: z.array(slug).max(4).default([]),
+    /** Minutos a pé até a âncora principal: uma das opções de `filtros_tempo`. */
+    ate_min: z.number().int().positive().optional(),
+  })
+  .strict()
+  .refine((b) => b.filtros.length > 0 || b.ate_min !== undefined, "informe filtros ou ate_min");
+
+export type StaysBlock = z.infer<typeof staysBlock>;
+
 const PERIODS = ["manha", "tarde", "noite"] as const;
 
-/** Roteiro por dia. `passeios` são slugs de `passeios/`: a página põe o link para a ficha de cada um. */
+/** Um dia de roteiro. `passeios` são slugs de `passeios/`: a página põe o link para a ficha de cada um. */
 const itineraryDay = z
   .object({
     titulo: z.string().min(5).max(80),
+    /** Quanto se anda ou dirige no dia, com a medida e de onde ela veio. */
+    como_andar: z.string().min(20).max(260).optional(),
     periodos: z
       .array(z.object({ quando: z.enum(PERIODS), texto: z.string().min(20).max(500), passeios: z.array(slug).max(4).default([]) }).strict())
       .min(1)
       .max(3)
       .refine((ps) => ps.every((p, i) => i === 0 || PERIODS.indexOf(p.quando) > PERIODS.indexOf(ps[i - 1]!.quando)), "períodos na ordem manha, tarde, noite, sem repetir"),
+    /** O que fazer se o dia não sair como planejado (chuva, maré, dia da semana). */
+    plano_b: z.object({ se: z.string().min(5).max(60), texto: z.string().min(20).max(400) }).strict().optional(),
+  })
+  .strict();
+
+/** Durações que toda cidade com roteiros deve ter. O `pnpm validate` avisa quando falta uma. */
+export const ITINERARY_DAYS = [1, 2, 3, 5] as const;
+
+/** Nome do arquivo e da URL: `1-dia`, `2-dias`… */
+export const itinerarySlug = (days: number) => (days === 1 ? "1-dia" : `${days}-dias`);
+
+/** Roteiro (`roteiros/<n>-dias.mdx`): um arquivo por duração de viagem. */
+export const itineraryFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    dias: z.number().int().min(1).max(10),
+    /** O plano inteiro em poucas frases: a resposta para "o que fazer em N dias". */
+    resposta: z.string().min(80).max(600),
+    /** Linhas da tabela que compara as durações em /roteiros. */
+    cabe: z.string().min(15).max(180),
+    para_quem: z.string().min(15).max(180),
+    foto: cityPhoto.optional(),
+    roteiro: z.array(itineraryDay).min(1).max(10),
+    conferido_em: isoDate,
+    hospedagens: staysBlock.optional(),
+    perguntas: questions.default([]),
+    fontes: sources.min(3, "um roteiro precisa de ao menos 3 fontes"),
+  })
+  .strict()
+  .refine((r) => r.roteiro.length === r.dias, { path: ["roteiro"], message: "precisa de um item por dia de `dias`" });
+
+/** Página /roteiros (`roteiros.mdx`, um por cidade): quantos dias ficar. A tabela sai dos arquivos de `roteiros/`. */
+export const itineraryHubFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    resposta: z.string().min(80).max(600),
+    foto: cityPhoto.optional(),
+    conferido_em: isoDate,
+    hospedagens: staysBlock.optional(),
+    perguntas: questions.default([]),
+    fontes: sources.min(3, "quantos dias ficar precisa de ao menos 3 fontes"),
   })
   .strict();
 
@@ -504,9 +565,11 @@ export const articleFrontmatter = z
     ...baseFrontmatter,
     resposta: z.string().min(80).max(600).optional(),
     foto: cityPhoto.optional(),
+    /** Plano por período de um tema ("sem carro", "com chuva"). O roteiro por número de dias fica em `roteiros/`. */
     roteiro: z.array(itineraryDay).min(1).max(5).optional(),
     /** Levantamento da caminhada até um lugar: a resposta e as tabelas são calculadas dos dados publicados. */
     levantamento: z.object({ lugar: slug }).strict().optional(),
+    hospedagens: staysBlock.optional(),
     dados: facts.default([]),
     perguntas: questions.default([]),
     fontes: sources.default([]),
@@ -643,6 +706,7 @@ export const arrivalFrontmatter = z
     ...baseFrontmatter,
     /** O melhor jeito de chegar e o cuidado principal. */
     resposta: z.string().min(80).max(600),
+    hospedagens: staysBlock.optional(),
     /** Dia em que rotas, empresas e horários foram conferidos nas fontes. */
     conferido_em: isoDate,
     foto: cityPhoto.optional(),
@@ -743,6 +807,7 @@ export const seasonFrontmatter = z
     ...baseFrontmatter,
     /** Os melhores meses, os que pedem cuidado e o motivo. */
     resposta: z.string().min(80).max(600),
+    hospedagens: staysBlock.optional(),
     /** Dia em que calendário e fontes foram conferidos. */
     conferido_em: isoDate,
     foto: cityPhoto.optional(),
@@ -815,4 +880,4 @@ export const portalDestinationFrontmatter = z
   })
   .strict();
 
-export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "como-chegar" | "quando-ir";
+export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "roteiros" | "como-chegar" | "quando-ir";

@@ -37,12 +37,12 @@ describe("destino sem versão publicada", () => {
     ]);
     expect((await guidesWithStays()).map((g) => g.destination)).toEqual(["tiradentes"]);
     await expect(getStaysBundle(milagres)).rejects.toThrow("404");
-    expect(await getOpenSections(milagres)).toMatchObject({ stays: false, tours: true, arrival: true, season: true });
+    expect(await getOpenSections(milagres)).toMatchObject({ stays: false, tours: true, arrival: true, season: true, itineraries: true });
   });
 
   it("o sitemap leva o conteúdo e nenhuma página de hospedagem", async () => {
     const paths = (await sitemapEntries(milagres, "paginas")).map((e) => e.path);
-    expect(paths).toEqual(expect.arrayContaining(["/", "/o-que-fazer", "/como-chegar", "/quando-ir"]));
+    expect(paths).toEqual(expect.arrayContaining(["/", "/o-que-fazer", "/como-chegar", "/quando-ir", "/roteiros", "/roteiros/3-dias"]));
     expect(paths.filter((p) => /^\/(hospedage|selecoes|perto-de|regioes)/.test(p))).toEqual([]);
     expect(await sitemapEntries(milagres, "hospedagens")).toEqual([]);
     expect(await sitemapEntries(milagres, "selecoes")).toEqual([]);

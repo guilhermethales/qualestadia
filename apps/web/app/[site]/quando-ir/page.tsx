@@ -6,6 +6,7 @@ import { Track } from "@/components/analytics";
 import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
 import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { StayPicksSection } from "@/components/stays";
 import { RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { BestFor, EventTable, MonthCards, MonthTable, YearChart } from "@/components/season";
@@ -48,6 +49,8 @@ export default async function SeasonPage() {
         <Answer text={fm.resposta} updated={fm.updated} />
         {fm.foto && <LeadPhoto photo={fm.foto} />}
       </div>
+
+      <StayPicksSection dest={site.destination} spec={fm.hospedagens} />
 
       <Section id="ano" title={`Chuva, temperatura e movimento em ${config.name}`} intro="O ano em um gráfico, com os meses na mesma coluna.">
         <YearChart season={fm} city={config.name} />

@@ -7,7 +7,7 @@ import {
   type Property,
 } from "@qe/domain";
 import { formatDate, formatDay, plural } from "@/lib/format";
-import { SOURCE_NAME, TAXES_TEXT, bandText, collectedDay, formatScore, levelOf, levelSigns, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, levelOf, levelSigns, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
 import { OutboundLink } from "./analytics";
 
 /** Tipo de página da lista, enviado ao /ir/ e ao PostHog (`page_type`). */
@@ -18,6 +18,56 @@ function outboundLinks(property: Property) {
   const general = orderedChannels(property);
   const perRoom = roomChannels(property);
   return general.length > 0 ? { primary: general, secondary: perRoom } : { primary: perRoom, secondary: [] };
+}
+
+/** Nota e preço logo abaixo do nome, com fonte e data: o que decide se vale continuar na ficha. */
+export function StaySummary({ property }: { property: Property }) {
+  const ratings = cardRatings(property);
+  const price = cardPrice(property);
+  if (!ratings && !price) return null;
+  return (
+    <div className="flex flex-wrap gap-x-8 gap-y-2">
+      {ratings?.items.map((r) => (
+        <p key={r.key}>
+          <span className="text-muted">{r.label}</span> <span className="text-lg font-semibold text-ink">{r.score}</span>
+          <span className="text-muted">/{r.scale}</span>
+          <span className="block text-xs text-muted">{r.reviews} · nota de {ratings.readOn}</span>
+        </p>
+      ))}
+      {price && (
+        <p>
+          <span className="text-muted">Fim de semana a partir de</span> <span className="text-lg font-semibold text-ink">{price.from}</span>
+          <span className="text-muted">/noite no {price.source}</span>
+          <span className="block text-xs text-muted">{price.occupancy} · coletado até {price.collectedUntil}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Celular: o botão de reserva acompanha a rolagem e para no fim da ficha. É o mesmo canal do botão
+ * principal; o preço só aparece se for desse canal.
+ */
+export function BookingBar({ property, pageType }: { property: Property; pageType: PageType }) {
+  const link = outboundLinks(property).primary[0];
+  if (!link) return null;
+  const source = CHANNEL_LABEL[link.channel].replace(/^Ver no /, "");
+  const price = cardPrice(property);
+  const shown = price?.source === source && !link.roomType ? price : undefined;
+  return (
+    <div className="sticky bottom-0 z-20 -mx-5 flex items-center gap-4 border-t border-line bg-paper px-5 py-3 md:hidden">
+      {shown && (
+        <p className="min-w-0 flex-1 text-xs text-muted">
+          Fim de semana desde <span className="block text-base font-semibold text-ink">{shown.from}<span className="text-xs font-normal text-muted">/noite</span></span>
+          {shown.occupancy}, coleta até {shown.collectedUntil}
+        </p>
+      )}
+      <OutboundLink href={`/ir/${link.id}?p=${pageType}&pos=bar`} className="flex-1 rounded-lg bg-accent px-4 py-3 text-center font-medium text-accent-ink">
+        Ver datas no {source}
+      </OutboundLink>
+    </div>
+  );
 }
 
 function roomLabel(property: Property, l: BookingLink) {

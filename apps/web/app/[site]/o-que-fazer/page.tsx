@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
 import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { StayPicksSection } from "@/components/stays";
 import { RelatedPages } from "@/components/listing";
 import { PropertyMap } from "@/components/property-map";
 import { TourCards, TourTable } from "@/components/tour";
@@ -49,6 +50,7 @@ export default async function ToursIndex() {
         <p className="text-sm text-muted">Atualizado em <time dateTime={updated}>{formatDate(updated)}</time>.</p>
       </div>
       {main.length > 0 && <Section id="passeios" title={`Principais passeios em ${config.name}`}><TourCards items={main} /></Section>}
+      <StayPicksSection dest={site.destination} />
       <Section id="comparar" title="Compare os passeios" intro="Para montar o roteiro: quanto tempo reservar, como ir e o que funciona com chuva.">
         <TourTable items={tours} caption={`Passeios em ${config.name} comparados`} />
       </Section>

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
@@ -12,14 +11,19 @@ import {
   isAirbnbOnly,
   isBookable,
   isNotApplicable,
+  mainAnchor,
   type AttributeDefinition,
   type AttributeValue,
   type Property,
 } from "@qe/domain";
 import { Track } from "@/components/analytics";
+import { PhotoGallery } from "@/components/gallery";
+import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { ChannelButtons, PriceSection, RatingsSection } from "@/components/property";
-import { type Bundle, getProperty, getStaysBundle, guidesWithStays } from "@/lib/data";
+import { BookingBar, ChannelButtons, PriceSection, RatingsSection, StaySummary } from "@/components/property";
+import { StayRow } from "@/components/stays";
+import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays } from "@/lib/data";
+import { coverPhoto } from "@/lib/guide-overview";
 import { formatDate, KIND_LABEL, plural } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
@@ -60,10 +64,15 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getStaysBundle(site.destination)]);
   if (!p) notFound();
   const defs = new Map(bundle.attributes.map((a) => [a.key, a]));
+  const similar = await getSimilarStays(site.destination, slug);
+  const mainPlace = bundle.places.find((pl) => pl.slug === mainAnchor(bundle.config));
   const region = bundle.regions.find((r) => r.slug === p.region);
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
   const enabled = new Set(bundle.config.filters.map((f) => f.key));
   const exact = hasExactLocation(p);
+  const cover = coverPhoto(p);
+  const photos = cover ? [cover, ...p.media.filter((m) => m !== cover)] : p.media;
+  const credits = [...new Set(p.media.flatMap((m) => m.credit ?? []))];
   const roomAttrKeys = [...new Set(p.rooms.flatMap((r) => Object.keys(r.attributes)))];
   // Fatos exibidos: atributos de propriedade/entorno; "não informado" só para os habilitados no destino.
   const facts = Object.entries(p.attributes).filter(([k, v]) => v.state !== "unknown" || enabled.has(k));
@@ -85,14 +94,12 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
           {!hasExactLocation(p) && " · localização aproximada"}
           {p.sponsored && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Patrocinado</span>}
         </p>
+        {isBookable(p) && <StaySummary property={p} />}
       </div>
 
-      <div className="grid gap-2 md:grid-cols-3">
-        {p.media.slice(0, 3).map((m, i) => (
-          <div key={i} className="relative aspect-[3/2] overflow-hidden rounded-xl">
-            <Image src={m.src} alt={m.alt} fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover" priority={i === 0} />
-          </div>
-        ))}
+      <div className="space-y-2">
+        <PhotoGallery photos={photos.map((m) => ({ src: m.src, alt: m.alt }))} name={p.name} />
+        {credits.length > 0 && <p className="text-xs text-muted">{credits.join(" · ")}</p>}
       </div>
 
       <div className="grid gap-8 md:grid-cols-[1fr_320px]">
@@ -148,7 +155,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             </dl>
           </section>
 
-          <section className="space-y-3">
+          {p.rooms.length > 0 && <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Quartos</h2>
             {roomAttrKeys.map((k) => {
               const text = describeRoomAttribute(p, k, defs.get(k)?.label ?? k);
@@ -170,7 +177,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
                 </li>
               ))}
             </ul>
-          </section>
+          </section>}
 
           {p.services.length > 0 && (
             <section className="space-y-3">
@@ -204,6 +211,13 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
         </aside>
       </div>
 
+      {similar.length > 0 && (
+        <Section id="parecidas" title="Parecidas com esta" intro="As que têm mais pontos confirmados em comum com esta hospedagem. Pagamento não muda a escolha.">
+          <StayRow properties={similar.map((s) => s.property)} bundle={bundle} anchor={mainPlace} pageType="collection" note={(x) => `Em comum: ${similar.find((s) => s.property.id === x.id)!.shared.join(", ")}`} />
+        </Section>
+      )}
+
+      {isBookable(p) && <BookingBar property={p} pageType="property" />}
       <Track event="property_viewed" props={{ page_type: "property", page_slug: p.slug, property_id: p.id }} />
       <JsonLd data={lodgingJsonLd(p, bundle, (path) => absoluteUrl(site, path), defs)} />
     </article>

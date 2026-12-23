@@ -206,13 +206,13 @@ qualestadia/
 │  ├─ content/                schemas zod de MDX/YAML, loaders, validadores de CI
 │  └─ ui/                     componentes compartilhados + temas por site
 ├─ sites/                     <slug>.ts: domínio, tema, nav, páginas extras
-├─ content/<slug>/            MDX: home, destino (portal), guia/, selecoes/, comparacoes/, passeios/, quando-ir, como-chegar
+├─ content/<slug>/            MDX: home, destino (portal), guia/, selecoes/, comparacoes/, passeios/, roteiros/, roteiros, quando-ir, como-chegar
 ├─ data/
 │  ├─ destinos/<slug>/        destino.yaml (filtros, âncoras, regras)
 │  ├─ curadoria/<slug>/       <hospedagem>.yaml (fatos + evidências)
 │  ├─ fontes/comodidades.yaml comodidade de anúncio → atributo (lido pelo importador)
 │  └─ demo/<slug>.json        catálogo fictício no formato publicado
-├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, comparacao.mdx, passeio.mdx, quando-ir.mdx, como-chegar.mdx, artigo.mdx, home.mdx, destino.yaml (validados pelo `pnpm validate`)
+├─ templates/                 hospedagem.yaml, curadoria.yaml, selecao.mdx, comparacao.mdx, passeio.mdx, roteiros.mdx, roteiro.mdx, quando-ir.mdx, como-chegar.mdx, artigo.mdx, home.mdx, destino.yaml (validados pelo `pnpm validate`)
 ├─ tools/
 │  ├─ cli/                    `pnpm qe`: validate, demo:*, curation:sync, import*, media:ingest, publish*, geo:regions, ops:alert-test, ops:check
 │  └─ source-pilot/           piloto de fontes por destino (saída bruta em .data/, fora do git)
@@ -1043,6 +1043,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | Comparação | `<guia>/comparacoes/largo-das-forras-ou-matriz` | sim, se cada lado com critérios tem ≥ `min_results`; de 3 a 6 lados, só texto, com `assunto` |
 | Passeio ou trilha | `<guia>/o-que-fazer/maria-fumaca` | sim |
 | Índices `/comparacoes` e `/o-que-fazer` | `<guia>/o-que-fazer` | sim, com 3 páginas ou mais na seção (abaixo disso, fora do menu e do sitemap) |
+| Roteiros | `<guia>/roteiros` e `<guia>/roteiros/3-dias` | sim, se a cidade tem `roteiros.mdx`; a página de entrada pede 3 roteiros ou mais |
 | Quando ir | `<guia>/quando-ir` | sim, se a cidade tem `quando-ir.mdx` (sem o arquivo: 404, fora do menu e do sitemap) |
 | Como chegar | `<guia>/como-chegar` | sim, se a cidade tem `como-chegar.mdx` (sem o arquivo: 404, fora do menu e do sitemap) |
 | Artigo do guia | `<guia>/guia/onde-ficar-em-tiradentes` | sim |
@@ -1092,7 +1093,8 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
   - `ItemList` em seleções, facetas e pontos-âncora;
   - `Place` nos pontos;
   - `BreadcrumbList`;
-  - `Article` nos guias, comparações, passeios, "Quando ir" e "Como chegar", com `citation` das fontes e `FAQPage` das perguntas visíveis;
+  - `Article` nos guias, comparações, passeios, roteiros, "Quando ir" e "Como chegar", com `citation` das fontes e `FAQPage` das perguntas visíveis;
+  - `TouristTrip` nos roteiros, com os passeios na ordem dos dias;
   - `TouristAttraction` nos passeios, com `sameAs` (`mesmo_que`) e `isAccessibleForFree`;
   - `Event` em "Quando ir", só para evento com `de` e `ate`;
   - `TouristDestination`, `Organization` e `WebSite` com o mesmo `@id` em todas as páginas (`apps/web/lib/entities.ts`).
@@ -1107,6 +1109,8 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 
 - **Ordem padrão**: tempo a pé até a âncora principal do destino (a do primeiro filtro de tempo; senão a primeira âncora); o nome só desempata. "Por nome" só quando a seleção declara `sort: name`. Hospedagem sem medição vai para o fim, sem "X min". Patrocínio nunca muda a ordem (`defaultSort` em `packages/domain`).
 - **Páginas de lista** (perto de, faceta, região, seleção, catálogo): um template só (`apps/web/components/listing.tsx`, contas em `lib/listing.ts`), com resposta curta, números, cartões, "para quem é", comparação, mapa, gráficos e perguntas, tudo calculado dos dados. São estáticas (`ensureStatic`), com o conteúdo inteiro no HTML. O visitante escolhe 12, 24, 48 ou todas por página (`?por=`, `?pagina=`), sem mudar o canonical. Combinação de filtros é lida a cada pedido em `/filtrar`, para onde o proxy leva `/hospedagens?f=…`. Perfil sem dado (luxo, economia) fica "sem nota".
+- **Hospedagens em toda página de conteúdo**: depois da resposta (nos passeios, depois da ficha; nas comparações, depois de "qual escolher"; em "O que fazer", depois dos passeios principais), até 4 cartões com saída direta. O assunto vem de `hospedagens` no frontmatter, com os filtros do destino; sem ele, ou com menos de 3 resultados, entram as mais perto da âncora principal (`apps/web/lib/stays.ts`). Destino sem hospedagens publicadas não mostra o bloco.
+- **Ficha**: nota e preço abaixo do nome, todas as fotos publicadas, botão de reserva que acompanha a rolagem no celular (`pos=bar`) e "Parecidas com esta", pelos pontos confirmados em comum. Preço, nota e patrocínio não entram na escolha.
 - **Saída direto do cartão**: cada cartão tem "Ver no Booking" / "Ver no Airbnb" ao lado de "Ver hospedagem", pelo mesmo `/ir/`, com `page_type` da lista e `position` do cartão. Só anúncio por quarto → o botão leva o nome do quarto.
 
 ### 5.4 Renderização, cache e revalidação por tipo de página
@@ -1300,7 +1304,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
   - `content/`: tom editorial, estrutura de seleção, componentes permitidos;
   - `data/curadoria/`: como registrar evidência e estados;
   - `packages/sources/`: como criar um adaptador e declarar a política.
-- **Templates** (`templates/`): `hospedagem.yaml`, `selecao.mdx`, `comparacao.mdx`, `passeio.mdx`, `quando-ir.mdx`, `como-chegar.mdx`, `artigo.mdx`, `home.mdx`, `destino.yaml`. O `pnpm validate` confere cada um contra o schema, então um modelo desatualizado quebra a CI.
+- **Templates** (`templates/`): `hospedagem.yaml`, `selecao.mdx`, `comparacao.mdx`, `passeio.mdx`, `roteiros.mdx`, `roteiro.mdx`, `quando-ir.mdx`, `como-chegar.mdx`, `artigo.mdx`, `home.mdx`, `destino.yaml`. O `pnpm validate` confere cada um contra o schema, então um modelo desatualizado quebra a CI.
 - **Exemplos de referência** (Tiradentes): uma hospedagem completa, a seleção "hidro a 15 min do Largo" e o ponto-âncora "Largo das Forras". Os agentes copiam o padrão.
 - **Fluxos típicos com IA**:
   - "transforme esta conversa de WhatsApp com a pousada em YAML com evidência";

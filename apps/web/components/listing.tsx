@@ -312,6 +312,7 @@ export async function RelatedPages({ bundle, dest, path }: { bundle: Bundle; des
     ...articles.map((a) => ({ href: `/guia/${a.slug}`, label: a.title })),
     ...(open.season ? [{ href: "/quando-ir", label: `Quando ir a ${config.name}` }] : []),
     ...(open.tours ? [{ href: "/o-que-fazer", label: `O que fazer em ${config.name}` }] : []),
+    ...(open.itineraries ? [{ href: "/roteiros", label: `Roteiros em ${config.name}` }] : []),
     ...(open.arrival ? [{ href: "/como-chegar", label: `Como chegar a ${config.name}` }] : []),
     { href: "/", label: `Onde ficar em ${config.name}` },
   ].filter((l) => l.href !== path);

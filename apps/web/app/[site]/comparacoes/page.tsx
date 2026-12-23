@@ -4,6 +4,7 @@ import { site as siteParam } from "next/root-params";
 import { ComparisonCards } from "@/components/comparison";
 import { QuestionList, Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { StayPicksSection } from "@/components/stays";
 import { getBundle, getComparisonsIndex, getOpenSections } from "@/lib/data";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
@@ -33,6 +34,7 @@ export default async function ComparisonsIndex() {
         <Breadcrumbs items={[{ href: "/", label: config.name }, { label: "Comparações" }]} />
       </PageHeader>
       <ComparisonCards items={items} />
+      <StayPicksSection dest={site.destination} />
       <Section id="respostas" title="Respostas rápidas"><QuestionList items={questions} /></Section>
       <JsonLd
         data={{

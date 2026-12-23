@@ -2,7 +2,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { comparisonFrontmatter } from "./schemas";
 import { readComparison, readMdx, repoRoot } from "./loaders";
-import { arrivalFrontmatter, articleFrontmatter, seasonFrontmatter, tourFrontmatter } from "./schemas";
+import { arrivalFrontmatter, articleFrontmatter, itineraryFrontmatter, itineraryHubFrontmatter, seasonFrontmatter, tourFrontmatter } from "./schemas";
 
 const template = (name: string) => path.join(repoRoot(), "templates", name);
 
@@ -34,13 +34,31 @@ describe("comparações e passeios", () => {
     expect(articleFrontmatter.parse({ title, description, updated })).toMatchObject({ perguntas: [], fontes: [] });
   });
 
-  it("artigo: roteiro com períodos na ordem; levantamento não aceita resposta escrita", () => {
+  it("roteiro: um item por dia, períodos na ordem e três fontes", () => {
+    const r = readMdx(template("roteiro.mdx"), itineraryFrontmatter).frontmatter;
+    const ok = (x: object) => itineraryFrontmatter.safeParse({ ...r, ...x }).success;
+    const p = (quando: string) => ({ quando, texto: "Comece pela praça e suba até a igreja." });
+    const one = (...periodos: object[]) => ({ dias: 1, roteiro: [{ titulo: "Dia 1: centro", periodos }] });
+    expect(ok({ dias: 3 })).toBe(false);
+    expect(ok(one(p("manha"), p("noite")))).toBe(true);
+    expect(ok(one(p("noite"), p("manha")))).toBe(false);
+    expect(ok(one(p("manha"), p("manha")))).toBe(false);
+    expect(ok({ fontes: r.fontes.slice(0, 2) })).toBe(false);
+    expect(readMdx(template("roteiros.mdx"), itineraryHubFrontmatter).frontmatter.fontes).toHaveLength(3);
+  });
+
+  it("hospedagens da página: pede ao menos um filtro ou o tempo a pé", () => {
+    const article = readMdx(template("artigo.mdx"), articleFrontmatter).frontmatter;
+    const ok = (x: object) => articleFrontmatter.safeParse({ ...article, hospedagens: { titulo: "Onde ficar sem carro", motivo: "Perto da praça, para fazer tudo a pé.", ...x } }).success;
+    expect(ok({ ate_min: 10 })).toBe(true);
+    expect(ok({ filtros: ["piscina"] })).toBe(true);
+    expect(ok({})).toBe(false);
+  });
+
+  it("artigo: roteiro é opcional; levantamento não aceita resposta escrita", () => {
     const { title, description, updated } = readMdx(template("artigo.mdx"), articleFrontmatter).frontmatter;
     const ok = (x: object) => articleFrontmatter.safeParse({ title, description, updated, ...x }).success;
-    const p = (quando: string) => ({ quando, texto: "Comece pela praça e suba até a igreja." });
-    expect(ok({ roteiro: [{ titulo: "Dia 1: centro", periodos: [p("manha"), p("noite")] }] })).toBe(true);
-    expect(ok({ roteiro: [{ titulo: "Dia 1: centro", periodos: [p("noite"), p("manha")] }] })).toBe(false);
-    expect(ok({ roteiro: [{ titulo: "Dia 1: centro", periodos: [p("manha"), p("manha")] }] })).toBe(false);
+    expect(ok({ roteiro: [{ titulo: "Sem carro", periodos: [{ quando: "manha", texto: "Comece pela praça e suba até a igreja." }] }] })).toBe(true);
     expect(ok({ levantamento: { lugar: "praca" } })).toBe(true);
     expect(ok({ levantamento: { lugar: "praca" }, resposta: "x".repeat(100) })).toBe(false);
   });

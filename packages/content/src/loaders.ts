@@ -13,6 +13,8 @@ import {
   ContentError,
   destinationFileSchema,
   guideHomeFrontmatter,
+  itineraryFrontmatter,
+  itineraryHubFrontmatter,
   parseCriteria,
   parseSort,
   portalDestinationFrontmatter,
@@ -283,6 +285,24 @@ export function loadArrival(site: string) {
 export function loadSeason(site: string) {
   const file = contentDir(site, "quando-ir.mdx");
   return existsSync(file) ? readMdx(file, seasonFrontmatter) : null;
+}
+
+/** Página "Roteiros" do destino (quantos dias ficar); `null` = a cidade ainda não tem. */
+export function loadItineraryHub(site: string) {
+  const file = contentDir(site, "roteiros.mdx");
+  return existsSync(file) ? readMdx(file, itineraryHubFrontmatter) : null;
+}
+
+export function loadItinerary(site: string, slug: string) {
+  const file = contentDir(site, "roteiros", `${slug}.mdx`);
+  return existsSync(file) ? readMdx(file, itineraryFrontmatter) : null;
+}
+
+/** Roteiros da viagem mais curta para a mais longa. */
+export function listItineraries(site: string) {
+  return listMdx(contentDir(site, "roteiros"))
+    .map((f) => readMdx(f, itineraryFrontmatter))
+    .sort((a, b) => a.frontmatter.dias - b.frontmatter.dias);
 }
 
 export function loadArticle(site: string, slug: string) {
