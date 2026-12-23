@@ -3,6 +3,15 @@
  * Abrir um destino = um arquivo aqui + data/destinos/<slug>/ + content/<slug>/ + domínio.
  */
 
+/** Contato público, um só para o portal e todos os guias. */
+export const CONTACT_EMAIL = "contato@qualestadia.com.br";
+
+/**
+ * Chave do IndexNow, a mesma em todos os sites. Não é segredo: o protocolo exige que fique pública em
+ * `/<chave>.txt` de cada domínio (servida pelo `proxy.ts`), para provar quem controla o site.
+ */
+export const INDEXNOW_KEY = "9e374cdfdd3b31ac274dbea5f1e2c07e";
+
 export interface SiteTheme {
   /** Cor principal (botões, links). */
   accent: string;

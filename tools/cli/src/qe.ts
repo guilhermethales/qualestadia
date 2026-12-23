@@ -37,6 +37,9 @@
  *                                    volta a versão no ar para a anterior (ou para a indicada)
  *   pnpm qe publish:list <destino>   versões guardadas, a no ar e o estado da revalidação
  *   pnpm qe publish:revalidate       reenvia ao site as revalidações pendentes
+ *   pnpm qe indexnow [--state <arquivo>] [--dry-run]
+ *                                    avisa ao IndexNow (Bing e outros) as páginas que mudaram nos sites
+ *                                    de produção, pelo sitemap no ar; --state guarda o último aviso
  *   pnpm qe ops:alert-test [--db]    confere o envio dos alertas ao Telegram (TELEGRAM_BOT_TOKEN e
  *                                    TELEGRAM_CHAT_ID); --db grava um alerta no banco de DATABASE_URL
  *                                    e envia os pendentes, como o worker
@@ -67,6 +70,7 @@ import { requestPublication } from "@qe/publish";
 import { importCommand, pricesCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
+import { indexNowCommand } from "./indexnow";
 import { measureCommand } from "./measure";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
 import { proposalsRenderCommand } from "./proposals";
@@ -887,6 +891,7 @@ else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
 else if (cmd === "publish:list") await publishListCommand(args);
 else if (cmd === "publish:revalidate") await publishRevalidateCommand();
+else if (cmd === "indexnow") await indexNowCommand(args);
 else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
 else if (cmd === "ops:check") await opsCheckCommand(args);
 else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);

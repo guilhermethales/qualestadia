@@ -1,5 +1,6 @@
 /** proxy.ts: 301 de slug antigo, 410 de encerrada e `/api/revalidate` sem a senha do staging. */
 import { NextRequest } from "next/server";
+import { INDEXNOW_KEY } from "@qe/sites";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const routing = vi.fn();
@@ -55,6 +56,12 @@ describe("proxy: fichas da versão no ar", () => {
     const res = await proxy(req("/hospedagem/antiga"));
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/tiradentes/hospedagem/antiga");
     expect((await proxy(req("/hospedagem/antiga"))).status).toBe(301);
+  });
+
+  it("a chave do IndexNow responde em texto, no host do site", async () => {
+    const proxy = await load();
+    const res = await proxy(req(`/${INDEXNOW_KEY}.txt`));
+    expect([res.status, await res.text()]).toEqual([200, INDEXNOW_KEY]);
   });
 
   it("/api/revalidate dispensa a senha do staging (tem o próprio segredo); o resto não", async () => {
