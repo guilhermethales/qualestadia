@@ -88,12 +88,12 @@ export const tiradentes: GuideSite = {
   kind: "guide",
   slug: "tiradentes",
   destination: "tiradentes",
-  // Marca local provisória: domínio ainda não registrado (ADR-0001).
-  name: "Pousadas de Tiradentes",
+  // Marca local = domínio (ADR-0001).
+  name: "Onde Ficar em Tiradentes",
   tagline: "Onde ficar em Tiradentes, com a caminhada até o Largo medida pelo trajeto.",
   endorsement: "um guia Qual Estadia",
   hosts: {
-    production: [],
+    production: ["ondeficaremtiradentes.com.br", "www.ondeficaremtiradentes.com.br"],
     staging: ["tiradentes.staging.qualestadia.com.br"],
     dev: ["tiradentes.localhost"],
   },
@@ -121,7 +121,8 @@ export const paraty: GuideSite = {
   kind: "guide",
   slug: "paraty",
   destination: "paraty",
-  name: "Pousadas de Paraty",
+  // Domínio registrado (ondeficaremparaty.com.br); fica fora da produção até a cidade abrir.
+  name: "Onde Ficar em Paraty",
   tagline: "Onde ficar em Paraty, do Centro Histórico às praias de Trindade.",
   endorsement: "um guia Qual Estadia",
   hosts: {
@@ -137,7 +138,8 @@ export const gramado: GuideSite = {
   kind: "guide",
   slug: "gramado",
   destination: "gramado",
-  name: "Pousadas de Gramado",
+  // Domínio registrado (ondeficaremgramado.com.br); fica fora da produção até a cidade abrir.
+  name: "Onde Ficar em Gramado",
   tagline: "Onde ficar em Gramado e Canela, bairro por bairro.",
   endorsement: "um guia Qual Estadia",
   hosts: {

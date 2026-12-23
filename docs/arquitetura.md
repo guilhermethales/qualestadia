@@ -178,7 +178,7 @@ flowchart LR
   WEB -->|next/image| R2
 ```
 
-O Railway não tem região na América do Sul: as funções do Next devem rodar na mesma região do banco (ex.: `iad1` se o Railway estiver em US East). O visitante recebe páginas da CDN, então a distância não aparece para ele.
+O Railway não tem região na América do Sul: as funções do Next rodam na mesma região do banco. Produção no Railway us-east4, com as funções da Vercel em `iad1` (ADR-0025). O visitante recebe páginas da CDN, então a distância não aparece para ele.
 
 ### 2.4 Árvore do monorepo (pnpm + Turborepo)
 
@@ -1259,7 +1259,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 ### 5.10 Ambientes, CI e responsabilidades
 
-- **Ambientes**: Railway `staging` (Postgres e Redis próprios; importações reais de Tiradentes) e `production`. Preview da Vercel por PR → staging. Até o lançamento, o deploy de produção da Vercel (a `main`, em `qualestadia.vercel.app`) também é o staging (ADR-0025). Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate` (comando de pré-deploy `apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL`); migração que falha cancela o deploy.
+- **Ambientes**: Railway `staging` (worker na `main`) e `production` (worker na branch `production`, em us-east4), cada um com Postgres e Redis próprios. Na Vercel, um projeto só: o ambiente Production segue a branch `production`; o Preview (a `main`, nos domínios `*.staging.qualestadia.com.br`, e cada PR) é o staging. A `production` só avança por fast-forward até um commit da `main` já testado no staging, pela Action de promoção. A coleta (Booking, Airbnb, Cadastur, Overture, fotos e medições) roda só na produção; o staging recebe uma cópia semanal do banco da produção. Até a produção existir, o deploy de produção da Vercel (a `main`, em `qualestadia.vercel.app`) é o staging (ADR-0025; passo a passo em `docs/runbooks/producao.md`). Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate` (comando de pré-deploy `apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL`); migração que falha cancela o deploy.
 - **Usuários do banco** (ADR-0005): `qe_web` lê só `pub.*` e insere cliques; `qe_worker` escreve e publica; `qe_migrate` altera o schema; `qe_readonly` serve ao diagnóstico e ao validador. O `qe_migrate` é o dono do banco e não é superusuário. A migração cria `qe_web`, `qe_worker` e `qe_readonly` como papéis sem login, com as permissões.
 - **Provisionamento do banco**, uma vez por ambiente, antes da primeira migração:
   1. Um superusuário (no Railway, o `postgres`) roda `packages/db/scripts/provision.sql`. O script instala o PostGIS, que só superusuário instala, e cria o `qe_migrate` como dono do banco, com permissão de criar papéis.
@@ -1271,7 +1271,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 - **Build do web**: leva só MDX, `atributos.yaml` e `destino.yaml` (mais os JSON demo com `CATALOG_SOURCE=json`). Curadoria, evidências e `docs/` nunca entram. Rascunhos só pelo `@qe/catalog/diagnostics`, que o lint do web proíbe.
 - **Rede Vercel → Railway**: TLS, pool em modo transação, timeouts curtos, funções Node na região mais próxima do banco. Testar conexão fria e queda do banco no `/ir/`.
 - **Worker e CLI → banco**: conexão direta, sem PgBouncer, com prepared statements (`createDb(url, { prepare: true })`). Sem eles o postgres.js descreve cada consulta numa ida e volta separada e não usa pipelining. O importador e a resolução rodam registros e hospedagens em paralelo dentro da transação (`inWaves`). Da máquina de quem opera ou da Action do GitHub até o Railway (cerca de 200 ms), o Overture de Tiradentes caiu de mais de 25 minutos para 3.
-- **Backup**: restauração testada em staging antes do lançamento.
+- **Backup**: restauração testada em staging antes do lançamento; depois, toda semana, pela cópia da produção para o staging.
 - **Redis** (ADR-0007): `maxmemory-policy noeviction` e persistência AOF. O worker confere as duas na subida e não sobe se estiverem erradas (Redis que descarta chaves perde jobs em silêncio). Se o Redis for perdido, o `sweeper.reconcile` recria os agendamentos em até 15 min (sem esperar um deploy), roda a recuperação de cada fila e pede de novo a publicação pendente a partir do banco.
 - **Mídia em dois buckets** (ADR-0009): `qe-media` público, só com fotos aprovadas e servido por domínio próprio (o `next/image` só aceita esse domínio); `qe-evidence` privado, com evidências e coleta bruta, sem acesso público, aberto pelo painel com link assinado de curta duração. Um erro de permissão num não expõe o outro.
 - **CODEOWNERS**: `content/**`, `data/**`, `sites/**` → Gabriel; `apps/**`, `packages/**`, `.github/**` → Guilherme. Branch `main` protegida.

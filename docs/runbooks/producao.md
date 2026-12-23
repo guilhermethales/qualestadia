@@ -26,15 +26,12 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado. Nada a
 - O staging deixa de coletar. Booking, Airbnb, Cadastur, Overture, fotos e medições rodam só na produção; o staging recebe uma cópia do banco da produção toda semana, e cada cópia conta como o teste de restauração de backup que o ADR-0025 pede.
 - O `curation:sync` roda nos dois bancos: no staging depois do merge na `main`, na produção a cada promoção. O robô de junções (`curation-pr.yml`) passa a ler as propostas da produção.
 - Os nameservers dos quatro domínios já estão na Cloudflare.
-
-**Em aberto (decidir antes da seção 4):**
-
-- [ ] Região da produção. Recomendação: Railway us-east4 e funções da Vercel em `iad1`, a região mais perto do Brasil. Banco e funções precisam ficar na mesma região (`arquitetura.md §2.3`).
-- [ ] Domínios de Paraty e Gramado enquanto as cidades não abrem: fora do projeto da Vercel, ou redirecionando para o portal.
+- Região da produção: Railway us-east4 (Virgínia) e funções da Vercel em `iad1` (Washington), a região dos EUA mais perto do Brasil; o Railway não tem região na América do Sul. Banco e funções ficam lado a lado (`arquitetura.md §2.3`). A região das funções vale para o projeto inteiro, então o staging (banco em us-west2) fica um pouco mais lento; aceito.
+- Domínios de Paraty e Gramado ficam sem nada até cada cidade abrir: fora do projeto da Vercel, sem registro de DNS e sem redirecionamento.
 
 ## 2. Repositório (PRs)
 
-- [ ] `sites/index.ts`: nomes da tabela acima; `hosts.production` do portal (já preenchido) e de Tiradentes (`ondeficaremtiradentes.com.br`, `www.ondeficaremtiradentes.com.br`).
+- [x] `sites/index.ts`: nomes da tabela acima; `hosts.production` do portal (já preenchido) e de Tiradentes (`ondeficaremtiradentes.com.br`, `www.ondeficaremtiradentes.com.br`).
 - [ ] Conferir como o portal mostra, na produção, um destino sem domínio (Paraty, Gramado e os demais): o `crossSiteUrl` devolve `undefined` para eles.
 - [ ] Tirar o desvio `?__site=` do `crossSiteUrl` (`apps/web/lib/site.ts`) quando os subdomínios de staging apontarem para a Vercel (seção 3).
 - [ ] Branch `production`:
@@ -49,12 +46,13 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado. Nada a
 - [ ] Job ou Action da cópia semanal produção → staging (seção 7).
 - [ ] Merge do PR #16 (robô de junções e sync depois do merge) e decisão sobre o PR #15 (deploy pela CI, com o token do projeto).
 - [ ] Documentação:
-  - [ ] ADR-0001: nomes que seguem o domínio, domínios registrados.
-  - [ ] ADR-0025: um projeto na Vercel Hobby, com o staging no Preview; branch `production` com promoção por fast-forward; staging sem coleta e com cópia semanal.
-  - [ ] `AGENTS.md`: a regra "Nada vai direto na `main`" passa a valer também para a `production`, que só a Action de promoção avança.
-  - [ ] `docs/arquitetura.md §5.10` e `§6.1`: ambientes como ficaram; robô de junções lendo da produção.
-  - [ ] `AGENTS.md`: endereço do staging, variáveis de produção e os comandos com `DATABASE_URL` da produção.
-  - [ ] `apps/backend/README.md`: variáveis do worker de produção e a chave que desliga a coleta.
+  - [x] ADR-0001: nomes que seguem o domínio, domínios registrados.
+  - [x] ADR-0025: um projeto na Vercel Hobby, com o staging no Preview; branch `production` com promoção por fast-forward; staging sem coleta e com cópia semanal.
+  - [x] `AGENTS.md`: a regra "Nada vai direto na `main`" passa a valer também para a `production`, que só a Action de promoção avança.
+  - [x] `docs/arquitetura.md §2.3` e `§5.10`: região, ambientes, branches, coleta só na produção e backup.
+  - [ ] `docs/arquitetura.md §5.10`, item "Acessos da CI ao staging" (chega com o PR #16): acrescentar `PROD_READONLY_URL` e `PROD_WORKER_URL`.
+  - [ ] `AGENTS.md`: endereço do staging, variáveis de produção e os comandos com `DATABASE_URL` da produção (na troca da Vercel, seção 6).
+  - [ ] `apps/backend/README.md`: variáveis do worker de produção e a chave que desliga a coleta (junto com a chave).
 
 Depois do primeiro deploy de produção, mudar uma decisão exige ADR novo (`AGENTS.md`). Feche os ADRs acima antes.
 
@@ -68,7 +66,7 @@ Depois do primeiro deploy de produção, mudar uma decisão exige ADR novo (`AGE
 
 ## 4. Railway: ambiente `production`
 
-- [ ] Ambiente `production` no projeto do Railway, na região escolhida, com Postgres (PostGIS), Redis e worker.
+- [ ] Ambiente `production` no projeto do Railway, na região us-east4, com Postgres (PostGIS), Redis e worker.
 - [ ] Banco, como em `arquitetura.md §5.10`:
   1. Rodar `packages/db/scripts/provision.sql` como `postgres`.
   2. Definir a senha do `qe_migrate`.
@@ -112,7 +110,7 @@ Um projeto só (`qualestadia`). Hoje o ambiente Production dele faz o papel de s
 - [ ] `R2_MEDIA_PUBLIC_URL` da produção antes do primeiro build (o `next.config.ts` lê no build para liberar as imagens).
 - [ ] `REVALIDATE_SECRET` igual ao do worker; `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` e `POSTHOG_API_KEY` da produção.
 - [ ] Sem `SITE_PASSWORD`: na produção, o proxy tira a senha e o `noindex`.
-- [ ] Funções na mesma região do banco.
+- [ ] Funções em `iad1`, ao lado do banco (Project Settings → Functions → Region).
 
 **Escopo Preview (`main` e PRs):**
 
@@ -136,7 +134,7 @@ O banco da produção é montado pelo pipeline, sem copiar o staging. Curadoria 
 1. [ ] Rodar `pnpm qe curation:sync <sha da production>` na produção. Ele grava o destino, as regiões e os lugares, e o worker passa a agendar Tiradentes.
 2. [ ] Deixar o worker rodar o primeiro ciclo: descoberta Booking e Airbnb → Cadastur e Overture → `ota.verify` → medições → fotos → preços. Lote retido: conferir o motivo e rodar `pnpm qe import:promote <run>`.
 3. [ ] Confirmar que a coleta de preços do Booking (Chrome sobre Xvfb) roda no worker da produção sem bloqueio no IP novo.
-4. [ ] Decidir as junções no PR do robô (122 propostas abertas no staging em 2026-12-23).
+4. [ ] Decidir as junções no PR do robô, já lendo as propostas da produção (as decisões são tomadas depois do primeiro ciclo na produção, não no staging).
 5. [ ] Ter pelo menos 3 seleções publicadas, todas acima do `min_results` (hoje são 2: `hidro-a-15-min-do-largo-das-forras` e `perto-do-largo-com-estacionamento`).
 6. [ ] Rodar `CATALOG_SOURCE=db pnpm validate` contra a produção.
 7. [ ] Rodar `pnpm qe publish tiradentes --dry-run` e revisar publicadas, rascunhos por motivo e listas abaixo do mínimo.
@@ -149,13 +147,7 @@ O banco da produção é montado pelo pipeline, sem copiar o staging. Curadoria 
    - `pnpm qe ops:check tiradentes` sem alerta aberto.
 9. [ ] Rodar `pnpm qe publish tiradentes`.
 
-## 9. Jurídico e páginas públicas
-
-- [ ] Parecer sobre a ODbL (Cadastur e OSM) e página de atribuições publicada. A arquitetura trata isso como bloqueante para o lançamento público.
-- [ ] Política de privacidade e de cookies (LGPD, por causa do PostHog) no portal e no guia.
-- [ ] Revisão do risco da coleta no Booking e no Airbnb com o tráfego da produção (ADR-0018).
-
-## 10. Testes antes de abrir
+## 9. Testes antes de abrir
 
 - [ ] Uma correção de curadoria aparece na ficha e nas listas afetadas em menos de 5 minutos (revalidação de ponta a ponta).
 - [ ] Clique de saída (`/ir/`) registrado no banco e no PostHog com o mesmo `click_id`.
@@ -167,13 +159,13 @@ O banco da produção é montado pelo pipeline, sem copiar o staging. Curadoria 
 - [ ] `robots.txt`, canonical e sitemaps com os domínios finais; combinações `?f=` com `noindex`.
 - [ ] Recomendado: conferir no mapa algumas rotas de ladeira de Tiradentes, já que a classe aparece no site.
 
-## 11. Abertura
+## 10. Abertura
 
 - [ ] Primeira promoção pela Action (fast-forward da `production`): web na Vercel e worker no Railway sobem com o mesmo commit, e os domínios respondem com HTTPS.
 - [ ] Search Console: propriedade de domínio para `qualestadia.com.br` e `ondeficaremtiradentes.com.br`, verificada por TXT na Cloudflare, com o `sitemap.xml` enviado.
 - [ ] Primeiras 24 horas: conferir alertas, publicação diária das 06:30, `ota.verify` e preços do dia.
 
-## 12. Depois do lançamento (não bloqueia)
+## 11. Depois do lançamento (não bloqueia)
 
 - Alerta de erro do site (Sentry ou parecido). O worker já tem Telegram e Healthchecks.io; o site, não.
 - Descrição por IA (frente D), encerramento pelos dois sinais, quartos do Booking, propostas de conflito de valor, resumo diário no Telegram e `main.api.ts` (health e Bull Board).
