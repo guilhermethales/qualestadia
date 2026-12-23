@@ -6,6 +6,8 @@ import { getSite, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
  * Host → site (ADR-0004). Reescreve /x para /[site]/x.
  * - Staging/preview: senha (SITE_PASSWORD) e X-Robots-Tag: noindex em tudo. No `next dev`, localhost
  *   dispensa a senha (o túnel do ngrok não).
+ * - Produção antes da abertura: com SITE_PASSWORD definida, fica fechada como o staging (senha e noindex
+ *   em tudo), já nos domínios finais. Na abertura, apaga-se a variável (docs/runbooks/producao.md).
  * - Previews da Vercel (*.vercel.app) não têm host próprio por guia: use ?__site=<slug> (fica em cookie).
  * - Combinações de filtro (?f= / ?ate=) recebem noindex,follow (ADR-0020).
  * - Fichas (§5.2): slug antigo → 301 para o atual; hospedagem encerrada → 410 (rota `/encerrada/`).
@@ -20,9 +22,9 @@ function env(): QeEnv {
 }
 
 function unauthorized() {
-  return new NextResponse("Acesso restrito ao ambiente de homologação.", {
+  return new NextResponse("Acesso restrito.", {
     status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Qual Estadia staging", charset="UTF-8"' },
+    headers: { "WWW-Authenticate": 'Basic realm="Qual Estadia", charset="UTF-8"' },
   });
 }
 
@@ -75,8 +77,10 @@ const PROPERTY_PATH = /^\/hospedagem\/([a-z0-9-]+)\/?$/;
 export async function proxy(req: NextRequest) {
   const e = env();
   const url = req.nextUrl;
+  // Fechado: senha (se houver) e noindex em tudo. Na produção, só enquanto a SITE_PASSWORD existir.
+  const closed = e !== "production" || Boolean(process.env.SITE_PASSWORD);
 
-  if (e !== "production" && url.pathname !== "/api/revalidate" && !checkPassword(req, e)) return unauthorized();
+  if (closed && url.pathname !== "/api/revalidate" && !checkPassword(req, e)) return unauthorized();
 
   // Override de site para previews e desenvolvimento.
   const override = url.searchParams.get("__site");
@@ -115,7 +119,7 @@ export async function proxy(req: NextRequest) {
 
   const res = NextResponse.rewrite(rewritten);
 
-  if (e !== "production") res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (closed) res.headers.set("X-Robots-Tag", "noindex, nofollow");
   else if (isFilterCombo || url.pathname.startsWith("/ir/") || url.pathname.startsWith("/busca"))
     res.headers.set("X-Robots-Tag", "noindex, follow");
 

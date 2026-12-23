@@ -65,3 +65,30 @@ describe("proxy: fichas da versão no ar", () => {
     expect((await proxy(req("/hospedagens", remote))).status).toBe(401);
   });
 });
+
+describe("proxy: produção antes da abertura", () => {
+  const PROD = { host: "ondeficaremtiradentes.com.br" };
+  const basic = (pass: string) => ({ ...PROD, authorization: `Basic ${btoa(`qualquer:${pass}`)}` });
+
+  it("com SITE_PASSWORD, pede a senha e manda noindex, como o staging", async () => {
+    vi.stubEnv("QE_ENV", "production");
+    vi.stubEnv("SITE_PASSWORD", "segredo");
+    const proxy = await load();
+    expect((await proxy(req("/hospedagens", PROD))).status).toBe(401);
+    expect((await proxy(req("/hospedagens", basic("errada")))).status).toBe(401);
+    expect((await proxy(req("/api/revalidate", PROD))).status).not.toBe(401);
+    const ok = await proxy(req("/hospedagens", basic("segredo")));
+    expect(ok.status).not.toBe(401);
+    expect(new URL(ok.headers.get("x-middleware-rewrite")!).pathname).toBe("/tiradentes/hospedagens");
+    expect(ok.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  });
+
+  it("sem SITE_PASSWORD, abre e só marca noindex nas combinações de filtro", async () => {
+    vi.stubEnv("QE_ENV", "production");
+    const proxy = await load();
+    const page = await proxy(req("/hospedagens", PROD));
+    expect(page.status).not.toBe(401);
+    expect(page.headers.get("X-Robots-Tag")).toBeNull();
+    expect((await proxy(req("/hospedagens?f=hidro", PROD))).headers.get("X-Robots-Tag")).toBe("noindex, follow");
+  });
+});
