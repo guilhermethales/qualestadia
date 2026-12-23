@@ -20,7 +20,7 @@ import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { BookingBar, ChannelButtons, PriceSection, RatingsSection, StaySummary } from "@/components/property";
+import { BookingBar, ChannelButtons, FacilitiesSection, PriceSection, RatingsSection, StaySummary } from "@/components/property";
 import { StayRow } from "@/components/stays";
 import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays } from "@/lib/data";
 import { coverPhoto } from "@/lib/guide-overview";
@@ -140,20 +140,15 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 
           <RatingsSection property={p} />
 
-          <section className="space-y-3">
-            <h2 className="font-serif text-2xl font-semibold">Estrutura e entorno</h2>
-            <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-              {facts.map(([k, v]) => (
-                <div key={k} className="border-b border-line pb-2">
-                  <dt className="text-sm text-muted">{defs.get(k)?.label ?? k}</dt>
-                  <dd>
-                    {valueLabel(defs.get(k), v)}
-                    {v.evidence && <span className="block text-xs text-muted">{v.evidence}{v.verifiedAt ? ` · ${formatDate(v.verifiedAt)}` : ""}</span>}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
+          <FacilitiesSection
+            property={p}
+            facts={facts.map(([k, v]) => ({
+              key: k,
+              label: defs.get(k)?.label ?? k,
+              state: v.state,
+              ...(v.state === "yes" && defs.get(k)?.valueType === "enum" ? { value: valueLabel(defs.get(k), v) } : {}),
+            }))}
+          />
 
           {p.rooms.length > 0 && <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Quartos</h2>

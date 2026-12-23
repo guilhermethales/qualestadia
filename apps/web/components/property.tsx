@@ -2,12 +2,16 @@ import {
   CHANNEL_LABEL,
   orderedChannels,
   roomChannels,
+  type AttributeValue,
   type BookingLink,
   type PageType,
   type Property,
 } from "@qe/domain";
 import { formatDate, formatDay, plural } from "@/lib/format";
-import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, levelOf, levelSigns, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { Check, CircleHelp, X } from "lucide-react";
+import { amenitySummaryOf } from "@/lib/amenities";
+import { AmenityList } from "./amenities";
 import { OutboundLink } from "./analytics";
 
 /** Tipo de página da lista, enviado ao /ir/ e ao PostHog (`page_type`). */
@@ -31,14 +35,14 @@ export function StaySummary({ property }: { property: Property }) {
         <p key={r.key}>
           <span className="text-muted">{r.label}</span> <span className="text-lg font-semibold text-ink">{r.score}</span>
           <span className="text-muted">/{r.scale}</span>
-          <span className="block text-xs text-muted">{r.reviews} · nota de {ratings.readOn}</span>
+          <span className="block text-xs text-muted">{r.reviews} · nota lida até {formatDate(ratings.readDay)}</span>
         </p>
       ))}
       {price && (
         <p>
           <span className="text-muted">Fim de semana a partir de</span> <span className="text-lg font-semibold text-ink">{price.from}</span>
           <span className="text-muted">/noite no {price.source}</span>
-          <span className="block text-xs text-muted">{price.occupancy} · coletado até {price.collectedUntil}</span>
+          <span className="block text-xs text-muted">{price.occupancy} · coletado até {formatDay(price.collectedDay)}</span>
         </p>
       )}
     </div>
@@ -60,7 +64,7 @@ export function BookingBar({ property, pageType }: { property: Property; pageTyp
       {shown && (
         <p className="min-w-0 flex-1 text-xs text-muted">
           Fim de semana desde <span className="block text-base font-semibold text-ink">{shown.from}<span className="text-xs font-normal text-muted">/noite</span></span>
-          {shown.occupancy}, coleta até {shown.collectedUntil}
+          {shown.occupancy}, coleta até {formatDay(shown.collectedDay)}
         </p>
       )}
       <OutboundLink href={`/ir/${link.id}?p=${pageType}&pos=bar`} className="flex-1 rounded-lg bg-accent px-4 py-3 text-center font-medium text-accent-ink">
@@ -154,6 +158,68 @@ export function RatingsSection({ property }: { property: Property }) {
   );
 }
 
+/** Atributo da hospedagem pronto para a ficha: rótulo, estado e, se houver, o valor por extenso. */
+export interface FactRow {
+  key: string;
+  label: string;
+  state: AttributeValue["state"];
+  /** Valor de atributo de lista ("Vaga na propriedade"); ausente em sim/não. */
+  value?: string;
+}
+
+const FACT_ORDER: Record<AttributeValue["state"], number> = { yes: 0, no: 1, not_applicable: 2, unknown: 3 };
+
+function FactItem({ fact }: { fact: FactRow }) {
+  const yes = fact.state === "yes";
+  const Icon = yes ? Check : fact.state === "unknown" ? CircleHelp : X;
+  // "Não" e "a confirmar" por extenso: desconhecido nunca vira "não" (regra 2).
+  const detail = yes ? fact.value : fact.state === "no" ? "Não" : fact.state === "not_applicable" ? "Não se aplica" : "A confirmar";
+  return (
+    <li className="flex items-start gap-3">
+      <span
+        className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${yes ? "bg-accent text-accent-ink" : "border border-line text-muted"}`}
+        aria-hidden
+      >
+        <Icon className="size-3.5" strokeWidth={2.5} />
+      </span>
+      <span className={yes ? "" : "text-muted"}>
+        {fact.label}
+        {detail && <span className="block text-sm text-muted">{detail}</span>}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * "Estrutura e comodidades": em cima, os atributos da hospedagem (fatos com evidência, os mesmos dos
+ * filtros), o que tem primeiro e o que falta confirmar no fim; embaixo, a lista dos anúncios somada
+ * (ADR-0017), que não é fato conferido.
+ */
+export function FacilitiesSection({ property, facts }: { property: Property; facts: FactRow[] }) {
+  const summary = amenitySummaryOf(property);
+  if (!facts.length && !summary) return null;
+  const sorted = [...facts].sort((a, b) => FACT_ORDER[a.state] - FACT_ORDER[b.state]);
+  return (
+    <section className="space-y-3">
+      <h2 className="font-serif text-2xl font-semibold">Estrutura e comodidades</h2>
+      <div className="divide-y divide-line rounded-xl border border-line bg-paper">
+        {sorted.length > 0 && (
+          <ul className="grid gap-x-10 gap-y-4 p-5 sm:grid-cols-2">
+            {sorted.map((f) => (
+              <FactItem key={f.key} fact={f} />
+            ))}
+          </ul>
+        )}
+        {summary && (
+          <div className="p-5">
+            <AmenityList summary={summary} />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /**
  * Bloco de preço da ficha, em "Onde reservar" (ADR-0027): um por anúncio e ocupação, com as faixas
  * de fim de semana e de dia de semana, o nível, as datas, a coleta e as taxas. Nunca junta Booking e Airbnb.
@@ -177,7 +243,7 @@ export function PriceSection({ property, destinationName, pageType }: { property
             <dl className="space-y-1">
               {r.weekend && (
                 <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Fim de semana</dt>
+                  <dt className="text-muted">Fim de semana (sex–dom)</dt>
                   <dd className="font-medium text-ink">{bandText(r.weekend)}</dd>
                 </div>
               )}
@@ -189,18 +255,14 @@ export function PriceSection({ property, destinationName, pageType }: { property
               )}
               {level && (
                 <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Nível de preço</dt>
-                  <dd className="font-medium text-ink">
-                    {levelSigns(level)}
-                    <span className="text-muted"> de $$$$</span>
-                  </dd>
+                  <dt className="text-muted">Em {destinationName}</dt>
+                  <dd className="font-medium text-ink">{LEVEL_TEXT[level]}</dd>
                 </div>
               )}
             </dl>
-            {level && <p className="text-xs text-muted">Nível comparado com as outras hospedagens de {destinationName} no {source}, no fim de semana.</p>}
             <p className="text-xs text-muted">
-              Estadias de 2 noites ({plural(r.samples, "data", "datas")} entre {formatDay(r.stays.from)} e {formatDay(r.stays.to)}), coletadas{" "}
-              {from === to ? `em ${to}` : `de ${from} a ${to}`} no {source}.{r.weekend ? " Fim de semana: sexta a domingo." : ""} {TAXES_TEXT[r.taxesIncluded]}.
+              {plural(r.samples, "estadia", "estadias")} de 2 noites, de {formatDay(r.stays.from)} a {formatDay(r.stays.to)}, coletadas{" "}
+              {from === to ? `em ${to}` : `de ${from} a ${to}`}. {TAXES_TEXT[r.taxesIncluded]}.
             </p>
             <OutboundLink
               href={`/ir/${r.linkId}?p=${pageType}&pos=price`}

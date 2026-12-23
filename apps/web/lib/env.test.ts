@@ -14,8 +14,8 @@ describe("resolveQeEnv: configuração ambígua não cai em development", () => 
     expect(() => resolveQeEnv({ VERCEL: "1", VERCEL_ENV: "preview" })).toThrow(/obrigatório/);
   });
 
-  it("deploy de produção da Vercel exige QE_ENV=production", () => {
-    expect(() => resolveQeEnv({ VERCEL: "1", VERCEL_ENV: "production", QE_ENV: "staging" })).toThrow(/produção/);
+  it("deploy de produção da Vercel segue o QE_ENV: staging enquanto não há produção (ADR-0025)", () => {
+    expect(resolveQeEnv({ VERCEL: "1", VERCEL_ENV: "production", QE_ENV: "staging" })).toBe("staging");
     expect(resolveQeEnv({ VERCEL: "1", VERCEL_ENV: "production", QE_ENV: "production" })).toBe("production");
   });
 

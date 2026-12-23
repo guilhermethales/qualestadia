@@ -92,6 +92,13 @@
       "when": 1797955098866,
       "tag": "0012_listing_data",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797970112063,
+      "tag": "0013_listing_amenities",
+      "breakpoints": true
     }
   ]
 }

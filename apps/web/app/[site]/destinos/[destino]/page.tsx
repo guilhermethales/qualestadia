@@ -11,7 +11,7 @@ import { getBundle, getGuideHome, getPortalDestination, getRaioX, publishedGuide
 import { cityEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { formatDate, staysSoonText } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
-import { absoluteUrl, originOf, requireSite } from "@/lib/site";
+import { absoluteUrl, crossSiteUrl, requireSite } from "@/lib/site";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
 export const ensureStatic = "navigation";
@@ -22,7 +22,8 @@ export const instant = false;
 function guideLink(guide: GuideSite) {
   return function GuideLink({ href = "", children }: { href?: string; children?: ReactNode }) {
     if (!href.startsWith("/")) return <a href={href}>{children}</a>;
-    return originOf(guide) ? <a href={absoluteUrl(guide, href)}>{children}</a> : <>{children}</>;
+    const url = crossSiteUrl(guide, href);
+    return url ? <a href={url}>{children}</a> : <>{children}</>;
   };
 }
 
@@ -51,7 +52,7 @@ export default async function DestinationOverviewPage(props: PageProps<"/[site]/
   const doc = await getPortalDestination(destino);
   if (!guide || !doc) notFound();
   const [bundle, raio, home] = await Promise.all([getBundle(destino), getRaioX(destino), getGuideHome(destino)]);
-  const guideOrigin = originOf(guide);
+  const guideHome = crossSiteUrl(guide);
   const anchorPlace = bundle.places.find((p) => p.slug === raio.anchor);
   const fm = doc.frontmatter;
   return (
@@ -83,8 +84,8 @@ export default async function DestinationOverviewPage(props: PageProps<"/[site]/
         </section>
       </div>
       <Mdx source={doc.body} components={{ a: guideLink(guide) }} />
-      {guideOrigin ? (
-        <PortalToGuideLink href={guideOrigin} destination={destino} position="overview" className="inline-block rounded-lg bg-accent px-5 py-3 font-medium text-accent-ink">
+      {guideHome ? (
+        <PortalToGuideLink href={guideHome} destination={destino} position="overview" className="inline-block rounded-lg bg-accent px-5 py-3 font-medium text-accent-ink">
           {bundle.hasStays ? "Ver hospedagens no guia" : "Abrir o guia"} {guide.name}
         </PortalToGuideLink>
       ) : (

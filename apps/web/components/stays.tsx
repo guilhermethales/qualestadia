@@ -3,6 +3,7 @@ import type { StaysBlock } from "@qe/content";
 import { ateLugar, defaultSort, type Place, type Property } from "@qe/domain";
 import { getBundle, listProperties, type Bundle } from "@/lib/data";
 import { cardData } from "@/lib/listing";
+import { sourcesNote } from "@/lib/listing-facts";
 import { stayPicks } from "@/lib/stays";
 import { Section } from "./guide-home";
 import { ListingCard } from "./listing-explorer";
@@ -16,14 +17,20 @@ export function StayRow({ properties, bundle, anchor, pageType, note }: {
   pageType: ListPageType;
   note?: (p: Property) => string | undefined;
 }) {
+  const cards = properties.map((p, i) => cardData(p, i + 1, { anchor: anchor?.slug, regions: bundle.regions, config: bundle.config, note: note?.(p) }));
+  // Ocupação e datas de notas e preços: uma vez só para a linha, como nas listas (ADR-0027).
+  const sources = sourcesNote(cards);
   return (
-    <ol className="relative -mx-5 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0 lg:pb-0">
-      {properties.map((p, i) => (
-        <li key={p.id} className="w-[270px] shrink-0 snap-start lg:w-auto">
-          <ListingCard card={cardData(p, i + 1, { anchor: anchor?.slug, regions: bundle.regions, config: bundle.config, note: note?.(p) })} pageType={pageType} anchorLabel={anchor && ateLugar(anchor)} eager={false} />
-        </li>
-      ))}
-    </ol>
+    <div className="space-y-3">
+      <ol className="relative -mx-5 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0 lg:pb-0">
+        {cards.map((card) => (
+          <li key={card.slug} className="w-[270px] shrink-0 snap-start lg:w-auto">
+            <ListingCard card={card} pageType={pageType} anchorLabel={anchor && ateLugar(anchor)} eager={false} />
+          </li>
+        ))}
+      </ol>
+      {sources && <p className="text-xs text-muted">{sources}</p>}
+    </div>
   );
 }
 

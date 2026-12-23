@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRef, useSyncExternalStore } from "react";
 import type { ListPageType } from "./property";
 import type { CardData } from "@/lib/listing";
+import { sourcesNote } from "@/lib/listing-facts";
 import { OutboundLink } from "./analytics";
 
 const PAGE_SIZES = [12, 24, 48] as const;
@@ -46,6 +47,7 @@ export function ListingExplorer({ cards, pageType, columns, anchorLabel }: { car
   const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get("pagina"))) || 1));
   const from = (page - 1) * size;
   const shown = cards.slice(from, from + size);
+  const note = sourcesNote(cards);
 
   if (cards.length === 0)
     return <p className="rounded-xl border border-line bg-paper p-6 text-muted">Nenhuma hospedagem atende a estes critérios.</p>;
@@ -58,9 +60,12 @@ export function ListingExplorer({ cards, pageType, columns, anchorLabel }: { car
   return (
     <div ref={top} className="scroll-mt-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <p aria-live="polite" className="text-muted">
-          Mostrando {from + 1} a {from + shown.length} de {cards.length}
-        </p>
+        <div>
+          <p aria-live="polite" className="text-muted">
+            Mostrando {from + 1} a {from + shown.length} de {cards.length}
+          </p>
+          {note && <p className="text-xs text-muted">{note}</p>}
+        </div>
         {cards.length > PAGE_SIZES[0] && (
           <label className="flex items-center gap-2">
             Por página
@@ -137,20 +142,12 @@ export function ListingCard({ card: c, pageType, anchorLabel, eager }: { card: C
                 <span className="text-muted">/{r.scale} ({r.reviews})</span>
               </span>
             ))}
-            <span className="text-xs text-muted">notas de {c.ratings.readOn}</span>
           </p>
         )}
         {c.price && (
           <p className="text-sm">
-            {c.price.level && (
-              <span className="mr-2 font-semibold text-ink" title={`Nível de preço ${c.price.level} de 4, comparado com as outras hospedagens do guia no ${c.price.source}`}>
-                {"$".repeat(c.price.level)}
-                <span className="sr-only"> (nível de preço {c.price.level} de 4 no {c.price.source})</span>
-              </span>
-            )}
-            <span className="text-muted">Fim de semana a partir de</span> <span className="font-semibold text-ink">{c.price.from}</span>
-            <span className="text-muted">/noite no {c.price.source}</span>
-            <span className="block text-xs text-muted">{c.price.occupancy} · coletado até {c.price.collectedUntil}</span>
+            <span className="text-muted">A partir de</span> <span className="font-semibold text-ink">{c.price.from}</span>
+            <span className="text-muted">/noite no fim de semana · {c.price.source}</span>
           </p>
         )}
         {c.facts.length > 0 && (

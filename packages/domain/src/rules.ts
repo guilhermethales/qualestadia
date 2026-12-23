@@ -1,6 +1,6 @@
 import type { DestinationConfig } from "./destination";
 import { isPriceSampleCurrent, priceRanges } from "./prices";
-import type { AttributeValue, BookingChannel, BookingLink, ListingRating, Property } from "./types";
+import type { AttributeValue, BookingChannel, BookingLink, ListingAmenities, ListingRating, Property } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Portão de publicação por hospedagem (ADR-0019)                      */
@@ -175,10 +175,16 @@ export function isRatingShown(rating: ListingRating, asOf: Date): boolean {
   return rating.reviewCount >= RATING_MIN_REVIEWS && isVerificationCurrent(rating.observedAt, asOf);
 }
 
+/** Lista de comodidades exibível: tem itens e a leitura do anúncio está dentro da validade dos links. */
+export function isListingAmenitiesShown(list: ListingAmenities, asOf: Date): boolean {
+  return list.groups.some((g) => g.items.length > 0) && isVerificationCurrent(list.observedAt, asOf);
+}
+
 /**
  * Aplica as validades do que vem dos anúncios, na data `asOf`:
  * - links `ok` fora da janela de validade viram `expired`;
- * - notas e amostras de preço só ficam se o link delas continua `ok` e se elas mesmas estão na validade;
+ * - notas, listas de comodidades e amostras de preço só ficam se o link delas continua `ok` e se elas
+ *   mesmas estão na validade;
  * - o nível de preço só fica se o anúncio ainda tem faixa de fim de semana na ocupação dele.
  * Aplicado pelo leitor do catálogo ao montar o formato publicado; o resto do sistema só olha `status`.
  * Sem nada vencido, devolve o mesmo objeto.
@@ -190,8 +196,10 @@ export function withCurrentListingData(property: Property, asOf: Date): Property
     : property.links;
   const live = new Set(links.filter((l) => l.status === "ok").map((l) => l.id));
   const ratings = property.ratings?.filter((r) => live.has(r.linkId) && isRatingShown(r, asOf));
+  const amenityLists = property.listingAmenities?.filter((a) => live.has(a.linkId) && isListingAmenitiesShown(a, asOf));
   const samples = property.priceSamples?.filter((s) => live.has(s.linkId) && isPriceSampleCurrent(s, asOf));
   const ratingsStale = ratings !== undefined && ratings.length !== property.ratings!.length;
+  const amenitiesStale = amenityLists !== undefined && amenityLists.length !== property.listingAmenities!.length;
   const samplesStale = samples !== undefined && samples.length !== property.priceSamples!.length;
   let levels = property.priceLevels;
   if (levels && (samplesStale || linksStale)) {
@@ -199,11 +207,15 @@ export function withCurrentListingData(property: Property, asOf: Date): Property
     levels = levels.filter((l) => withWeekend.some((r) => r.linkId === l.linkId && r.adults === l.adults && r.children === l.children));
   }
   const levelsStale = levels !== property.priceLevels && levels!.length !== property.priceLevels!.length;
-  if (!linksStale && !ratingsStale && !samplesStale && !levelsStale) return property;
+  if (!linksStale && !ratingsStale && !amenitiesStale && !samplesStale && !levelsStale) return property;
   const out: Property = { ...property, links };
   if (ratingsStale) {
     if (ratings!.length) out.ratings = ratings;
     else delete out.ratings;
+  }
+  if (amenitiesStale) {
+    if (amenityLists!.length) out.listingAmenities = amenityLists;
+    else delete out.listingAmenities;
   }
   if (samplesStale) {
     if (samples!.length) out.priceSamples = samples;

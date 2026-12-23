@@ -38,6 +38,10 @@
  *   pnpm qe ops:alert-test [--db]    confere o envio dos alertas ao Telegram (TELEGRAM_BOT_TOKEN e
  *                                    TELEGRAM_CHAT_ID); --db grava um alerta no banco de DATABASE_URL
  *                                    e envia os pendentes, como o worker
+ *   pnpm qe amenities:survey <destino> [--md] [--min n]
+ *                                    comodidades dos anúncios do Booking e do Airbnb no cache da coleta,
+ *                                    com a frequência e o atributo do mapa (data/fontes/comodidades.yaml);
+ *                                    --md grava docs/research/comodidades-<destino>.md
  *   pnpm qe ops:check [destino]      o que o sweeper.reconcile abriria como alerta de estado agora e os
  *                                    pedidos de publicação sem atendimento, no banco de DATABASE_URL
  *                                    (só lê; qe_readonly serve). A fila parada só o worker confere
@@ -53,6 +57,7 @@ import { catalogSource, DbCatalogReader } from "@qe/catalog";
 import { createDb, publishDemoCatalog } from "@qe/db";
 import { syncCuration } from "@qe/curation";
 import { importCommand, pricesCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
+import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
 import { measureCommand } from "./measure";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
@@ -834,9 +839,10 @@ else if (cmd === "publish:list") await publishListCommand(args);
 else if (cmd === "publish:revalidate") await publishRevalidateCommand();
 else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
 else if (cmd === "ops:check") await opsCheckCommand(args);
+else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n]",
   );
   process.exit(cmd ? 1 : 0);
 }

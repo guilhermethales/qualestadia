@@ -5,6 +5,7 @@ import {
   ENABLED_CHANNELS,
   isNearDuplicate,
   isPriceSampleCurrent,
+  isListingAmenitiesShown,
   isRatingShown,
   MAX_PHOTOS_PER_PROPERTY,
   PRECEDENCE,
@@ -12,6 +13,7 @@ import {
   type AttributeValue,
   type BookingLink,
   type DestinationConfig,
+  type ListingAmenities,
   type ListingRating,
   type MediaAsset,
   type Measurement,
@@ -139,10 +141,11 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
   const pl = schema.place;
 
   const lr = schema.listingRating;
+  const la = schema.listingAmenities;
   const pq = schema.priceQuote;
   const pd = schema.propertyDescription;
 
-  const [props, regions, places, attrs, rooms, links, media, services, measurements, seasonality, observations, ratings, quotes, descriptions] = await Promise.all([
+  const [props, regions, places, attrs, rooms, links, media, services, measurements, seasonality, observations, ratings, amenityLists, quotes, descriptions] = await Promise.all([
     tx
       .select({
         id: p.id,
@@ -279,6 +282,11 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       .innerJoin(bl, eq(bl.externalRefId, lr.externalRefId))
       .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
     tx
+      .select({ externalRefId: la.externalRefId, groups: la.groups, observedAt: la.observedAt })
+      .from(la)
+      .innerJoin(bl, eq(bl.externalRefId, la.externalRefId))
+      .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
+    tx
       .select({
         externalRefId: pq.externalRefId,
         roomTypeId: pq.roomTypeId,
@@ -383,6 +391,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
   const mediaByProperty = group(media, (m) => m.propertyId);
   const servicesByProperty = group(services, (s) => s.propertyId);
   const ratingByRef = new Map(ratings.map((r) => [r.externalRefId, r]));
+  const amenitiesByRef = new Map(amenityLists.map((a) => [a.externalRefId, a]));
   const quotesByRef = group(quotes, (q) => q.externalRefId);
   const descriptionByProperty = new Map(descriptions.map((d) => [d.propertyId, d]));
   type MRow = {
@@ -440,6 +449,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 
     const outLinks: BookingLink[] = [];
     const outRatings: ListingRating[] = [];
+    const outAmenities: ListingAmenities[] = [];
     const outSamples: PriceSample[] = [];
     for (const l of (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id))) {
       if (!ENABLED_CHANNELS.has(l.channel) || !l.verifiedAt) continue;
@@ -467,6 +477,13 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
         };
         if (r.subscores.length) rating.subscores = r.subscores;
         if (isRatingShown(rating, now)) outRatings.push(rating);
+      }
+
+      // Lista de comodidades do anúncio (ADR-0017): leitura dentro da validade.
+      const a = amenitiesByRef.get(l.externalRefId);
+      if (a) {
+        const list: ListingAmenities = { linkId: l.id, channel, groups: a.groups, observedAt: day(a.observedAt) };
+        if (isListingAmenitiesShown(list, now)) outAmenities.push(list);
       }
 
       // Amostras de preço válidas do anúncio (ADR-0027); quarto que a fonte deixou de listar fica fora.
@@ -506,6 +523,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
         (a.children ?? 0) - (b.children ?? 0),
     );
     outRatings.sort((a, b) => a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId));
+    outAmenities.sort((a, b) => a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId));
 
     const outMedia: MediaAsset[] = [];
     const seenHashes = new Set<string>();
@@ -591,6 +609,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       if (d?.text) doc.description = { text: d.text, generatedAt: day(d.generatedAt) };
     }
     if (outRatings.length) doc.ratings = outRatings;
+    if (outAmenities.length) doc.listingAmenities = outAmenities;
     if (priceSamples.length) doc.priceSamples = priceSamples;
     if (x.editorialNote) doc.editorialNote = x.editorialNote;
     if (x.sponsored) doc.sponsored = true;

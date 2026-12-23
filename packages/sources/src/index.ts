@@ -7,7 +7,7 @@ export { buildRegionAreas, osmNeighbourhoods, OVERPASS_ENDPOINTS, type Neighbour
 export { canonical, contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, sha256, tidyName, writeCache } from "./common";
 export { cadastur, quarterOf } from "./adapters/cadastur";
 export { overture } from "./adapters/overture";
-export { booking, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, type HotelDetail } from "./adapters/booking";
+export { booking, bookingAmenityGroups, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, type HotelDetail } from "./adapters/booking";
 export { airbnb, airbnbDescription, airbnbPhotos, airbnbRating, airbnbStayPrice, brlToCents, airbnbRecord, listingHit, parseListingDetail, type ListingDetail, type SearchHit } from "./adapters/airbnb";
 export { site, siteRecord, readSite, jsonLdTypes, type SiteInput, type SiteProbe } from "./adapters/site";
 

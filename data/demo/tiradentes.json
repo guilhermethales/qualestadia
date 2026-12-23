@@ -95,6 +95,11 @@
         }
       ],
       "attributes": {
+        "lareira": {
+          "state": "yes",
+          "evidence": "informado no anúncio do Booking (fictício)",
+          "verifiedAt": "2026-12-10"
+        },
         "casarao_colonial_original": {
           "state": "yes",
           "evidence": "site oficial da pousada (fictício)",
@@ -324,6 +329,44 @@
               "key": "hotel_location",
               "label": "Localização",
               "score": 9.6
+            }
+          ],
+          "observedAt": "2026-12-10"
+        }
+      ],
+      "listingAmenities": [
+        {
+          "linkId": "fa0941be-6fd3-56d7-ae22-65033354103e",
+          "channel": "booking",
+          "groups": [
+            {
+              "name": "Banheiro",
+              "items": [
+                "Banheiro privativo",
+                "Chuveiro",
+                "Secador de cabelo",
+                "Produtos de banho grátis"
+              ]
+            },
+            {
+              "name": "Área de estar",
+              "items": [
+                "Lareira",
+                "Área de estar"
+              ]
+            },
+            {
+              "name": "Internet",
+              "items": [
+                "Acesso Wi-Fi disponível em todas as áreas, gratuitamente."
+              ]
+            },
+            {
+              "name": "Geral",
+              "items": [
+                "Quartos para não fumantes",
+                "Aquecimento"
+              ]
             }
           ],
           "observedAt": "2026-12-10"
@@ -824,6 +867,11 @@
         }
       ],
       "attributes": {
+        "aceita_pets": {
+          "state": "yes",
+          "evidence": "informado no anúncio do Booking (fictício)",
+          "verifiedAt": "2026-12-12"
+        },
         "vista_serra": {
           "state": "yes",
           "value": "sao_jose",
@@ -1091,6 +1139,70 @@
             }
           ],
           "observedAt": "2026-12-10"
+        }
+      ],
+      "listingAmenities": [
+        {
+          "linkId": "a6cb8707-1b68-5e08-a113-4967c1e0705f",
+          "channel": "booking",
+          "groups": [
+            {
+              "name": "Área ao ar livre",
+              "items": [
+                "Jardim",
+                "Móveis na área externa",
+                "Churrasqueira"
+              ]
+            },
+            {
+              "name": "Pets",
+              "items": [
+                "Pets permitidos mediante pedido. Sem custos adicionais."
+              ]
+            },
+            {
+              "name": "Piscina",
+              "items": [
+                "Piscina ao ar livre",
+                "Aberta o ano todo"
+              ]
+            },
+            {
+              "name": "Idiomas falados",
+              "items": [
+                "Português",
+                "Inglês"
+              ]
+            }
+          ],
+          "observedAt": "2026-12-12"
+        },
+        {
+          "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",
+          "channel": "airbnb",
+          "groups": [
+            {
+              "name": "Banheiro",
+              "items": [
+                "Secador de cabelo",
+                "Água quente"
+              ]
+            },
+            {
+              "name": "Internet e escritório",
+              "items": [
+                "Wi-Fi"
+              ]
+            },
+            {
+              "name": "Estacionamento e instalações",
+              "items": [
+                "Estacionamento gratuito no local",
+                "Piscina"
+              ]
+            }
+          ],
+          "observedAt": "2026-12-12"
         }
       ],
       "priceSamples": [
@@ -1929,6 +2041,223 @@
               "key": "LOCATION",
               "label": "Localização",
               "score": 4.8
+            }
+          ],
+          "observedAt": "2026-12-10"
+        }
+      ],
+      "listingAmenities": [
+        {
+          "linkId": "6c1c7c3e-c9a3-5cb4-9e38-8df14db54e4e",
+          "channel": "booking",
+          "groups": [
+            {
+              "name": "Banheiro",
+              "items": [
+                "Papel higiênico",
+                "Toalhas",
+                "Banheiro privativo",
+                "Chuveiro",
+                "Secador de cabelo",
+                "Produtos de banho grátis"
+              ]
+            },
+            {
+              "name": "Quarto",
+              "items": [
+                "Roupa de cama",
+                "Guarda-roupa ou armário"
+              ]
+            },
+            {
+              "name": "Área ao ar livre",
+              "items": [
+                "Jardim",
+                "Varanda",
+                "Móveis na área externa"
+              ]
+            },
+            {
+              "name": "Mídia / Tecnologia",
+              "items": [
+                "TV de tela plana"
+              ]
+            },
+            {
+              "name": "Alimentos e bebidas",
+              "items": [
+                "Frigobar",
+                "Café da manhã"
+              ]
+            },
+            {
+              "name": "Internet",
+              "items": [
+                "Acesso Wi-Fi disponível em todas as áreas, gratuitamente."
+              ]
+            },
+            {
+              "name": "Estacionamento",
+              "items": [
+                "Estacionamento privativo e gratuito disponível no local (reserva não é necessária)."
+              ]
+            },
+            {
+              "name": "Serviços de recepção",
+              "items": [
+                "Recepção 24 horas",
+                "Depósito de bagagens"
+              ]
+            },
+            {
+              "name": "Geral",
+              "items": [
+                "Aquecimento",
+                "Quartos para famílias",
+                "Proibido fumar em todas as áreas"
+              ]
+            },
+            {
+              "name": "Idiomas falados",
+              "items": [
+                "Português",
+                "Espanhol"
+              ]
+            }
+          ],
+          "observedAt": "2026-12-10"
+        },
+        {
+          "linkId": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+          "channel": "airbnb",
+          "groups": [
+            {
+              "name": "Banheiro",
+              "items": [
+                "Secador de cabelo",
+                "Água quente",
+                "Produtos de limpeza"
+              ]
+            },
+            {
+              "name": "Quarto e lavanderia",
+              "items": [
+                "Roupas de cama",
+                "Cobertores e travesseiros extras",
+                "Cabides",
+                "Ferro de passar"
+              ]
+            },
+            {
+              "name": "Aquecimento e refrigeração",
+              "items": [
+                "Lareira interna: a lenha",
+                "Aquecedor portátil"
+              ]
+            },
+            {
+              "name": "Internet e escritório",
+              "items": [
+                "Wi-Fi",
+                "Espaço de trabalho exclusivo"
+              ]
+            },
+            {
+              "name": "Cozinha e sala de jantar",
+              "items": [
+                "Frigobar",
+                "Cafeteira",
+                "Café"
+              ]
+            },
+            {
+              "name": "Ao ar livre",
+              "items": [
+                "Quintal privado — totalmente cercado",
+                "Rede"
+              ]
+            },
+            {
+              "name": "Estacionamento e instalações",
+              "items": [
+                "Estacionamento gratuito no local"
+              ]
+            },
+            {
+              "name": "Serviços",
+              "items": [
+                "Café da manhã",
+                "Permitido animais",
+                "O anfitrião recebe você"
+              ]
+            }
+          ],
+          "observedAt": "2026-12-10"
+        },
+        {
+          "linkId": "d4d60636-2599-542e-ba60-660d1fd0ee19",
+          "channel": "airbnb",
+          "groups": [
+            {
+              "name": "Banheiro",
+              "items": [
+                "Secador de cabelo",
+                "Água quente",
+                "Banheira"
+              ]
+            },
+            {
+              "name": "Quarto e lavanderia",
+              "items": [
+                "Roupas de cama",
+                "Cobertores e travesseiros extras",
+                "Cabides"
+              ]
+            },
+            {
+              "name": "Aquecimento e refrigeração",
+              "items": [
+                "Lareira interna: a lenha"
+              ]
+            },
+            {
+              "name": "Internet e escritório",
+              "items": [
+                "Wi-Fi"
+              ]
+            },
+            {
+              "name": "Cozinha e sala de jantar",
+              "items": [
+                "Frigobar",
+                "Cafeteira",
+                "Chaleira de água quente"
+              ]
+            },
+            {
+              "name": "Família",
+              "items": [
+                "Berço"
+              ]
+            },
+            {
+              "name": "Características da localização",
+              "items": [
+                "Vista para o rio"
+              ]
+            },
+            {
+              "name": "Estacionamento e instalações",
+              "items": [
+                "Estacionamento gratuito no local"
+              ]
+            },
+            {
+              "name": "Serviços",
+              "items": [
+                "Café da manhã",
+                "Permitido animais"
+              ]
             }
           ],
           "observedAt": "2026-12-10"

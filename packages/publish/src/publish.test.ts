@@ -502,4 +502,31 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
     expect(after.description).toBeUndefined();
     expect(after.priceSamples).toHaveLength(1);
   });
+
+  it("lista de comodidades do anúncio: publicada com o link; nova leitura igual não muda a ficha; leitura vencida sai", async () => {
+    const p = await prop("pousada-do-largo-2");
+    const [link] = await db
+      .select({ id: schema.bookingLink.id, externalRefId: schema.bookingLink.externalRefId })
+      .from(schema.bookingLink)
+      .where(and(eq(schema.bookingLink.propertyId, p.id), eq(schema.bookingLink.status, "ok")));
+    const ref = link!.externalRefId!;
+    const groups = [{ name: "Banheiro", items: ["Secador de cabelo", "Chuveiro"] }, { items: ["Wi-Fi"] }];
+    // O importador já gravou a lista do anúncio na semente; aqui, uma leitura nova.
+    await db
+      .insert(schema.listingAmenities)
+      .values({ externalRefId: ref, groups, observedAt: at(28) })
+      .onConflictDoUpdate({ target: schema.listingAmenities.externalRefId, set: { groups, observedAt: at(28) } });
+    await run({ now: at(28, 14) });
+    expect((await docs()).get("pousada-do-largo-2")!.listingAmenities).toEqual([{ linkId: link!.id, channel: "booking", groups, observedAt: "2026-12-28" }]);
+
+    // Releitura sem mudança: só a data muda, e a ficha conta como igual.
+    await db.update(schema.listingAmenities).set({ observedAt: at(29) }).where(eq(schema.listingAmenities.externalRefId, ref));
+    const same = await run({ now: at(29, 14), force: true });
+    expect(same.counts.diff.changed).toBe(0);
+
+    // Leitura com mais de 14 dias: a lista sai da ficha.
+    await db.update(schema.listingAmenities).set({ observedAt: at(10) }).where(eq(schema.listingAmenities.externalRefId, ref));
+    await run({ now: at(29, 15), force: true });
+    expect((await docs()).get("pousada-do-largo-2")!.listingAmenities).toBeUndefined();
+  });
 });
