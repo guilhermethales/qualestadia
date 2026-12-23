@@ -22,7 +22,7 @@ import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { BookingBar, ChannelButtons, FacilitiesSection, PriceSection, RatingsSection, StaySummary } from "@/components/property";
 import { StayRow } from "@/components/stays";
-import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays } from "@/lib/data";
+import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { coverPhoto } from "@/lib/guide-overview";
 import { formatDate, KIND_LABEL, plural } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
@@ -38,7 +38,7 @@ export async function generateStaticParams() {
   const perGuide = await Promise.all(
     (await guidesWithStays()).map(async (g) => (await reader.listProperties(g.destination)).map((p) => ({ site: g.slug, slug: p.slug }))),
   );
-  return perGuide.flat();
+  return staysParams(perGuide.flat(), "slug");
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/hospedagem/[slug]">): Promise<Metadata> {

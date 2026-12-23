@@ -72,6 +72,12 @@ function routingFor(destination: string): Promise<CatalogRouting | null> {
   return value;
 }
 
+/**
+ * Endereço público → rota interna. `sitemap.xml` não pode ser o nome da pasta da rota: o Next trata
+ * `app/[site]/sitemap.xml` como a convenção de metadados e a publica sem o site (`/-/sitemap.xml`).
+ */
+const INTERNAL_PATHS: Record<string, string> = { "/sitemap.xml": "/sitemap-index.xml" };
+
 const PROPERTY_PATH = /^\/hospedagem\/([a-z0-9-]+)\/?$/;
 
 export async function proxy(req: NextRequest) {
@@ -98,7 +104,7 @@ export async function proxy(req: NextRequest) {
   if (!site) return new NextResponse("Site não encontrado.", { status: 404 });
 
   const rewritten = url.clone();
-  rewritten.pathname = `/${site.slug}${url.pathname === "/" ? "" : url.pathname}`;
+  rewritten.pathname = `/${site.slug}${url.pathname === "/" ? "" : (INTERNAL_PATHS[url.pathname] ?? url.pathname)}`;
 
   const propertySlug = site.kind === "guide" ? PROPERTY_PATH.exec(url.pathname)?.[1] : undefined;
   if (site.kind === "guide" && propertySlug) {

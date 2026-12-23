@@ -124,6 +124,16 @@ export async function guidesWithStays(): Promise<GuideSite[]> {
   return guides.filter((_, i) => stays[i]);
 }
 
+/**
+ * Parâmetros de rota que dependem de hospedagens publicadas. Com Cache Components, o Next recusa o build
+ * se `generateStaticParams` devolve lista vazia, e é o que acontece num banco sem nenhuma versão no ar
+ * (ambiente novo, antes da primeira publicação). Sem parâmetros, devolve um só, do portal: as páginas de
+ * guia respondem 404 para ele (`requireGuide`), e as reais continuam saindo sob demanda.
+ */
+export function staysParams<K extends string>(params: ({ site: string } & Record<K, string>)[], key: K): ({ site: string } & Record<K, string>)[] {
+  return params.length > 0 ? params : [{ site: "portal", [key]: "_" } as { site: string } & Record<K, string>];
+}
+
 export async function listProperties(dest: string, criteria?: Criterion, sort?: SortSpec): Promise<Property[]> {
   "use cache";
   cacheLife("catalog");

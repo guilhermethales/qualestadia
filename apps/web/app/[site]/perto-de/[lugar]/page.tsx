@@ -5,7 +5,7 @@ import { deLugar } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getAnchorsIndex, getStaysBundle, guidesWithStays, listNearby, listProperties } from "@/lib/data";
+import { getAnchorsIndex, getStaysBundle, guidesWithStays, listNearby, listProperties, staysParams } from "@/lib/data";
 import { NEAR_MIN } from "@/lib/listing";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
@@ -22,7 +22,7 @@ export async function generateStaticParams() {
       (await getStaysBundle(g.destination)).places.filter((p) => p.isAnchor).map((p) => ({ site: g.slug, lugar: p.slug })),
     ),
   );
-  return all.flat();
+  return staysParams(all.flat(), "lugar");
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/perto-de/[lugar]">): Promise<Metadata> {

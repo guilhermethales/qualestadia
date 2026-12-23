@@ -92,3 +92,13 @@ describe("proxy: produção antes da abertura", () => {
     expect((await proxy(req("/hospedagens?f=hidro", PROD))).headers.get("X-Robots-Tag")).toBe("noindex, follow");
   });
 });
+
+describe("proxy: sitemap", () => {
+  it("/sitemap.xml vai para a rota do índice do site (o Next reserva a pasta sitemap.xml)", async () => {
+    const proxy = await load();
+    const res = await proxy(req("/sitemap.xml"));
+    expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/tiradentes/sitemap-index.xml");
+    const part = await proxy(req("/sitemap-hospedagens.xml"));
+    expect(new URL(part.headers.get("x-middleware-rewrite")!).pathname).toBe("/tiradentes/sitemap-hospedagens.xml");
+  });
+});
