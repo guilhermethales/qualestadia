@@ -41,7 +41,7 @@ describe("páginas de lista", () => {
     expect(score(profileScores(all, all, anchor.slug), "Grupo de amigos").score).toBe(3);
   });
 
-  it("luxo e economia nunca ganham nota: o guia não tem preço nem categoria", () => {
+  it("luxo e economia nunca ganham nota: nem toda hospedagem tem preço, e não há categoria", () => {
     const rows = profileScores([prop("a", 1), prop("b", 2), prop("c", 3)], [], anchor.slug);
     expect(rows.slice(-2).map((r) => r.score)).toEqual([undefined, undefined]);
   });

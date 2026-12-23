@@ -58,7 +58,11 @@ export default async function HowWeMeasure() {
           Movimento e tendência das diárias são a nossa leitura de feriados, eventos e das fontes citadas, não uma medição.
         </p>
         <h2>Preço</h2>
-        <p>Por enquanto não exibimos preço: você consulta preço e disponibilidade no parceiro ou com a hospedagem.</p>
+        <p>
+          Coletamos preços do Booking e do Airbnb em datas variadas. A lista mostra o menor preço por noite de fim de semana
+          que encontramos, com a fonte, a ocupação e o dia da coleta. É uma referência, não uma oferta: o valor da sua data
+          aparece no Booking ou no Airbnb. Sem coleta suficiente, a hospedagem fica sem preço.
+        </p>
         <h2>Fontes e créditos</h2>
         <p>
           Cadastur (Ministério do Turismo) e © colaboradores do OpenStreetMap, sob a licença ODbL. Rotas: ©

@@ -525,6 +525,9 @@ importers:
       '@qe/publish':
         specifier: workspace:*
         version: link:../../packages/publish
+      '@qe/sites':
+        specifier: workspace:*
+        version: link:../../sites
       '@qe/sources':
         specifier: workspace:*
         version: link:../../packages/sources

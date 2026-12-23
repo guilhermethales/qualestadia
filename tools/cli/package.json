@@ -18,6 +18,7 @@
     "@qe/media": "workspace:*",
     "@qe/ops": "workspace:*",
     "@qe/publish": "workspace:*",
+    "@qe/sites": "workspace:*",
     "@qe/sources": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "gray-matter": "^4.0.3",

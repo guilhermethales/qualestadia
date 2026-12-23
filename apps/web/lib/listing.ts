@@ -170,10 +170,10 @@ const PROFILES: ProfileRule[] = [
   { profile: "Quem quer descansar", criterion: "Piscina ou jardim", keys: ["piscina", "jardim"], match: (p) => yes(p, "piscina") || yes(p, "jardim") },
 ];
 
-/** Perfis que dependem de dado que o guia não tem (preço adiado, sem categoria): ficam sem nota, à vista. */
+/** Perfis que dependem de dado que o guia não tem (preço só de parte das hospedagens, sem categoria): ficam sem nota, à vista. */
 const UNSCORED: Pick<ProfileScore, "profile" | "criterion" | "evidence">[] = [
   { profile: "Quem busca luxo", criterion: "Categoria e serviços", evidence: "Ainda sem dado para dar nota. Veja fotos e serviços no anúncio." },
-  { profile: "Quem quer economizar", criterion: "Preço da diária", evidence: "O guia não mostra preço. Compare a diária no Booking ou no Airbnb." },
+  { profile: "Quem quer economizar", criterion: "Preço da diária", evidence: "Sem nota: nem toda hospedagem tem preço coletado. Compare a diária no Booking ou no Airbnb." },
 ];
 
 /** Cada atributo do perfil está confirmado em ao menos uma hospedagem da lista. */

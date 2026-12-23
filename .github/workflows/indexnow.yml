@@ -1,0 +1,40 @@
+# IndexNow (docs/arquitetura.md §5.2): todo dia, depois da publicação das 06:30, avisa o Bing e os
+# outros buscadores do protocolo quais páginas mudaram nos sites de produção. Lê só os sitemaps
+# públicos: sem banco e sem secret. O estado do último aviso fica no cache da Action; sem ele (primeira
+# vez ou cache expirado), vai tudo de novo, o que o protocolo aceita.
+name: IndexNow
+on:
+  schedule:
+    - cron: "0 11 * * *" # 08:00 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache/restore@v4
+        with:
+          path: indexnow-state.json
+          key: indexnow-${{ github.run_id }}
+          restore-keys: indexnow-
+      - run: pnpm -s qe indexnow --state indexnow-state.json
+      # Mesmo com um site em erro, guarda o que os outros já enviaram.
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('indexnow-state.json') != ''
+        with:
+          path: indexnow-state.json
+          key: indexnow-${{ github.run_id }}-${{ github.run_attempt }}

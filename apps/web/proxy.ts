@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCatalogReader, type CatalogRouting } from "@qe/catalog";
-import { getSite, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
+import { getSite, INDEXNOW_KEY, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
 
 /**
  * Host → site (ADR-0004). Reescreve /x para /[site]/x.
@@ -12,6 +12,7 @@ import { getSite, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
  * - Combinações de filtro (?f= / ?ate=) recebem noindex,follow (ADR-0020).
  * - Fichas (§5.2): slug antigo → 301 para o atual; hospedagem encerrada → 410 (rota `/encerrada/`).
  *   Os dois vêm da versão no ar (`pub.redirect`, `pub.closed_property`).
+ * - `/<chave>.txt`: arquivo da chave do IndexNow, igual em todos os hosts.
  * - `/api/revalidate` dispensa a senha do staging: tem o próprio segredo (Bearer).
  */
 
@@ -102,6 +103,8 @@ export async function proxy(req: NextRequest) {
   const fromCookie = e !== "production" ? req.cookies.get(SITE_COOKIE)?.value : undefined;
   const site = siteForHost(host, e) ?? (fromCookie ? getSite(fromCookie) : undefined) ?? (e !== "production" ? getSite("portal") : undefined);
   if (!site) return new NextResponse("Site não encontrado.", { status: 404 });
+
+  if (url.pathname === `/${INDEXNOW_KEY}.txt`) return new NextResponse(INDEXNOW_KEY, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 
   const rewritten = url.clone();
   rewritten.pathname = `/${site.slug}${url.pathname === "/" ? "" : (INTERNAL_PATHS[url.pathname] ?? url.pathname)}`;

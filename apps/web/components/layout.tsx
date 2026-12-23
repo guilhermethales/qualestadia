@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { site as siteParam } from "next/root-params";
-import { getSite, type Site } from "@qe/sites";
+import { CONTACT_EMAIL, getSite, type Site } from "@qe/sites";
 import { getOpenSections } from "@/lib/data";
 import { absoluteUrl } from "@/lib/site";
 
@@ -59,6 +59,7 @@ export function SiteFooter({ site, usesOsm }: { site: Site; usesOsm: boolean }) 
           {site.kind === "guide" && <Link href="/como-medimos">Como medimos</Link>}
           {site.kind === "guide" && <Link href="/outros-destinos">Outros destinos</Link>}
           <Link href="/sobre">Sobre</Link>
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </nav>
         {usesOsm && (
           <p className="text-xs text-white/50">

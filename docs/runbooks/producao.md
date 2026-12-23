@@ -175,6 +175,7 @@ O banco da produção começou como uma cópia dos dados do staging (2026-12-23)
 - [x] Apagar a `SITE_PASSWORD` do escopo Production e refazer o deploy da produção (na Vercel, mudança de variável só vale num deploy novo). Feito em 2026-12-23: senha e `X-Robots-Tag: noindex` sumiram dos domínios finais; as combinações de filtro seguem com `noindex, follow` (ADR-0020).
 - [ ] `sitemap.xml` respondendo nos dois domínios antes de enviar ao Search Console. Até 2026-12-23 dava 404 em todos os ambientes: o Next trata a pasta `app/[site]/sitemap.xml` como a convenção de metadados dele e a publica sem o site (`/-/sitemap.xml`). A rota virou `sitemap-index.xml`, e o proxy reescreve `/sitemap.xml` para ela.
 - [ ] Search Console: propriedade de domínio para `qualestadia.com.br` e `ondeficaremtiradentes.com.br`, verificada por TXT na Cloudflare, com o `sitemap.xml` enviado.
+- [ ] IndexNow: depois de promover, rodar a Action `indexnow.yml` uma vez à mão. Precisa mostrar as páginas enviadas dos dois domínios, sem o aviso de chave fora do ar.
 - [ ] Primeiras 24 horas: conferir alertas, publicação diária das 06:30, `ota.verify` e preços do dia.
 
 ## 11. Depois do lançamento (não bloqueia)

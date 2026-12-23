@@ -1,4 +1,4 @@
-import { portal, type GuideSite, type Site } from "@qe/sites";
+import { CONTACT_EMAIL, portal, type GuideSite, type Site } from "@qe/sites";
 import { absoluteUrl, originOf } from "./site";
 
 /** Entidades do schema.org repetidas entre páginas. O mesmo `@id` em todas diz ao robô que é a mesma coisa. */
@@ -15,6 +15,7 @@ export function publisherEntity(site: Site) {
     "@id": `${originOf(portal) ?? ""}/#organizacao`,
     name: portal.name,
     url: absoluteUrl(portal, "/"),
+    email: CONTACT_EMAIL,
     publishingPrinciples: absoluteUrl(site, site.kind === "guide" ? "/como-medimos" : "/sobre"),
   };
 }
