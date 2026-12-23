@@ -28,7 +28,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
 - Os nameservers dos quatro domínios já estão na Cloudflare.
 - Região da produção: Railway us-east4 (Virgínia) e funções da Vercel em `iad1` (Washington), a região dos EUA mais perto do Brasil; o Railway não tem região na América do Sul. Banco e funções ficam lado a lado (`arquitetura.md §2.3`). A região das funções vale para o projeto inteiro, então o staging (banco em us-west2) fica um pouco mais lento; aceito.
 - Domínios de Paraty e Gramado ficam sem nada até cada cidade abrir: fora do projeto da Vercel, sem registro de DNS e sem redirecionamento.
-- A produção fica fechada até a abertura (seção 10): com `SITE_PASSWORD` no escopo Production, o site pede senha e manda `noindex` em tudo, como o staging, já nos domínios finais. Assim os dados de Tiradentes (seção 8) e os testes (seção 9) rodam na produção de verdade, com HTTPS. Na abertura, apaga-se a variável e refaz-se o deploy.
+- A produção podia ficar fechada até a abertura: com `SITE_PASSWORD` no escopo Production, o site pede senha e manda `noindex` em tudo, como o staging, já nos domínios finais. Ela abriu no mesmo dia, 2026-12-23, logo depois da primeira publicação: os programas de parceiros (Booking, Airbnb) precisam ver o site, e o Search Console permite pedir um novo rastreio depois de cada correção. Os testes da seção 9 rodam com o site aberto.
 - Backups automáticos do Postgres e o projeto do PostHog da produção ficam para depois (seções 4 e 5).
 
 ## 2. Repositório (PRs)
@@ -61,14 +61,13 @@ Depois do primeiro deploy de produção, mudar uma decisão exige ADR novo (`AGE
 
 ## 3. DNS (Cloudflare)
 
-Os registros são criados pela API, com um token "Edit zone DNS" restrito às zonas `qualestadia.com.br` e `ondeficaremtiradentes.com.br` (`CLOUDFLARE_DNS_TOKEN` no `.env.production.local`). O login do `wrangler` não tem permissão de DNS.
+Os registros são criados pela API, com um token "Edit zone DNS" restrito às zonas `qualestadia.com.br` e `ondeficaremtiradentes.com.br` (`CLOUDFLARE_DNS_TOKEN` no `.env.production.local`). O login do `wrangler` não tem permissão de DNS. Os valores (IPs e CNAME) são os que a Vercel recomenda para o projeto (`GET /v6/domains/<domínio>/config`).
 
-
-- [ ] Portal: `qualestadia.com.br` e `www` (redireciona para o domínio sem `www`), no ambiente Production.
-- [ ] Tiradentes: `ondeficaremtiradentes.com.br` e `www`, no ambiente Production.
-- [ ] Staging: `staging.qualestadia.com.br` e `tiradentes.staging.qualestadia.com.br`, no ambiente Preview e presos à branch `main`, um por um (a Vercel só aceita curinga com os nameservers dela). Domínio novo entra preso à branch de produção: confira se cada um ficou na `main`. Os demais guias de staging, quando forem testados.
+- [x] Portal: `qualestadia.com.br` (A `216.198.79.1` e `64.29.17.1`) e `www` (CNAME para a Vercel, 308 para o domínio sem `www`), no ambiente Production.
+- [x] Tiradentes: `ondeficaremtiradentes.com.br` e `www`, como o portal, no ambiente Production. Substituíram o A de estacionamento do registrador (`2.57.91.91`); os registros de "domínio sem e-mail" (MX nulo, SPF `-all`, DMARC `reject`) ficaram.
+- [x] Staging: `staging.qualestadia.com.br` e `tiradentes.staging.qualestadia.com.br` (CNAME para a Vercel), no ambiente Preview e presos à branch `main`, um por um (a Vercel só aceita curinga com os nameservers dela). A Vercel recusa prender um domínio à branch que ainda é a de produção: eles só entram depois da troca da seção 6. Os demais guias de staging, quando forem testados.
 - [x] Fotos: `midia.qualestadia.com.br` ligado ao bucket `qe-media-production` (domínio próprio do R2, certificado ativo).
-- [ ] Proxy da Cloudflare desligado (nuvem cinza) nos registros que apontam para a Vercel.
+- [x] Proxy da Cloudflare desligado (nuvem cinza) nos registros que apontam para a Vercel.
 
 ## 4. Railway: ambiente `production`
 
@@ -101,30 +100,29 @@ Feito em 2026-12-23. O ambiente `production` já existia no projeto (criado junt
 
 ## 6. Vercel
 
-Um projeto só (`qualestadia`). Hoje o ambiente Production dele faz o papel de staging (ADR-0025), então a ordem importa.
+Um projeto só (`qualestadia`). Até 2026-12-23 o ambiente Production dele fazia o papel de staging (ADR-0025). A troca foi feita pela API da Vercel, nesta ordem (a Vercel só aceita como branch de produção uma branch que já existe, e só prende domínio de Preview a uma branch que não é a de produção):
 
-**Ordem da troca:**
-
-1. [ ] Copiar as variáveis de staging que hoje estão no escopo Production para o escopo Preview.
-2. [ ] Prender os domínios de staging à `main` (seção 3) e conferir o staging num deploy de Preview da `main`.
-3. [ ] Trocar a branch de produção para `production` (Project Settings → Environments → Production → Branch Tracking).
-4. [ ] Trocar as variáveis do escopo Production para as da produção (abaixo).
-5. [ ] Só então ligar os domínios finais ao ambiente Production e promover o primeiro commit pela Action: web na Vercel e worker no Railway sobem com o mesmo commit, e os domínios respondem com HTTPS, ainda com a senha.
+1. [x] Variáveis do staging no escopo Preview (já estavam: as mesmas 6 do Production).
+2. [x] Cópia do banco do staging para a produção (seção 8) e primeira promoção pela Action, que criou a `production` no `74555ec`: o worker de produção subiu e o `sync-production` respondeu "já sincronizado".
+3. [x] Branch de produção trocada para `production` (`PATCH /v9/projects/<id>/branch`) e funções em `iad1` (`resourceConfig.functionDefaultRegions`).
+4. [x] Domínios de staging presos à `main` e um deploy de Preview da `main` para servi-los; conferidos com a senha. Worker do staging com `REVALIDATE_URL=https://staging.qualestadia.com.br/api/revalidate`.
+5. [x] Variáveis do escopo Production trocadas para as da produção (abaixo), domínios finais ligados e deploy de produção da `production`.
+6. [x] Primeira publicação de Tiradentes na produção (versão 11, 757 hospedagens). O primeiro build de produção falhou antes dela: sem versão publicada, as páginas de hospedagem não geravam nenhum parâmetro, e o Next recusa o build com Cache Components (corrigido: `staysParams` em `apps/web/lib/data.ts`).
 
 **Escopo Production (branch `production`):**
 
-- [ ] `QE_ENV=production` e `CATALOG_SOURCE=db` (o build recusa qualquer outra combinação na produção).
-- [ ] `DATABASE_URL` com o `qe_web`, pelo proxy TCP público do Railway, com TLS.
-- [ ] `R2_MEDIA_PUBLIC_URL` da produção antes do primeiro build (o `next.config.ts` lê no build para liberar as imagens).
-- [ ] `REVALIDATE_SECRET` igual ao do worker; `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` e `POSTHOG_API_KEY` da produção (quando o projeto do PostHog existir).
-- [ ] `SITE_PASSWORD` própria da produção (diferente da do staging) até a abertura: senha e `noindex` em tudo. Sem ela, o proxy tira a senha e o `noindex`.
-- [ ] Funções em `iad1`, ao lado do banco (Project Settings → Functions → Region).
+- [x] `QE_ENV=production` e `CATALOG_SOURCE=db` (o build recusa qualquer outra combinação na produção).
+- [x] `DATABASE_URL` com o `qe_web`, pelo proxy TCP público do Railway, com TLS.
+- [x] `R2_MEDIA_PUBLIC_URL` da produção antes do primeiro build (o `next.config.ts` lê no build para liberar as imagens).
+- [x] `REVALIDATE_SECRET` igual ao do worker. Pendente: `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` e `POSTHOG_API_KEY` da produção (quando o projeto do PostHog existir).
+- [x] `SITE_PASSWORD` própria da produção (`PROD_SITE_PASSWORD`) enquanto a produção estava fechada; apagada na abertura (seção 10). Com ela, senha e `noindex` em tudo; sem ela, o proxy tira os dois.
+- [x] Funções em `iad1`, ao lado do banco (Project Settings → Functions → Region).
 
 **Escopo Preview (`main` e PRs):**
 
-- [ ] `QE_ENV=staging`, `CATALOG_SOURCE=db`, `SITE_PASSWORD`, o banco do staging (`qe_web`) e as demais variáveis que hoje estão no escopo Production.
-- [ ] Proteção de deploy da Vercel (login) desligada nos Previews, como hoje: quem fecha o staging é a `SITE_PASSWORD`. Com o login ligado, o domínio do staging pediria a conta da Vercel.
-- [ ] `qualestadia.vercel.app` passa a ser da produção. Atualizar o endereço do staging no `AGENTS.md` (`staging.qualestadia.com.br`).
+- [x] `QE_ENV=staging`, `CATALOG_SOURCE=db`, `SITE_PASSWORD`, o banco do staging (`qe_web`) e as demais variáveis que hoje estão no escopo Production.
+- [x] Proteção de deploy da Vercel (login) desligada nos Previews, como hoje: quem fecha o staging é a `SITE_PASSWORD`. Com o login ligado, o domínio do staging pediria a conta da Vercel.
+- [x] `qualestadia.vercel.app` passou a ser da produção (sem guia: responde "Site não encontrado"). Endereço do staging atualizado no `AGENTS.md`.
 
 ## 7. Staging depois da produção
 
@@ -137,10 +135,15 @@ Um projeto só (`qualestadia`). Hoje o ambiente Production dele faz o papel de s
 
 ## 8. Dados de Tiradentes na produção
 
-O banco da produção é montado pelo pipeline, sem copiar o staging. Curadoria e decisões de junção estão no git e valem nos dois bancos.
+O banco da produção começou como uma cópia dos dados do staging (2026-12-23), em vez de refazer a coleta: o staging já tinha o ciclo completo de Tiradentes (1.350 hospedagens, 884 medições, 5.170 preços, 13.673 fotos), e refazer gastaria a cota do ORS, o histórico de preços e uma segunda varredura das fontes. Curadoria e decisões de junção estão no git e valem nos dois bancos.
 
-1. [ ] Rodar `DATABASE_URL=<qe_worker da produção> QE_ENV=production pnpm qe curation:sync <sha da production> tiradentes` (sem `--existing`: é ele que cria o destino; daí em diante, o job `sync-production` usa `--existing`). Ele grava o destino, as regiões e os lugares, e o worker passa a agendar Tiradentes.
-2. [ ] Deixar o worker rodar o primeiro ciclo: descoberta Booking e Airbnb → Cadastur e Overture → `ota.verify` → medições → fotos → preços. Lote retido: conferir o motivo e rodar `pnpm qe import:promote <run>`.
+1. [x] Cópia, com o banco da produção vazio e antes de o worker de produção subir:
+   - `pg_dump` 18 (pelo Docker, `postgres:18`; o `pg_dump` 16 do Mac não lê o servidor 18) só com os dados (`--data-only --no-owner --no-privileges`), sem o esquema `drizzle` (as duas pontas estão nas mesmas migrações) e sem os dados de `spatial_ref_sys`, `publication`, `pub.*`, `ops_alert`, `job_event`, `pending_revalidation` e `outbound_click` (só do staging; a versão publicada grava o endereço das fotos do staging).
+   - `pg_restore --data-only --disable-triggers --single-transaction` como `postgres` (há chaves estrangeiras em ciclo), e `destination.current_publication_id` zerado.
+   - Contagem por tabela igual nas duas pontas. O último `curation:sync` copiado (`74555ec`) precisa ser ancestral do commit promovido.
+   - Fotos: `qa-media-staging` → `qe-media-production`, com as mesmas chaves (12.934 arquivos, 2 GB, pelo disco local: os tokens não se cruzam). Toda `storage_key` do banco tem arquivo.
+   - A cópia vale como o primeiro ensaio de `pg_dump` e restauração (cerca de 30 s para cada um, banco de 73 MB).
+2. [ ] Deixar o worker rodar o primeiro ciclo na produção: descoberta Booking e Airbnb → Cadastur e Overture → `ota.verify` → medições → fotos → preços. Lote retido: conferir o motivo e rodar `pnpm qe import:promote <run>`.
 3. [ ] Confirmar que a coleta de preços do Booking (Chrome sobre Xvfb) roda no worker da produção sem bloqueio no IP novo.
 4. [ ] Decidir as junções no PR do robô, já lendo as propostas da produção (as decisões são tomadas depois do primeiro ciclo na produção, não no staging).
 5. [ ] Ter pelo menos 3 seleções publicadas, todas acima do `min_results` (hoje são 2: `hidro-a-15-min-do-largo-das-forras` e `perto-do-largo-com-estacionamento`).
@@ -153,7 +156,7 @@ O banco da produção é montado pelo pipeline, sem copiar o staging. Curadoria 
    - pelo menos 95% dos links `ok`, nenhum com verificação vencida;
    - páginas `/perto-de/` para as 3 âncoras;
    - `pnpm qe ops:check tiradentes` sem alerta aberto.
-9. [ ] Rodar `pnpm qe publish tiradentes`.
+9. [x] Rodar `pnpm qe publish tiradentes` (primeira publicação feita em 2026-12-23, versão 11, para o build de produção passar; os critérios acima seguem valendo para as próximas).
 
 ## 9. Testes antes de abrir
 
@@ -169,7 +172,8 @@ O banco da produção é montado pelo pipeline, sem copiar o staging. Curadoria 
 
 ## 10. Abertura
 
-- [ ] Apagar a `SITE_PASSWORD` do escopo Production e refazer o deploy da produção (na Vercel, mudança de variável só vale num deploy novo). Conferir que a senha e o `X-Robots-Tag: noindex` sumiram dos domínios finais.
+- [x] Apagar a `SITE_PASSWORD` do escopo Production e refazer o deploy da produção (na Vercel, mudança de variável só vale num deploy novo). Feito em 2026-12-23: senha e `X-Robots-Tag: noindex` sumiram dos domínios finais; as combinações de filtro seguem com `noindex, follow` (ADR-0020).
+- [ ] `sitemap.xml` respondendo nos dois domínios antes de enviar ao Search Console. Até 2026-12-23 dava 404 em todos os ambientes: o Next trata a pasta `app/[site]/sitemap.xml` como a convenção de metadados dele e a publica sem o site (`/-/sitemap.xml`). A rota virou `sitemap-index.xml`, e o proxy reescreve `/sitemap.xml` para ela.
 - [ ] Search Console: propriedade de domínio para `qualestadia.com.br` e `ondeficaremtiradentes.com.br`, verificada por TXT na Cloudflare, com o `sitemap.xml` enviado.
 - [ ] Primeiras 24 horas: conferir alertas, publicação diária das 06:30, `ota.verify` e preços do dia.
 

@@ -8,7 +8,7 @@ import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingInsights, ListingMetrics } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
-import { getSelection, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
+import { getSelection, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
@@ -19,7 +19,7 @@ export const ensureStatic = "navigation";
 export const instant = false;
 
 export async function generateStaticParams() {
-  return (await guidesWithStays()).flatMap((g) => listSelections(g.destination).map((s) => ({ site: g.slug, slug: s.slug })));
+  return staysParams((await guidesWithStays()).flatMap((g) => listSelections(g.destination).map((s) => ({ site: g.slug, slug: s.slug }))), "slug");
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/selecoes/[slug]">): Promise<Metadata> {
