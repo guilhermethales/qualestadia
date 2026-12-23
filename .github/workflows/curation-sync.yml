@@ -1,0 +1,42 @@
+# curation.sync depois do merge (ADR-0011): cada commit da main com a CI verde leva a curadoria
+# (data/curadoria, data/atributos.yaml, critérios das seleções e geografia) e as decisões de junção
+# (_juncoes.yaml) daquele commit para o staging, e pede a publicação dos destinos que mudaram.
+# Commit sem mudança na curadoria não grava nada além do registro da revisão.
+#
+# Secret: STAGING_WORKER_URL (banco do staging com o usuário qe_worker).
+name: Sync da curadoria
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Um por vez e sem cancelar: os commits entram em ordem (o sync recusa commit que não descende do último).
+concurrency:
+  group: curation-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    env:
+      QE_ENV: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0 # o sync confere no git que o commit descende do último sincronizado
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: curation:sync
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_WORKER_URL }}
+        run: pnpm -s qe curation:sync "${{ github.event.workflow_run.head_sha }}" --existing
