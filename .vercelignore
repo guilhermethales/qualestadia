@@ -1,0 +1,13 @@
+# O deploy pela CLI (`vercel deploy`, ADR-0025) envia a pasta inteira. Na CI é um checkout limpo;
+# numa máquina local, isto evita mandar segredos e dados de terceiros para a Vercel.
+.env
+.env*.local
+.cache/
+.pilot/
+tools/source-pilot/.data/
+.agents/
+node_modules
+.next
+.turbo
+dist
+coverage

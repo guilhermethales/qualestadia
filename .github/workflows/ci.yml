@@ -37,3 +37,90 @@ jobs:
           if QE_ENV=production CATALOG_SOURCE=json pnpm validate; then
             echo "validate deveria falhar com dados fictícios em produção"; exit 1
           fi
+
+  # Deploys da Vercel (ADR-0025). O deploy automático pelo Git está desligado (apps/web/vercel.json):
+  # no plano Hobby, com repositório privado, a Vercel recusa commit de autor que não é membro do time.
+  # Aqui o deploy sai com o token do dono do projeto e sem os dados do git; o build roda na Vercel,
+  # com as variáveis do projeto. O código vai num arquivo só (--archive=tgz), porque o Hobby limita
+  # a quantidade de arquivos enviados por dia.
+  vercel-preview:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: vercel-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      VERCEL_CLI: vercel@69.8.0
+      VERCEL_ORG_ID: team_RFHUcYWArSAYAT7Ch2HuJYkJ
+      VERCEL_PROJECT_ID: prj_DJQJEgdarvGbPFbgrlx5WFcC2D4T
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: deploy de prévia
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test -n "$VERCEL_TOKEN" || { echo "secret VERCEL_TOKEN ausente"; exit 1; }
+          # Sem .git, a CLI não manda o autor do commit e a Vercel não aplica a trava do Hobby.
+          rm -rf .git
+          url=$(npx --yes "$VERCEL_CLI" deploy --yes --archive=tgz --token "$VERCEL_TOKEN" \
+            --meta qePr="$PR_NUMBER" --meta qeCommit="$HEAD_SHA")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Prévia: $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: endereço da prévia no PR
+        uses: actions/github-script@v7
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const marker = "<!-- qe-vercel-preview -->";
+            const body = [
+              marker,
+              `**Prévia (staging):** ${process.env.PREVIEW_URL}`,
+              "",
+              `Commit ${process.env.HEAD_SHA.slice(0, 7)}. Senha do staging (\`STAGING_SITE_PASSWORD\`); num guia, \`?__site=<guia>\` na primeira página.`,
+            ].join("\n");
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const mine = comments.find((c) => c.body?.startsWith(marker));
+            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+
+  # A main é o staging até o lançamento (ADR-0025): só vai ao ar com a CI verde.
+  vercel-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: vercel-production
+      cancel-in-progress: false
+    env:
+      VERCEL_CLI: vercel@69.8.0
+      VERCEL_ORG_ID: team_RFHUcYWArSAYAT7Ch2HuJYkJ
+      VERCEL_PROJECT_ID: prj_DJQJEgdarvGbPFbgrlx5WFcC2D4T
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: deploy de produção da Vercel (staging)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          test -n "$VERCEL_TOKEN" || { echo "secret VERCEL_TOKEN ausente"; exit 1; }
+          rm -rf .git
+          url=$(npx --yes "$VERCEL_CLI" deploy --prod --yes --archive=tgz --token "$VERCEL_TOKEN" \
+            --meta qeCommit="$GITHUB_SHA")
+          echo "Deploy: $url" >> "$GITHUB_STEP_SUMMARY"
