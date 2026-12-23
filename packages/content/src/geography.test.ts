@@ -75,15 +75,17 @@ describe("checkGeography", () => {
     ]);
   });
 
-  it("praia pode cair até 100 m fora da linha de costa; praça, não", () => {
+  it("praia pode cair até 400 m fora da linha de costa; praça, só 20 m", () => {
     const at = (tipo: string, lng: number) => {
       const geo = loadDestinationGeography("sao-miguel-dos-milagres")!;
       return checkGeography({ ...geo, places: [{ ...geo.places[0]!, kind: tipo as "praia", lng }] }, { anchors: ["praia-do-toque"], walkFilters: [] });
     };
     const lng = -35.354705; // Praia do Toque: 12 m mar adentro na malha do IBGE
     expect(at("praia", lng)).toEqual([]);
-    expect(at("praca", lng)).toHaveLength(1);
-    expect(at("praia", lng + 0.002)).toHaveLength(1); // ~220 m
+    expect(at("praca", lng)).toEqual([]);
+    expect(at("praia", lng + 0.002)).toEqual([]); // ~220 m
+    expect(at("praca", lng + 0.002)).toHaveLength(1);
+    expect(at("praia", lng + 0.005)).toHaveLength(1); // ~550 m
   });
 
   it("os arquivos de São Miguel dos Milagres no repositório estão coerentes", () => {
@@ -94,6 +96,11 @@ describe("checkGeography", () => {
   it.each([
     ["paraty", { lat: -23.2206, lng: -44.7131 }, "centro-historico"],
     ["gramado", { lat: -29.378444, lng: -50.873012 }, "centro"], // Rua Coberta
+    ["ouro-preto", { lat: -20.38541, lng: -43.50363 }, "centro-historico"], // Praça Tiradentes
+    ["morro-de-sao-paulo", { lat: -13.37828, lng: -38.91692 }, "vila-e-primeiras-praias"], // Praça Aureliano Lima
+    ["angra-dos-reis", { lat: -23.008304, lng: -44.315634 }, "centro"], // Estação Santa Luzia
+    ["ilha-grande", { lat: -23.140259, lng: -44.168409 }, "abraao"], // Igreja de São Sebastião
+    ["ilhabela", { lat: -23.779, lng: -45.35865 }, "vila"], // Praça Coronel Julião
   ])("os arquivos de %s no repositório estão coerentes", (slug, point, region) => {
     const geo = loadDestinationGeography(slug)!;
     expect(checkGeography(geo, loadDestinationConfig(slug))).toEqual([]);

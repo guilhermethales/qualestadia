@@ -3,6 +3,33 @@
 title: Título que responde a uma pergunta real do viajante
 description: Resumo da resposta do artigo, com 30 a 170 caracteres.
 updated: 2026-12-18
+# Daqui para baixo tudo é opcional. Sem o campo, o bloco some da página.
+# De 80 a 600 caracteres: a resposta inteira, para quem só vai ler isto.
+resposta: A resposta direta à pergunta do título, com o motivo e a condição em que ela muda para o viajante.
+# foto: mesmo formato de templates/home.mdx › fotos.
+# Roteiro por dia e período (manha, tarde, noite, nesta ordem). `passeios`: slugs de content/<site>/passeios.
+roteiro:
+  - titulo: "Dia 1: o que este dia resolve"
+    periodos:
+      - quando: manha
+        texto: O que fazer, em que ordem e o motivo, com o horário que decide o dia.
+        passeios: [slug-do-passeio]
+      - quando: tarde
+        texto: Continue daqui, com o que fecha cedo primeiro.
+# Opcional: hospedagens do bloco "onde ficar", conforme o assunto. Sem o campo, entram as mais perto da âncora principal.
+# `filtros`: slugs de destino.yaml › filtros. `ate_min`: uma das opções de filtros_tempo. O link abre a mesma lista.
+# hospedagens: { titulo: "Onde ficar com crianças", motivo: "Por que estas, para quem lê esta página.", filtros: [piscina], ate_min: 15 }
+# Fatos com fonte, um por linha (mesmo formato de templates/passeio.mdx › dados).
+# dados: []
+# Levantamento da caminhada até um lugar. A resposta, as tabelas e as perguntas básicas saem dos dados
+# publicados: use no lugar de `resposta` e não escreva números no texto. Precisa de 20 hospedagens medidas.
+# levantamento: { lugar: slug-do-lugar }
+perguntas:
+  - pergunta: <Pergunta real de quem vai>?
+    resposta: Resposta em uma ou duas frases, com o fato e a condição.
+fontes:
+  - titulo: Nome da fonte, assunto
+    url: https://example.com/pagina
 ---
 
 ## Primeira seção

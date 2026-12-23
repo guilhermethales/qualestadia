@@ -1,0 +1,65 @@
+# Regiões e lugares de Ilhabela. Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions ilhabela` e suba o regioes.geojson junto.
+# O OSM não tem ponto de bairro nas praias do sul (Feiticeira, Julião, Praia Grande, Curral, Veloso): elas ficam na região `resto`.
+contorno_raio_m: 1000
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: vila
+    nome: Vila e Saco da Capela
+    tipo: centro_historico
+    bairros_osm: [Vila, node/6996783123, Saco da Capela, Barreiro]
+  - slug: pereque
+    nome: Perequê e Engenho d'Água
+    tipo: praia
+    bairros_osm: [node/10231670940, node/6996783130, Itaguassu, Itaquanda, Itaquanduba, Engenho d'Agua, Pequea]
+  - slug: barra-velha
+    nome: Barra Velha e Água Branca
+    tipo: bairro
+    descricao: Chegada da balsa, entrada da estrada de Castelhanos e cachoeiras.
+    bairros_osm: [Barra Velha, Agua Branca, Camarao, Zabumba, Reino, Toca, Cocaia, Costa Bela]
+  - slug: norte
+    nome: Praias do norte
+    tipo: praia
+    bairros_osm: [Barreiros, Viana, Siriuba, Ponta Azeda, Armacão, Ponta das Canas]
+  - slug: castelhanos
+    nome: Castelhanos
+    tipo: praia
+    bairros_osm: [Castelhanos]
+  - slug: bonete
+    nome: Bonete
+    tipo: praia
+    bairros_osm: [Bonete]
+  - slug: sul
+    nome: Praias do sul e resto da ilha
+    tipo: arredores
+    descricao: Pedras Miúdas, Feiticeira, Julião, Praia Grande, Curral e Veloso, mais a mata e a costa leste.
+    resto: true
+
+# Praias: o ponto é o do OSM (meio da areia ou nome da praia), não o acesso.
+lugares:
+  - { slug: praca-coronel-juliao, nome: Praça Coronel Julião, tipo: praca, lat: -23.77900, lng: -45.35865, precisao: exact, osm: way/231837648, ancora: true, artigo: a }
+  - { slug: igreja-matriz, nome: Igreja Matriz de Nossa Senhora d'Ajuda, tipo: igreja, lat: -23.77910, lng: -45.35756, precisao: exact, osm: way/688464122, artigo: a }
+  - { slug: fazenda-engenho-d-agua, nome: Fazenda Engenho d'Água, tipo: outro, lat: -23.79231, lng: -45.36403, precisao: exact, osm: node/2392870425, artigo: a }
+  - { slug: praia-do-pereque, nome: Praia do Perequê, tipo: praia, lat: -23.809651, lng: -45.365871, precisao: exact, osm: relation/10411973, artigo: a }
+  - { slug: mirante-do-piuva, nome: Mirante do Piúva, tipo: mirante, lat: -23.825817, lng: -45.384020, precisao: exact, osm: node/6414756856, artigo: o }
+  - { slug: praia-das-pedras-miudas, nome: Praia das Pedras Miúdas, tipo: praia, lat: -23.830260, lng: -45.390328, precisao: exact, osm: way/500582263, artigo: a }
+  - { slug: praia-do-portinho, nome: Praia do Portinho, tipo: praia, lat: -23.843729, lng: -45.404449, precisao: exact, osm: way/684599235, artigo: a }
+  - { slug: praia-da-feiticeira, nome: Praia da Feiticeira, tipo: praia, lat: -23.845281, lng: -45.409137, precisao: exact, osm: way/758118207, artigo: a }
+  - { slug: praia-do-juliao, nome: Praia do Julião, tipo: praia, lat: -23.854043, lng: -45.414444, precisao: exact, osm: way/758118209, artigo: a }
+  - { slug: praia-grande, nome: Praia Grande, tipo: praia, lat: -23.857751, lng: -45.416350, precisao: exact, osm: relation/9678486, artigo: a }
+  - { slug: praia-do-curral, nome: Praia do Curral, tipo: praia, lat: -23.866360, lng: -45.431849, precisao: exact, osm: relation/5731078, artigo: a }
+  - { slug: praia-do-veloso, nome: Praia do Veloso, tipo: praia, lat: -23.870244, lng: -45.435059, precisao: exact, osm: way/758118210, artigo: a }
+  - { slug: praia-do-viana, nome: Praia do Viana, tipo: praia, lat: -23.758258, lng: -45.351256, precisao: exact, osm: relation/10411983, artigo: a }
+  - { slug: praia-de-siriuba, nome: Praia de Siriúba, tipo: praia, lat: -23.753995, lng: -45.349314, precisao: exact, osm: node/4742277802, artigo: a }
+  - { slug: pedra-do-sino, nome: Pedra do Sino, tipo: outro, lat: -23.746574, lng: -45.348640, precisao: exact, osm: node/4742259302, artigo: a }
+  - { slug: praia-da-armacao, nome: Praia da Armação, tipo: praia, lat: -23.738513, lng: -45.345431, precisao: exact, osm: relation/10411976, artigo: a }
+  - { slug: praia-da-fome, nome: Praia da Fome, tipo: praia, lat: -23.743267, lng: -45.267525, precisao: exact, osm: relation/7578727, artigo: a }
+  - { slug: estrada-parque-castelhanos, nome: Estrada-Parque dos Castelhanos, tipo: outro, lat: -23.83965, lng: -45.36022, precisao: exact, osm: node/5680605952, artigo: a }
+  - { slug: cachoeira-da-agua-branca, nome: Cachoeira da Água Branca, tipo: outro, lat: -23.833412, lng: -45.360011, precisao: exact, osm: node/6791003167, artigo: a }
+  - { slug: mirante-dos-castelhanos, nome: Mirante dos Castelhanos, tipo: mirante, lat: -23.84945, lng: -45.32298, precisao: exact, osm: node/5680097225, artigo: o }
+  - { slug: praia-de-castelhanos, nome: Praia de Castelhanos, tipo: praia, lat: -23.855721, lng: -45.288665, precisao: exact, osm: relation/7578042, artigo: a }
+  - { slug: cachoeira-do-gato, nome: Cachoeira do Gato, tipo: outro, lat: -23.83740, lng: -45.28771, precisao: exact, osm: node/5744695537, artigo: a }
+  - { slug: pico-do-baepi, nome: Pico do Baepi, tipo: outro, lat: -23.79000, lng: -45.33389, precisao: exact, osm: node/4476887013, artigo: o }
+  - { slug: cachoeira-da-laje, nome: Cachoeira da Laje, tipo: outro, lat: -23.93263, lng: -45.40897, precisao: exact, osm: node/3608292482, artigo: a }
+  - { slug: praia-do-bonete, nome: Praia do Bonete, tipo: praia, lat: -23.918081, lng: -45.344223, precisao: exact, osm: relation/7572829, artigo: a }

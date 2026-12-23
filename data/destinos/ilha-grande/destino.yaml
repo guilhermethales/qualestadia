@@ -1,0 +1,35 @@
+# Só conteúdo por enquanto: as hospedagens entram com a importação e o primeiro `pnpm qe publish ilha-grande`.
+# A Ilha Grande é um distrito de Angra dos Reis, com guia próprio. A malha do IBGE é a do município inteiro.
+# Na importação das hospedagens, só entram aqui as que ficam na ilha; o continente vai para o destino `angra-dos-reis`.
+destino: ilha-grande
+nome: Ilha Grande
+municipios:
+  - { uf: RJ, nome: Angra dos Reis }
+inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
+ancoras: [igreja-de-sao-sebastiao]
+
+filtros:
+  - { chave: pe_na_areia, slug: pe-na-areia, rotulo: "Pé na areia", grupo: "Localização", escopo: location, tipo: toggle }
+  - { chave: em_mata_atlantica, slug: na-mata-atlantica, rotulo: "Em área de Mata Atlântica", grupo: "Localização", escopo: location, tipo: toggle }
+  - { chave: acesso_so_por_barco, slug: acesso-so-por-barco, rotulo: "Acesso só por barco", grupo: "Localização", escopo: location, tipo: toggle }
+  - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: cafe_da_manha_incluso, slug: cafe-da-manha, rotulo: "Café da manhã incluso", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: vista_mar, slug: vista-mar, rotulo: "Quarto com vista para o mar", grupo: "Quarto", escopo: room_type, tipo: toggle }
+
+filtros_tempo:
+  - { ancora: igreja-de-sao-sebastiao, opcoes_min: [5, 10, 15] }
+
+regras:
+  - chave: praia_banho_mais_proxima
+    rotulo: "Praia de banho mais próxima"
+    tipo_lugar: praia
+    condicoes: [{ atributo: praia_de_banho, estado: yes }]
+    modo: walk
+
+landings:
+  - { slug: com-piscina, titulo: "Pousadas com piscina em Ilha Grande", descricao: "Pousadas com piscina em Ilha Grande, com a região e a caminhada até a Igreja de São Sebastião, no Abraão.", filtro: piscina }
+
+publicacao_minima:
+  fotos: 3
+  canais: 1
+  atributos_obrigatorios: [cafe_da_manha_incluso]

@@ -5,13 +5,16 @@ import { deLugar, mainAnchor } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { AirportTable, LastLegTable, OriginGuide, OriginTable, StayByArrival } from "@/components/arrival";
 import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
-import { QuestionList, Section } from "@/components/guide-home";
+import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { StayPicksSection } from "@/components/stays";
 import { RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { arrivalQuestions } from "@/lib/arrival";
-import { getArrival, getBundle, getLanding, listNearby } from "@/lib/data";
+import { getArrival, getBundle, getGuideHome, getLanding, listNearby } from "@/lib/data";
 import { formatDate } from "@/lib/format";
+import { cityEntity } from "@/lib/entities";
+import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
@@ -23,24 +26,19 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const doc = await getArrival(site.destination);
   if (!doc) return {};
-  const { title, description, foto } = doc.frontmatter;
-  return {
-    title,
-    description,
-    alternates: { canonical: PATH },
-    ...(foto ? { openGraph: { images: [{ url: foto.arquivo, alt: foto.alt }] } } : {}),
-  };
+  const { title, description, foto, updated } = doc.frontmatter;
+  return pageMetadata(site, { title, description, path: PATH, photo: foto, updated });
 }
 
 export default async function ArrivalPage() {
   const site = requireGuide(await siteParam());
   const dest = site.destination;
-  const [doc, bundle] = await Promise.all([getArrival(dest), getBundle(dest)]);
+  const [doc, bundle, home] = await Promise.all([getArrival(dest), getBundle(dest), getGuideHome(dest)]);
   if (!doc) notFound();
   const { config, places } = bundle;
   const fm = doc.frontmatter;
   const anchor = places.find((p) => p.slug === mainAnchor(config));
-  const questions = [...fm.perguntas.map((q) => ({ question: q.pergunta, answer: q.resposta })), ...arrivalQuestions(fm.origens, config.name)];
+  const questions = [...toQuestions(fm.perguntas), ...arrivalQuestions(fm.origens, config.name)];
 
   // Só entra o que leva a uma lista com hospedagens suficientes.
   const stays = (
@@ -68,6 +66,8 @@ export default async function ArrivalPage() {
         {fm.foto && <LeadPhoto photo={fm.foto} />}
       </div>
 
+      <StayPicksSection dest={site.destination} spec={fm.hospedagens} />
+
       <Section id="distancias" title={`Distância e tempo até ${config.name}`} intro="Tempo de carro sem trânsito nem paradas.">
         <OriginTable items={fm.origens} city={config.name} />
         <p className="text-xs text-muted">Conferido nas fontes em {formatDate(fm.conferido_em)}. Horários e obras mudam: confirme antes de sair.</p>
@@ -79,7 +79,7 @@ export default async function ArrivalPage() {
         </Section>
       )}
 
-      <Section id="origens" title="O caminho, cidade por cidade">
+      <Section id="origens" title={`Como ir a ${config.name}, cidade por cidade`}>
         <div className="space-y-4">{fm.origens.map((o) => <OriginGuide key={o.cidade} origin={o} city={config.name} />)}</div>
       </Section>
 
@@ -90,7 +90,7 @@ export default async function ArrivalPage() {
       {doc.body.trim() && <Mdx source={doc.body} />}
 
       {stays.length > 0 && (
-        <Section id="onde-ficar" title="Onde ficar, conforme você chega"><StayByArrival items={stays} /></Section>
+        <Section id="onde-ficar" title={`Onde ficar em ${config.name}, conforme você chega`}><StayByArrival items={stays} /></Section>
       )}
 
       <Section id="perguntas" title={`Perguntas sobre como chegar a ${config.name}`}><QuestionList items={questions} /></Section>
@@ -102,7 +102,7 @@ export default async function ArrivalPage() {
           "@context": "https://schema.org",
           "@graph": articleGraph(site, PATH, {
             title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions,
-            about: { "@type": "TouristDestination", name: config.name, ...(anchor ? { geo: { "@type": "GeoCoordinates", latitude: anchor.lat, longitude: anchor.lng } } : {}) },
+            about: cityEntity(site, config.name, home?.frontmatter.mesmo_que, anchor),
           }),
         }}
       />

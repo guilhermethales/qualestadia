@@ -7,6 +7,9 @@ updated: 2026-12-22
 # De 80 a 600 caracteres: os melhores meses e o motivo, os meses cheios, os meses a evitar.
 resposta: Os melhores meses e por quê, os meses em que a cidade lota e o que esperar do tempo. Termine com o cuidado que mais muda a viagem.
 conferido_em: 2026-12-22    # dia em que você abriu as fontes; depois de 180 dias o validate avisa
+# Opcional: hospedagens do bloco "onde ficar", conforme o assunto. Sem o campo, entram as mais perto da âncora principal.
+# `filtros`: slugs de destino.yaml › filtros. `ate_min`: uma das opções de filtros_tempo. O link abre a mesma lista.
+# hospedagens: { titulo: "Onde ficar com crianças", motivo: "Por que estas, para quem lê esta página.", filtros: [piscina], ate_min: 15 }
 # foto: opcional; mesmo formato de templates/home.mdx › fotos.
 
 # Clima só de estação oficial: Normais Climatológicas do INMET (portal.inmet.gov.br/normais), a estação mais perto e
@@ -51,8 +54,9 @@ meses:
   - { <<: *mes, mes: dezembro }
 
 # Só o que muda o movimento da cidade. `ate` é o último dia desta edição: passada a data, o validate pede a próxima.
+# de e ate: só com data certa. Com os dois, o evento também sai em dados estruturados para os buscadores.
 eventos:
-  - { nome: <Festival>, meses: [julho], quando: 10 a 15 de julho de 2027, ate: 2027-07-15, efeito: O que muda para quem vai nessa data., url: "https://example.com/festival" }
+  - { nome: <Festival>, meses: [julho], quando: 10 a 15 de julho de 2027, de: 2027-07-10, ate: 2027-07-15, efeito: O que muda para quem vai nessa data., url: "https://example.com/festival" }
   - { nome: Réveillon, meses: [dezembro], quando: 31 de dezembro, efeito: O que muda para quem vai nessa data. }
 
 # Opcional: um cartão por objetivo de viagem.

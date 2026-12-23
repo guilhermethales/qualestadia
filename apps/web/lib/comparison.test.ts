@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadDemoCatalog } from "@qe/content";
 import type { Place, Property } from "@qe/domain";
-import { bestOfEach, groupedPoints, profileDuel, sideBySide } from "./comparison";
+import { bestOfEach, comparisonLabel, groupedPoints, profileDuel, sideBySide } from "./comparison";
 import { tourQuestions } from "./tours";
 
 const base = loadDemoCatalog("tiradentes").properties[0]!;
@@ -52,6 +52,14 @@ describe("comparações", () => {
     const best = bestOfEach([{ name: "A", properties: [both, ...own("a")] }, { name: "B", properties: [both, ...own("b")] }]);
     expect(best.flat().map((p) => p.slug)).not.toContain("both");
     expect(bestOfEach([{ name: "A", properties: [both] }, { name: "B" }])).toEqual([[both], []]);
+  });
+});
+
+describe("nome da comparação", () => {
+  it("usa o conjunto quando há; senão, junta os lados", () => {
+    expect(comparisonLabel(["A", "B"], undefined)).toBe("A ou B");
+    expect(comparisonLabel(["A", "B"], undefined, "e")).toBe("A e B");
+    expect(comparisonLabel(["A", "B", "C"], "Praias da cidade")).toBe("Praias da cidade");
   });
 });
 

@@ -17,6 +17,9 @@ export interface CompareRow {
   values: string[];
 }
 
+/** Nome da comparação em títulos e links: o conjunto, se houver, ou "A ou B". */
+export const comparisonLabel = (names: string[], subject: string | undefined, link: "e" | "ou" = "ou"): string => subject ?? names.join(` ${link} `);
+
 const OUTSIDE = "Fora do guia";
 const NONE_CONFIRMED = "Nenhuma confirmada ainda";
 const BEST = 4;

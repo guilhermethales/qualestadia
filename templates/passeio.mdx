@@ -4,7 +4,7 @@ title: "<Passeio>, em <destino>: o que ver e como planejar"
 description: Uma frase (30–170 caracteres) que responde à busca e diz o que a página tem.
 updated: 2026-12-22
 nome: <Nome curto do passeio>
-tipo: trilha               # caminhada | igreja | museu | monumento | trem | praia | natureza | bate_volta | trilha
+tipo: trilha               # caminhada | igreja | museu | monumento | trem | praia | natureza | bate_volta | motorizado | trilha
 ordem: 1                   # posição em /o-que-fazer (1 = primeiro)
 # De 80 a 600 caracteres: o que é, se vale a pena e o cuidado principal.
 resposta: O que é o passeio, para quem vale e quanto tempo pede. Termine com o cuidado que mais faz diferença na hora de planejar a visita.
@@ -31,9 +31,15 @@ trilha:
   situacao: Se está aberta, quem confirma e o que mudou por último.
   fonte: { titulo: Órgão que administra o parque, url: https://example.com/trilha }
 # foto: opcional; mesmo formato de templates/home.mdx › fotos.
+# Opcional: tabela "em dados", até 12 linhas. Um fato por linha, cada um com a sua fonte. É o formato que as IAs mais citam.
+dados:
+  - { rotulo: Construção, valor: "De 1710 a 1816", fonte: { titulo: Órgão do patrimônio, url: "https://example.com/oficial" } }
+# Opcional: Wikidata ou Wikipédia do mesmo lugar. Só se for exatamente ele.
+# mesmo_que: ["https://www.wikidata.org/wiki/Q42"]
 perguntas:
   - pergunta: <Pergunta real de quem vai>?
     resposta: Resposta em uma ou duas frases, com o fato e a condição.
+    # fonte: { titulo: Site oficial, url: "https://example.com/oficial" }   # opcional, em qualquer pergunta
 # Mínimo de 2, de preferência a oficial primeiro. Se discordarem, diga isso no texto.
 fontes:
   - titulo: Site oficial

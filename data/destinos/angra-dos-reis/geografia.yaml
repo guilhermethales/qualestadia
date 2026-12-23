@@ -1,0 +1,54 @@
+# Regiões e lugares de Angra dos Reis. Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions angra-dos-reis` e suba o regioes.geojson junto.
+# Angra e Ilha Grande são o mesmo município, com um guia para cada uma. Este fica com o continente e as ilhas próximas.
+# Na importação das hospedagens, o que cair na Ilha Grande precisa ir para o destino `ilha-grande`.
+contorno_raio_m: 1500
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: centro
+    nome: Centro e Praia do Anil
+    tipo: bairro
+    bairros_osm: [Volta Fria, Morro da Glória, Balnéario, Parque das Palmeiras, Morro da Glória II, Morro da Cruz]
+  - slug: bonfim
+    nome: Bonfim e Estrada do Contorno
+    tipo: praia
+    descricao: Bonfim, Praia das Gordas, Praia Grande, Vila Velha e Figueira.
+    bairros_osm: [Bonfim]
+  - slug: marinas
+    nome: Marinas, Ribeira e Japuíba
+    tipo: bairro
+    bairros_osm: [Praia da Ribeira, Areal, Japuíba, Nova Angra, Campo Belo, Gamboa do Belém]
+  - slug: ponta-leste
+    nome: Jacuecanga e Ponta Leste
+    tipo: praia
+    bairros_osm: [Jacuecanga, Camorim, Camorim Pequeno, Ponta Leste, Vila Caputera, Vila Água Santa, Garatucaia]
+  - slug: frade-e-bracui
+    nome: Frade e Bracuí
+    tipo: praia
+    bairros_osm: [Vila Frade de Cima, Morro da Constância, Cunhambebe, Santa Rita do Bracuí, Gamboa do Bracuí]
+  - slug: mambucaba
+    nome: Mambucaba
+    tipo: praia
+    bairros_osm: [Vila Histórica de Mambucaba, Parque Mambucaba, Parque Perequê, Praia Vermelha, Praia das Goiabas]
+  - slug: ilhas-e-serra
+    nome: Ilhas próximas e serra
+    tipo: arredores
+    descricao: Gipoia, Botinas e as outras ilhas da baía, mais a serra. A Ilha Grande tem um guia próprio.
+    resto: true
+
+# Praias: o ponto é o do OSM (meio da areia ou nome da praia), não o acesso.
+lugares:
+  - { slug: estacao-santa-luzia, nome: Estação Santa Luzia, tipo: cais, lat: -23.008304, lng: -44.315634, precisao: exact, osm: way/284277010, ancora: true, artigo: a }
+  - { slug: convento-do-carmo, nome: Convento do Carmo, tipo: igreja, lat: -23.006723, lng: -44.315266, precisao: exact, osm: relation/4287071, artigo: o }
+  - { slug: igreja-de-santa-luzia, nome: Igreja de Santa Luzia, tipo: igreja, lat: -23.00771, lng: -44.31726, precisao: exact, osm: way/769628909, artigo: a }
+  - { slug: igreja-matriz, nome: Igreja Matriz de Nossa Senhora da Conceição, tipo: igreja, lat: -23.00811, lng: -44.31868, precisao: exact, osm: way/282951409, artigo: a }
+  - { slug: igreja-da-lapa, nome: Igreja da Lapa e Boa Morte, tipo: igreja, lat: -23.01011, lng: -44.31882, precisao: exact, osm: node/11608530776, artigo: a }
+  - { slug: rodoviaria-de-angra, nome: Rodoviária de Angra dos Reis, tipo: outro, lat: -23.002831, lng: -44.303990, precisao: exact, osm: relation/3742905, artigo: a }
+  - { slug: praia-do-anil, nome: Praia do Anil, tipo: praia, lat: -23.006074, lng: -44.309940, precisao: exact, osm: relation/9680599, artigo: a }
+  - { slug: praia-do-bonfim, nome: Praia do Bonfim, tipo: praia, lat: -23.020845, lng: -44.332743, precisao: exact, osm: relation/7785049, artigo: a }
+  - { slug: praia-da-piedade, nome: Praia da Piedade, tipo: praia, lat: -23.04173, lng: -44.34982, precisao: exact, osm: way/283097206, artigo: a }
+  - { slug: praia-do-dentista, nome: Praia do Dentista, tipo: praia, lat: -23.06337, lng: -44.35353, precisao: exact, osm: way/283253518, artigo: a }
+  - { slug: praia-do-frade, nome: Praia do Frade, tipo: praia, lat: -22.96470, lng: -44.43517, precisao: exact, osm: way/287684461, artigo: a }
+  - { slug: igreja-de-mambucaba, nome: Igreja do Rosário de Mambucaba, tipo: igreja, lat: -23.025100, lng: -44.517343, precisao: exact, osm: way/1061382201, artigo: a }
+  - { slug: quilombo-do-bracui, nome: Quilombo do Bracuí, tipo: outro, lat: -22.91199, lng: -44.40842, precisao: exact, osm: node/2909292277, artigo: o }

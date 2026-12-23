@@ -1,0 +1,61 @@
+# Regiões e lugares de Ilha Grande. Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions ilha-grande` e suba o regioes.geojson junto.
+# A Ilha Grande é um distrito de Angra dos Reis, com guia próprio. A malha do IBGE é a do município inteiro.
+# Na importação das hospedagens, só entram aqui as que ficam na ilha; o continente vai para o destino `angra-dos-reis`.
+contorno_raio_m: 1000
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: abraao
+    nome: Vila do Abraão
+    tipo: praia
+    bairros_osm: [Abraão]
+  - slug: palmas
+    nome: Palmas, Mangues e Pouso
+    tipo: praia
+    bairros_osm: [Palmas]
+  - slug: saco-do-ceu
+    nome: Saco do Céu e Enseada das Estrelas
+    tipo: praia
+    bairros_osm: [Saco do Céu, Enseada das Estrelas]
+  - slug: bananal
+    nome: Bananal, Matariz e Freguesia
+    tipo: praia
+    bairros_osm: [Bananal, Matariz, Freguesia de Santana]
+  - slug: aracatiba
+    nome: Araçatiba e Praia Vermelha
+    tipo: praia
+    bairros_osm: [Praia de Araçatiba]
+  - slug: proveta-e-aventureiro
+    nome: Provetá e Aventureiro
+    tipo: praia
+    bairros_osm: [Provetá, Aventureiro]
+  - slug: costa-oceanica
+    nome: Costa oceânica
+    tipo: arredores
+    descricao: Dois Rios, Caxadaço, Parnaioca e o interior do Parque Estadual da Ilha Grande.
+    resto: true
+
+# Praias: o ponto é o do OSM (meio da areia ou nome da praia), não o acesso.
+lugares:
+  - { slug: igreja-de-sao-sebastiao, nome: Igreja de São Sebastião, tipo: igreja, lat: -23.140259, lng: -44.168409, precisao: exact, osm: node/992696336, ancora: true, artigo: a }
+  - { slug: praia-do-abraao, nome: Praia do Abraão, tipo: praia, lat: -23.138942, lng: -44.168713, precisao: exact, osm: relation/4461076, artigo: a }
+  - { slug: praia-preta, nome: Praia Preta, tipo: praia, lat: -23.13181, lng: -44.16993, precisao: exact, osm: way/360972134, artigo: a }
+  - { slug: ruinas-do-lazareto, nome: Ruínas do Lazareto, tipo: outro, lat: -23.13150, lng: -44.17092, precisao: exact, osm: node/715880888, artigo: as }
+  - { slug: aqueduto, nome: Aqueduto, tipo: outro, lat: -23.13379, lng: -44.17327, precisao: exact, osm: node/715880887, artigo: o }
+  - { slug: praia-do-abraaozinho, nome: Praia do Abraãozinho, tipo: praia, lat: -23.13490, lng: -44.15200, precisao: exact, osm: way/286114255, artigo: a }
+  - { slug: cachoeira-da-feiticeira, nome: Cachoeira da Feiticeira, tipo: outro, lat: -23.12819, lng: -44.18886, precisao: exact, osm: node/716758758, artigo: a }
+  - { slug: praia-da-feiticeira, nome: Praia da Feiticeira, tipo: praia, lat: -23.12119, lng: -44.18647, precisao: exact, osm: way/182029372, artigo: a }
+  - { slug: praia-de-palmas, nome: Praia de Palmas, tipo: praia, lat: -23.14413, lng: -44.13946, precisao: exact, osm: way/85569757, artigo: a }
+  - { slug: praia-do-pouso, nome: Praia do Pouso, tipo: praia, lat: -23.15938, lng: -44.13840, precisao: exact, osm: way/85571406, artigo: a }
+  - { slug: praia-de-lopes-mendes, nome: Praia de Lopes Mendes, tipo: praia, lat: -23.17282, lng: -44.13126, precisao: exact, osm: way/26161374, artigo: a }
+  - { slug: praia-de-dois-rios, nome: Praia de Dois Rios, tipo: praia, lat: -23.18443, lng: -44.18796, precisao: exact, osm: way/57738697, artigo: a }
+  - { slug: museu-do-carcere, nome: Museu do Cárcere, tipo: outro, lat: -23.18259, lng: -44.19172, precisao: exact, osm: node/4831546121, artigo: o }
+  - { slug: praia-do-caxadaco, nome: Praia do Caxadaço, tipo: praia, lat: -23.17434, lng: -44.16310, precisao: exact, osm: way/286257070, artigo: a }
+  - { slug: praia-da-parnaioca, nome: Praia da Parnaioca, tipo: praia, lat: -23.19352, lng: -44.25196, precisao: exact, osm: way/182025278, artigo: a }
+  - { slug: pico-do-papagaio, nome: Pico do Papagaio, tipo: outro, lat: -23.155062, lng: -44.196806, precisao: exact, osm: node/510142564, artigo: o }
+  - { slug: praia-de-japariz, nome: Praia de Japariz, tipo: praia, lat: -23.09188, lng: -44.21389, precisao: exact, osm: way/284840736, artigo: a }
+  - { slug: igreja-de-freguesia-de-santana, nome: Igreja de Freguesia de Santana, tipo: igreja, lat: -23.09094, lng: -44.23526, precisao: exact, osm: way/283787220, artigo: a }
+  - { slug: praia-de-proveta, nome: Praia de Provetá, tipo: praia, lat: -23.18170, lng: -44.34303, precisao: exact, osm: way/318452611, artigo: a }
+  - { slug: aventureiro, nome: Praia do Aventureiro, tipo: praia, lat: -23.18851, lng: -44.31898, precisao: exact, osm: node/1923705983, artigo: a }
+  - { slug: gruta-do-acaia, nome: Gruta do Acaiá, tipo: outro, lat: -23.16790, lng: -44.37117, precisao: exact, osm: node/2607853908, artigo: a }

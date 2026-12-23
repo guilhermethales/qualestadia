@@ -1,0 +1,35 @@
+# Só conteúdo por enquanto: as hospedagens entram com a importação e o primeiro `pnpm qe publish ilhabela`.
+# O OSM não tem ponto de bairro nas praias do sul (Feiticeira, Julião, Praia Grande, Curral, Veloso): elas ficam na região `resto`.
+destino: ilhabela
+nome: Ilhabela
+municipios:
+  - { uf: SP, nome: Ilhabela }
+inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
+ancoras: [praca-coronel-juliao]
+
+filtros:
+  - { chave: pe_na_areia, slug: pe-na-areia, rotulo: "Pé na areia", grupo: "Localização", escopo: location, tipo: toggle }
+  - { chave: em_mata_atlantica, slug: na-mata-atlantica, rotulo: "Em área de Mata Atlântica", grupo: "Localização", escopo: location, tipo: toggle }
+  - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: cafe_da_manha_incluso, slug: cafe-da-manha, rotulo: "Café da manhã incluso", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: vista_mar, slug: vista-mar, rotulo: "Quarto com vista para o mar", grupo: "Quarto", escopo: room_type, tipo: toggle }
+  - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
+      opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
+
+filtros_tempo:
+  - { ancora: praca-coronel-juliao, opcoes_min: [5, 10, 15] }
+
+regras:
+  - chave: praia_banho_mais_proxima
+    rotulo: "Praia de banho mais próxima"
+    tipo_lugar: praia
+    condicoes: [{ atributo: praia_de_banho, estado: yes }]
+    modo: drive
+
+landings:
+  - { slug: com-piscina, titulo: "Pousadas com piscina em Ilhabela", descricao: "Pousadas com piscina em Ilhabela, com a região e a caminhada até a Praça Coronel Julião, na Vila.", filtro: piscina }
+
+publicacao_minima:
+  fotos: 3
+  canais: 1
+  atributos_obrigatorios: [estacionamento]

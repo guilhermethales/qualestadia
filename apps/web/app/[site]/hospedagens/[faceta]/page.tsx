@@ -7,6 +7,7 @@ import { Track } from "@/components/analytics";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { getLanding, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
+import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
@@ -24,12 +25,7 @@ export async function generateMetadata(props: PageProps<"/[site]/hospedagens/[fa
   const { faceta } = await props.params;
   const data = await getLanding(site.destination, faceta);
   if (!data) return {};
-  return {
-    title: data.landing.title,
-    description: data.landing.description,
-    alternates: { canonical: `/hospedagens/${faceta}` },
-    robots: data.indexable ? undefined : { index: false, follow: true },
-  };
+  return pageMetadata(site, { title: data.landing.title, description: data.landing.description, path: `/hospedagens/${faceta}`, indexable: data.indexable });
 }
 
 export default async function FacetPage(props: PageProps<"/[site]/hospedagens/[faceta]">) {

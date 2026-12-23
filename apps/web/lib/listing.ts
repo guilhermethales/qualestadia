@@ -90,7 +90,7 @@ function walkText(p: Property, anchor: string): string {
 }
 
 /** Rótulos dos filtros do destino confirmados na hospedagem. */
-function confirmedFilters(p: Property, config: DestinationConfig): string[] {
+export function confirmedFilters(p: Property, config: DestinationConfig): string[] {
   return config.filters
     .filter((f) => f.scope !== "room_type")
     .flatMap((f) => {

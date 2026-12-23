@@ -6,7 +6,9 @@ description: Uma frase (30–170 caracteres) com os dois lados e o que a página
 updated: 2026-12-22
 # Veredito, de 80 a 600 caracteres: qual escolher e em que caso muda. É o trecho que as IAs citam.
 resposta: Para <tipo de viagem>, fique em <lado A>, porque <motivo>. Prefira <lado B> se <situação>. Diga também o que se perde em cada escolha.
-# Sempre dois lados. `criterios` usa o formato das seleções (ver templates/selecao.mdx).
+# Dois lados. Para comparar de 3 a 6 opções, preencha também `assunto` (ex.: "Praias de <destino>"), dê um valor
+# por lado em cada linha e não use `criterios`: a página fica só com texto e tabela.
+# `criterios` usa o formato das seleções (ver templates/selecao.mdx).
 # Lado fora do guia (outra cidade): apague `criterios`; a tabela mostra "Fora do guia".
 lados:
   - nome: <Lado A>

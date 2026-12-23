@@ -149,9 +149,11 @@ export function regionAt(geo: DestinationGeography, p: { lat: number; lng: numbe
     .find(([, polys]) => polys.some((rings) => pointInPolygon(p, rings)))?.[0];
 }
 
-/** Pontos na água ou na areia: podem cair fora da linha de costa do IBGE por alguns metros. */
+/** Pontos na água ou na areia: a linha de costa do IBGE é simplificada e chega a cortar mais de 300 m de praia. */
 const SHORE_KINDS: readonly string[] = ["praia", "embarque", "cais"];
-const SHORE_TOLERANCE_M = 100;
+const SHORE_TOLERANCE_M = 400;
+/** Construção na beira-mar (forte, farol): só a folga do traçado. */
+const EDGE_TOLERANCE_M = 20;
 
 /** O ponto está a até `maxM` metros do contorno de alguma região (projeção plana, boa para distâncias curtas). */
 function nearAnyRegion(geo: DestinationGeography, p: { lat: number; lng: number }, maxM: number): boolean {
@@ -213,7 +215,7 @@ export function checkGeography(geo: DestinationGeography, config: Pick<Destinati
     if (stale) out.push(`regioes.geojson desatualizado (bairros ou raio mudaram no geografia.yaml): ${regen}`);
   }
   for (const p of geo.places)
-    if (!regionAt(geo, p) && !(SHORE_KINDS.includes(p.kind) && nearAnyRegion(geo, p, SHORE_TOLERANCE_M)))
+    if (!regionAt(geo, p) && !nearAnyRegion(geo, p, SHORE_KINDS.includes(p.kind) ? SHORE_TOLERANCE_M : EDGE_TOLERANCE_M))
       out.push(`lugar "${p.slug}" fica fora de todas as regiões (fora do município?)`);
   return out;
 }

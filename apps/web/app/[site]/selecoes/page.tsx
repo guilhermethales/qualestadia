@@ -4,12 +4,17 @@ import { site as siteParam } from "next/root-params";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { getSelectionsIndex, getStaysBundle } from "@/lib/data";
 import { plural } from "@/lib/format";
+import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { config } = await getStaysBundle(site.destination);
-  return { title: `Seleções de hospedagens em ${config.name}`, alternates: { canonical: "/selecoes" } };
+  return pageMetadata(site, {
+    title: `Seleções de hospedagens em ${config.name}`,
+    description: `Listas de hospedagens em ${config.name} que respondem a uma pergunta específica, com critérios explícitos e dados medidos.`,
+    path: "/selecoes",
+  });
 }
 
 export default async function SelectionsIndex() {

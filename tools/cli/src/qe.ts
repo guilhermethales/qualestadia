@@ -79,6 +79,7 @@ import {
   toCurationRecord,
   demoCatalogPath,
   listArticles,
+  MIN_SURVEY,
   listComparisons,
   listTours,
   readComparison,
@@ -91,6 +92,12 @@ import {
   hasCityContent,
   loadGuideHome,
   loadArrival,
+  loadItineraryHub,
+  listItineraries,
+  itineraryFrontmatter,
+  itineraryHubFrontmatter,
+  itinerarySlug,
+  ITINERARY_DAYS,
   arrivalFrontmatter,
   loadSeason,
   seasonFrontmatter,
@@ -104,10 +111,13 @@ import {
   readMdx,
   repoRoot,
   selectionFrontmatter,
+  type StaysBlock,
 } from "@qe/content";
 import {
   applyCriteria,
+  effectiveMeasurement,
   criteriaReferences,
+  filterStateToCriteria,
   knownTokens,
   tokenToCriterion,
   publishGate,
@@ -365,6 +375,64 @@ function validateTours(slug: string, knownPlaces: Set<string>) {
   }
 }
 
+function validateArticles(slug: string, places: Set<string>, published: Property[]) {
+  const tours = new Set((attempt(`content/${slug}/passeios`, () => listTours(slug)) ?? []).map((t) => t.slug));
+  for (const a of attempt(`content/${slug}/guia`, () => listArticles(slug)) ?? []) {
+    const w = `content/${slug}/guia/${a.slug}.mdx`;
+    const { foto, roteiro = [], levantamento } = a.frontmatter;
+    checkPhoto(w, foto);
+    for (const t of roteiro.flatMap((d) => d.periodos.flatMap((p) => p.passeios))) if (!tours.has(t)) err(w, `roteiro: passeio desconhecido "${t}"`);
+    if (!levantamento) continue;
+    if (!places.has(levantamento.lugar)) err(w, `levantamento: lugar desconhecido "${levantamento.lugar}"`);
+    const n = published.filter((p) => effectiveMeasurement(p, { place: levantamento.lugar }, "walk")?.durationS !== undefined).length;
+    if (n < MIN_SURVEY) warn(w, `levantamento: ${n} caminhada(s) medida(s) < ${MIN_SURVEY}: a página não é publicada`);
+  }
+}
+
+/** Bloco "onde ficar" das páginas de conteúdo: filtros e minutos do destino, com resultados suficientes. */
+function validateStaysBlocks(slug: string, config: DestinationConfig, published: Property[]) {
+  const dir = `content/${slug}`;
+  const docs: [string, StaysBlock | undefined][] = [
+    ...(attempt(`${dir}/guia`, () => listArticles(slug)) ?? []).map((a): [string, StaysBlock | undefined] => [`guia/${a.slug}`, a.frontmatter.hospedagens]),
+    ...(attempt(`${dir}/roteiros`, () => listItineraries(slug)) ?? []).map((i): [string, StaysBlock | undefined] => [`roteiros/${i.slug}`, i.frontmatter.hospedagens]),
+    ["roteiros", attempt(`${dir}/roteiros.mdx`, () => loadItineraryHub(slug))?.frontmatter.hospedagens],
+    ["como-chegar", attempt(`${dir}/como-chegar.mdx`, () => loadArrival(slug))?.frontmatter.hospedagens],
+    ["quando-ir", attempt(`${dir}/quando-ir.mdx`, () => loadSeason(slug))?.frontmatter.hospedagens],
+  ];
+  const minutesAllowed = config.walkFilters[0]?.optionsMin ?? [];
+  for (const [file, block] of docs) {
+    if (!block) continue;
+    const w = `${dir}/${file}.mdx`;
+    for (const t of block.filtros) if (!tokenToCriterion(config, t)) err(w, `hospedagens: filtro desconhecido "${t}" (use os slugs de destino.yaml › filtros)`);
+    if (block.ate_min && !minutesAllowed.includes(block.ate_min)) err(w, `hospedagens: ate_min ${block.ate_min} não está em filtros_tempo (${minutesAllowed.join(", ")})`);
+    const n = applyCriteria(published, filterStateToCriteria(config, { tokens: block.filtros, walkMax: block.ate_min })).length;
+    if (n < 3) warn(w, `hospedagens: ${n} resultado(s) < 3: a página mostra as mais perto da âncora principal`);
+  }
+}
+
+function validateItineraries(slug: string) {
+  const w = `content/${slug}/roteiros.mdx`;
+  const hub = attempt(w, () => loadItineraryHub(slug));
+  const items = attempt(`content/${slug}/roteiros`, () => listItineraries(slug)) ?? [];
+  if (!hub && items.length === 0) return;
+  if (hub === null) err(w, "há roteiros, mas falta a página de quantos dias ficar (modelo em templates/roteiros.mdx)");
+  const missing = ITINERARY_DAYS.filter((d) => !items.some((i) => i.frontmatter.dias === d));
+  if (missing.length > 0) warn(w, `faltam os roteiros padrão: ${missing.map(itinerarySlug).join(", ")}`);
+  const tours = new Set((attempt(`content/${slug}/passeios`, () => listTours(slug)) ?? []).map((t) => t.slug));
+  for (const i of items) {
+    const f = `content/${slug}/roteiros/${i.slug}.mdx`;
+    if (i.slug !== itinerarySlug(i.frontmatter.dias)) err(f, `o arquivo de ${i.frontmatter.dias} dia(s) precisa se chamar ${itinerarySlug(i.frontmatter.dias)}.mdx`);
+    for (const t of i.frontmatter.roteiro.flatMap((d) => d.periodos.flatMap((p) => p.passeios))) if (!tours.has(t)) err(f, `passeio desconhecido "${t}"`);
+  }
+  for (const [file, d] of [...(hub ? [[w, hub] as const] : []), ...items.map((i) => [`content/${slug}/roteiros/${i.slug}.mdx`, i] as const)]) {
+    const { foto, conferido_em, updated } = d.frontmatter;
+    checkPhoto(file, foto);
+    if (conferido_em > updated) err(file, "conferido_em é depois de updated");
+    const age = (Date.now() - Date.parse(conferido_em)) / 86_400_000;
+    if (age > 180) warn(file, `horários conferidos há ${Math.floor(age)} dias: confira de novo nas fontes`);
+  }
+}
+
 function validateArrival(slug: string, config: DestinationConfig, knownPlaces: Set<string>) {
   const w = `content/${slug}/como-chegar.mdx`;
   const doc = attempt(w, () => loadArrival(slug));
@@ -390,6 +458,7 @@ function validateSeason(slug: string) {
   if (conferido_em > updated) err(w, "conferido_em é depois de updated");
   const today = new Date().toISOString().slice(0, 10);
   for (const e of eventos) if (e.ate && e.ate < today) warn(w, `evento "${e.nome}" já passou (${e.ate}): atualize com a próxima edição`);
+  for (const e of eventos) if (e.de && e.ate && e.de > e.ate) err(w, `evento "${e.nome}": começa (${e.de}) depois de terminar (${e.ate})`);
   const age = (Date.now() - Date.parse(conferido_em)) / 86_400_000;
   if (age > 180) warn(w, `calendário conferido há ${Math.floor(age)} dias: confira de novo nas fontes`);
 }
@@ -403,7 +472,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
 
   validateGuideHome(slug, { places, regions, attrs, rules }, published);
   attempt(`content/${slug}/destino.mdx`, () => loadPortalDestination(slug));
-  attempt(`content/${slug}/guia`, () => listArticles(slug));
+  validateArticles(slug, places, published);
   const selections = attempt(`content/${slug}/selecoes`, () => listSelections(slug)) ?? [];
   for (const s of selections) {
     const w = `content/${slug}/selecoes/${s.slug}.mdx`;
@@ -418,6 +487,8 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
   }
   validateComparisons(slug, { places, regions, attrs, rules }, published);
   validateTours(slug, places);
+  validateItineraries(slug);
+  validateStaysBlocks(slug, config, published);
   validateArrival(slug, config, places);
   validateSeason(slug);
   for (const l of config.landings) {
@@ -491,6 +562,8 @@ function validateTemplates() {
   attempt("templates/comparacao.mdx", () => readComparison(path.join(dir, "comparacao.mdx")));
   attempt("templates/passeio.mdx", () => readMdx(path.join(dir, "passeio.mdx"), tourFrontmatter));
   attempt("templates/como-chegar.mdx", () => readMdx(path.join(dir, "como-chegar.mdx"), arrivalFrontmatter));
+  attempt("templates/roteiros.mdx", () => readMdx(path.join(dir, "roteiros.mdx"), itineraryHubFrontmatter));
+  attempt("templates/roteiro.mdx", () => readMdx(path.join(dir, "roteiro.mdx"), itineraryFrontmatter));
   attempt("templates/quando-ir.mdx", () => readMdx(path.join(dir, "quando-ir.mdx"), seasonFrontmatter));
   attempt("templates/home.mdx", () => readGuideHome(path.join(dir, "home.mdx")));
   attempt("templates/artigo.mdx", () => readMdx(path.join(dir, "artigo.mdx"), articleFrontmatter));

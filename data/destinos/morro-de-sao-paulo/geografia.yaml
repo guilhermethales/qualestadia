@@ -1,0 +1,57 @@
+# Regiões e lugares de Morro de São Paulo. Leia o cabeçalho de templates/geografia.yaml.
+# Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions morro-de-sao-paulo` e suba o regioes.geojson junto.
+# O município é Cairu, que reúne Tinharé (Morro, Gamboa, Garapuá), Boipeba e a sede.
+contorno_raio_m: 1000
+
+# A ordem importa: na divisa, a região que vem antes fica com a área.
+regioes:
+  - slug: vila-e-primeiras-praias
+    nome: Vila, Primeira, Segunda e Terceira Praia
+    tipo: praia
+    bairros_osm: [Morro de São Paulo]
+  - slug: quarta-praia
+    nome: Quarta Praia e Zimbo
+    tipo: praia
+    bairros_osm: [Zimbo]
+  - slug: praia-do-encanto
+    nome: Praia do Encanto
+    tipo: praia
+    bairros_osm: [node/11056383652]
+  - slug: gamboa
+    nome: Gamboa do Morro
+    tipo: praia
+    bairros_osm: [Gamboa]
+  - slug: garapua
+    nome: Garapuá
+    tipo: praia
+    bairros_osm: [Garapuá, Quadro, Coutinho]
+  - slug: boipeba
+    nome: Boipeba
+    tipo: praia
+    descricao: Velha Boipeba, Cueira, Tassimirim e Moreré, na ilha ao sul de Tinharé.
+    bairros_osm: [Velha Boipeba, Moreré, Cuera, Tacimirim, Monte Alegre]
+  - slug: cairu
+    nome: Cairu e outras ilhas
+    tipo: municipio
+    descricao: Sede do município, Galeão, Canavieiras e a zona rural de Tinharé e Boipeba.
+    resto: true
+
+# Praias: o ponto é o do OSM (meio da areia ou nome da praia), não o acesso.
+lugares:
+  - { slug: praca-aureliano-lima, nome: Praça Aureliano Lima, tipo: praca, lat: -13.37828, lng: -38.91692, precisao: exact, osm: way/196935334, ancora: true, artigo: a }
+  - { slug: terminal-maritimo, nome: Terminal marítimo de Morro de São Paulo, tipo: cais, lat: -13.37665, lng: -38.91862, precisao: exact, osm: node/2065574194, artigo: o }
+  - { slug: igreja-nossa-senhora-da-luz, nome: Igreja de Nossa Senhora da Luz, tipo: igreja, lat: -13.37795, lng: -38.91740, precisao: exact, osm: node/2915314719, artigo: a }
+  - { slug: fortaleza-do-tapirandu, nome: Fortaleza do Tapirandu, tipo: outro, lat: -13.37423, lng: -38.91595, precisao: exact, osm: node/2072258644, artigo: a }
+  - { slug: farol-do-morro, nome: Farol do Morro, tipo: outro, lat: -13.37592, lng: -38.91535, precisao: exact, osm: node/1181445206, artigo: o }
+  - { slug: primeira-praia, nome: Primeira Praia, tipo: praia, lat: -13.37797, lng: -38.91353, precisao: exact, osm: relation/10608961, artigo: a }
+  - { slug: segunda-praia, nome: Segunda Praia, tipo: praia, lat: -13.37972, lng: -38.91158, precisao: exact, osm: relation/10608960, artigo: a }
+  - { slug: terceira-praia, nome: Terceira Praia, tipo: praia, lat: -13.38338, lng: -38.90728, precisao: exact, osm: relation/10608959, artigo: a }
+  - { slug: quarta-praia, nome: Quarta Praia, tipo: praia, lat: -13.39469, lng: -38.90601, precisao: exact, osm: relation/10608958, artigo: a }
+  - { slug: praia-do-encanto, nome: Praia do Encanto, tipo: praia, lat: -13.42377, lng: -38.90591, precisao: exact, osm: node/11980004638, artigo: a }
+  - { slug: praia-da-gamboa, nome: Praia da Gamboa, tipo: praia, lat: -13.39331, lng: -38.93674, precisao: exact, osm: node/11979986526, artigo: a }
+  - { slug: praia-de-argila, nome: Praia de Argila, tipo: praia, lat: -13.38672, lng: -38.92840, precisao: exact, osm: relation/17176742, artigo: a }
+  - { slug: fonte-do-ceu, nome: Cachoeira Fonte do Céu, tipo: outro, lat: -13.39151, lng: -38.92749, precisao: exact, osm: node/8779270223, artigo: a }
+  - { slug: praia-de-garapua, nome: Praia de Garapuá, tipo: praia, lat: -13.48210, lng: -38.91398, precisao: exact, osm: relation/10608981, artigo: a }
+  - { slug: praia-da-cueira, nome: Praia da Cueira, tipo: praia, lat: -13.592329, lng: -38.911094, precisao: exact, osm: relation/10608458, artigo: a }
+  - { slug: praia-de-morere, nome: Praia de Moreré, tipo: praia, lat: -13.602832, lng: -38.903335, precisao: exact, osm: relation/10608460, artigo: a }
+  - { slug: convento-de-cairu, nome: Convento de Santo Antônio, tipo: igreja, lat: -13.48671, lng: -39.04525, precisao: exact, osm: relation/17203081, artigo: o }

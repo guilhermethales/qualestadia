@@ -23,7 +23,7 @@ export function SideBySide({ names, written, computed, caption }: { names: strin
   return (
     <FactTable
       caption={caption}
-      minWidth="640px"
+      minWidth={names.length > 2 ? `${names.length * 200}px` : "640px"}
       columns={["", ...names]}
       rows={[...written, ...computed].map((r) => ({ key: r.label, head: r.label, cells: r.values.map((v) => (v === "Fora do guia" || v.startsWith("A confirmar") ? <span key={v} className="text-muted">{v}</span> : v)) }))}
     />
@@ -74,6 +74,7 @@ export interface ComparisonCard {
   slug: string;
   title: string;
   description: string;
+  label: string;
   sides: { name: string; count?: number }[];
 }
 
@@ -82,7 +83,7 @@ export function ComparisonCards({ items }: { items: ComparisonCard[] }) {
     <ul className="grid gap-4 md:grid-cols-2">
       {items.map((c) => (
         <li key={c.slug} className="relative flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
-          <p className="text-sm text-brand">{c.sides.map((s) => s.name).join(" × ")}</p>
+          <p className="text-sm text-brand">{c.sides.length === 2 ? c.sides.map((s) => s.name).join(" × ") : c.label}</p>
           <h3 className="font-serif text-xl leading-snug font-semibold">
             <Link href={`/comparacoes/${c.slug}`} className="after:absolute after:inset-0 hover:underline">{c.title}</Link>
           </h3>

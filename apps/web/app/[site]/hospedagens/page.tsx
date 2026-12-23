@@ -7,6 +7,7 @@ import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { SelectionCards } from "@/components/selection-mdx";
 import { getSelectionsIndex, getStaysBundle, listProperties } from "@/lib/data";
+import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
 /**
@@ -18,11 +19,11 @@ export const ensureStatic = "navigation";
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { config } = await getStaysBundle(site.destination);
-  return {
+  return pageMetadata(site, {
     title: `Todas as hospedagens em ${config.name}`,
     description: `Hospedagens em ${config.name} com filtros por caminhada, estacionamento e estrutura, da mais perto para a mais longe.`,
-    alternates: { canonical: "/hospedagens" },
-  };
+    path: "/hospedagens",
+  });
 }
 
 export default async function Catalog() {

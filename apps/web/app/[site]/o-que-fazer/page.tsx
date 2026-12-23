@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
-import { QuestionList, Section } from "@/components/guide-home";
+import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
+import { StayPicksSection } from "@/components/stays";
 import { RelatedPages } from "@/components/listing";
 import { PropertyMap } from "@/components/property-map";
 import { TourCards, TourTable } from "@/components/tour";
-import { getBundle, getOpenSections, getToursIndex, latest } from "@/lib/data";
+import { getBundle, getGuideHome, getOpenSections, getToursIndex, latest } from "@/lib/data";
 import { formatDate, plural } from "@/lib/format";
+import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 import { tourQuestions } from "@/lib/tours";
 
@@ -16,17 +18,17 @@ export const ensureStatic = "navigation";
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const [{ config }, open] = await Promise.all([getBundle(site.destination), getOpenSections(site.destination)]);
-  return {
+  return pageMetadata(site, {
     title: `O que fazer em ${config.name}: principais passeios`,
     description: `Os principais passeios em ${config.name}, com tempo de visita, horário, como chegar, o que fazer com chuva e as fontes de cada informação.`,
-    alternates: { canonical: "/o-que-fazer" },
-    ...(open.tours ? {} : { robots: { index: false, follow: true } }),
-  };
+    path: "/o-que-fazer",
+    indexable: open.tours,
+  });
 }
 
 export default async function ToursIndex() {
   const site = requireGuide(await siteParam());
-  const [bundle, tours] = await Promise.all([getBundle(site.destination), getToursIndex(site.destination)]);
+  const [bundle, tours, home] = await Promise.all([getBundle(site.destination), getToursIndex(site.destination), getGuideHome(site.destination)]);
   if (tours.length === 0) notFound();
   const { config } = bundle;
   const main = tours.filter((t) => t.tipo !== "trilha");
@@ -35,8 +37,9 @@ export default async function ToursIndex() {
     const p = bundle.places.find((x) => x.slug === t.lugar);
     return p ? [{ name: t.nome, kind: p.kind, lat: p.lat, lng: p.lng, href: `/o-que-fazer/${t.slug}` }] : [];
   });
-  const questions = tourQuestions(tours, config.name);
-  const updated = latest(...tours.map((t) => t.updated))!;
+  const written = home?.frontmatter.perguntas_passeios ?? [];
+  const questions = [...tourQuestions(tours, config.name), ...toQuestions(written)];
+  const updated = latest(...tours.map((t) => t.updated), ...(written.length > 0 ? [home?.frontmatter.updated] : []))!;
   const title = `O que fazer em ${config.name}`;
   return (
     <div className="space-y-12">
@@ -47,6 +50,7 @@ export default async function ToursIndex() {
         <p className="text-sm text-muted">Atualizado em <time dateTime={updated}>{formatDate(updated)}</time>.</p>
       </div>
       {main.length > 0 && <Section id="passeios" title={`Principais passeios em ${config.name}`}><TourCards items={main} /></Section>}
+      <StayPicksSection dest={site.destination} />
       <Section id="comparar" title="Compare os passeios" intro="Para montar o roteiro: quanto tempo reservar, como ir e o que funciona com chuva.">
         <TourTable items={tours} caption={`Passeios em ${config.name} comparados`} />
       </Section>

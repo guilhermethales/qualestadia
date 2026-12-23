@@ -6,6 +6,7 @@ import {
   hasCityContent,
   listArticles,
   listComparisons,
+  listItineraries,
   listSelections,
   listTours,
   loadArrival,
@@ -16,6 +17,8 @@ import {
   loadDestinationConfig,
   loadDestinationGeography,
   loadGuideHome,
+  loadItinerary,
+  loadItineraryHub,
   loadPortalDestination,
   loadSelection,
   loadTour,
@@ -27,6 +30,7 @@ import {
   DEFAULT_MIN_RESULTS,
   defaultSort,
   effectiveMeasurement,
+  isBookable,
   mainAnchor,
   tokenToCriterion,
   type AttributeDefinition,
@@ -39,7 +43,10 @@ import {
 } from "@qe/domain";
 
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
+import { comparisonLabel } from "./comparison";
+import { walkSurvey } from "./survey";
 import { nearby } from "./listing";
+import { similarIndex, type SimilarStay } from "./stays";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
 export function latest(...dates: (string | undefined)[]): string | undefined {
@@ -129,6 +136,39 @@ export async function getProperty(dest: string, slug: string): Promise<Property 
   cacheLife("catalog");
   cacheTag(`destination:${dest}`, `property:${dest}/${slug}`);
   return getCatalogReader().getProperty(dest, slug);
+}
+
+/**
+ * Leituras em andamento, por destino. O build gera dezenas de fichas ao mesmo tempo com o cache ainda
+ * vazio: sem isto, cada uma baixaria o catálogo inteiro. Nada fica guardado aqui depois da resposta.
+ */
+const similarInFlight = new Map<string, Promise<Record<string, SimilarStay[]>>>();
+
+function readSimilarIndex(dest: string, b: Bundle) {
+  const running = similarInFlight.get(dest);
+  if (running) return running;
+  const started = getCatalogReader()
+    .listProperties(dest, { sort: defaultSort(b.config) })
+    .then((all) => similarIndex(all, b))
+    .finally(() => similarInFlight.delete(dest));
+  similarInFlight.set(dest, started);
+  return started;
+}
+
+/** Parecidas de todas as hospedagens do destino, para cada ficha ler só a sua linha. */
+async function getSimilarIndex(dest: string): Promise<Record<string, SimilarStay[]>> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  return b ? readSimilarIndex(dest, b) : {};
+}
+
+/** Parecidas com uma hospedagem, para o fim da ficha. */
+export async function getSimilarStays(dest: string, slug: string): Promise<{ property: Property; shared: string[] }[]> {
+  const similar = (await getSimilarIndex(dest))[slug] ?? [];
+  const found = await Promise.all(similar.map(async (s) => ({ property: await getProperty(dest, s.slug), shared: s.shared })));
+  return found.flatMap(({ property, shared }) => (property && isBookable(property) ? [{ property, shared }] : []));
 }
 
 /** Hospedagens a até `NEAR_MIN` minutos a pé de um ponto, da mais perto para a mais longe (páginas /perto-de/). */
@@ -261,6 +301,7 @@ export async function getComparisonsIndex(dest: string) {
       description: c.frontmatter.description,
       answer: c.frontmatter.resposta,
       photo: c.frontmatter.foto,
+      label: comparisonLabel(sides.map((s) => s.name), c.frontmatter.assunto),
       places: sides.flatMap((s) => (s.criteria ? criteriaReferences(s.criteria).places : [])),
       sides: sides.map((s) => ({ name: s.name, count: s.properties?.length })),
       indexable: enoughOnEachSide(sides, c.frontmatter.min_results),
@@ -297,10 +338,39 @@ export async function getSeason(dest: string) {
   return loadSeason(dest);
 }
 
+/** Página "Roteiros" (quantos dias ficar). Só existe se houver algum roteiro para mostrar. */
+export async function getItineraryHub(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return listItineraries(dest).length > 0 ? loadItineraryHub(dest) : null;
+}
+
+export async function getItinerary(dest: string, slug: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadItinerary(dest, slug);
+}
+
+export async function getItinerariesIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return listItineraries(dest).map((i) => ({ slug: i.slug, ...i.frontmatter }));
+}
+
 /** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
 export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
-  const [bundle, tours, comparisons, arrival, season] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest)]);
-  return { stays: !!bundle?.hasStays, arrival: arrival !== null, season: season !== null, tours: tours.length >= MIN_SECTION_PAGES, comparisons: comparisons.filter((c) => c.indexable).length >= MIN_SECTION_PAGES };
+  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
+  return {
+    itineraries: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
+    stays: !!bundle?.hasStays,
+    arrival: arrival !== null,
+    season: season !== null,
+    tours: tours.length >= MIN_SECTION_PAGES,
+    comparisons: comparisons.filter((c) => c.indexable).length >= MIN_SECTION_PAGES,
+  };
 }
 
 /** Hospedagem encerrada da versão no ar (página 410), com as reserváveis mais perto. */
@@ -315,14 +385,37 @@ export async function getArticle(dest: string, slug: string) {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
-  return loadArticle(dest, slug);
+  const a = loadArticle(dest, slug);
+  const place = a?.frontmatter.levantamento?.lugar;
+  return place && !(await getWalkSurvey(dest, place)) ? null : a;
 }
 
 export async function getArticles(dest: string) {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
-  return listArticles(dest).map((a) => ({ slug: a.slug, ...a.frontmatter }));
+  const all = await Promise.all(
+    listArticles(dest).map(async ({ slug, frontmatter: f }) => {
+      const survey = f.levantamento && (await getWalkSurvey(dest, f.levantamento.lugar));
+      // Levantamento sem medidas suficientes: a página não existe, e nada aponta para ela.
+      return f.levantamento && !survey ? [] : [{ slug, ...f, lastmod: latest(f.updated, survey?.updated)! }];
+    }),
+  );
+  return all.flat();
+}
+
+/** Levantamento da caminhada até um lugar, com a data do dado mais novo; `null` se há poucas medidas. */
+export async function getWalkSurvey(dest: string, place: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b?.hasStays) return null;
+  const props = await getCatalogReader().listProperties(dest);
+  const anchors = b.config.anchors.flatMap((a) => b.places.find((p) => p.slug === a) ?? []);
+  const target = b.places.find((p) => p.slug === place);
+  const survey = target && walkSurvey(props, b.regions, anchors, place);
+  return survey ? { ...survey, place: target, updated: latest(...props.map((p) => p.updatedAt)) } : null;
 }
 
 export async function getGuideHome(dest: string) {

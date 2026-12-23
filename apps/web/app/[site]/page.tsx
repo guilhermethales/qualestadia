@@ -3,37 +3,39 @@ import { ateLugar, deLugar, mainAnchor } from "@qe/domain";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
-import type { GuideSite } from "@qe/sites";
+import type { GuideSite, Site } from "@qe/sites";
+import { faqGraph, FactSheet } from "@/components/editorial";
 import { JsonLd, PageHeader } from "@/components/layout";
-import { BarTable, BestStays, CityGallery, dataQuestions, GuideHero, QuestionList, RegionGuide, Section, Shortcuts } from "@/components/guide-home";
+import { BarTable, BestStays, CityGallery, dataQuestions, GuideHero, QuestionList, RegionGuide, Section, Shortcuts, toQuestions } from "@/components/guide-home";
 import { ComparisonCards } from "@/components/comparison";
+import { ItineraryCards } from "@/components/itinerary";
 import { Mdx } from "@/components/mdx";
 import { PropertyMap } from "@/components/property-map";
 import { SelectionCards } from "@/components/selection-mdx";
 import { YearChart } from "@/components/season";
 import { TourCards } from "@/components/tour";
-import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getLanding, getOpenSections, getRaioX, getSeason, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
+import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getItinerariesIndex, getItineraryHub, getLanding, getOpenSections, getRaioX, getSeason, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
 import { formatDate, plural, staysSoonText } from "@/lib/format";
+import { cityEntity, publisherEntity, websiteEntity } from "@/lib/entities";
+import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireSite } from "@/lib/site";
+
+const PORTAL_TITLE = "guias de onde ficar no Brasil";
+const PORTAL_INTRO = "Guias locais de hospedagem com dados verificáveis: caminhada medida pelo trajeto, estrutura confirmada e links diretos para reservar.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireSite(await siteParam());
-  if (site.kind === "portal") return { alternates: { canonical: "/" } };
-  const home = await getGuideHome(site.destination);
-  return {
-    title: { absolute: home?.frontmatter.title ?? site.name },
-    description: home?.frontmatter.description ?? site.tagline,
-    alternates: { canonical: "/" },
-    ...(home?.frontmatter.fotos[0] ? { openGraph: { images: [{ url: home.frontmatter.fotos[0].arquivo, alt: home.frontmatter.fotos[0].alt }] } } : {}),
-  };
+  if (site.kind === "portal") return pageMetadata(site, { title: `${site.name}: ${PORTAL_TITLE}`, description: PORTAL_INTRO, path: "/", absoluteTitle: true });
+  const fm = (await getGuideHome(site.destination))?.frontmatter;
+  return pageMetadata(site, { title: fm?.title ?? site.name, description: fm?.description ?? site.tagline, path: "/", photo: fm?.fotos[0], absoluteTitle: true });
 }
 
 export default async function Home() {
   const site = requireSite(await siteParam());
-  return site.kind === "portal" ? <PortalHome /> : <GuideHome site={site} />;
+  return site.kind === "portal" ? <PortalHome site={site} /> : <GuideHome site={site} />;
 }
 
-async function PortalHome() {
+async function PortalHome({ site }: { site: Site }) {
   const cards = await Promise.all(
     (await publishedGuides()).map(async (g) => ({ guide: g, raio: await getRaioX(g.destination), bundle: await getBundle(g.destination) })),
   );
@@ -41,7 +43,7 @@ async function PortalHome() {
     <div className="space-y-12">
       <PageHeader
         title="Escolha o destino. Depois, a hospedagem certa."
-        intro="Guias locais de hospedagem com dados verificáveis: caminhada medida pelo trajeto, estrutura confirmada e links diretos para reservar."
+        intro={PORTAL_INTRO}
       />
       <form action="/busca" method="get" className="flex max-w-xl gap-2" role="search">
         <label htmlFor="q" className="sr-only">Buscar destino</label>
@@ -64,13 +66,28 @@ async function PortalHome() {
           ))}
         </ul>
       </section>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            publisherEntity(site),
+            websiteEntity(site),
+            {
+              "@type": "ItemList",
+              name: "Destinos com guia",
+              numberOfItems: cards.length,
+              itemListElement: cards.map(({ guide, bundle }, i) => ({ "@type": "ListItem", position: i + 1, name: bundle.config.name, url: absoluteUrl(site, `/destinos/${guide.destination}`) })),
+            },
+          ],
+        }}
+      />
     </div>
   );
 }
 
 async function GuideHome({ site }: { site: GuideSite }) {
   const dest = site.destination;
-  const [home, bundle, overview, selections, articles, comparisons, tours, open, arrival, season] = await Promise.all([
+  const [home, bundle, overview, selections, articles, comparisons, tours, open, arrival, season, itineraries, itineraryHub] = await Promise.all([
     getGuideHome(dest),
     getBundle(dest),
     getGuideOverview(dest),
@@ -81,6 +98,8 @@ async function GuideHome({ site }: { site: GuideSite }) {
     getOpenSections(dest),
     getArrival(dest),
     getSeason(dest),
+    getItinerariesIndex(dest),
+    getItineraryHub(dest),
   ]);
   if (!overview) notFound();
   const { config } = bundle;
@@ -94,7 +113,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
   const timed = overview.regions.filter((r) => r.medianMin !== undefined);
   const updated = latest(fm?.updated, overview.updated);
   const questions = [
-    ...(fm?.perguntas ?? []).map((q) => ({ question: q.pergunta, answer: q.resposta })),
+    ...toQuestions(fm?.perguntas ?? []),
     ...dataQuestions(
       overview,
       config,
@@ -158,6 +177,12 @@ async function GuideHome({ site }: { site: GuideSite }) {
         </div>
       )}
 
+      {fm && fm.dados.length > 0 && (
+        <Section id="dados" title={`${config.name} em dados`} intro="Cada linha traz a fonte de onde o dado saiu.">
+          <FactSheet caption={`${config.name} em dados`} items={fm.dados} />
+        </Section>
+      )}
+
       {bundle.hasStays && overview.regions.length > 0 && (
         <Section id="regioes" title={`Qual é a melhor região para ficar em ${config.name}?`} intro={anchor && timed.length > 0 ? `Da mais perto para a mais longe ${deLugar(anchor)}. O tempo é o do meio entre as hospedagens medidas em cada região.` : undefined}>
           <RegionGuide regions={overview.regions} notes={fm?.regioes ?? []} published={bundle.regions} anchor={anchor} />
@@ -201,6 +226,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
       {open.comparisons && (
         <Section id="comparacoes" title={`Em dúvida sobre onde ficar em ${config.name}?`} intro="As dúvidas mais comuns, com os dois lados comparados.">
           <ComparisonCards items={comparisons.filter((c) => c.indexable).slice(0, 4)} />
+          <p><Link href="/comparacoes" className="underline">Ver todas as comparações em {config.name}</Link></p>
         </Section>
       )}
 
@@ -219,6 +245,14 @@ async function GuideHome({ site }: { site: GuideSite }) {
         </Section>
       )}
 
+      {open.itineraries && itineraryHub && (
+        <Section id="roteiros" title={`Quantos dias ficar em ${config.name}`}>
+          <p className="max-w-3xl">{itineraryHub.frontmatter.resposta}</p>
+          <ItineraryCards items={itineraries} />
+          <p><Link href="/roteiros" className="underline">Comparar os roteiros em {config.name}</Link></p>
+        </Section>
+      )}
+
       {arrival && (
         <Section id="como-chegar" title={`Como chegar a ${config.name}`}>
           <p className="max-w-3xl">{arrival.frontmatter.resposta}</p>
@@ -233,7 +267,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
       )}
 
       {articles.length > 0 && (
-        <Section id="guia" title="Guia">
+        <Section id="guia" title={`Leia também sobre ${config.name}`}>
           <ul className="space-y-2">
             {articles.map((a) => (
               <li key={a.slug}><Link href={`/guia/${a.slug}`} className="underline">{a.title}</Link></li>
@@ -255,25 +289,25 @@ async function GuideHome({ site }: { site: GuideSite }) {
         data={{
           "@context": "https://schema.org",
           "@graph": [
-            {
-              "@type": "WebSite",
-              name: site.name,
-              url: absoluteUrl(site, "/"),
-              publisher: { "@type": "Organization", name: "Qual Estadia" },
-            },
+            publisherEntity(site),
+            websiteEntity(site),
             {
               "@type": "WebPage",
               name: fm?.title ?? site.name,
               description: fm?.description ?? site.tagline,
               url: absoluteUrl(site, "/"),
               inLanguage: "pt-BR",
+              isPartOf: { "@id": websiteEntity(site)["@id"] },
+              publisher: { "@id": publisherEntity(site)["@id"] },
+              ...(fm && fm.fontes.length > 0 ? { citation: fm.fontes.map((f) => f.url) } : {}),
               ...(updated ? { dateModified: updated } : {}),
               ...(heroPhoto ? { primaryImageOfPage: { "@type": "ImageObject", contentUrl: absoluteUrl(site, heroPhoto.arquivo), creditText: heroPhoto.credito, license: heroPhoto.licenca_url, acquireLicensePage: heroPhoto.fonte } } : {}),
               about: {
-                "@type": "TouristDestination",
-                name: config.name,
-                ...(anchor ? { geo: { "@type": "GeoCoordinates", latitude: anchor.lat, longitude: anchor.lng } } : {}),
-                ...(anchors.length > 0 ? { includesAttraction: anchors.map((a) => ({ "@type": "TouristAttraction", name: a.name })) } : {}),
+                ...cityEntity(site, config.name, fm?.mesmo_que, anchor),
+                // Bate-volta fica em outra cidade.
+                ...(tours.length > 0
+                  ? { includesAttraction: tours.filter((t) => t.tipo !== "bate_volta").map((t) => ({ "@type": "TouristAttraction", name: t.nome, url: absoluteUrl(site, `/o-que-fazer/${t.slug}`), ...(t.mesmo_que.length > 0 ? { sameAs: t.mesmo_que } : {}) })) }
+                  : {}),
               },
             },
             ...(overview.picks.length > 0
@@ -290,14 +324,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
                   },
                 ]
               : []),
-            ...(questions.length > 0
-              ? [
-                  {
-                    "@type": "FAQPage",
-                    mainEntity: questions.map((q) => ({ "@type": "Question", name: q.question, acceptedAnswer: { "@type": "Answer", text: q.answer } })),
-                  },
-                ]
-              : []),
+            ...faqGraph(questions),
           ],
         }}
       />

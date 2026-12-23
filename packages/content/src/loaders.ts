@@ -13,6 +13,8 @@ import {
   ContentError,
   destinationFileSchema,
   guideHomeFrontmatter,
+  itineraryFrontmatter,
+  itineraryHubFrontmatter,
   parseCriteria,
   parseSort,
   portalDestinationFrontmatter,
@@ -285,6 +287,24 @@ export function loadSeason(site: string) {
   return existsSync(file) ? readMdx(file, seasonFrontmatter) : null;
 }
 
+/** Página "Roteiros" do destino (quantos dias ficar); `null` = a cidade ainda não tem. */
+export function loadItineraryHub(site: string) {
+  const file = contentDir(site, "roteiros.mdx");
+  return existsSync(file) ? readMdx(file, itineraryHubFrontmatter) : null;
+}
+
+export function loadItinerary(site: string, slug: string) {
+  const file = contentDir(site, "roteiros", `${slug}.mdx`);
+  return existsSync(file) ? readMdx(file, itineraryFrontmatter) : null;
+}
+
+/** Roteiros da viagem mais curta para a mais longa. */
+export function listItineraries(site: string) {
+  return listMdx(contentDir(site, "roteiros"))
+    .map((f) => readMdx(f, itineraryFrontmatter))
+    .sort((a, b) => a.frontmatter.dias - b.frontmatter.dias);
+}
+
 export function loadArticle(site: string, slug: string) {
   const file = contentDir(site, "guia", `${slug}.mdx`);
   return existsSync(file) ? readMdx(file, articleFrontmatter) : null;
@@ -324,6 +344,9 @@ export function loadPortalDestination(site: string) {
 
 /** Com menos páginas que isto, a seção do guia fica fora do menu e a página de índice sai como noindex. */
 export const MIN_SECTION_PAGES = 3;
+
+/** Levantamento com menos caminhadas medidas do que isto não vira página: a amostra seria pequena demais para citar. */
+export const MIN_SURVEY = 20;
 
 /**
  * A cidade tem conteúdo para abrir o guia antes das hospedagens: `home.mdx`, `destino.mdx` e os

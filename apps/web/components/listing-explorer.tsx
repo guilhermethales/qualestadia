@@ -115,7 +115,7 @@ function Pagination({ page, pages, onGo }: { page: number; pages: number; onGo: 
   );
 }
 
-function ListingCard({ card: c, pageType, anchorLabel, eager }: { card: CardData; pageType: ListPageType; anchorLabel?: string; eager: boolean }) {
+export function ListingCard({ card: c, pageType, anchorLabel, eager }: { card: CardData; pageType: ListPageType; anchorLabel?: string; eager: boolean }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-paper" data-position={c.position}>
       <div className="relative aspect-[4/3] bg-accent-soft">
