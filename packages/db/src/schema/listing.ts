@@ -54,7 +54,7 @@ export const listingAmenities = pgTable("listing_amenities", {
 /**
  * Amostra de preço (ADR-0027, §4.8): o total de uma estadia para uma ocupação, lido na busca com
  * datas do `price.collect`. Cada coleta grava linhas novas; a ficha mostra a faixa por noite calculada
- * das amostras válidas. O `price.collect` apaga as vencidas há mais de 7 dias. `observed_range`
+ * das amostras válidas. Nenhuma amostra é apagada: as vencidas ficam como histórico de preços. `observed_range`
  * (faixa informada pela pousada) fica prevista e não é gravada agora.
  */
 export const priceQuote = pgTable(

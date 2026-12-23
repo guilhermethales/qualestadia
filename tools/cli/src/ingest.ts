@@ -223,7 +223,7 @@ export async function pricesCommand(args: string[]) {
       });
       written += dryRun ? 0 : r.written;
       console.log(
-        `${source} em ${destination}: ${r.linked} anúncios vinculados · ${r.searches.length} buscas · ${r.written} amostras ${dryRun ? "(prévia, nada gravado)" : "gravadas"} · ${r.expired} vencidas apagadas`,
+        `${source} em ${destination}: ${r.linked} anúncios vinculados · ${r.searches.length} buscas · ${r.written} amostras ${dryRun ? "(prévia, nada gravado)" : "gravadas"}`,
       );
       if (r.aborted) console.log("  ! busca interrompida sem resultado: rodada parada (provável bloqueio)");
       if (r.empty) console.log("  ! nenhum preço lido em nenhuma busca (bloqueio ou página nova)");

@@ -22,7 +22,7 @@ Preço aparece como **faixa por noite, calculada a partir de estadias reais cole
 - **Ocupação:** configurada por destino em `destino.yaml › precos.ocupacoes`, com padrão `2 adultos`. Destino com família de 4 ligada faz as buscas das duas ocupações; a de 4 pessoas só vale para anúncios que aceitam 4 ou mais.
 - Cada resultado de anúncio já vinculado vira uma **amostra** em `price_quote` (`kind = quote`): datas, ocupação, total da estadia em centavos, taxas (`yes | no | unknown`), quarto quando houver, `collected_at` e `valid_until`. Anúncio não vinculado é ignorado (a descoberta é outro job).
 - **Validade da amostra:** 14 dias depois da coleta, e nunca depois do check-in. Coleta que falhou não apaga nada e não estende validade. Coleta com zero amostras vira alerta (provável bloqueio).
-- `price.expire`, diário, apaga as amostras vencidas há mais de 7 dias.
+- **Histórico:** nenhuma amostra é apagada. Vencida, sai do site e do rodízio, mas fica em `price_quote` como histórico de preços do anúncio, para funções que leiam a série (sazonalidade, tendência, comparação entre anos). A mesma estadia coletada em dias diferentes vira linhas diferentes.
 
 **Fontes**
 - **Airbnb:** a busca do mapa com datas. As taxas ficam `unknown` ("taxas a confirmar"). Na conferência de 22/12/2026, o total da busca era igual ao "Total" do anúncio aberto com as mesmas datas, e o detalhamento do anúncio trazia só "2 noites x R$ 326,50", sem taxa de serviço, limpeza ou imposto em linha separada. O valor final só aparece no checkout, que pede login; por isso as taxas continuam a confirmar.
@@ -51,9 +51,11 @@ Preço aparece como **faixa por noite, calculada a partir de estadias reais cole
 - **Esperar uma API de preço:** deixa o produto sem preço por tempo indeterminado e não resolve o Airbnb.
 - **Faixa informada à mão:** trabalho manual recorrente, contra a automação.
 - **Juntar Booking e Airbnb num número só:** anúncios e taxas diferentes, comparação enganosa.
+- **Apagar as amostras 7 dias depois de vencidas** (`price.expire`, versão anterior desta decisão): limpeza herdada da faixa com validade de 60 dias. A validade já é conferida na publicação e na leitura, e apagar perde o histórico que funções futuras vão consumir.
 
 ## Consequências
 - 3 buscas com datas por dia, por fonte e por ocupação. No Airbnb de Tiradentes, cerca de 95 páginas por busca (a busca divide o mapa quando passa de ~270 resultados; com datas, ~730 anúncios na área): ~280 páginas, ~250 MB e ~12 min por dia, na fila do Airbnb. No Booking, uma página por busca e ~11 cliques em "Ver mais resultados": ~35 requisições, ~4 MB e ~4 min por dia, na fila do Booking.
+- `price_quote` cresce sem limite: ~2 mil linhas por dia nas duas fontes em Tiradentes, ~250 MB por ano com os índices (estimativa de 22 e 23/12/2026). A tabela guarda só números derivados da busca (datas, ocupação, total, taxas), não o texto nem o bruto da página. Se o volume pesar, as amostras antigas viram um resumo por anúncio e mês, sem perder a série.
 - Feriados e eventos entram na faixa como qualquer data. Se distorcerem demais, as datas de evento do destino passam a ficar fora da faixa e ganham exibição própria.
 - O site é publicado de novo todo dia depois da coleta. Amostras vencidas saem na leitura, sem esperar a publicação.
 - Política de uso: `publicar_preco` ligado para `booking_coleta` e `airbnb_coleta` (ADR-0018). Mais páginas lidas por dia: mais risco de bloqueio e de atrito com o futuro afiliado do Booking (mesmo risco aceito no ADR-0017).

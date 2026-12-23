@@ -319,7 +319,7 @@ export class PriceService {
       now,
       log,
     });
-    const summary = `${source} em ${destination}: ${r.linked} anúncios vinculados, ${r.searches.length} buscas, ${r.written} amostras gravadas, ${r.expired} vencidas apagadas`;
+    const summary = `${source} em ${destination}: ${r.linked} anúncios vinculados, ${r.searches.length} buscas, ${r.written} amostras gravadas`;
     if (r.empty) throw new Error(`price.collect ${source} in ${destination}: no price read in ${r.searches.length} searches${r.aborted ? " (search interrupted)" : ""}; likely blocked or the search page changed`);
     if (r.aborted) this.logger.warn(`${summary}; interrompida no meio (provável bloqueio)`);
     else this.logger.log(summary);

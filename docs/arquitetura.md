@@ -950,6 +950,8 @@ export const precedence = {
 - taxas: `taxes_included` (`yes` | `no` | `unknown`) e `fees` (jsonb);
 - controle: `collected_at`, `valid_until` (14 dias depois da coleta, nunca depois do check-in), `run_id`.
 
+**Histórico**: nenhuma amostra é apagada. Vencida, ela sai da publicação e da leitura, mas fica em `price_quote` como histórico de preços do anúncio (sazonalidade, tendência, comparação entre anos), para funções futuras que leiam a série. Cada coleta grava linhas novas, e a mesma estadia coletada em dias diferentes vira duas linhas. Volume estimado: ~2 mil linhas por dia nas duas fontes em Tiradentes, ~250 MB por ano com os índices. A publicação continua levando só as amostras válidas, uma por estadia (a coleta mais recente).
+
 `availability_snapshot` continua separada e reservada: preço e disponibilidade são capacidades distintas.
 
 **Coleta** (`price.collect`, diário, fila da fonte): 3 buscas com datas por dia, em rodízio pelos próximos 60 dias (1 fim de semana, de sexta a domingo, e 2 de dia de semana, com check-in de domingo a quarta), começando pelas datas com menos amostras válidas. Ocupações de `destino.yaml › precos.ocupacoes` (padrão: 2 adultos). Cada anúncio encontrado e já vinculado vira uma amostra; anúncio não vinculado é ignorado (a descoberta é outro job). Zero amostras vira alerta.
@@ -1006,7 +1008,6 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
 | `price.collect` | Agendado por fonte e destino (Booking e Airbnb); na subida, se ainda não coletou no dia | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
-| `price.expire` | Dentro do `price.collect` | Diário, antes das buscas | — | Apaga amostras da fonte no destino vencidas há mais de 7 dias; as vencidas já saem do site na leitura |
 | `describe.property` | Entradas da hospedagem mudaram (hash); guia ou exemplos mudaram; diário para conferência | Por evento + diário | Fila `describe`; limite de taxa do provedor de IA | Reprovou na conferência 3 vezes: sem descrição, `job_event` e alerta; falha do provedor mantém a descrição anterior |
 
 **Filas e encadeamento no worker** (`apps/backend`):
@@ -1418,7 +1419,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 - **Quando chegam amostras**: o `price.collect` das 6h busca Tiradentes no Airbnb com datas (um fim de semana e dois dias de semana dos próximos 60 dias, 2 adultos) e grava, para a Casa X, "R$ 1.034 para 08–10/01", com `valid_until` 14 dias depois (ou no check-in, se vier antes). A publicação seguinte leva as amostras, e a ficha recalcula a faixa: "Fim de semana: R$ 480 a R$ 560 por noite, em 6 datas".
 - **Quando uma amostra vence**:
   - o leitor do catálogo descarta a amostra vencida na leitura e recalcula a faixa; com menos de 3, a linha some;
-  - o `price.expire`, no começo de cada `price.collect`, apaga as vencidas há mais de 7 dias;
+  - a amostra vencida continua em `price_quote` como histórico, mas não entra mais na publicação nem no rodízio;
   - o teto ISR de 24 h regenera a página mesmo se a revalidação falhar.
 - **Se a coleta falhar**: as amostras anteriores valem até `valid_until`, nunca além; zero amostras numa rodada vira alerta.
 

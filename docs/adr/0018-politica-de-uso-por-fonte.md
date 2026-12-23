@@ -12,6 +12,7 @@ Cada fonte declara `access`, `uses` (`descobrir`, `verificar`, `sugerir`, `publi
 
 Fontes `coleta_*` (scraping próprio ou API de terceiros) estão **ligadas** para Booking e Airbnb, com usos `descobrir`, `verificar`, `sugerir`, `publicar_fato` (quartos, comodidades e notas — ADR-0017) e `publicar_preco` (amostras de preço por data, exibidas como faixa por noite — ADR-0027). Regras para fontes de coleta:
 - bruto em schema separado, TTL de 30 dias;
+- amostras de preço (datas, ocupação, total e taxas lidos na busca com datas) ficam sem prazo, como histórico de preços (ADR-0027); o bruto da busca de preço não é gravado;
 - fila própria com limite de taxa;
 - `purge-source` disponível;
 - sem publicação de textos copiados: o texto de descrição do anúncio fica só no bruto e entra apenas como fonte da descrição escrita por IA (ADR-0015);
