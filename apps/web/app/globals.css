@@ -12,7 +12,7 @@
   --color-line: var(--qe-border);
   --color-brand: var(--qe-brand);
   --font-sans: var(--font-dm-sans), system-ui, sans-serif;
-  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-serif: var(--font-newsreader), Georgia, serif;
 }
 
 body {
