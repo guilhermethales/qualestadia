@@ -12,7 +12,7 @@ import {
   type Region,
 } from "@qe/domain";
 import { coverPhoto, type Bar, type BestPick, type RegionOverview } from "@/lib/guide-overview";
-import { KIND_LABEL, plural } from "@/lib/format";
+import { kindLabel, plural } from "@/lib/format";
 import { AllIcon, AttributeIcon, PlaceIcon } from "./guide-icons";
 
 /**
@@ -127,7 +127,7 @@ export function BestStays({ picks, regions, anchor }: { picks: BestPick[]; regio
                 <h3 className="text-lg leading-snug font-semibold">
                   <Link href={`/hospedagem/${property.slug}`} className="after:absolute after:inset-0 hover:underline">{property.name}</Link>
                 </h3>
-                <p className="text-sm text-muted">{[KIND_LABEL[property.kind], region?.name].filter(Boolean).join(" · ")}</p>
+                <p className="text-sm text-muted">{[kindLabel(property), region?.name].filter(Boolean).join(" · ")}</p>
                 {property.sponsored && <p className="text-xs text-amber-900">Patrocinado</p>}
                 <p className="text-sm">{reason}</p>
                 {walk && anchor && (

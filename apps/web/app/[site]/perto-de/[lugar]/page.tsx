@@ -56,9 +56,9 @@ export default async function NearPage(props: PageProps<"/[site]/perto-de/[lugar
           <Breadcrumbs items={[{ href: "/", label: b.config.name }, { label: `Perto ${deLugar(place)}` }]} />
         </PageHeader>
         <ListingAnswer properties={near} subject={subject} anchor={place} bundle={b} nearMin={NEAR_MIN} />
-        <ListingMetrics properties={near} anchor={place} />
       </div>
       <PropertyGrid properties={near} bundle={b} anchor={place} pageType="poi" />
+      <ListingMetrics properties={near} anchor={place} />
       <ListingInsights
         site={site}
         bundle={b}

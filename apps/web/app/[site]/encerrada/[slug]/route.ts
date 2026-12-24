@@ -1,6 +1,6 @@
 import { CHANNEL_LABEL, orderedChannels, roomChannels, type Property } from "@qe/domain";
 import { findBundle, getClosedProperty } from "@/lib/data";
-import { formatDate, KIND_LABEL } from "@/lib/format";
+import { formatDate, kindLabel } from "@/lib/format";
 import { requireGuide } from "@/lib/site";
 
 /**
@@ -26,7 +26,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/[site]/encerrada/[s
   const items = closed.nearby
     .map((p, i) => {
       const link = orderedChannels(p)[0] ?? roomChannels(p)[0];
-      const where = [KIND_LABEL[p.kind], regionName(p)].filter(Boolean).join(" · ");
+      const where = [kindLabel(p), regionName(p)].filter(Boolean).join(" · ");
       const button = link ? `<a class="btn" rel="nofollow" href="/ir/${link.id}?p=closed&amp;pos=${i + 1}">${esc(CHANNEL_LABEL[link.channel])}</a>` : "";
       return `<li><div><a href="/hospedagem/${esc(p.slug)}">${esc(p.name)}</a><span>${esc(where)}</span></div>${button}</li>`;
     })

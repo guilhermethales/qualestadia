@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { site as siteParam } from "next/root-params";
 import { defaultSort, mainAnchor } from "@qe/domain";
-import { FilterPanel } from "@/components/filters";
+import { FilterAside, FilterBar } from "@/components/filters";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
-import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
+import { ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { SelectionCards } from "@/components/selection-mdx";
 import { getSelectionsIndex, getStaysBundle, listProperties } from "@/lib/data";
 import { pageMetadata } from "@/lib/metadata";
@@ -32,23 +32,24 @@ export default async function Catalog() {
   const { config } = bundle;
   const anchorSlug = mainAnchor(config);
   const anchor = bundle.places.find((p) => p.slug === anchorSlug);
-  const properties = await listProperties(site.destination, undefined, defaultSort(config));
+  const sort = defaultSort(config, bundle.regions);
+  const properties = await listProperties(site.destination, undefined, sort);
   const selections = (await getSelectionsIndex(site.destination)).filter((s) => s.indexable);
   const title = `Todas as hospedagens em ${config.name}`;
   const subject = `em ${config.name}`;
   return (
     <div className="space-y-12">
-      <div className="space-y-6">
-        <PageHeader title={title} intro="Use os filtros para recortar por caminhada, estacionamento e estrutura. A lista vem da mais perto para a mais longe.">
+      <div className="space-y-5">
+        <PageHeader title={title}>
           <Breadcrumbs items={[{ href: "/", label: config.name }, { label: "Hospedagens" }]} />
         </PageHeader>
-        <ListingAnswer properties={properties} subject={subject} anchor={anchor} bundle={bundle} />
-        <ListingMetrics properties={properties} anchor={anchor} />
+        <FilterBar all={properties} config={config} state={NO_FILTERS} />
+        <div className="grid gap-6 md:grid-cols-[240px_1fr]">
+          <FilterAside config={config} state={NO_FILTERS} anchorPlace={anchor} />
+          <PropertyGrid properties={properties} bundle={bundle} anchor={anchor} pageType="catalog" columns={3} sort={sort} />
+        </div>
       </div>
-      <div className="grid gap-6 md:grid-cols-[240px_1fr]">
-        <aside><FilterPanel config={config} state={{ tokens: [] }} anchorPlace={anchor} /></aside>
-        <PropertyGrid properties={properties} bundle={bundle} anchor={anchor} pageType="catalog" columns={3} />
-      </div>
+      <ListingMetrics properties={properties} anchor={anchor} summary={{ subject, bundle }} />
       {selections.length > 0 && (
         <Section id="selecoes" title="Seleções" intro="Listas prontas para buscas específicas."><SelectionCards items={selections} /></Section>
       )}
@@ -56,3 +57,5 @@ export default async function Catalog() {
     </div>
   );
 }
+
+const NO_FILTERS = { tokens: [] };

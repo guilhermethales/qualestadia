@@ -52,6 +52,20 @@ describe.each(DEMO_DESTINATIONS)("equivalência JSON × banco: %s", (dest) => {
     }
   });
 
+  it("ordem padrão do guia (medidas, região, ficha completa) e filtro por tipo", async () => {
+    const regions = (await json.destination(dest))?.regions ?? [];
+    const kinds = config.filters.filter((f) => f.kind === "property_kind").flatMap((f) => f.options ?? []);
+    for (const opts of [
+      { sort: defaultSort(config) },
+      { sort: defaultSort(config, regions) },
+      ...kinds.map((o) => ({ criteria: tokenToCriterion(config, o.slug), sort: defaultSort(config, regions) })),
+    ]) {
+      expect((await db.reader.listProperties(dest, opts)).map((p) => p.slug), JSON.stringify(opts)).toEqual(
+        (await json.listProperties(dest, opts)).map((p) => p.slug),
+      );
+    }
+  });
+
   it("cada ficha, inclusive rascunho (nulo nos dois)", async () => {
     for (const p of demo.properties) expect(await db.reader.getProperty(dest, p.slug), p.slug).toEqual(await json.getProperty(dest, p.slug));
     expect(await db.reader.getProperty(dest, "nao-existe")).toBeNull();

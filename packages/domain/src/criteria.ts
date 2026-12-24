@@ -1,6 +1,6 @@
 import type { DestinationConfig } from "./destination";
 import { effectiveMeasurement } from "./measurements";
-import type { AttributeValue, Property, TriState } from "./types";
+import type { AttributeValue, Property, LodgingType, TriState } from "./types";
 
 /**
  * Árvore de critérios declarativa. A mesma árvore é avaliada em memória (modo JSON, aqui)
@@ -12,13 +12,28 @@ export type Criterion =
   | { all: Criterion[] }
   | { any: Criterion[] }
   | { propertyKind: string }
+  | { lodgingType: LodgingType }
   | { region: string }
   | { attribute: string; state?: Exclude<TriState, "unknown" | "not_applicable">; value?: string }
   | { roomAttribute: string; state?: Exclude<TriState, "unknown" | "not_applicable">; value?: string }
   | { walkTime: { anchor: string; maxMin: number } }
   | { nearest: { rule: string; maxMin: number } };
 
-export type SortSpec = { walkTime: string } | { nearest: string } | "name";
+/**
+ * `guide`: ordem padrão do guia (`guideOrder`), pela âncora principal; `regions` é a ordem publicada
+ * das regiões, só para desempatar as que não têm nenhuma hospedagem medida.
+ */
+export type SortSpec = { walkTime: string } | { nearest: string } | { guide: string; regions?: string[] } | "name";
+
+/** Casa ou chalé com todos os anúncios presos a um quarto: o hóspede reserva um quarto, não a casa. */
+export function isPrivateRoomOnly(p: Pick<Property, "kind" | "links">): boolean {
+  return (p.kind === "casa" || p.kind === "chale") && p.links.length > 0 && p.links.every((l) => !!l.roomType);
+}
+
+/** Tipo de estadia (`LodgingType`): o do filtro "Tipo" e do rótulo do cartão. */
+export function lodgingType(p: Pick<Property, "kind" | "links">): LodgingType {
+  return isPrivateRoomOnly(p) ? "quarto_privativo" : p.kind;
+}
 
 function matchesValue(
   v: AttributeValue | undefined,
@@ -35,6 +50,7 @@ export function evaluate(property: Property, c: Criterion): boolean {
   if ("all" in c) return c.all.every((x) => evaluate(property, x));
   if ("any" in c) return c.any.some((x) => evaluate(property, x));
   if ("propertyKind" in c) return property.kind === c.propertyKind;
+  if ("lodgingType" in c) return lodgingType(property) === c.lodgingType;
   if ("region" in c) return property.region === c.region;
   if ("attribute" in c) return matchesValue(property.attributes[c.attribute], c);
   if ("roomAttribute" in c)
@@ -50,11 +66,66 @@ export function evaluate(property: Property, c: Criterion): boolean {
   return false;
 }
 
-export function sortKey(property: Property, sort: SortSpec): number | string {
+export function sortKey(property: Property, sort: Exclude<SortSpec, { guide: string }>): number | string {
   if (sort === "name") return property.name;
   if ("walkTime" in sort)
     return effectiveMeasurement(property, { place: sort.walkTime }, "walk")?.durationS ?? Infinity;
   return effectiveMeasurement(property, { rule: sort.nearest })?.durationS ?? Infinity;
+}
+
+const byName = (a: Property, b: Property) => a.name.localeCompare(b.name, "pt-BR");
+
+/**
+ * Pontos de "ficha completa" (ordem das sem medição dentro da região): fotos (até 6), comodidades do
+ * anúncio (3) e atributos confirmados como sim ou não (até 6). Não usa nota nem preço.
+ */
+export function completenessScore(p: Property): number {
+  const answered = Object.values(p.attributes).filter((v) => v.state === "yes" || v.state === "no").length;
+  return Math.min(p.media.length, 6) + (p.listingAmenities?.length ? 3 : 0) + Math.min(answered, 6);
+}
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+/**
+ * Ordem do guia sobre `universe` (a lista inteira, antes do filtro: a ordem das regiões não muda com o
+ * filtro). Devolve a posição de cada hospedagem:
+ * 1. com tempo a pé medido até a âncora: pela duração;
+ * 2. sem medição: pela região, da mediana de caminhada mais curta para a mais longa (as medidas da
+ *    região); região sem nenhuma medida vem depois, na ordem publicada das regiões;
+ * 3. dentro da região, a ficha mais completa primeiro (`completenessScore`);
+ * 4. empate: nome.
+ */
+export function guideOrder(universe: Property[], sort: { guide: string; regions?: string[] }): Map<Property, number> {
+  const walk = (p: Property) => effectiveMeasurement(p, { place: sort.guide }, "walk")?.durationS;
+  const measured: { p: Property; s: number }[] = [];
+  const unmeasured: Property[] = [];
+  const byRegion = new Map<string, number[]>();
+  for (const p of universe) {
+    const s = walk(p);
+    if (s === undefined) unmeasured.push(p);
+    else {
+      measured.push({ p, s });
+      byRegion.set(p.region, [...(byRegion.get(p.region) ?? []), s]);
+    }
+  }
+  const published = new Map((sort.regions ?? []).map((r, i) => [r, i]));
+  const regionMedian = new Map([...byRegion].map(([r, xs]) => [r, median(xs)]));
+  const regionRank = (r: string): [number, number] => [regionMedian.get(r) ?? Infinity, published.get(r) ?? Infinity];
+  const score = new Map(unmeasured.map((p) => [p, completenessScore(p)]));
+  measured.sort((a, b) => a.s - b.s || byName(a.p, b.p));
+  unmeasured.sort((a, b) => {
+    const [ma, pa] = regionRank(a.region);
+    const [mb, pb] = regionRank(b.region);
+    if (ma !== mb) return ma - mb;
+    if (pa !== pb) return pa - pb;
+    if (a.region !== b.region) return a.region.localeCompare(b.region);
+    return score.get(b)! - score.get(a)! || byName(a, b);
+  });
+  return new Map([...measured.map((m) => m.p), ...unmeasured].map((p, i) => [p, i]));
 }
 
 export function applyCriteria(
@@ -63,10 +134,14 @@ export function applyCriteria(
   sort: SortSpec = "name",
 ): Property[] {
   const filtered = criteria ? properties.filter((p) => evaluate(p, criteria)) : [...properties];
+  if (typeof sort === "object" && "guide" in sort) {
+    const pos = guideOrder(properties, sort);
+    return filtered.sort((a, b) => pos.get(a)! - pos.get(b)!);
+  }
   return filtered.sort((a, b) => {
     const ka = sortKey(a, sort);
     const kb = sortKey(b, sort);
-    if (ka === kb) return a.name.localeCompare(b.name, "pt-BR");
+    if (ka === kb) return byName(a, b);
     if (typeof ka === "number" && typeof kb === "number") return ka - kb;
     return String(ka).localeCompare(String(kb), "pt-BR");
   });
@@ -117,13 +192,16 @@ export function parseFilterParams(
 }
 
 export function knownTokens(config: DestinationConfig): string[] {
-  return config.filters.flatMap((f) =>
-    f.kind === "enum_multi" ? (f.options ?? []).map((o) => o.slug) : [f.slug],
-  );
+  return config.filters.flatMap((f) => (f.kind === "toggle" ? [f.slug] : (f.options ?? []).map((o) => o.slug)));
 }
 
 export function tokenToCriterion(config: DestinationConfig, token: string): Criterion | undefined {
   for (const f of config.filters) {
+    if (f.kind === "property_kind") {
+      const opt = f.options?.find((o) => o.slug === token);
+      if (opt) return { lodgingType: opt.value as LodgingType };
+      continue;
+    }
     const attr = f.scope === "room_type" ? "roomAttribute" : "attribute";
     if (f.kind === "toggle" && f.slug === token)
       return { [attr]: f.key, state: "yes", ...(f.value ? { value: f.value } : {}) } as Criterion;

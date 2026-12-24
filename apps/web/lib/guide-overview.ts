@@ -1,5 +1,7 @@
 import {
   applyCriteria,
+  filterChoices,
+  isAttributeFilter,
   defaultSort,
   effectiveMeasurement,
   hasExactLocation,
@@ -93,7 +95,7 @@ const KIND_PLURAL: Record<PropertyKind, string> = {
   hotel: "Hotéis",
   chale: "Chalés",
   hostel: "Hostels",
-  casa: "Casas para temporada",
+  casa: "Casas inteiras",
 };
 
 export function kindBars(props: Property[]): Bar[] {
@@ -103,8 +105,9 @@ export function kindBars(props: Property[]): Bar[] {
     .sort((a, b) => b.value - a.value);
 }
 
+/** Opções dos filtros de atributo (o de tipo de hospedagem tem gráfico próprio, `kindBars`). */
 function filterOptions(config: DestinationConfig): { label: string; slug: string }[] {
-  return config.filters.flatMap((f) => (f.kind === "enum_multi" ? (f.options ?? []).map((o) => ({ label: o.label, slug: o.slug })) : [{ label: f.label, slug: f.slug }]));
+  return config.filters.filter(isAttributeFilter).flatMap(filterChoices);
 }
 
 /** Estrutura confirmada nos dados, pelos filtros do destino. Zero some: é falta de dado, não "nenhuma tem". */

@@ -241,6 +241,12 @@ export interface GeneratedDescription {
 
 export type PropertyKind = "pousada" | "hotel" | "chale" | "hostel" | "casa";
 
+/**
+ * Tipo de estadia, o que o hóspede reserva: o tipo da hospedagem, exceto casa ou chalé com todos os
+ * anúncios presos a um quarto (no Airbnb, "Quarto privativo em casa"), que é `quarto_privativo`.
+ */
+export type LodgingType = PropertyKind | "quarto_privativo";
+
 export type LocationPrecision = "entrance" | "rooftop" | "listing" | "approx" | "unknown";
 
 export interface Property {
