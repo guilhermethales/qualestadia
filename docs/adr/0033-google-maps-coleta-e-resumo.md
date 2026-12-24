@@ -11,8 +11,8 @@ O teste de 24/12/2026 em Tiradentes procurou 30 hospedagens: 18 estavam no Maps 
 
 ## Decisão
 - **Fonte:** DataForSEO (fonte `google_coleta`), que lê a página pública do Google Maps. Cobra por uso, sem assinatura.
-- **Quem entra:** publicada, com link válido do Booking e localização exata, nos destinos com `avaliacoes_google` no `destino.yaml`. `limite` restringe a n hospedagens (piloto: 30 em Tiradentes).
-- **Casamento:** entra sozinha com nome ≥ 0,85 parecido e a até 150 m (os limites do ADR-0029). O resto fica pendente e uma pessoa decide (`pnpm qe reviews:match`). Quem não está no Maps é procurada de novo depois de 90 dias.
+- **Quem entra:** publicada, nos destinos com `avaliacoes_google` no `destino.yaml`: (1) com link válido do Booking e localização exata; (2) só no Airbnb, se for pousada, hotel ou hostel e o título trouxer o nome do negócio (`businessName`: “Pousada X, Quarto 2” entra como “Pousada X”; “Quarto Deluxe” não entra). Quarto de pousada que já está na lista não é procurado de novo. Casas só do Airbnb ficam fora: quase nunca estão no Maps. `limite` restringe a n hospedagens, para testar uma cidade.
+- **Casamento:** com o ponto exato do Booking, entra sozinha com nome ≥ 0,85 parecido e a até 150 m (os limites do ADR-0029). O Airbnb desloca o ponto: aí o nome precisa ser ≥ 0,95 parecido, a até 500 m, e a ficha avisa que a nota é da hospedagem inteira. O resto fica pendente e uma pessoa decide (`pnpm qe reviews:match`). Quem não está no Maps é procurada de novo depois de 90 dias.
 - **Frequência:** 15 dias. A leitura curta traz a nota, o total e os 10 comentários mais novos. A leitura completa (até 100) e o resumo só se repetem com 5 ou mais comentários novos, nota 0,1 diferente ou guia da IA mudado.
 - **Resumo:** modelo e guia em `data/ia/avaliacoes/` (Claude Haiku 5.5, raciocínio baixo). Regras fixas conferem cada resposta: tema com 3 ou mais comentários reais, sem o mesmo tópico em elogio e crítica, sem preço, distância, nota, plataforma, acusação ou trecho copiado. Reprovou três vezes: a ficha fica sem resumo. Menos de 5 comentários com texto, ou nenhum dos últimos 2 anos: sem resumo.
 - **Teto:** US$ 1 de IA por cidade e por rodada. Atingiu, para e avisa no Telegram.
@@ -32,6 +32,6 @@ O teste de 24/12/2026 em Tiradentes procurou 30 hospedagens: 18 estavam no Maps 
 - As datas dos comentários são aproximadas ("há 2 meses"); os novos são reconhecidos pelo id.
 
 ## Revisitar quando
-O piloto for aprovado (tirar o `limite`), o Google ou a DataForSEO mudarem as condições, ou os resumos reprovados passarem de 10%.
+O Google ou a DataForSEO mudarem as condições, ou os resumos reprovados passarem de 10%.
 
 Ver também: [ADR-0034](0034-nota-do-guia.md) e [arquitetura.md](../arquitetura.md).

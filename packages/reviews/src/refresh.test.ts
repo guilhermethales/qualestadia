@@ -60,10 +60,12 @@ const run = (f: Pick<RefreshReviewsInput, "google" | "llm">, now = T0, over: Par
     ...over,
   });
 
-async function add(name: string, opts: { precision?: "entrance" | "approx"; booking?: boolean; status?: "published" | "draft" } = {}) {
+let rooms = 0;
+async function add(name: string, opts: { precision?: "entrance" | "approx"; booking?: boolean; airbnb?: boolean; kind?: "pousada" | "casa"; status?: "published" | "draft" } = {}) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  const [p] = await db.insert(schema.property).values({ destinationId, slug, name, kind: "pousada", location: LARGO, locationPrecision: opts.precision ?? "entrance", status: opts.status ?? "published" }).returning();
+  const [p] = await db.insert(schema.property).values({ destinationId, slug, name, kind: opts.kind ?? "pousada", location: LARGO, locationPrecision: opts.precision ?? "entrance", status: opts.status ?? "published" }).returning();
   if (opts.booking !== false) await db.insert(schema.bookingLink).values({ propertyId: p!.id, channel: "booking", url: `https://www.booking.com/hotel/br/${slug}.html`, status: "ok", verifiedAt: T0 });
+  if (opts.airbnb) await db.insert(schema.bookingLink).values({ propertyId: p!.id, channel: "airbnb", url: `https://www.airbnb.com.br/rooms/${1000 + ++rooms}`, status: "ok", verifiedAt: T0 });
   return p!.id;
 }
 const summaries = () => db.select().from(schema.reviewSummary);
@@ -107,6 +109,24 @@ describe("reviews.refresh", () => {
     const again = await run(f, after(1));
     expect(again).toMatchObject({ planned: { lookups: 0, checks: 0, fullReads: 1, summaries: 1 }, read: 1 });
     expect(await ratings()).toHaveLength(2);
+  });
+
+  it("só no Airbnb: entra pousada com nome próprio, sem repetir a que já está na lista", async () => {
+    const airbnb = { booking: false, airbnb: true, precision: "approx" as const };
+    await add("Pousada Alfa");
+    // Com Booking entra qualquer nome e tipo, procurado como está.
+    await add("Suíte Dois", { kind: "casa" });
+    await add("Pousada Alfa, Quarto 16", airbnb);
+    await add("Pousada Beta, Quarto com duas camas 2", airbnb);
+    await add("Pousada Gama - Suíte Luxo", airbnb);
+    await add("Quarto Deluxe", airbnb);
+    await add("Pouso Delta", { ...airbnb, kind: "casa" });
+    const f = fakes({ "Pousada Beta": { title: "Beta Pousada", m: 400 }, "Pousada Gama": { title: "Pousada Gama", m: 700 } });
+    const r = await run(f);
+    expect(f.calls.places.sort()).toEqual(["Pousada Alfa Tiradentes MG", "Pousada Beta Tiradentes MG", "Pousada Gama Tiradentes MG", "Suíte Dois Tiradentes MG"]);
+    // Ponto do Airbnb é deslocado: até 500 m com o mesmo nome; mais longe, uma pessoa decide.
+    expect(r).toMatchObject({ candidates: 4, matched: 1, notFound: 2 });
+    expect(r.pending.map((p) => p.title)).toEqual(["Pousada Gama"]);
   });
 
   it("o limite do piloto vale entre rodadas", async () => {

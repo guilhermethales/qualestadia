@@ -110,6 +110,36 @@ export function listingPropertyNames(title: string): string[] {
     .filter(Boolean);
 }
 
+/** Palavras que abrem o nome de um negócio (dados em português). "Casa" só conta seguida de "da", "do" ou "de". */
+const BUSINESS_WORD = /^(pousada|pouso|hotel|hostel|hospedaria|hospedagem|estalagem|albergue|casarao|solar|fazenda|villa|vila)$/;
+/** Depois de um nome próprio, abrem a descrição: "Villa Carmela vista para a serra". */
+const NAME_END = new Set(["em", "com", "para", "vista", "cafe", "perto", "proximo", "proxima", "no", "na"]);
+const DESCRIPTION_WORDS = new Set([...NAME_END, "manha", "piscina", "centro", "historico", "ar", "varanda", "serra", "aconchegante", "confortavel", "completa", "completo", "incluso"]);
+
+/**
+ * Nome do negócio num título de anúncio, sem o quarto e a descrição ("Pousada X, Quarto 2" → "Pousada X"),
+ * para procurar o lugar em outra fonte. `null`: só há nome genérico ("Quarto Deluxe", "Pousada com piscina").
+ */
+export function businessName(title: string, city: string): string | null {
+  const plain = (w: string) => stripAccents(w.toLowerCase()).replace(/[^a-z0-9]/g, "");
+  const cityWords = new Set(city.split(/\s+/).map(plain));
+  for (const segment of title.split(/[,()|:+·]|\.\s|[-–—]/)) {
+    const words = segment.trim().split(/\s+/);
+    const start = words.findIndex((w, i) => BUSINESS_WORD.test(plain(w)) || (plain(w) === "casa" && /^d[aeo]s?$/.test(plain(words[i + 1] ?? ""))));
+    if (start < 0) continue;
+    const name = [words[start]!];
+    let own = false;
+    for (const w of words.slice(start + 1)) {
+      const p = plain(w);
+      if (/^\d/.test(p) || (own && NAME_END.has(p))) break;
+      name.push(w);
+      if (p.length > 1 && !GENERIC_WORDS.has(p) && !ROOM_WORDS.has(p) && !DESCRIPTION_WORDS.has(p) && !cityWords.has(p)) own = true;
+    }
+    if (own) return name.join(" ");
+  }
+  return null;
+}
+
 /** Similaridade de nomes (0–1): Dice sobre bigramas do nome normalizado. */
 export function nameSimilarity(a: string, b: string): number {
   const x = normalizeName(a).replace(/ /g, "");

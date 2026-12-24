@@ -63,7 +63,8 @@ export default async function HowWeMeasure() {
             <h2 id="avaliacoes">Avaliações dos hóspedes</h2>
             <p>
               As notas do Booking, do Airbnb e do Google Maps aparecem lado a lado, cada uma na sua escala, com o número de
-              avaliações e o dia da leitura. A do Google Maps é relida a cada 15 dias, em parte das hospedagens por enquanto.
+              avaliações e o dia da leitura. A do Google Maps é relida a cada 15 dias. Procuramos lá as hospedagens
+              que estão no Booking e as pousadas do Airbnb com nome próprio; nem todas têm página no Maps.
             </p>
             <p>
               O resumo dos comentários do Google Maps é escrito por inteligência artificial. Ela lê até 100 comentários

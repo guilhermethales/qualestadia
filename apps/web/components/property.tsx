@@ -187,7 +187,10 @@ export function RatingsSection({ property }: { property: Property }) {
               <span className="text-muted"> de 5</span>
             </p>
             <p className="text-sm text-muted">{reviewCount(google.reviewCount)}</p>
-            <p className="mt-3 text-xs text-muted">Lida no Google Maps em {formatDate(google.observedAt)}</p>
+            <p className="mt-3 text-xs text-muted">
+              Lida no Google Maps em {formatDate(google.observedAt)}
+              {!property.links.some((l) => l.channel === "booking") && ". Vale para a hospedagem inteira, não só para o quarto deste anúncio."}
+            </p>
           </li>
         )}
       </ul>

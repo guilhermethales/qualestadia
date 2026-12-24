@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { schema, type AnyDatabase } from "@qe/db";
-import { distanceM, MATCH_LIMITS, nameSimilarity, type DestinationConfig, type LocationPrecision } from "@qe/domain";
+import { businessName, distanceM, MATCH_LIMITS, nameSimilarity, type DestinationConfig, type LocationPrecision } from "@qe/domain";
 import { modelName, ProviderStoppedError, type LlmClient } from "@qe/llm";
 import { GoogleStoppedError, type GooglePlaceInfo, type GoogleReader, type GoogleReview, type PlaceReviews } from "./dataforseo";
 import { readableReviews, reviewSentiment, summarizeReviews, type ReviewGuide } from "./summary";
@@ -10,8 +10,9 @@ import { readableReviews, reviewSentiment, summarizeReviews, type ReviewGuide } 
  * `reviews.refresh` (ADR-0033): nota, total e comentários do Google Maps das hospedagens de um destino, e o
  * resumo dos comentários escrito por IA.
  *
+ * 0. Entram as que têm Booking e, das que só têm Airbnb, as pousadas e hotéis com nome próprio no anúncio.
  * 1. Busca no Maps quem ainda não foi procurada (até `limit`, na ordem do hash do id) e, a cada 90 dias,
- *    quem não estava lá. Mesmo nome a até 150 m entra sozinha; o resto espera a decisão de uma pessoa.
+ *    quem não estava lá. Mesmo nome e perto (`matchLimits`) entra sozinha; o resto espera a decisão de uma pessoa.
  * 2. A cada 15 dias lê a nota, o total e os 10 comentários mais novos. Só relê tudo (até 100) quando há 5
  *    ou mais comentários novos, a nota andou 0,1 ou o guia da IA mudou.
  * 3. Resume quem teve releitura completa, dentro do teto de gasto da rodada.
@@ -34,6 +35,9 @@ const DAY_MS = 86_400_000;
 /** Folga de meio dia: a rodada diária não anda para frente a cada ciclo. */
 const DUE_MS = (REVIEWS_EVERY_DAYS - 0.5) * DAY_MS;
 const EXACT: LocationPrecision[] = ["entrance", "rooftop", "listing"];
+const INN_KINDS = ["pousada", "hotel", "hostel"] as const;
+/** O Airbnb desloca o ponto no mapa: a distância permitida é maior, e o nome precisa ser quase igual. */
+const APPROX_NAME = 0.95;
 
 export interface RefreshReviewsInput {
   config: Pick<DestinationConfig, "slug" | "name" | "municipalities" | "googleReviews">;
@@ -73,8 +77,14 @@ interface Candidate {
   id: string;
   slug: string;
   name: string;
+  /** Nome procurado: o do negócio, sem o quarto, nos anúncios do Airbnb. */
+  searchName: string;
+  /** Ponto exato (Booking) ou deslocado pela plataforma (Airbnb). */
+  exact: boolean;
   location: { lat: number; lng: number };
 }
+
+const matchLimits = (c: Candidate) => (c.exact ? { name: MATCH_LIMITS.NAME_AUTO, meters: MATCH_LIMITS.AUTO_DISTANCE_M } : { name: APPROX_NAME, meters: MATCH_LIMITS.AIRBNB_PROPOSAL_M });
 
 interface PlaceRef {
   refId: string;
@@ -96,23 +106,30 @@ async function sourceId(db: AnyDatabase): Promise<string> {
   return s!.id;
 }
 
-/** Publicadas, com o Booking no ar e no ponto exato: sem o ponto, não dá para conferir se é o mesmo lugar. */
-async function loadCandidates(db: AnyDatabase, destinationId: string): Promise<Candidate[]> {
+/**
+ * Publicadas com o Booking no ar e ponto exato; depois, pousadas e hotéis só do Airbnb com nome próprio.
+ * Quarto de uma pousada que já está na lista não entra: seria pagar duas vezes pelo mesmo lugar.
+ */
+async function loadCandidates(db: AnyDatabase, destinationId: string, city: string): Promise<Candidate[]> {
   const p = schema.property;
+  // "property"."id" por extenso: na lista de campos, o Drizzle escreveria só "id", que ali é o do link.
+  const hasLink = (channel: "booking" | "airbnb") => sql<boolean>`EXISTS (SELECT 1 FROM booking_link bl WHERE bl.property_id = "property"."id" AND bl.channel = ${channel} AND bl.status = 'ok')`;
   const rows = await db
-    .select({ id: p.id, slug: p.slug, name: p.name, location: p.location })
+    .select({ id: p.id, slug: p.slug, name: p.name, kind: p.kind, location: p.location, precision: p.locationPrecision, booking: hasLink("booking") })
     .from(p)
-    .where(
-      and(
-        eq(p.destinationId, destinationId),
-        eq(p.status, "published"),
-        eq(p.isDemo, false),
-        inArray(p.locationPrecision, EXACT),
-        sql`EXISTS (SELECT 1 FROM booking_link bl WHERE bl.property_id = ${p.id} AND bl.channel = 'booking' AND bl.status = 'ok')`,
-      ),
-    )
+    .where(and(eq(p.destinationId, destinationId), eq(p.status, "published"), eq(p.isDemo, false), or(hasLink("booking"), hasLink("airbnb"))))
     .orderBy(sql`md5(${p.id}::text)`);
-  return rows.flatMap((r) => (r.location ? [{ id: r.id, slug: r.slug, name: r.name, location: r.location }] : []));
+  const out: Candidate[] = [];
+  for (const r of rows) {
+    if (r.booking && r.location && EXACT.includes(r.precision)) out.push({ id: r.id, slug: r.slug, name: r.name, searchName: r.name, exact: true, location: r.location });
+  }
+  for (const r of rows) {
+    if (r.booking || !r.location || !(INN_KINDS as readonly string[]).includes(r.kind)) continue;
+    const searchName = businessName(r.name, city);
+    if (!searchName || out.some((c) => nameSimilarity(c.searchName, searchName) >= APPROX_NAME)) continue;
+    out.push({ id: r.id, slug: r.slug, name: r.name, searchName, exact: EXACT.includes(r.precision), location: r.location });
+  }
+  return out;
 }
 
 /** Liga a hospedagem ao lugar do Google. `false`: o lugar já é de outra hospedagem. */
@@ -128,12 +145,13 @@ async function linkPlace(tx: Tx, source: string, propertyId: string, placeId: st
 
 async function saveLookup(db: AnyDatabase, source: string, c: Candidate, info: GooglePlaceInfo | null, now: Date): Promise<{ status: "matched" | "pending" | "not_found"; similarity: number; distanceM: number | null }> {
   const g = schema.googlePlace;
-  const similarity = info ? Math.round(nameSimilarity(c.name, info.title) * 1000) / 1000 : 0;
+  const similarity = info ? Math.round(nameSimilarity(c.searchName, info.title) * 1000) / 1000 : 0;
   const distance = info?.location ? Math.round(distanceM(c.location, info.location)) : null;
+  const limits = matchLimits(c);
   return db.transaction(async (tx) => {
     let status: "matched" | "pending" | "not_found" = info ? "pending" : "not_found";
     let externalRefId: string | null = null;
-    if (info && similarity >= MATCH_LIMITS.NAME_AUTO && distance !== null && distance <= MATCH_LIMITS.AUTO_DISTANCE_M) {
+    if (info && similarity >= limits.name && distance !== null && distance <= limits.meters) {
       const ref = await linkPlace(tx, source, c.id, info.placeId, { method: "name_distance", score: similarity }, now);
       if (ref) {
         status = "matched";
@@ -193,7 +211,7 @@ export async function refreshReviews(db: AnyDatabase, input: RefreshReviewsInput
   if (!dest) throw new Error(`destination "${config.slug}" is not in the database`);
 
   const start = clock();
-  const candidates = await loadCandidates(db, dest.id);
+  const candidates = await loadCandidates(db, dest.id, config.name);
   const ids = candidates.map((c) => c.id);
   const places = ids.length ? await db.select().from(schema.googlePlace).where(inArray(schema.googlePlace.propertyId, ids)) : [];
   const known = new Map(places.map((p) => [p.propertyId, p]));
@@ -284,7 +302,7 @@ export async function refreshReviews(db: AnyDatabase, input: RefreshReviewsInput
       log(`buscando ${lookups.length} hospedagem(ns) no Google Maps`);
       const m = config.municipalities[0];
       const where = m ? `${m.name} ${m.uf}` : config.name;
-      const r = await google.places(lookups.map((c) => ({ id: c.id, keyword: `${c.name} ${where}`, location: c.location })));
+      const r = await google.places(lookups.map((c) => ({ id: c.id, keyword: `${c.searchName} ${where}`, location: c.location })));
       report.googleUsd += r.costUsd;
       for (const c of lookups) {
         const info = r.found.get(c.id);
