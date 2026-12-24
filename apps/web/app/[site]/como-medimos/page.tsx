@@ -87,8 +87,8 @@ export default async function HowWeMeasure() {
             <p>
               Nas comodidades, o peso segue a cidade: não informar uma piscina onde 90% têm custa muito mais do que onde 10%
               têm. No custo-benefício, comparamos a posição em qualidade com a posição em preço. Quando falta um dado, ele sai
-              da conta e o peso vai para os outros; com menos da metade do peso, não há nota. Pagamento não muda a nota, e a nota
-              não muda a ordem das listas.
+              da conta e o peso vai para os outros; com menos da metade do peso, não há nota. Pagamento não muda a nota. Ela
+              define a ordem do ranking e não muda a ordem das outras listas.
             </p>
           </>
         )}

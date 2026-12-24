@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatGuideScore, guidePartLabel, guidePartText, guidePosition, guideWeights } from "./guide-score";
+import type { Property } from "@qe/domain";
+import { rankingGroups, formatGuideScore, guidePartLabel, guidePartText, guidePosition, guideWeights } from "./guide-score";
 
 describe("textos da nota do guia", () => {
   it("posição a partir da escala de 5 a 10", () => {
@@ -15,6 +16,13 @@ describe("textos da nota do guia", () => {
       "Preço acima do que a qualidade indica",
     ]);
     expect(guidePartLabel({ key: "platform", channel: "airbnb" })).toBe("Nota no Airbnb");
+  });
+  it("ranking: um por tipo, na ordem da colocação, só com 10 notas ou mais", () => {
+    const stay = (group: string, position: number) => ({ name: `${group}${position}`, guideScore: { group, position } }) as unknown as Property;
+    const ps = [...Array.from({ length: 12 }, (_, i) => stay("inns", 12 - i)), ...Array.from({ length: 9 }, (_, i) => stay("homes", i + 1)), { name: "sem nota" } as Property];
+    const r = rankingGroups(ps);
+    expect(r.map((g) => g.group)).toEqual(["inns"]);
+    expect(r[0]!.properties.map((p) => p.guideScore!.position)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
   });
   it("pesos do maior para o menor", () => {
     expect(guideWeights({ weights: { platform: 25, google: 20, reviews: 20, amenities: 15, value: 15, price: 5 } }).map((w) => w.weight)).toEqual([25, 20, 20, 15, 15, 5]);

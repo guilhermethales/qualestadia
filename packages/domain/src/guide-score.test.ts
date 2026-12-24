@@ -99,6 +99,15 @@ describe("nota do guia", () => {
     expect(get("p0", "value")).toBeGreaterThan(get("p29", "value"));
   });
 
+  it("colocação: cada grupo tem o seu ranking, da maior nota para a menor; empate divide o lugar", () => {
+    const ps = [...Array.from({ length: 25 }, (_, i) => stay(`p${i}`, { score: 7 + Math.min(i, 23) / 10 })), ...Array.from({ length: 22 }, (_, i) => stay(`c${i}`, { kind: "casa", score: 7 + i / 10 })), stay("sem", { score: null })];
+    const s = score(ps);
+    // p23 e p24 têm os mesmos dados.
+    expect([s.get("p24")!, s.get("p23")!, s.get("p22")!, s.get("p0")!].map((x) => x.position)).toEqual([1, 1, 3, 25]);
+    expect(s.get("p0")!.ranked).toBe(25);
+    expect(s.get("c21")).toMatchObject({ position: 1, ranked: 22, group: "homes" });
+  });
+
   it("comentários entram pelo saldo, e a nota fica entre 5 e 10", () => {
     const ps = city(10);
     const sentiment = new Map(ps.map((p, i) => [p.id, i / ps.length]));

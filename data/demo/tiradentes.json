@@ -1297,6 +1297,8 @@
         ],
         "comparedWith": 24,
         "group": "inns",
+        "position": 7,
+        "ranked": 18,
         "missing": ["Ar-condicionado"],
         "uncommon": ["Piscina aquecida", "Sauna"]
       },

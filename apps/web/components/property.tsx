@@ -10,7 +10,7 @@ import {
 import { formatDate, formatDay, plural } from "@/lib/format";
 import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
 import Link from "next/link";
-import { GROUP_TEXT, formatGuideScore, guidePartLabel, guidePartText, guidePosition } from "@/lib/guide-score";
+import { GROUP_TEXT, RANKING_MIN, formatGuideScore, guidePartLabel, guidePartText, guidePosition } from "@/lib/guide-score";
 import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, ThumbsUp, TriangleAlert, Waves, Wifi, X, type LucideIcon } from "lucide-react";
 import { amenitySummaryOf, keyAmenities } from "@/lib/amenities";
 import { AmenityList } from "./amenities";
@@ -40,7 +40,7 @@ export function StaySummary({ property }: { property: Property }) {
         <p>
           <a href="#nota-do-guia" className="text-muted underline">Nota do guia</a> <span className="text-lg font-semibold text-ink">{formatGuideScore(guideScore.score)}</span>
           <span className="text-muted">/10</span>
-          <span className="block text-xs text-muted">comparada com {guideScore.comparedWith} {GROUP_TEXT[guideScore.group]}</span>
+          <span className="block text-xs text-muted">{guideScore.position}º de {guideScore.ranked} no ranking de {GROUP_TEXT[guideScore.group]}</span>
         </p>
       )}
       {ratings?.items.map((r) => (
@@ -249,9 +249,11 @@ export function GuideScoreSection({ property, destinationName }: { property: Pro
         <p>
           <span className="text-3xl font-semibold text-ink">{formatGuideScore(g.score)}</span>
           <span className="text-muted"> de 10</span>
+          <span className="ml-4 text-lg font-semibold text-ink">{g.position}º lugar</span>
+          <span className="text-muted"> de {g.ranked}</span>
         </p>
         <p>
-          {property.name} tem nota {formatGuideScore(g.score)} de 10 no guia, comparada com {g.comparedWith} {GROUP_TEXT[g.group]} de {destinationName}. A nota vai de 5 a 10, e 7,5 é o meio da cidade.
+          {property.name.trim()} está em {g.position}º lugar entre as {g.ranked} {GROUP_TEXT[g.group]} de {destinationName} com nota do guia, com {formatGuideScore(g.score)} de 10. A régua são as {g.comparedWith} {GROUP_TEXT[g.group]} publicadas aqui. A nota vai de 5 a 10, e 7,5 é o meio da cidade.
         </p>
         <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
           {g.parts.map((p) => (
@@ -282,6 +284,12 @@ export function GuideScoreSection({ property, destinationName }: { property: Pro
         <p className="text-xs text-muted">
           Cada parte é a posição desta hospedagem entre as comparadas, não a nota da plataforma. Pagamento não muda a nota.{" "}
           <Link href="/como-medimos#nota-do-guia" className="underline">Como calculamos</Link>
+          {g.ranked >= RANKING_MIN && (
+            <>
+              {" · "}
+              <Link href="/ranking" className="underline">Ver o ranking</Link>
+            </>
+          )}
         </p>
       </div>
     </section>

@@ -583,6 +583,7 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
       Array.from({ length: 30 }, (_, i) => ({
         id: `p${i}`,
         kind: "pousada",
+        links: [{ id: "l" }],
         attributes: {},
         rooms: [],
         ratings: [{ linkId: "l", channel: "booking", score: 8 + i / 20, scale: 10, reviewCount: 100, observedAt: "2026-12-20" }],
@@ -591,7 +592,7 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
       })) as unknown as Property[];
     const pilot = stays();
     const reviews = { sentiment: new Map<string, number>(), enrolled: new Set(["p3"]) };
-    applyGuideScores(pilot, config, reviews);
+    applyGuideScores(pilot, { ...config, guideScore: { ...config.guideScore!, scope: "reviews" } }, reviews);
     expect(pilot.filter((p) => p.guideScore).map((p) => p.id)).toEqual(["p3"]);
     expect(pilot[3]!.guideScore).toMatchObject({ comparedWith: 30, group: "inns" });
     const all = stays();

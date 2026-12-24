@@ -151,6 +151,8 @@ const guideScore = z
     parts: z.array(z.object({ key: guidePart, score: guidePoints, weight: z.number().int().min(0).max(100), channel: listingChannel.optional() }).strict()).min(1),
     comparedWith: z.number().int().positive(),
     group: z.enum(["inns", "homes", "all"]),
+    position: z.number().int().positive(),
+    ranked: z.number().int().positive(),
     missing: z.array(z.string().min(1)).min(1).optional(),
     uncommon: z.array(z.string().min(1)).min(1).optional(),
   })

@@ -165,6 +165,8 @@ export function guideScores(
   opts: { config: Pick<GuideScoreConfig, "weights" | "amenities">; occupancy: Occupancy; sentiment: ReadonlyMap<string, number> },
 ): Map<string, GuideScore> {
   const out = new Map<string, GuideScore>();
+  /** Nota sem arredondar, para a colocação: 7,94 fica à frente de 7,91. */
+  const exact = new Map<string, number>();
   const { weights, amenities } = opts.config;
   const total = PART_ORDER.reduce((a, k) => a + weights[k], 0);
   const groups = [properties.filter(isInn), properties.filter((p) => !isInn(p))];
@@ -214,11 +216,15 @@ export function guideScores(
         weight: Math.round((weights[k] / covered) * 100),
         ...(k === "platform" ? { channel: platform.get(p.id)!.channel } : {}),
       }));
+      const overall = present.reduce((a, k) => a + weights[k] * pos[k]!, 0) / covered;
+      exact.set(p.id, overall);
       const score: GuideScore = {
-        score: toScale(present.reduce((a, k) => a + weights[k] * pos[k]!, 0) / covered),
+        score: toScale(overall),
         parts,
         comparedWith: group.length,
         group: wide ? "all" : i === 0 ? "inns" : "homes",
+        position: 0,
+        ranked: 0,
       };
       const missing = amenity.missing.get(p.id);
       const uncommon = amenity.uncommon.get(p.id);
@@ -226,6 +232,12 @@ export function guideScores(
       if (uncommon?.length) score.uncommon = uncommon.slice(0, 4);
       out.set(p.id, score);
     }
+  }
+  for (const group of ["inns", "homes", "all"] as const) {
+    const ids = [...out].filter(([, s]) => s.group === group).map(([id]) => id);
+    const values = ids.map((id) => exact.get(id)!);
+    // Empate exato divide a colocação.
+    for (const id of ids) Object.assign(out.get(id)!, { position: 1 + values.filter((v) => v > exact.get(id)!).length, ranked: ids.length });
   }
   return out;
 }

@@ -1,4 +1,4 @@
-import type { GuideScore, GuideScoreConfig, GuideScorePart } from "@qe/domain";
+import type { GuideScore, GuideScoreConfig, GuideScorePart, Property } from "@qe/domain";
 import { SOURCE_NAME } from "./listing-facts";
 
 /** Textos da nota do guia (ADR-0034), na ficha e em "Como medimos". Funções puras. */
@@ -6,6 +6,30 @@ import { SOURCE_NAME } from "./listing-facts";
 export const formatGuideScore = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export const GROUP_TEXT: Record<GuideScore["group"], string> = { inns: "pousadas, hotéis e hostels", homes: "casas e chalés", all: "hospedagens" };
+
+/** Título de cada ranking. */
+export const GROUP_TITLE: Record<GuideScore["group"], string> = { inns: "Pousadas, hotéis e hostels", homes: "Casas e chalés", all: "Hospedagens" };
+
+/** Com menos notas que isto num grupo, não há ranking dele. */
+export const RANKING_MIN = 10;
+
+export interface RankingGroup {
+  group: GuideScore["group"];
+  /** Da primeira colocada para a última. */
+  properties: Property[];
+}
+
+/** Rankings com notas suficientes, na ordem pousadas, casas. Patrocínio não conta. */
+export function rankingGroups(properties: Property[]): RankingGroup[] {
+  return (["inns", "homes", "all"] as const)
+    .map((group) => ({
+      group,
+      properties: properties
+        .filter((p) => p.guideScore?.group === group)
+        .sort((a, b) => a.guideScore!.position - b.guideScore!.position || a.name.localeCompare(b.name, "pt-BR")),
+    }))
+    .filter((g) => g.properties.length >= RANKING_MIN);
+}
 
 /** Posição (0 a 100) a partir da escala de 5 a 10. */
 export const guidePosition = (score: number) => Math.round((score - 5) * 20);

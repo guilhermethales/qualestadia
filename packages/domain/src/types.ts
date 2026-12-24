@@ -285,6 +285,9 @@ export interface GuideScore {
   comparedWith: number;
   /** Com quem se compara: pousadas e hotéis, casas e chalés, ou todas (grupo pequeno). */
   group: "inns" | "homes" | "all";
+  /** Colocação no ranking do grupo (1 = maior nota) e quantas do grupo têm nota. */
+  position: number;
+  ranked: number;
   /** Comodidades que a maioria tem e o anúncio desta não informa. */
   missing?: string[];
   /** Comodidades que poucas têm e esta tem. */

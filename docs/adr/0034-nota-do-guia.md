@@ -15,8 +15,10 @@ A ficha mostra notas, preço e comodidades separados, e o leitor precisa juntar 
 - **Poucas avaliações pesam menos:** a nota é puxada para a média da cidade como se houvesse 20 avaliações médias a mais.
 - **Sem dado não é zero:** a parte sai da conta e o peso vai para as outras. Sem nota de hóspedes em nenhuma fonte, ou com menos da metade do peso, não há nota.
 - **Regra 2 (`unknown` nunca vira "não"):** comodidade não listada perde pontos, porque a comparação é entre anúncios. Na ficha, o texto é "o anúncio não informa", nunca "não tem".
-- **Exibição:** só na ficha, com cada parte, o peso e com quantas se comparou. Não muda a ordem das listas, não considera patrocínio e não vai para o `schema.org`.
-- **Piloto:** `nota_do_guia.alcance: avaliacoes` mostra a nota só para as hospedagens já procuradas no Google Maps; `todas` abre para o destino. A régua usa a cidade inteira nos dois casos.
+- **Exibição:** na ficha, com cada parte, o peso, a colocação e com quantas se comparou. Não muda a ordem das listas existentes, não considera patrocínio e não vai para o `schema.org`.
+- **Ranking (`/ranking`):** uma página por cidade, com uma lista para cada grupo, da maior nota para a menor. A colocação usa a nota sem arredondar. Grupo com menos de 10 notas não tem ranking.
+- **Data da ficha:** a nota não conta como mudança da ficha, porque muda quando as outras hospedagens da cidade mudam.
+- **Alcance:** `nota_do_guia.alcance: todas` dá nota a toda hospedagem com dados suficientes (Tiradentes, porque o ranking precisa da cidade inteira); `avaliacoes` mostra só as já procuradas no Google Maps. A régua usa a cidade inteira nos dois casos. Quem ainda não tem Google Maps é avaliada pelas outras partes.
 
 ## Alternativas consideradas
 - **Média das notas das plataformas:** mistura escalas e públicos diferentes, o que o ADR-0017 recusa.
@@ -29,6 +31,6 @@ A ficha mostra notas, preço e comodidades separados, e o leitor precisa juntar 
 - Mudar um peso muda todas as notas na publicação seguinte.
 
 ## Revisitar quando
-O piloto for aprovado, ou se a nota passar a ordenar listas (decisão nova).
+O piloto for aprovado, ou se a nota passar a ordenar outras listas (decisão nova).
 
 Ver também: [ADR-0033](0033-google-maps-coleta-e-resumo.md) e [arquitetura.md](../arquitetura.md).
