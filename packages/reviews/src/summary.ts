@@ -8,7 +8,7 @@ import { addUsage, FormatError, modelPassSchema, zeroUsage, type LlmClient, type
 import type { GoogleReview } from "./dataforseo";
 
 /**
- * Resumo dos comentários escrito por IA e conferido por regras fixas (ADR-0032). Reprovou: tenta de novo
+ * Resumo dos comentários escrito por IA e conferido por regras fixas (ADR-0033). Reprovou: tenta de novo
  * com o motivo, até 2 vezes. Reprovou de novo: a ficha fica sem resumo.
  */
 

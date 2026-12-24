@@ -47,8 +47,8 @@ type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
  *   fonte (dHash) e com no máximo 15 (ADR-0009: o que a junção deixou para a publicação);
  * - nota e amostras de preço válidas de cada anúncio com link publicado, e o nível de preço calculado
  *   com o destino inteiro (ADR-0017, ADR-0027);
- * - nota, contagem e resumo aprovado do Google Maps, dentro da validade (ADR-0032), e a nota do guia, com a
- *   régua do destino inteiro (ADR-0033);
+ * - nota, contagem e resumo aprovado do Google Maps, dentro da validade (ADR-0033), e a nota do guia, com a
+ *   régua do destino inteiro (ADR-0034);
  * - descrição gerada aprovada, só quando não há `summary` da curadoria (ADR-0015).
  */
 export interface AssembleInput {
@@ -683,7 +683,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 }
 
 /**
- * Nota do guia (ADR-0033), gravada nas fichas. Roda depois do portão: a régua são todas as que vão ao ar
+ * Nota do guia (ADR-0034), gravada nas fichas. Roda depois do portão: a régua são todas as que vão ao ar
  * no destino, mesmo quando só as do piloto mostram a nota.
  */
 export function applyGuideScores(published: Property[], config: DestinationConfig, reviews: Assembled["reviews"]): void {

@@ -100,7 +100,7 @@ export const priceQuote = pgTable(
 );
 
 /**
- * Busca de uma hospedagem no Google Maps (ADR-0032), uma linha por hospedagem já procurada. `matched`:
+ * Busca de uma hospedagem no Google Maps (ADR-0033), uma linha por hospedagem já procurada. `matched`:
  * mesmo nome e perto, com o lugar em `external_ref` (fonte `google_coleta`) e a nota em `listing_rating`;
  * `pending`: achou um lugar parecido e espera a decisão de uma pessoa; `not_found`: não está no Maps;
  * `refused`: a pessoa disse que é outro lugar. Guarda também quem está no piloto (`avaliacoes_google.limite`).
@@ -129,7 +129,7 @@ export const googlePlace = pgTable(
 );
 
 /**
- * Resumo dos comentários do Google Maps escrito por IA (ADR-0032), um por lugar (`external_ref`, então a
+ * Resumo dos comentários do Google Maps escrito por IA (ADR-0033), um por lugar (`external_ref`, então a
  * junção o leva junto). `approved` passou na conferência automática; `rejected` reprovou depois das novas
  * tentativas; `insufficient`: comentários de menos ou velhos demais. O texto dos comentários fica só no
  * bruto (`raw.record`, 30 dias); aqui ficam os ids lidos, para saber quantos são novos na próxima leitura.

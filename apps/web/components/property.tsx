@@ -140,7 +140,7 @@ export function ChannelButtons({ property, pageType }: { property: Property; pag
   );
 }
 
-/** Bloco da ficha: uma nota por anúncio e a do Google Maps, cada uma com a fonte e a data (ADR-0017, ADR-0032). */
+/** Bloco da ficha: uma nota por anúncio e a do Google Maps, cada uma com a fonte e a data (ADR-0017, ADR-0033). */
 export function RatingsSection({ property }: { property: Property }) {
   const rs = ratingsOf(property);
   const google = property.google;
@@ -213,7 +213,7 @@ function ThemeList({ title, themes, icon: Icon }: { title: string; themes: strin
   );
 }
 
-/** Resumo dos comentários do Google Maps escrito por IA e conferido por regras (ADR-0032). */
+/** Resumo dos comentários do Google Maps escrito por IA e conferido por regras (ADR-0033). */
 export function ReviewSummarySection({ property }: { property: Property }) {
   const google = property.google;
   const s = google?.summary;
@@ -238,7 +238,7 @@ export function ReviewSummarySection({ property }: { property: Property }) {
   );
 }
 
-/** Nota do guia: as partes, a régua da cidade e o que pesou nas comodidades (ADR-0033). */
+/** Nota do guia: as partes, a régua da cidade e o que pesou nas comodidades (ADR-0034). */
 export function GuideScoreSection({ property, destinationName }: { property: Property; destinationName: string }) {
   const g = property.guideScore;
   if (!g) return null;

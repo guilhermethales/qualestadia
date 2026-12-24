@@ -240,7 +240,7 @@ export interface GeneratedDescription {
 }
 
 /**
- * Google Maps (ADR-0032): nota, total de avaliações e resumo dos comentários escrito por IA. Não é canal
+ * Google Maps (ADR-0033): nota, total de avaliações e resumo dos comentários escrito por IA. Não é canal
  * de reserva: não tem link. Tudo sai do site quando a leitura passa da validade (`isGoogleShown`).
  */
 export interface GoogleReviews {
@@ -276,7 +276,7 @@ export interface GuideScorePart {
   channel?: ListingChannel;
 }
 
-/** Nota do guia (ADR-0033), calculada na publicação com o destino inteiro. */
+/** Nota do guia (ADR-0034), calculada na publicação com o destino inteiro. */
 export interface GuideScore {
   /** De 5 a 10, com uma casa; 7,5 é o meio da cidade. */
   score: number;
@@ -339,9 +339,9 @@ export interface Property {
   priceSamples?: PriceSample[];
   /** Nível de preço por anúncio, calculado na publicação com o destino inteiro (ADR-0027). */
   priceLevels?: PriceLevel[];
-  /** Google Maps: nota, contagem e resumo dos comentários (ADR-0032). */
+  /** Google Maps: nota, contagem e resumo dos comentários (ADR-0033). */
   google?: GoogleReviews;
-  /** Nota do guia, com a régua da cidade (ADR-0033). */
+  /** Nota do guia, com a régua da cidade (ADR-0034). */
   guideScore?: GuideScore;
   /** Slot pago — sempre sinalizado; nunca muda a ordem de uma seleção editorial. */
   sponsored?: boolean;

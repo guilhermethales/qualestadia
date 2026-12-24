@@ -289,13 +289,14 @@ CREATE TABLE property (
   region_id     uuid REFERENCES region(id),
   slug          text NOT NULL,            -- só URL; o ID é o uuid (ADR-0029). Mudou → 301
   name          text NOT NULL,
-  kind          text NOT NULL,            -- pousada | hotel | chale | hostel | casa
+  kind          text NOT NULL,            -- pousada | hotel | chale | hostel | casa (curadoria, nome publicado, fontes: ADR-0032)
   cnpj          text,
   location      geography(Point,4326),
   location_precision text NOT NULL DEFAULT 'unknown', -- entrance | rooftop | listing | approx | unknown
   status        text NOT NULL DEFAULT 'draft',        -- draft | published | hidden | closed (410, encerramento por dois sinais)
   is_demo       boolean NOT NULL DEFAULT false,
   name_claim_id uuid, location_claim_id uuid,         -- proveniência dos campos núcleo
+  resolver_revision int NOT NULL DEFAULT 0,           -- revisão das regras da última resolução (migração 0015): menor que RESOLVER_REVISION = o sweeper reprocessa (ADR-0032)
   published_at  timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (destination_id, slug)
 );
@@ -738,7 +739,7 @@ flowchart TB
 | Site oficial | Agente de enriquecimento sugere; curadoria confirma no YAML | `suggested` → `accepted` via PR |
 | Cadastur / Overture | Automático (identidade, CNPJ, nome, endereço, site; a coordenada do Overture só serve para detectar conflito de localização) | `accepted` para grupos de baixo risco; conflitos viram proposta |
 | Google Places (**sob demanda**, ADR-0016) | `place_id` e coordenada temporária para desempatar conflito de localização | Nunca vira conteúdo publicado |
-| Google Maps pela DataForSEO (`google_coleta`, ADR-0032) | Nota, contagem e comentários das hospedagens publicadas com localização exata | Nota e resumo por IA na ficha; o texto dos comentários fica só no bruto, por 30 dias |
+| Google Maps pela DataForSEO (`google_coleta`, ADR-0033) | Nota, contagem e comentários das hospedagens publicadas com localização exata | Nota e resumo por IA na ficha; o texto dos comentários fica só no bruto, por 30 dias |
 | Booking / Airbnb (coleta) | Automático: descobre as hospedagens da cidade, acha o anúncio de cada candidata, verifica o link toda semana, traz quartos e comodidades (ADR-0017) | Link: automático se o casamento for certo, senão proposta. Quartos e comodidades: `accepted` direto (ausente no anúncio = `unknown`, nunca `no`) |
 
 Exemplo de arquivo de curadoria (`templates/curadoria.yaml`; regras em `data/curadoria/AGENTS.md`):
@@ -835,7 +836,10 @@ export const precedence = {
   links:        ['curadoria', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
 } as const;
 // nome: o nome comercial do Booking vence o do Cadastur (razão social ou nome fantasia, ex.: "… Ltda");
-// CNPJ, tipo e demais campos de identidade continuam com o Cadastur à frente.
+// CNPJ e demais campos de identidade continuam com o Cadastur à frente.
+// tipo: curadoria e proprietário; depois, o nome publicado ("Pousada…", "Pouso…", "Hotel…", "Chalé…",
+// "Hostel…"); depois, a ordem de identidade. Fonte dizendo casa: o nome só leva a chalé. O "hotel"
+// genérico do Overture e do Booking não informa (`resolveKind`, ADR-0032).
 // Regras: fonte de nível maior substitui e registra; mesmo nível em desacordo, ou automática
 // contradizendo curadoria dentro do prazo de reverificação → proposta, valor publicado mantido.
 // 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos, comodidades e notas (ADR-0017).
@@ -994,7 +998,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `curation.sync` | CI verde num commit da `main` (Action `curation-sync.yml`, `workflow_run`, com `--existing`) | Por commit | Um por vez, em ordem; lock por destino; idempotente por SHA | A Action falha; estado anterior mantido; o próximo commit leva tudo |
 | `measure.straight_line` | Coordenada nova ou alterada | Por evento | — | Retry |
 | `measure.route` | Importação promovida ou `ota.verify` com mudança (o job calcula os pares: novo, coordenada > 25 m, âncora nova); diário às 05:30; varredura no dia 1 às 03:00 | Por evento + diário + mensal | Fila `measure`; limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event`; cota esgotada para a rodada, e o resto fica para o próximo disparo |
-| `reviews.refresh` | Agendado por destino com `avaliacoes_google`; na subida, se há hospedagem vencida | Diário, 07:00 BRT; cada lugar é relido a cada 15 dias; publica o destino depois | Fila `reviews` | Google Maps pela DataForSEO e resumo por IA, com teto de US$ 1 por cidade e rodada (ADR-0032) |
+| `reviews.refresh` | Agendado por destino com `avaliacoes_google`; na subida, se há hospedagem vencida | Diário, 07:00 BRT; cada lugar é relido a cada 15 dias; publica o destino depois | Fila `reviews` | Google Maps pela DataForSEO e resumo por IA, com teto de US$ 1 por cidade e rodada (ADR-0033) |
 | `measure.rule` | Lugar entra ou sai de uma regra; coordenada; rotas | Por evento + mensal | Por regra×destino | Idem |
 | `links.check_official` | Agendado (só quando o site oficial for habilitado — ADR-0028) | Semanal (só sites oficiais) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
 | `ota.discover` | Busca por cidade no Booking e no Airbnb: conferida todo dia às 02:00 e na subida, coleta quando a última descoberta da fonte no destino tem 6 dias ou mais. (Depois: candidata nova; hospedagem sem link) | Semanal (cidade), no mesmo dia da semana | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; tenta na próxima rodada |
@@ -1022,7 +1026,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 
   Cada job calcula a partir do banco o que falta, então pedir de novo é barato. Pedidos seguidos caem no mesmo job (deduplicação com janela: 2 min para medição e fotos, 15 min para a publicação).
 - **Alertas (ADR-0024):** job que esgota as tentativas vira alerta. O alerta é gravado em `ops_alert` (uma linha por problema) e o `ops.notify` envia ao grupo do Telegram, com o ambiente (`QE_ENV`) no começo da mensagem. O mesmo problema de novo soma ocorrências; o reaviso sai depois de 24 h, se ele continuou acontecendo. Envio que falha fica pendente e vai no seguinte. A tentativa que ainda vai ser repetida fica só no log e no painel da fila.
-- **Sweeper (ADR-0024):** a cada 15 min, o `sweeper.reconcile` recria o agendamento que sumiu do Redis (com a rodada de recuperação da fila; se sumiu um que existe desde a subida, avisa que o Redis perdeu os dados), pede de novo a publicação cujo pedido se perdeu e confere os alertas de estado: lote retido que ainda é o mais recente da fonte, erro registrado em `job_event`, revalidação tentada e não confirmada em 1 h, publicação parada depois de um desfazer, listas abaixo do mínimo na versão no ar, links do Booking e do Airbnb sem verificação há 10 dias (aviso) e 14 (fora do site), e fila com job rodando ou esperando há mais de 3 h. Cada alerta de estado é avisado uma vez e resolvido quando a condição acaba. No fim, manda o sinal de vida ao Healthchecks.io. `pnpm qe ops:check` mostra o que estaria aberto, sem gravar nada.
+- **Sweeper (ADR-0024):** a cada 15 min, o `sweeper.reconcile` recria o agendamento que sumiu do Redis (com a rodada de recuperação da fila; se sumiu um que existe desde a subida, avisa que o Redis perdeu os dados), pede de novo a publicação cujo pedido se perdeu, reprocessa os destinos com hospedagem resolvida por regra anterior (`RESOLVER_REVISION`: refaz o tipo de cada fonte pelo rótulo do bruto, resolve de novo e pede a publicação, também com `QE_COLLECT=off`, ADR-0032) e confere os alertas de estado: lote retido que ainda é o mais recente da fonte, erro registrado em `job_event`, revalidação tentada e não confirmada em 1 h, publicação parada depois de um desfazer, listas abaixo do mínimo na versão no ar, links do Booking e do Airbnb sem verificação há 10 dias (aviso) e 14 (fora do site), e fila com job rodando ou esperando há mais de 3 h. Cada alerta de estado é avisado uma vez e resolvido quando a condição acaba. No fim, manda o sinal de vida ao Healthchecks.io. `pnpm qe ops:check` mostra o que estaria aberto, sem gravar nada.
 - **Recuperação pela idade, não pela subida.** Na subida, o worker enfileira uma rodada de cada job, mas cada uma só faz o que está vencido: descoberta com 6 dias ou mais, revisão nova do Cadastur ou do Overture, links com checagem de 6 dias ou mais, pares sem medição, hospedagens sem fotos na vez. O worker sobe de novo a cada merge na `main`, e a descoberta (30 a 45 min por fonte) não se repete a cada deploy.
 
 ---

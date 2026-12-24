@@ -4,7 +4,7 @@
  *
  * Chaves de campo das afirmações (`claim.field_key`):
  * - `core:name` → nome (o nome comercial do anúncio vence a razão/nome fantasia do Cadastur)
- * - `core:kind`, `core:location`, `core:summary`, `core:cnpj` → identidade
+ * - `core:kind`, `core:location`, `core:summary`, `core:cnpj` → identidade (o tipo passa antes pelo nome: `resolveKind`)
  * - `room` (sujeito: categoria de quarto) → quartos
  * - `attr:<atributo>` → atributos
  * - `link:<canal>` ou `link:<canal>:<quarto>` → links

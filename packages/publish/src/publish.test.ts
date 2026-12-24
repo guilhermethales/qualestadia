@@ -531,7 +531,7 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
     expect((await docs()).get("pousada-do-largo-2")!.listingAmenities).toBeUndefined();
   });
 
-  it("Google Maps: nota com qualquer resumo, texto só do aprovado, validade de 35 dias; nova leitura igual não muda a ficha (ADR-0032)", async () => {
+  it("Google Maps: nota com qualquer resumo, texto só do aprovado, validade de 35 dias; nova leitura igual não muda a ficha (ADR-0033)", async () => {
     const p = await prop("pousada-do-largo-2");
     const [ref] = await db
       .insert(schema.externalRef)
@@ -578,7 +578,7 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
     expect((await docs()).get("pousada-do-largo-2")!.google).toBeUndefined();
   });
 
-  it("nota do guia: a régua é a cidade inteira, mas no piloto só quem foi procurada no Google a mostra (ADR-0033)", () => {
+  it("nota do guia: a régua é a cidade inteira, mas no piloto só quem foi procurada no Google a mostra (ADR-0034)", () => {
     const stays = () =>
       Array.from({ length: 30 }, (_, i) => ({
         id: `p${i}`,

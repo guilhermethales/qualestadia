@@ -74,9 +74,9 @@ export interface DestinationConfig {
    * de preço. Padrão: 2 adultos.
    */
   prices: { occupancies: { adults: number; children: number }[] };
-  /** Notas e comentários do Google Maps (ADR-0032); ausente = desligado. `limit`: no máximo n hospedagens. */
+  /** Notas e comentários do Google Maps (ADR-0033); ausente = desligado. `limit`: no máximo n hospedagens. */
   googleReviews?: { limit?: number };
-  /** Nota do guia (ADR-0033); ausente = desligada. */
+  /** Nota do guia (ADR-0034); ausente = desligada. */
   guideScore?: GuideScoreConfig;
 }
 

@@ -4,7 +4,7 @@ import { eq, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadAmenityMap, loadAttributeDefinitions } from "@qe/content";
 import { syncAttributeCatalog } from "@qe/curation";
-import { schema, type AnyDatabase } from "@qe/db";
+import { RESOLVER_REVISION, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
 import { importBatch, type VerifyReport } from "@qe/ingest";
 import type { Router } from "@qe/measure";
@@ -749,6 +749,23 @@ describe("jobs do worker em banco efêmero", () => {
       // Atendido pela publicação: some.
       await db.update(schema.destination).set({ publishRequestedAt: new Date(Date.now() - 3_600_000), publishCheckedAt: new Date() }).where(eq(schema.destination.slug, "tiradentes"));
       expect((await sweeperOf(q).run()).republished).toEqual([]);
+    });
+
+    it("regra nova de resolução: reprocessa sem coleta e pede a publicação, uma vez", async () => {
+      const dest = await destRow();
+      const [p] = await db
+        .insert(schema.property)
+        .values({ destinationId: dest.id, slug: "pousada-da-regra-nova", name: "Pousada da Regra Nova", kind: "hotel", resolverRevision: 0 })
+        .returning();
+      const q = opsQueues();
+      reset();
+      const r = await sweeperOf(q, { config: { ...base, collect: false } }).run();
+      expect(r.reprocessed).toEqual(["tiradentes"]);
+      expect(requested().publish).toEqual(["rotina"]);
+      const [after] = await db.select().from(schema.property).where(eq(schema.property.id, p!.id));
+      expect(after).toMatchObject({ kind: "pousada", resolverRevision: RESOLVER_REVISION });
+      reset();
+      expect((await sweeperOf(q).run()).reprocessed).toEqual([]);
     });
 
     it("alertas de estado: abre e pede o envio, resolve quando acaba; fila parada; sinal ao vigia", async () => {

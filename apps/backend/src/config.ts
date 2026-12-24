@@ -15,7 +15,7 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  *   `R2_MEDIA_PUBLIC_URL`): envio de fotos (`media.ingest`). Sem elas, o job não é agendado.
  * - `ORS_API_KEY`: rotas a pé (`measure.route`). Sem ela, o job não é agendado.
  * - `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` e `OPENROUTER_API_KEY`: Google Maps e o resumo por IA
- *   (`reviews.refresh`, ADR-0032). Sem as três, o job não é agendado.
+ *   (`reviews.refresh`, ADR-0033). Sem as três, o job não é agendado.
  * - `REVALIDATE_URL` e `REVALIDATE_SECRET`: revalidação do site; sem elas, fica pendente no banco
  *   e o teto de 24 h do ISR leva a versão ao ar.
  * - `QE_SOURCE_CACHE_ROOT`: pasta do cache das fontes (padrão `.cache/sources` na raiz do repo). No

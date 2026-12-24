@@ -2,7 +2,7 @@ import { nightlyPrice, stayKind, PRICE_RANGE_MIN_SAMPLES, type Occupancy } from 
 import type { GuideScore, GuideScorePart, GuideScorePartKey, ListingChannel, Property } from "./types";
 
 /**
- * Nota do guia (ADR-0033): posição da hospedagem entre as da mesma cidade e do mesmo tipo de estadia.
+ * Nota do guia (ADR-0034): posição da hospedagem entre as da mesma cidade e do mesmo tipo de estadia.
  * Regra pura, calculada na publicação com o destino inteiro (como `priceLevels`).
  *
  * Cada parte é a posição (0 a 1) da hospedagem entre as comparáveis, então a régua é sempre a da

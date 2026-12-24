@@ -11,7 +11,7 @@ function database(command: string) {
 
 /**
  * `pnpm qe reviews <destino> [--fast] [--dry-run]`: nota, total e comentários do Google Maps e o resumo por
- * IA (ADR-0032). Só busca quem falta e relê quem tem 15 dias ou mais. `--fast` usa a fila prioritária da
+ * IA (ADR-0033). Só busca quem falta e relê quem tem 15 dias ou mais. `--fast` usa a fila prioritária da
  * DataForSEO (minutos em vez de até 45 min, pelo dobro do preço). Exige DATABASE_URL (qe_worker),
  * DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD e OPENROUTER_API_KEY; a prévia, só DATABASE_URL.
  */

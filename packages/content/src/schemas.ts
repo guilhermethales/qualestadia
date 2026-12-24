@@ -384,14 +384,14 @@ export const destinationFileSchema = z
       })
       .strict()
       .default({ ocupacoes: [{ adultos: 2, criancas: 0 }] }),
-    /** Google Maps (ADR-0032): sem a chave, desligado. `limite`: no máximo n hospedagens (piloto). */
+    /** Google Maps (ADR-0033): sem a chave, desligado. `limite`: no máximo n hospedagens (piloto). */
     avaliacoes_google: z.object({ limite: z.number().int().positive().optional() }).strict().optional(),
-    /** Nota do guia (ADR-0033): sem a chave, desligada. `avaliacoes`: só as procuradas no Google Maps. */
+    /** Nota do guia (ADR-0034): sem a chave, desligada. `avaliacoes`: só as procuradas no Google Maps. */
     nota_do_guia: z.object({ alcance: z.enum(["avaliacoes", "todas"]).default("avaliacoes") }).strict().optional(),
   })
   .strict();
 
-/** `data/nota.yaml`: pesos e comodidades da nota do guia, iguais para toda cidade (ADR-0033). */
+/** `data/nota.yaml`: pesos e comodidades da nota do guia, iguais para toda cidade (ADR-0034). */
 export const guideScoreFileSchema = z
   .object({
     pesos: z

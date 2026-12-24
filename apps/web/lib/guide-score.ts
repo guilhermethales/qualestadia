@@ -1,7 +1,7 @@
 import type { GuideScore, GuideScoreConfig, GuideScorePart } from "@qe/domain";
 import { SOURCE_NAME } from "./listing-facts";
 
-/** Textos da nota do guia (ADR-0033), na ficha e em "Como medimos". Funções puras. */
+/** Textos da nota do guia (ADR-0034), na ficha e em "Como medimos". Funções puras. */
 
 export const formatGuideScore = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 

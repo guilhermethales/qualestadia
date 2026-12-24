@@ -1,4 +1,4 @@
-# ADR-0032 — Google Maps: nota, contagem e resumo dos comentários por IA
+# ADR-0033 — Google Maps: nota, contagem e resumo dos comentários por IA
 
 - **Status:** Aceita
 - **Data:** 2026-12-24
@@ -34,4 +34,4 @@ O teste de 24/12/2026 em Tiradentes procurou 30 hospedagens: 18 estavam no Maps 
 ## Revisitar quando
 O piloto for aprovado (tirar o `limite`), o Google ou a DataForSEO mudarem as condições, ou os resumos reprovados passarem de 10%.
 
-Ver também: [ADR-0033](0033-nota-do-guia.md) e [arquitetura.md](../arquitetura.md).
+Ver também: [ADR-0034](0034-nota-do-guia.md) e [arquitetura.md](../arquitetura.md).

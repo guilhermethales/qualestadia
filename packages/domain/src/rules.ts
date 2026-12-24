@@ -175,7 +175,7 @@ export function isRatingShown(rating: ListingRating, asOf: Date): boolean {
   return rating.reviewCount >= RATING_MIN_REVIEWS && isVerificationCurrent(rating.observedAt, asOf);
 }
 
-/** O Google Maps é relido a cada 15 dias; a folga cobre uma rodada perdida (ADR-0032). */
+/** O Google Maps é relido a cada 15 dias; a folga cobre uma rodada perdida (ADR-0033). */
 export const GOOGLE_MAX_AGE_DAYS = 35;
 
 /** Dados do Google exibíveis: avaliações suficientes e leitura dentro da validade própria. */

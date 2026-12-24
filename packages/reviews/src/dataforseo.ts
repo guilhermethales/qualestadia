@@ -1,5 +1,5 @@
 /**
- * Google Maps pela DataForSEO (ADR-0032): ficha do lugar (`my_business_info`) e comentários (`reviews`).
+ * Google Maps pela DataForSEO (ADR-0033): ficha do lugar (`my_business_info`) e comentários (`reviews`).
  * As duas são tarefas: envia (é aí que cobra), espera e busca o resultado. Nome, foto e perfil de quem
  * avaliou são descartados aqui: nada fora deste arquivo os vê.
  */

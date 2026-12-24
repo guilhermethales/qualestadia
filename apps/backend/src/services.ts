@@ -5,7 +5,7 @@ import { and, desc, eq, notLike } from "drizzle-orm";
 import { listDestinationSlugs, loadAmenityMap, loadDestinationConfig } from "@qe/content";
 import { createDb, schema, type AnyDatabase } from "@qe/db";
 import type { PublicationReason } from "@qe/db/schema";
-import { collectPrices, importBatch, pricesCollectedToday, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
+import { collectPrices, importBatch, pricesCollectedToday, reprocessDestination, staleDestinations, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
 import { createLlmClient, type LlmClient } from "@qe/llm";
 import { dataForSeoReader, loadReviewGuide, refreshReviews, type GoogleReader, type RefreshReviewsReport } from "@qe/reviews";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
@@ -501,7 +501,7 @@ export class MeasureService {
 }
 
 /**
- * `reviews.refresh` (ADR-0032): notas e comentários do Google Maps e o resumo por IA. Saldo, chave ou teto
+ * `reviews.refresh` (ADR-0033): notas e comentários do Google Maps e o resumo por IA. Saldo, chave ou teto
  * de gasto param a rodada e viram alerta: sozinho isso não se resolve.
  */
 @Injectable()
@@ -764,6 +764,8 @@ export interface SweepReport {
   recreated: Record<string, string[]> | null;
   /** Destinos cujo pedido de publicação se perdeu e foi feito de novo. */
   republished: string[];
+  /** Destinos reprocessados por regra nova de resolução (`RESOLVER_REVISION`), com publicação pedida. */
+  reprocessed: string[];
   /** Alertas de estado abertos agora, abertos nesta rodada e resolvidos nesta rodada. */
   open: number;
   opened: string[];
@@ -871,7 +873,19 @@ export class SweeperService implements OnApplicationBootstrap, OnApplicationShut
       republished.push(lost.destination);
     }
 
-    // 3. Alertas de estado.
+    // 3. Regra nova de resolução (ADR-0032): refaz pelo bruto e resolve de novo as hospedagens da
+    // revisão anterior, com ou sem coleta, e pede a publicação. Depois da primeira rodada, não há o
+    // que fazer até a próxima regra.
+    const reprocessed: string[] = [];
+    for (const destination of await staleDestinations(db)) {
+      const r = await reprocessDestination(db, { destination, now, log: (l) => this.logger.log(l) });
+      if (r.properties) {
+        await this.followUps.publish(destination, "rotina");
+        reprocessed.push(destination);
+      }
+    }
+
+    // 4. Alertas de estado.
     // Sem coleta, nada relê os links: o envelhecimento deles não é alerta neste ambiente.
     const state = await runStateChecks(db, { now, skip: this.config.collect ? [] : COLLECTION_CHECKS });
     for (const f of state.failed) this.logger.error(`checagem ${f.check} falhou: ${f.error}`);
@@ -886,7 +900,7 @@ export class SweeperService implements OnApplicationBootstrap, OnApplicationShut
       }
     }
     if (state.failed.length) throw new Error(`checagens que falharam: ${state.failed.map((f) => `${f.check} (${f.error})`).join("; ")}`);
-    return { recreated, republished, open: state.alerts.length + queues.length, opened: sync.opened, resolved: sync.resolved };
+    return { recreated, republished, reprocessed, open: state.alerts.length + queues.length, opened: sync.opened, resolved: sync.resolved };
   }
 
   /** Fila parada: job rodando há mais de 3 h, ou pronto e esperando há mais de 3 h. */

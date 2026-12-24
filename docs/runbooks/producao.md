@@ -132,6 +132,7 @@ Um projeto só (`qualestadia`). Até 2026-12-23 o ambiente Production dele fazia
 - [ ] Fotos no staging: a versão copiada aponta para as fotos da produção. Defina `R2_MEDIA_PUBLIC_URL` do escopo Preview com o endereço público da produção (só leitura), ou as imagens não carregam.
 - [ ] Alertas: a cópia traz o `ops_alert` da produção. Confira se o staging não reenvia alertas copiados para o grupo.
 - [ ] A primeira cópia vale como o teste de restauração do ADR-0025: anote a data e o tempo da restauração.
+- Regra nova de resolução (`RESOLVER_REVISION`, ADR-0032): o sweeper do staging reprocessa sem coleta, pelo bruto copiado, e publica; é aí que a mudança se confere antes da promoção. Cópia da produção feita antes da promoção volta o staging à revisão anterior, e o sweeper reprocessa de novo.
 
 ## 8. Dados de Tiradentes na produção
 

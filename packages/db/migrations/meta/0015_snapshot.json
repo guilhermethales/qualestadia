@@ -1,5 +1,5 @@
 {
-  "id": "4a74bf74-f5ec-4cd1-8af1-7d921c073e4e",
+  "id": "774514b3-bc94-49e3-a7d0-c4257a1bb859",
   "prevId": "5a5b700b-d0ea-4620-a701-6372d048dfee",
   "version": "7",
   "dialect": "postgresql",
@@ -1087,6 +1087,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "resolver_revision": {
+          "name": "resolver_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1485,116 +1492,6 @@
         "service_provider": {
           "name": "service_provider",
           "value": "\"service_offering\".\"provided_by\" = 'property' OR \"service_offering\".\"provider_name\" IS NOT NULL"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.google_place": {
-      "name": "google_place",
-      "schema": "",
-      "columns": {
-        "property_id": {
-          "name": "property_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "place_id": {
-          "name": "place_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "similarity": {
-          "name": "similarity",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "distance_m": {
-          "name": "distance_m",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_ref_id": {
-          "name": "external_ref_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "looked_up_at": {
-          "name": "looked_up_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "google_place_property_id_property_id_fk": {
-          "name": "google_place_property_id_property_id_fk",
-          "tableFrom": "google_place",
-          "tableTo": "property",
-          "columnsFrom": [
-            "property_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "google_place_external_ref_id_external_ref_id_fk": {
-          "name": "google_place_external_ref_id_external_ref_id_fk",
-          "tableFrom": "google_place",
-          "tableTo": "external_ref",
-          "columnsFrom": [
-            "external_ref_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "google_place_status": {
-          "name": "google_place_status",
-          "value": "\"google_place\".\"status\" IN ('matched', 'pending', 'not_found', 'refused')"
-        },
-        "google_place_matched": {
-          "name": "google_place_matched",
-          "value": "\"google_place\".\"status\" <> 'matched' OR (\"google_place\".\"external_ref_id\" IS NOT NULL AND \"google_place\".\"place_id\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -2096,140 +1993,6 @@
         "property_description_attempts": {
           "name": "property_description_attempts",
           "value": "\"property_description\".\"attempts\" >= 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.review_summary": {
-      "name": "review_summary",
-      "schema": "",
-      "columns": {
-        "external_ref_id": {
-          "name": "external_ref_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "praises": {
-          "name": "praises",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "concerns": {
-          "name": "concerns",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "sentiment": {
-          "name": "sentiment",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviews_read": {
-          "name": "reviews_read",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "review_ids": {
-          "name": "review_ids",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rating_at": {
-          "name": "rating_at",
-          "type": "numeric(4, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "guide_hash": {
-          "name": "guide_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "problems": {
-          "name": "problems",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "generated_at": {
-          "name": "generated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "review_summary_external_ref_id_external_ref_id_fk": {
-          "name": "review_summary_external_ref_id_external_ref_id_fk",
-          "tableFrom": "review_summary",
-          "tableTo": "external_ref",
-          "columnsFrom": [
-            "external_ref_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "review_summary_status": {
-          "name": "review_summary_status",
-          "value": "\"review_summary\".\"status\" IN ('approved', 'rejected', 'insufficient')"
-        },
-        "review_summary_text": {
-          "name": "review_summary_text",
-          "value": "\"review_summary\".\"status\" <> 'approved' OR \"review_summary\".\"text\" IS NOT NULL"
-        },
-        "review_summary_sentiment": {
-          "name": "review_summary_sentiment",
-          "value": "\"review_summary\".\"sentiment\" IS NULL OR (\"review_summary\".\"sentiment\" >= 0 AND \"review_summary\".\"sentiment\" <= 1)"
         }
       },
       "isRLSEnabled": false

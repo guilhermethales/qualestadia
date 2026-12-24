@@ -1,4 +1,4 @@
-# Nota do guia (ADR-0033): a mesma receita para toda cidade. A régua muda sozinha com os dados de cada uma.
+# Nota do guia (ADR-0034): a mesma receita para toda cidade. A régua muda sozinha com os dados de cada uma.
 # Mudar peso ou comodidade muda a nota de todas as hospedagens na próxima publicação.
 
 # Quanto vale cada parte (soma 100). Parte sem dado sai da conta, e o peso dela vai para as outras.

@@ -7,7 +7,7 @@ import { GoogleStoppedError, type GooglePlaceInfo, type GoogleReader, type Googl
 import { readableReviews, reviewSentiment, summarizeReviews, type ReviewGuide } from "./summary";
 
 /**
- * `reviews.refresh` (ADR-0032): nota, total e comentários do Google Maps das hospedagens de um destino, e o
+ * `reviews.refresh` (ADR-0033): nota, total e comentários do Google Maps das hospedagens de um destino, e o
  * resumo dos comentários escrito por IA.
  *
  * 1. Busca no Maps quem ainda não foi procurada (até `limit`, na ordem do hash do id) e, a cada 90 dias,

@@ -21,7 +21,7 @@ export {
   type RedirectEntry,
 } from "./publish";
 export { publishDemoCatalog } from "./demo";
-export { assignRegions, resolveProperty } from "./resolve";
+export { assignRegions, RESOLVER_REVISION, resolveProperty } from "./resolve";
 export { inWaves } from "./concurrent";
 export { lockPropertyMedia, tryLockPropertyMedia } from "./locks";
 

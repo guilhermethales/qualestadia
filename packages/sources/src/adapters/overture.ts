@@ -27,6 +27,16 @@ async function latestRelease(meter: Meter): Promise<string> {
 /** Hospedagem na taxonomia do Overture (ramo "accommodation"). */
 const IS_LODGING = `(list_contains(taxonomy.hierarchy, 'accommodation') OR basic_category IN ('accommodation','hotel','bed_and_breakfast','inn','hostel','guest_house','resort','motel','cabin','cottage','holiday_rental_home','lodge'))`;
 
+/**
+ * Categorias genéricas do Overture: "hotel" vem para qualquer hospedagem (pousada, chalé, casa) e
+ * não informa o tipo. As específicas ("bed_and_breakfast", "guest_house", "hostel", "cabin"…) valem.
+ */
+const GENERIC_CATEGORIES = new Set(["hotel", "accommodation", "lodging"]);
+
+export function overtureKind(category: string): ReturnType<typeof kindFrom> {
+  return GENERIC_CATEGORIES.has(category) ? undefined : kindFrom(category.replace(/_/g, " "));
+}
+
 export const overture: SourceAdapter = {
   key: "overture",
   policy: POLICIES.overture,
@@ -62,7 +72,7 @@ export const overture: SourceAdapter = {
         const label = String(r.category ?? r.basic_category ?? "");
         const fields: NormalizedFields = {
           name: String(r.name),
-          kind: kindFrom(label.replace(/_/g, " ")),
+          kind: overtureKind(label),
           kindLabel: label || undefined,
           website: ((r.websites as string[] | null) ?? [])[0],
           phone: ((r.phones as string[] | null) ?? [])[0],

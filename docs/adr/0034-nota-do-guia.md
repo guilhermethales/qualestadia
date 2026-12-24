@@ -1,4 +1,4 @@
-# ADR-0033 — Nota do guia, com régua por cidade
+# ADR-0034 — Nota do guia, com régua por cidade
 
 - **Status:** Aceita
 - **Data:** 2026-12-24
@@ -31,4 +31,4 @@ A ficha mostra notas, preço e comodidades separados, e o leitor precisa juntar 
 ## Revisitar quando
 O piloto for aprovado, ou se a nota passar a ordenar listas (decisão nova).
 
-Ver também: [ADR-0032](0032-google-maps-coleta-e-resumo.md) e [arquitetura.md](../arquitetura.md).
+Ver também: [ADR-0033](0033-google-maps-coleta-e-resumo.md) e [arquitetura.md](../arquitetura.md).
