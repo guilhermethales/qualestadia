@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { loadDemoCatalog, loadDestinationConfig } from "@qe/content";
 import type { AttributeDefinition, Place, Property } from "@qe/domain";
-import { cardData, compareTable, listingQuestions, nearby, profileScores } from "./listing";
+import { cardData, compareTable, listingQuestions, nearby, profileScores, stripPhotoBase, type CardData } from "./listing";
 import { sourcesNote } from "./listing-facts";
+import { byRating } from "./cards";
+import { kindLabel } from "./format";
 
 const base = loadDemoCatalog("tiradentes").properties[0]!;
 const config = loadDestinationConfig("tiradentes");
@@ -68,29 +70,77 @@ describe("páginas de lista", () => {
 
 describe("cartão das listas: notas e preço", () => {
   const demo = loadDemoCatalog("tiradentes");
-  const card = (slug: string) => cardData(demo.properties.find((p) => p.slug === slug)!, 1, { regions: demo.regions, config });
+  const find = (slug: string) => demo.properties.find((p) => p.slug === slug)!;
+  const card = (slug: string) => cardData(find(slug), { regions: demo.regions, config });
 
-  it("notas da hospedagem inteira lado a lado; menor preço de fim de semana, com a fonte", () => {
+  it("notas da hospedagem inteira lado a lado, em números; menor preço de fim de semana, com a fonte", () => {
     const c = card("pousada-quintal-da-serra");
-    expect(c.ratings).toEqual({
-      items: [
-        { key: expect.any(String), label: "Booking", score: "9,1", scale: 10, reviews: "214 avaliações" },
-        { key: expect.any(String), label: "Airbnb", score: "4,86", scale: 5, reviews: "97 avaliações" },
-      ],
-      readDay: "2026-12-10",
-    });
-    expect(c.price).toEqual({ from: "R$ 480", source: "Airbnb", occupancy: "2 adultos", collectedDay: "2026-12-18" });
+    expect(c.ratings).toEqual([
+      { channel: "booking", score: 9.1, scale: 10, reviews: 214 },
+      { channel: "airbnb", score: 4.86, scale: 5, reviews: 97 },
+    ]);
+    expect(c.price).toEqual({ from: 480, channel: "airbnb" });
   });
 
   it("topo da lista: fonte, ocupação e data uma vez só, com a leitura e a coleta mais recentes", () => {
-    const cards = demo.properties.filter((p) => p.status === "published").map((p, i) => cardData(p, i + 1, { regions: demo.regions, config }));
-    expect(sourcesNote(cards)).toMatch(/^Notas do Booking e do Airbnb lidas até \d\d\/12\. Preço: o menor por noite no fim de semana \(sexta a domingo\), para 2 adultos, coletado até 18\/12\.$/);
-    expect(sourcesNote([card("pousada-pedra-do-chafariz")])).toBeUndefined();
+    const published = demo.properties.filter((p) => p.status === "published");
+    expect(sourcesNote(published)).toMatch(/^Notas do Booking e do Airbnb lidas até \d\d\/12\. Preço: o menor por noite no fim de semana \(sexta a domingo\), para 2 adultos, coletado até 18\/12\.$/);
+    expect(sourcesNote([find("pousada-pedra-do-chafariz")])).toBeUndefined();
   });
 
   it("sem nota nem amostra, o cartão não ganha os campos", () => {
     const c = card("pousada-pedra-do-chafariz");
     expect(c).not.toHaveProperty("ratings");
     expect(c).not.toHaveProperty("price");
+  });
+
+  it("até 3 fotos, a capa primeiro; o endereço comum vai uma vez só", () => {
+    const c = card("pousada-quintal-da-serra");
+    expect(c.photos.length).toBeLessThanOrEqual(3);
+    const { base, cards } = stripPhotoBase([c, card("pousada-pedra-do-chafariz")]);
+    expect(cards.flatMap((x) => x.photos).every((s) => !s.startsWith(base) || base === "")).toBe(true);
+    expect(cards.flatMap((x) => x.photos.map((s) => base + s))).toEqual([...c.photos, ...card("pousada-pedra-do-chafariz").photos]);
+  });
+
+  it("prefixo comum só até a última barra, mesmo com hosts diferentes", () => {
+    const mk = (photos: string[]) => ({ ...card("pousada-pedra-do-chafariz"), photos });
+    expect(stripPhotoBase([mk(["https://a/m/1.jpg"]), mk(["https://a/m/2.jpg", "https://a/m/x/3.jpg"])]).base).toBe("https://a/m/");
+    expect(stripPhotoBase([mk(["https://a/m/1.jpg"]), mk(["https://b/m/2.jpg"])]).base).toBe("https://");
+    expect(stripPhotoBase([mk(["/a.jpg"]), mk(["x.jpg"])]).base).toBe("");
+  });
+
+  it("sem localização exata: “Localização aproximada”, sem tempo a pé", () => {
+    const p = { ...find("pousada-quintal-da-serra"), locationPrecision: "approx" as const };
+    const c = cardData(p, { anchor: "largo-das-forras", regions: demo.regions, config });
+    expect(c.approx).toBe(true);
+    expect(c).not.toHaveProperty("walk");
+  });
+});
+
+describe("ordem por nota (escolhida pelo visitante)", () => {
+  const c = (slug: string, ratings?: { channel: "booking" | "airbnb"; score: number; reviews: number }[]) =>
+    ({ slug, name: slug, meta: "", photos: [], channels: [], ...(ratings ? { ratings: ratings.map((r) => ({ ...r, scale: r.channel === "booking" ? 10 : 5 })) } : {}) }) as CardData;
+
+  it("só a nota do canal escolhido; desempate por avaliações; sem nota no canal vai para o fim, na ordem do guia", () => {
+    const cards = [
+      c("sem"),
+      c("so-airbnb", [{ channel: "airbnb", score: 5, reviews: 3 }]),
+      c("b9-10", [{ channel: "booking", score: 9, reviews: 10 }]),
+      c("b9-50", [{ channel: "booking", score: 9, reviews: 50 }, { channel: "airbnb", score: 4.1, reviews: 9 }]),
+      c("b8", [{ channel: "booking", score: 8, reviews: 900 }]),
+    ];
+    expect(byRating(cards, "booking").map((x) => x.slug)).toEqual(["b9-50", "b9-10", "b8", "sem", "so-airbnb"]);
+    expect(byRating(cards, "airbnb").map((x) => x.slug)).toEqual(["so-airbnb", "b9-50", "sem", "b9-10", "b8"]);
+  });
+});
+
+describe("kindLabel", () => {
+  const link = (roomType?: string) => ({ ...(roomType ? { roomType } : {}) });
+  it("casa ou chalé só com anúncio de quarto é quarto privativo", () => {
+    expect(kindLabel({ kind: "casa", links: [link("suite")] } as never)).toBe("Quarto privativo");
+    expect(kindLabel({ kind: "chale", links: [link("suite")] } as never)).toBe("Quarto privativo");
+    expect(kindLabel({ kind: "casa", links: [link("suite"), link()] } as never)).toBe("Casa inteira");
+    expect(kindLabel({ kind: "casa", links: [] } as never)).toBe("Casa inteira");
+    expect(kindLabel({ kind: "pousada", links: [link("suite")] } as never)).toBe("Pousada");
   });
 });

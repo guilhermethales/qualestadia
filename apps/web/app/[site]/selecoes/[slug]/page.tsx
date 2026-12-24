@@ -41,7 +41,7 @@ export default async function SelectionPage(props: PageProps<"/[site]/selecoes/[
   if (!s) notFound();
   // Âncora exibida no cartão: a do critério; senão, a da ordenação (padrão: âncora principal do destino).
   const anchor =
-    criteriaReferences(s.criteria).places[0] ?? (typeof s.sort === "object" && "walkTime" in s.sort ? s.sort.walkTime : undefined);
+    criteriaReferences(s.criteria).places[0] ?? (typeof s.sort === "object" && "walkTime" in s.sort ? s.sort.walkTime : typeof s.sort === "object" && "guide" in s.sort ? s.sort.guide : undefined);
   const anchorPlace = bundle.places.find((p) => p.slug === anchor);
   const { title } = s.frontmatter;
   const components = selectionComponents({
@@ -52,6 +52,7 @@ export default async function SelectionPage(props: PageProps<"/[site]/selecoes/[
     anchor,
     anchorPlace,
     attributes: bundle.attributes,
+    sort: s.sort,
   });
   return (
     <div className="space-y-12">
@@ -59,10 +60,10 @@ export default async function SelectionPage(props: PageProps<"/[site]/selecoes/[
       <PageHeader title={s.frontmatter.title}>
         <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { href: "/selecoes", label: "Seleções" }, { label: s.frontmatter.title }]} />
       </PageHeader>
-      <ListingMetrics properties={s.properties} anchor={anchorPlace} />
       <Mdx source={s.body} components={components} />
       <p className="text-xs text-muted">Seleção atualizada automaticamente a partir dos dados publicados · texto revisado em {formatDate(s.frontmatter.updated)}.</p>
       </div>
+      <ListingMetrics properties={s.properties} anchor={anchorPlace} />
       <ListingInsights site={site} bundle={bundle} path={`/selecoes/${slug}`} title={title} subject={`da seleção “${title}”`} properties={s.properties} all={published} anchor={anchorPlace} fitMap />
       <Track event="collection_viewed" props={{ page_type: "collection", page_slug: slug, result_count: s.properties.length }} />
     </div>

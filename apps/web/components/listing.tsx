@@ -5,11 +5,14 @@ import {
   effectiveMeasurement,
   type Place,
   type Property,
+  type SortSpec,
 } from "@qe/domain";
 import { getAnchorsIndex, getArticles, getComparisonsIndex, getLanding, getOpenSections, getRegionsIndex, latest, type Bundle } from "@/lib/data";
-import { formatDate, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { amenityBars, kindBars, mapPoints, regionOverview, walkBands, type Bar } from "@/lib/guide-overview";
-import { cardData, compareTable, listingQuestions, metrics, profileScores, type CompareTable, type Metric, type ProfileScore } from "@/lib/listing";
+import { cardData, compareTable, listingQuestions, metrics, profileScores, stripPhotoBase, type CompareTable, type Metric, type ProfileScore } from "@/lib/listing";
+import { sourcesNote } from "@/lib/listing-facts";
+import { CARDS_STEP } from "@/lib/cards";
 import { absoluteUrl } from "@/lib/site";
 import type { GuideSite } from "@qe/sites";
 import { BarTable, QuestionList, Section } from "./guide-home";
@@ -24,22 +27,59 @@ import { PropertyMap } from "./property-map";
  */
 
 /** Lista em cartões, com a mesma aparência em todas as páginas. */
-export function PropertyGrid({ properties, bundle, anchor, pageType, columns = 4, note }: {
+export function PropertyGrid({ properties, bundle, anchor, pageType, columns = 4, note, sort }: {
   properties: Property[];
   bundle: Pick<Bundle, "regions" | "config">;
   anchor?: Place;
   pageType: ListPageType;
   columns?: 3 | 4;
   note?: (p: Property) => string | undefined;
+  /** Ordem da lista: na ordem do guia, o divisor diz que as sem medição seguem por região. */
+  sort?: SortSpec;
 }) {
+  // Só os primeiros cartões levam as 3 fotos no HTML; os outros, a capa (ver `lib/cards.ts`).
+  const { base, cards } = stripPhotoBase(
+    properties.map((p, i) => {
+      const c = cardData(p, { anchor: anchor?.slug, regions: bundle.regions, config: bundle.config, note: note?.(p) });
+      return i < CARDS_STEP ? c : { ...c, photos: c.photos.slice(0, 1) };
+    }),
+  );
   return (
     <ListingExplorer
-      cards={properties.map((p, i) => cardData(p, i + 1, { anchor: anchor?.slug, regions: bundle.regions, config: bundle.config, note: note?.(p) }))}
+      cards={cards}
+      photoBase={base}
       pageType={pageType}
       columns={columns}
       anchorLabel={anchor && ateLugar(anchor)}
+      defaultSortLabel={sortLabel(sort, anchor)}
+      note={sourcesNote(properties)}
+      divider={unmeasuredDivider(properties, anchor, sort)}
+      updated={latest(...properties.map((p) => p.updatedAt))}
     />
   );
+}
+
+/** Nome da ordem que a lista já tem, no seletor "Ordenar". */
+function sortLabel(sort: SortSpec | undefined, anchor: Place | undefined): string {
+  if (sort === "name") return "Ordem alfabética";
+  if (typeof sort === "object" && "nearest" in sort) return "Ordem da seleção";
+  return anchor ? `Mais perto ${deLugar(anchor)}` : "Ordem do guia";
+}
+
+/**
+ * Onde acabam as hospedagens com tempo a pé medido. Só quando a lista começa por elas (ordem do guia,
+ * por tempo a pé) e há outras depois.
+ */
+function unmeasuredDivider(properties: Property[], anchor: Place | undefined, sort: SortSpec | undefined) {
+  if (!anchor) return undefined;
+  const measured = (p: Property) => effectiveMeasurement(p, { place: anchor.slug }, "walk")?.durationS !== undefined;
+  const at = properties.findIndex((p) => !measured(p));
+  if (at <= 0 || properties.slice(at).some(measured)) return undefined;
+  const byRegion = typeof sort === "object" && "guide" in sort && new Set(properties.slice(at).map((p) => p.region)).size > 1;
+  return {
+    at,
+    text: `Daqui em diante, sem tempo a pé medido ${ateLugar(anchor)}: localização aproximada ou ainda não medida${byRegion ? `, das regiões mais perto ${deLugar(anchor)} para as mais longe` : ""}.`,
+  };
 }
 
 export function Metrics({ items }: { items: Metric[] }) {
@@ -160,37 +200,32 @@ export interface ListingProps {
   fitMap?: boolean;
 }
 
-/** Resposta curta no topo: a frase que a busca e as IAs citam. */
+/** Resposta curta no topo das páginas de faceta, região e "perto de": a frase que a busca e as IAs citam. */
 export function ListingAnswer({ properties, subject, anchor, bundle, nearMin }: Pick<ListingProps, "properties" | "subject" | "anchor" | "bundle"> & { /** Páginas "perto de": a lista só tem as que ficam a até tantos minutos a pé. */ nearMin?: number }) {
-  const updated = latest(...properties.map((p) => p.updatedAt));
-  const walks = anchor ? properties.map((p) => ({ p, s: effectiveMeasurement(p, { place: anchor.slug }, "walk")?.durationS })).filter((x): x is { p: Property; s: number } => x.s !== undefined) : [];
-  const near = walks.filter((w) => w.s <= 600).length;
-  const nearest = walks.reduce<(typeof walks)[number] | undefined>((a, w) => (!a || w.s < a.s ? w : a), undefined);
+  if (properties.length === 0) return null;
   return (
     <div className="max-w-3xl space-y-2 text-lg">
-      {properties.length > 0 && (
-        <p>
-          {anchor && nearMin
-            ? <>{plural(properties.length, "hospedagem", "hospedagens")} de {bundle.config.name} {properties.length === 1 ? "fica" : "ficam"} a até {nearMin} minutos a pé {deLugar(anchor)}.</>
-            : <>O guia reúne {plural(properties.length, "hospedagem", "hospedagens")} {subject}.</>}
-          {anchor && nearest && (
-            <>
-              {" "}<strong>A mais perto {deLugar(anchor)} é <Link href={`/hospedagem/${nearest.p.slug}`} className="underline">{nearest.p.name.trim()}</Link>, a {Math.max(1, Math.ceil(nearest.s / 60))} min a pé</strong>
-              {!nearMin && near > 0 && walks.length > 1 && <>, e {near} das {walks.length} com trajeto medido {near === 1 ? "fica" : "ficam"} a até 10 minutos</>}.
-            </>
-          )}
-        </p>
-      )}
+      <p><ListingSummary properties={properties} subject={subject} anchor={anchor} bundle={bundle} nearMin={nearMin} /></p>
       {anchor && nearMin && (
         <p className="text-base text-muted">
           Só entra quem tem localização exata e trajeto medido. Para ver as outras, abra <Link href="/hospedagens" className="underline">todas as hospedagens</Link>.
         </p>
       )}
-      <p className="text-sm text-muted">
-        {updated && <>Dados de <time dateTime={updated}>{formatDate(updated)}</time>. </>}
-        <Link href="/como-medimos" className="underline">Como medimos</Link>
-      </p>
     </div>
+  );
+}
+
+/** Quantas são e quantas ficam a até 10 min a pé da âncora. Sem citar hospedagem: o primeiro cartão já mostra a mais perto. */
+function ListingSummary({ properties, subject, anchor, bundle, nearMin }: Pick<ListingProps, "properties" | "subject" | "anchor" | "bundle"> & { nearMin?: number }) {
+  const n = properties.length;
+  if (anchor && nearMin)
+    return <>{plural(n, "hospedagem", "hospedagens")} de {bundle.config.name} {n === 1 ? "fica" : "ficam"} a até {nearMin} minutos a pé {deLugar(anchor)}.</>;
+  const near = anchor ? properties.filter((p) => (effectiveMeasurement(p, { place: anchor.slug }, "walk")?.durationS ?? Infinity) <= 600).length : 0;
+  return (
+    <>
+      O guia reúne {plural(n, "hospedagem", "hospedagens")} {subject}.
+      {anchor && near > 0 && <> {near === n ? (n === 1 ? "Ela fica" : "Todas ficam") : <>{near} {near === 1 ? "fica" : "ficam"}</>} a até 10 minutos a pé {deLugar(anchor)}, pelo trajeto medido.</>}
+    </>
   );
 }
 
@@ -327,6 +362,18 @@ export async function RelatedPages({ bundle, dest, path }: { bundle: Bundle; des
   );
 }
 
-export function ListingMetrics({ properties, anchor }: { properties: Property[]; anchor?: Place }) {
-  return properties.length > 0 ? <Metrics items={metrics(properties, anchor)} /> : null;
+/** Os números da lista. Com `summary` (páginas sem a resposta no topo), abre com a frase que a busca e as IAs citam. */
+export function ListingMetrics({ properties, anchor, summary }: {
+  properties: Property[];
+  anchor?: Place;
+  summary?: Pick<ListingProps, "subject" | "bundle">;
+}) {
+  if (properties.length === 0) return null;
+  if (!summary) return <Metrics items={metrics(properties, anchor)} />;
+  return (
+    <div className="space-y-4">
+      <p className="max-w-3xl text-lg"><ListingSummary properties={properties} anchor={anchor} {...summary} /></p>
+      <Metrics items={metrics(properties, anchor)} />
+    </div>
+  );
 }

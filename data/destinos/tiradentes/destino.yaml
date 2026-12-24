@@ -7,6 +7,12 @@ inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }   # acima disso: ladeira fort
 ancoras: [largo-das-forras, matriz-de-santo-antonio, estacao-maria-fumaca]
 
 filtros:
+  - { slug: tipo, rotulo: "Tipo", grupo: "Tipo", tipo: property_kind,
+      opcoes: [ { valor: pousada, rotulo: "Pousada", slug: pousada },
+                { valor: hotel, rotulo: "Hotel", slug: hotel },
+                { valor: casa, rotulo: "Casa inteira", slug: casa-inteira },
+                { valor: chale, rotulo: "Chalé", slug: chale },
+                { valor: quarto_privativo, rotulo: "Quarto privativo", slug: quarto-privativo } ] }
   - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
       opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local },
                 { valor: rua_facil, rotulo: "Fácil estacionar na rua", slug: rua-facil } ] }

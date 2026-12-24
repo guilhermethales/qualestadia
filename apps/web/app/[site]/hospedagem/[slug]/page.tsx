@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
 import { getCatalogReader } from "@qe/catalog";
+import { loadDestinationGeography, regionAreas } from "@qe/content";
 import {
   describeRoomAttribute,
   effectiveMeasurement,
@@ -21,10 +22,12 @@ import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { BookingBar, ChannelButtons, FacilitiesSection, PriceSection, RatingsSection, StaySummary } from "@/components/property";
+import { PriceHeadline, StayOverview } from "@/components/property-overview";
+import { PropertyMap } from "@/components/property-map";
 import { StayRow } from "@/components/stays";
 import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { coverPhoto } from "@/lib/guide-overview";
-import { formatDate, KIND_LABEL, plural } from "@/lib/format";
+import { formatDate, kindLabel, plural } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 
@@ -70,6 +73,9 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
   const enabled = new Set(bundle.config.filters.map((f) => f.key));
   const exact = hasExactLocation(p);
+  // Localização aproximada: o mapa mostra só o contorno da região (sem ponto, ADR-0019).
+  const geo = exact ? null : loadDestinationGeography(site.destination);
+  const area = geo ? regionAreas(geo).get(p.region) : undefined;
   const cover = coverPhoto(p);
   const photos = cover ? [cover, ...p.media.filter((m) => m !== cover)] : p.media;
   const credits = [...new Set(p.media.flatMap((m) => m.credit ?? []))];
@@ -104,6 +110,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 
       <div className="grid gap-8 md:grid-cols-[1fr_320px]">
         <div className="space-y-8">
+          <StayOverview property={p} region={region} anchor={mainPlace} config={bundle.config} attributes={bundle.attributes} />
           {p.summary && <p className="text-lg">{p.summary}</p>}
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
@@ -114,29 +121,44 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 
           <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Caminhada</h2>
-            <ul className="space-y-2">
-              {anchors.map((a) => {
-                const m = effectiveMeasurement(p, { place: a.slug }, "walk");
-                const na = isNotApplicable(p, { place: a.slug }, "walk");
-                return (
-                  <li key={a.slug} className="flex flex-wrap justify-between gap-2 border-b border-line pb-2">
-                    <Link href={`/perto-de/${a.slug}`} className="underline">{a.name}</Link>
-                    <span>{na ? "Não se aplica" : (formatWalk(m) ?? (exact ? "Não medido" : "A confirmar"))}</span>
-                  </li>
-                );
-              })}
-            </ul>
-            {!exact && (
-              <p className="text-sm text-muted">
+            {exact ? (
+              <ul className="space-y-2">
+                {anchors.map((a) => {
+                  const m = effectiveMeasurement(p, { place: a.slug }, "walk");
+                  const na = isNotApplicable(p, { place: a.slug }, "walk");
+                  return (
+                    <li key={a.slug} className="flex flex-wrap justify-between gap-2 border-b border-line pb-2">
+                      <Link href={`/perto-de/${a.slug}`} className="underline">{a.name}</Link>
+                      <span>{na ? "Não se aplica" : (formatWalk(m) ?? "Não medido")}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p>
                 {isAirbnbOnly(p)
-                  ? "Esta hospedagem só está no Airbnb, que mostra o endereço exato apenas depois da reserva. Por isso o tempo a pé fica a confirmar."
-                  : "A localização desta hospedagem é aproximada. Por isso o tempo a pé fica a confirmar."}
+                  ? "Esta hospedagem só está no Airbnb, que mostra o endereço exato apenas depois da reserva. Por isso não medimos o tempo a pé."
+                  : "A localização desta hospedagem é aproximada. Por isso não medimos o tempo a pé."}
+                {region && area && ` O mapa abaixo mostra a região ${region.name}, onde ela fica.`}
               </p>
             )}
             <p className="text-xs text-muted">
               Tempo pelo trajeto a pé nas ruas, não em linha reta, a 4,5 km/h. <Link href="/como-medimos" className="underline">Como medimos</Link>
             </p>
           </section>
+
+          {(exact || area) && (
+            <section className="space-y-3">
+              <h2 className="font-serif text-2xl font-semibold">Onde fica</h2>
+              <PropertyMap
+                points={[]}
+                anchors={anchors.map((a) => ({ name: a.name, kind: a.kind, lat: a.lat, lng: a.lng, href: `/perto-de/${a.slug}` }))}
+                label={`Mapa: onde fica ${p.name}`}
+                height={360}
+                {...(exact ? { highlight: { name: p.name.trim(), lat: p.lat, lng: p.lng } } : { area, areaLabel: `Região ${region?.name ?? ""}: o endereço exato sai na reserva` })}
+              />
+            </section>
+          )}
 
           <RatingsSection property={p} />
 
@@ -195,6 +217,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             <h2 className="mb-3 font-semibold">Onde reservar</h2>
             {isBookable(p) ? (
               <div className="space-y-4">
+                <PriceHeadline property={p} />
                 <ChannelButtons property={p} pageType="property" />
                 <PriceSection property={p} destinationName={bundle.config.name} pageType="property" />
               </div>
@@ -208,7 +231,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 
       {similar.length > 0 && (
         <Section id="parecidas" title="Parecidas com esta" intro="As que têm mais pontos confirmados em comum com esta hospedagem. Pagamento não muda a escolha.">
-          <StayRow properties={similar.map((s) => s.property)} bundle={bundle} anchor={mainPlace} pageType="collection" note={(x) => `Em comum: ${similar.find((s) => s.property.id === x.id)!.shared.join(", ")}`} />
+          <StayRow properties={similar.map((s) => s.property)} bundle={bundle} anchor={mainPlace} pageType="collection" common={(x) => similar.find((s) => s.property.id === x.id)!.shared} />
         </Section>
       )}
 
@@ -223,7 +246,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 function fallbackDescription(p: Property, bundle: Bundle): string {
   const region = bundle.regions.find((r) => r.slug === p.region);
   const where = region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
-  return `${KIND_LABEL[p.kind]} em ${where}: localização, estrutura, quartos e onde reservar.`;
+  return `${kindLabel(p)} em ${where}: localização, estrutura, quartos e onde reservar.`;
 }
 
 /**

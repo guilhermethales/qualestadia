@@ -45,7 +45,8 @@ import {
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
 import { walkSurvey } from "./survey";
-import { nearby } from "./listing";
+import { extraCardPhotos, nearby } from "./listing";
+import type { CardPhotos } from "./cards";
 import { similarIndex, type SimilarStay } from "./stays";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
@@ -134,6 +135,14 @@ export function staysParams<K extends string>(params: ({ site: string } & Record
   return params.length > 0 ? params : [{ site: "portal", [key]: "_" } as { site: string } & Record<K, string>];
 }
 
+/** Fotos depois da capa, para os cartões das listas (`lib/cards.ts`). */
+export async function getCardPhotos(dest: string): Promise<CardPhotos> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return extraCardPhotos(await getCatalogReader().listProperties(dest));
+}
+
 export async function listProperties(dest: string, criteria?: Criterion, sort?: SortSpec): Promise<Property[]> {
   "use cache";
   cacheLife("catalog");
@@ -158,7 +167,7 @@ function readSimilarIndex(dest: string, b: Bundle) {
   const running = similarInFlight.get(dest);
   if (running) return running;
   const started = getCatalogReader()
-    .listProperties(dest, { sort: defaultSort(b.config) })
+    .listProperties(dest, { sort: defaultSort(b.config, b.regions) })
     .then((all) => similarIndex(all, b))
     .finally(() => similarInFlight.delete(dest));
   similarInFlight.set(dest, started);
@@ -199,7 +208,7 @@ export async function getLanding(dest: string, slug: string) {
   const landing = config.landings.find((l) => l.slug === slug);
   if (!landing) return null;
   const criterion = tokenToCriterion(config, landing.filter);
-  const properties = await getCatalogReader().listProperties(dest, { criteria: criterion, sort: defaultSort(config) });
+  const properties = await getCatalogReader().listProperties(dest, { criteria: criterion, sort: defaultSort(config, b.regions) });
   return { landing, properties, indexable: properties.length >= landing.minResults, lastmod: latest(...properties.map((p) => p.updatedAt)) };
 }
 
@@ -211,7 +220,7 @@ export async function getSelection(dest: string, slug: string) {
   const b = await findBundle(dest);
   if (!doc || !b) return null;
   const { config } = b;
-  const sort = doc.sort ?? defaultSort(config);
+  const sort = doc.sort ?? defaultSort(config, b.regions);
   const all = await getCatalogReader().listProperties(dest);
   const properties = applyCriteria(all, doc.criteria, sort);
   return {
@@ -284,7 +293,7 @@ export async function getComparison(dest: string, slug: string) {
   const b = await findBundle(dest);
   if (!doc || !b) return null;
   const all = await getCatalogReader().listProperties(dest);
-  const sides = doc.sides.map((s) => ({ ...s, properties: s.criteria && applyCriteria(all, s.criteria, sideSort(s.criteria) ?? defaultSort(b.config)) }));
+  const sides = doc.sides.map((s) => ({ ...s, properties: s.criteria && applyCriteria(all, s.criteria, sideSort(s.criteria) ?? defaultSort(b.config, b.regions)) }));
   return { slug: doc.slug, frontmatter: doc.frontmatter, body: doc.body, sides, indexable: enoughOnEachSide(sides, doc.frontmatter.min_results) };
 }
 
@@ -449,7 +458,7 @@ export async function getGuideOverview(dest: string) {
   cacheTag(`destination:${dest}`);
   const b = await findBundle(dest);
   if (!b) return null;
-  const props = await getCatalogReader().listProperties(dest, { sort: defaultSort(b.config) });
+  const props = await getCatalogReader().listProperties(dest, { sort: defaultSort(b.config, b.regions) });
   const anchor = mainAnchor(b.config);
   const walks = anchor ? props.flatMap((p) => walkSeconds(p, anchor) ?? []) : [];
   const picks = loadGuideHome(dest)?.picks ?? defaultPicks(b.config, b.places.find((p) => p.slug === anchor)?.name);

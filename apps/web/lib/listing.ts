@@ -13,12 +13,14 @@ import {
   type AttributeDefinition,
   type BookingChannel,
   type DestinationConfig,
+  type ListingRating,
   type Place,
   type Property,
   type Region,
 } from "@qe/domain";
-import { KIND_LABEL } from "./format";
-import { cardPrice, cardRatings, type CardPrice, type CardRatings } from "./listing-facts";
+import type { CardPhotos } from "./cards";
+import { kindLabel } from "./format";
+import { rangesOf, ratingsOf } from "./listing-facts";
 import { coverPhoto, median, walkSeconds } from "./guide-overview";
 
 /**
@@ -38,26 +40,55 @@ const channelName = (c: BookingChannel) => CHANNEL_LABEL[c].replace(/^Ver no /, 
 
 /* ---------------------------------- cartões ---------------------------------- */
 
-/** O que o cartão mostra, já em texto: é o que vai para o navegador ao trocar de página. */
+/** Nota de um canal no cartão (ADR-0017): nunca somada com a do outro. */
+export interface CardRating {
+  channel: ListingRating["channel"];
+  score: number;
+  scale: ListingRating["scale"];
+  reviews: number;
+}
+
+/**
+ * O que o cartão mostra. Vai inteiro para o navegador (a lista troca a ordem e mostra mais sem voltar ao
+ * servidor), então leva só o necessário: números em vez de texto pronto e fotos sem o endereço comum.
+ */
 export interface CardData {
   slug: string;
   name: string;
-  /** Posição na lista inteira, enviada ao /ir/. */
-  position: number;
+  /** "Casa inteira · Canjica". */
   meta: string;
-  cover?: { src: string; alt: string };
+  /** Até 3 fotos, a capa primeiro. */
+  photos: string[];
+  /** Texto alternativo da capa; as outras fotos são decorativas (o cartão já tem o nome). */
+  alt?: string;
+  /** "2 min a pé", "Caminhada não medida", "Não se aplica". Sem localização exata: ausente. */
   walk?: string;
-  facts: string[];
+  /** Ladeira do trajeto medido ("plano", "ladeira leve"…). */
+  slope?: string;
+  /** Sem localização exata (ADR-0019): o cartão diz "Localização aproximada". */
+  approx?: true;
+  /** Até 3 fatos confirmados; ausente quando não há nenhum. */
+  facts?: string[];
   note?: string;
-  sponsored?: boolean;
+  /** "Parecidas com esta": pontos confirmados em comum com a ficha, como etiquetas. */
+  common?: string[];
+  sponsored?: true;
   channels: { id: string; label: string }[];
-  /** Notas dos anúncios da hospedagem inteira, lado a lado (ADR-0017). */
-  ratings?: CardRatings;
-  /** Nível e menor preço de fim de semana por noite (ADR-0027). */
-  price?: CardPrice;
+  /** Notas dos anúncios da hospedagem inteira, lado a lado. */
+  ratings?: CardRating[];
+  /** Menor preço por noite de fim de semana (ADR-0027); fonte e data na nota da lista. */
+  price?: { from: number; channel: ListingRating["channel"] };
 }
 
-export function cardData(p: Property, position: number, ctx: { anchor?: string; regions: Region[]; config: DestinationConfig; note?: string }): CardData {
+const CARD_PHOTOS = 3;
+
+/** Fotos do cartão, a capa primeiro (até 3). */
+export function cardPhotos(p: Property): string[] {
+  const cover = coverPhoto(p);
+  return (cover ? [cover, ...p.media.filter((m) => m !== cover)] : p.media).slice(0, CARD_PHOTOS).map((m) => m.src);
+}
+
+export function cardData(p: Property, ctx: { anchor?: string; regions: Region[]; config: DestinationConfig; note?: string; common?: string[] }): CardData {
   const { anchor } = ctx;
   const cover = coverPhoto(p);
   const general = orderedChannels(p);
@@ -66,27 +97,58 @@ export function cardData(p: Property, position: number, ctx: { anchor?: string; 
     label: l.roomType ? `${channelName(l.channel)}: quarto ${p.rooms.find((r) => r.slug === l.roomType)?.name ?? l.roomType}` : channelName(l.channel),
   }));
   const highlight = p.highlights[0]?.label;
+  const facts = [...(highlight ? [highlight] : []), ...confirmedFilters(p, ctx.config)].slice(0, 3);
+  const ratings = ratingsOf(p, { generalOnly: true }).map(({ rating: r }) => ({ channel: r.channel, score: r.score, scale: r.scale, reviews: r.reviewCount }));
+  const price = rangesOf(p, { generalOnly: true }).find(({ range }) => range.weekend)?.range;
+  const exact = hasExactLocation(p);
   return {
     slug: p.slug,
     name: p.name.trim(),
-    position,
-    meta: [KIND_LABEL[p.kind], ctx.regions.find((r) => r.slug === p.region)?.name].filter(Boolean).join(" · "),
-    ...(cover ? { cover: { src: cover.src, alt: cover.alt } } : {}),
-    ...(anchor ? { walk: walkText(p, anchor) } : {}),
-    facts: [...(highlight ? [highlight] : []), ...confirmedFilters(p, ctx.config)].slice(0, 3),
+    meta: [kindLabel(p), ctx.regions.find((r) => r.slug === p.region)?.name].filter(Boolean).join(" · "),
+    photos: cardPhotos(p),
+    ...(cover?.alt ? { alt: cover.alt } : {}),
+    ...(anchor && exact ? walkText(p, anchor) : {}),
+    ...(exact ? {} : { approx: true as const }),
+    ...(facts.length ? { facts } : {}),
     ...(ctx.note ? { note: ctx.note } : {}),
-    ...(p.sponsored ? { sponsored: true } : {}),
+    ...(ctx.common?.length ? { common: ctx.common } : {}),
+    ...(p.sponsored ? { sponsored: true as const } : {}),
     channels,
-    ...withDefined("ratings", cardRatings(p)),
-    ...withDefined("price", cardPrice(p)),
+    ...(ratings.length ? { ratings } : {}),
+    ...(price ? { price: { from: price.weekend!.min, channel: price.channel } } : {}),
   };
 }
 
-const withDefined = <K extends string, V>(key: K, value: V | undefined) => (value === undefined ? {} : ({ [key]: value } as Record<K, V>));
+/**
+ * Prefixo comum dos endereços das fotos (até a última "/"): vai uma vez para o navegador, e cada foto
+ * leva só o resto. Devolve os cartões sem o prefixo.
+ */
+export function stripPhotoBase(cards: CardData[]): { base: string; cards: CardData[] } {
+  const base = commonBase(cards.flatMap((c) => c.photos));
+  return { base, cards: base ? cards.map((c) => ({ ...c, photos: c.photos.map((s) => s.slice(base.length)) })) : cards };
+}
 
-function walkText(p: Property, anchor: string): string {
-  if (isNotApplicable(p, { place: anchor }, "walk")) return "Não se aplica";
-  return formatWalk(effectiveMeasurement(p, { place: anchor }, "walk")) ?? (hasExactLocation(p) ? "Caminhada não medida" : "A confirmar (localização aproximada)");
+/** Prefixo comum de endereços, até a última "/" ("" se não houver). */
+export function commonBase(srcs: string[]): string {
+  if (!srcs.length) return "";
+  let base = srcs[0]!.slice(0, srcs[0]!.lastIndexOf("/") + 1);
+  for (const s of srcs) while (base && !s.startsWith(base)) base = base.slice(0, base.slice(0, -1).lastIndexOf("/") + 1);
+  return base;
+}
+
+/** Fotos depois da capa de cada hospedagem, para os cartões que o HTML da lista leva só com a capa. */
+export function extraCardPhotos(properties: Property[]): CardPhotos {
+  const extra = properties.map((p) => [p.slug, cardPhotos(p).slice(1)] as const).filter(([, xs]) => xs.length > 0);
+  const base = commonBase(extra.flatMap(([, xs]) => xs));
+  return { base, photos: Object.fromEntries(extra.map(([slug, xs]) => [slug, xs.map((s) => s.slice(base.length))])) };
+}
+
+/** Tempo a pé até a âncora e a ladeira, para hospedagem com localização exata. */
+function walkText(p: Property, anchor: string): { walk: string; slope?: string } {
+  if (isNotApplicable(p, { place: anchor }, "walk")) return { walk: "Não se aplica" };
+  const m = effectiveMeasurement(p, { place: anchor }, "walk");
+  if (m?.durationS === undefined) return { walk: "Caminhada não medida" };
+  return { walk: `${minutes(m.durationS)} min a pé`, ...(m.slopeClass ? { slope: SLOPE_LABEL[m.slopeClass] } : {}) };
 }
 
 /** Rótulos dos filtros do destino confirmados na hospedagem. */
@@ -248,7 +310,7 @@ export function compareTable(props: Property[], ctx: { anchor?: Place; regions: 
         slug: p.slug,
         name: p.name.trim(),
         cells: [
-          KIND_LABEL[p.kind],
+          kindLabel(p),
           ctx.regions.find((r) => r.slug === p.region)?.name ?? TO_CONFIRM,
           ...(anchor
             ? [

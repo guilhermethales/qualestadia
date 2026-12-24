@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { site as siteParam } from "next/root-params";
 import { defaultSort, filterStateToCriteria, mainAnchor, parseFilterParams } from "@qe/domain";
 import { Track } from "@/components/analytics";
-import { FilterPanel } from "@/components/filters";
+import { FilterAside, FilterBar } from "@/components/filters";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingMetrics, PropertyGrid } from "@/components/listing";
 import { getStaysBundle, listProperties } from "@/lib/data";
@@ -25,8 +25,8 @@ export default async function FilteredPage(props: PageProps<"/[site]/filtrar">) 
   const site = requireGuide(await siteParam());
   const { config } = await getStaysBundle(site.destination);
   return (
-    <div className="space-y-6">
-      <PageHeader title={`Hospedagens em ${config.name}`} intro="Resultado dos seus filtros, da mais perto para a mais longe.">
+    <div className="space-y-5">
+      <PageHeader title={`Hospedagens em ${config.name}`}>
         <Breadcrumbs items={[{ href: "/", label: config.name }, { href: "/hospedagens", label: "Hospedagens" }, { label: "Filtros" }]} />
       </PageHeader>
       <Suspense fallback={<p className="text-muted">Carregando hospedagens…</p>}>
@@ -39,20 +39,27 @@ export default async function FilteredPage(props: PageProps<"/[site]/filtrar">) 
 async function Results({ dest, searchParams }: { dest: string; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const bundle = await getStaysBundle(dest);
+  const sort = defaultSort(bundle.config, bundle.regions);
   const state = parseFilterParams(bundle.config, { f: sp.f, ate: sp.ate });
   const anchorSlug = mainAnchor(bundle.config);
   const anchor = bundle.places.find((p) => p.slug === anchorSlug);
-  const properties = await listProperties(dest, filterStateToCriteria(bundle.config, state), defaultSort(bundle.config));
+  const [properties, all] = await Promise.all([
+    listProperties(dest, filterStateToCriteria(bundle.config, state), sort),
+    listProperties(dest),
+  ]);
   return (
-    <div className="space-y-6">
-      <ListingMetrics properties={properties} anchor={anchor} />
-      <div className="grid gap-6 md:grid-cols-[240px_1fr]">
-        <aside><FilterPanel config={bundle.config} state={state} anchorPlace={anchor} /></aside>
-        <section className="space-y-3">
-          <PropertyGrid properties={properties} bundle={bundle} anchor={anchor} pageType="catalog" columns={3} />
-          {properties.length === 0 && <Link href="/hospedagens" className="underline">Ver todas</Link>}
-        </section>
+    <div className="space-y-10">
+      <div className="space-y-5">
+        <FilterBar all={all} config={bundle.config} state={state} />
+        <div className="grid gap-6 md:grid-cols-[240px_1fr]">
+          <FilterAside config={bundle.config} state={state} anchorPlace={anchor} />
+          <section className="space-y-3">
+            <PropertyGrid properties={properties} bundle={bundle} anchor={anchor} pageType="catalog" columns={3} sort={sort} />
+            {properties.length === 0 && <Link href="/hospedagens" className="underline">Ver todas</Link>}
+          </section>
+        </div>
       </div>
+      <ListingMetrics properties={properties} anchor={anchor} />
       <Track
         event="filter_applied"
         props={{ page_type: "catalog", filters: state.tokens, walk_max: state.walkMax ?? null, result_count: properties.length, zero_results: properties.length === 0 }}

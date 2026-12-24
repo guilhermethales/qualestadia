@@ -319,3 +319,25 @@ export function amenitySummaryOf(property: Property): AmenitySummary | undefined
   })).filter((c) => c.items.length);
   return { categories, total: seen.size, source: sourceText(listings) };
 }
+
+/** Comodidades que mais pesam na escolha, na ordem da linha "Principais" da ficha. */
+const KEY_AMENITIES: { key: string; label: string; re: RegExp }[] = [
+  { key: "wifi", label: "Wi-Fi", re: /wi-?fi|internet/ },
+  { key: "estacionamento", label: "Estacionamento", re: /estacionamento|garagem/ },
+  { key: "piscina", label: "Piscina", re: /^(?!vista\b).*piscina/ },
+  { key: "cafe", label: "Café da manhã", re: /cafe da manha/ },
+  { key: "ar", label: "Ar-condicionado", re: /ar-? ?condicionado/ },
+  { key: "cozinha", label: "Cozinha", re: /^cozinha\b(?! (ao ar livre|externa))|cozinha compartilhada|cozinha completa/ },
+];
+
+/**
+ * Linha "Principais" da ficha: as comodidades-chave que valem para a hospedagem toda. Ausente não vira
+ * "não" (regra 2): só aparece o que está listado. Não contam termos negativos ("sem", "não"), "vista da
+ * piscina" nem item que só um quarto lista (`note`): esse fica na lista completa, com o quarto.
+ */
+export function keyAmenities(summary: AmenitySummary): { key: string; label: string }[] {
+  const texts = summary.categories
+    .flatMap((c) => c.items.filter((i) => !i.note).map((i) => normalizeAmenity(i.text)))
+    .filter((t) => !/^(sem|nao)\b/.test(t));
+  return KEY_AMENITIES.filter((k) => texts.some((t) => k.re.test(t))).map(({ key, label }) => ({ key, label }));
+}

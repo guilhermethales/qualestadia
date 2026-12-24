@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Criterion, DestinationConfig, SortSpec } from "@qe/domain";
+import { PROPERTY_KIND_FILTER_KEY, type Criterion, type DestinationConfig, type SortSpec } from "@qe/domain";
 
 /* ------------------------------------------------------------------ */
 /* Catálogo publicado (data/demo/<slug>.json) — mesmo formato das views */
@@ -8,6 +8,9 @@ import type { Criterion, DestinationConfig, SortSpec } from "@qe/domain";
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}/, "data ISO (AAAA-MM-DD)");
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug em kebab-case");
 const triState = z.enum(["yes", "no", "unknown", "not_applicable"]);
+const propertyKind = z.enum(["pousada", "hotel", "chale", "hostel", "casa"]);
+/** Tipo de estadia do filtro "Tipo" (`LodgingType`): os tipos e o quarto privativo em casa ou chalé. */
+const lodgingType = z.enum([...propertyKind.options, "quarto_privativo"]);
 
 const attributeValue = z
   .object({
@@ -126,7 +129,7 @@ export const propertySchema = z
     id: z.uuid(),
     slug,
     name: z.string().min(2),
-    kind: z.enum(["pousada", "hotel", "chale", "hostel", "casa"]),
+    kind: propertyKind,
     region: slug,
     status: z.enum(["draft", "published", "hidden"]),
     isDemo: z.boolean(),
@@ -278,18 +281,30 @@ export const destinationFileSchema = z
     inclinacao: z.object({ plano_ate_pct: z.number(), leve_ate_pct: z.number() }),
     ancoras: z.array(slug),
     filtros: z.array(
-      z
-        .object({
-          chave: z.string(),
-          slug,
-          rotulo: z.string(),
-          grupo: z.string(),
-          escopo: z.enum(["property", "room_type", "location"]),
-          tipo: z.enum(["toggle", "enum_multi"]),
-          valor: z.string().optional(),
-          opcoes: z.array(z.object({ valor: z.string(), rotulo: z.string(), slug })).optional(),
-        })
-        .strict(),
+      z.union([
+        z
+          .object({
+            chave: z.string(),
+            slug,
+            rotulo: z.string(),
+            grupo: z.string(),
+            escopo: z.enum(["property", "room_type", "location"]),
+            tipo: z.enum(["toggle", "enum_multi"]),
+            valor: z.string().optional(),
+            opcoes: z.array(z.object({ valor: z.string(), rotulo: z.string(), slug })).optional(),
+          })
+          .strict(),
+        /** Tipo de hospedagem (pousada, hotel…): não é atributo, então não tem `chave` nem `escopo`. */
+        z
+          .object({
+            slug,
+            rotulo: z.string(),
+            grupo: z.string(),
+            tipo: z.literal("property_kind"),
+            opcoes: z.array(z.object({ valor: lodgingType, rotulo: z.string(), slug }).strict()).min(1),
+          })
+          .strict(),
+      ]),
     ),
     filtros_tempo: z.array(z.object({ ancora: slug, opcoes_min: z.array(z.number().int().positive()) })),
     landings: z
@@ -345,16 +360,28 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
     municipalities: raw.municipios.map((m) => ({ uf: m.uf, name: m.nome, ibge: m.ibge })),
     slope: { flatMaxPct: raw.inclinacao.plano_ate_pct, gentleMaxPct: raw.inclinacao.leve_ate_pct },
     anchors: raw.ancoras,
-    filters: raw.filtros.map((f) => ({
-      key: f.chave,
-      slug: f.slug,
-      label: f.rotulo,
-      group: f.grupo,
-      scope: f.escopo,
-      kind: f.tipo,
-      value: f.valor,
-      options: f.opcoes?.map((o) => ({ value: o.valor, label: o.rotulo, slug: o.slug })),
-    })),
+    filters: raw.filtros.map((f) =>
+      f.tipo === "property_kind"
+        ? {
+            key: PROPERTY_KIND_FILTER_KEY,
+            slug: f.slug,
+            label: f.rotulo,
+            group: f.grupo,
+            scope: "property" as const,
+            kind: f.tipo,
+            options: f.opcoes.map((o) => ({ value: o.valor, label: o.rotulo, slug: o.slug })),
+          }
+        : {
+            key: f.chave,
+            slug: f.slug,
+            label: f.rotulo,
+            group: f.grupo,
+            scope: f.escopo,
+            kind: f.tipo,
+            value: f.valor,
+            options: f.opcoes?.map((o) => ({ value: o.valor, label: o.rotulo, slug: o.slug })),
+          },
+    ),
     walkFilters: raw.filtros_tempo.map((w) => ({ anchor: w.ancora, optionsMin: w.opcoes_min })),
     landings: raw.landings.map((l) => ({
       slug: l.slug,

@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   applyCriteria,
   catalogAsOf,
+  completenessScore,
+  filterChoices,
+  isAttributeFilter,
+  knownTokens,
+  tokenToCriterion,
   defaultSort,
   mainAnchor,
   describeRoomAttribute,
@@ -32,6 +37,7 @@ import {
   priceSampleValidUntil,
   priceStayCandidates,
   stayKind,
+  lodgingType,
   stayToday,
   type BookingLink,
   type ListingAmenities,
@@ -84,6 +90,19 @@ const config: DestinationConfig = {
   slope: { flatMaxPct: 5, gentleMaxPct: 10 },
   anchors: ["largo"],
   filters: [
+    {
+      key: "property_kind",
+      slug: "tipo",
+      label: "Tipo",
+      group: "tipo",
+      scope: "property",
+      kind: "property_kind",
+      options: [
+        { value: "pousada", label: "Pousada", slug: "pousada" },
+        { value: "casa", label: "Casa inteira", slug: "casa-inteira" },
+        { value: "quarto_privativo", label: "Quarto privativo", slug: "quarto-privativo" },
+      ],
+    },
     { key: "banheira_hidromassagem", slug: "hidro", label: "Hidro", group: "quarto", scope: "room_type", kind: "toggle" },
     {
       key: "estacionamento",
@@ -525,13 +544,102 @@ describe("ordem padrão das listas", () => {
     const longe = mk({ slug: "a", name: "Alfa", measurements: [walk(900)] });
     const perto = mk({ slug: "z", name: "Zeta", measurements: [walk(120)] });
     const sem = mk({ slug: "b", name: "Beta" });
-    expect(defaultSort(config)).toEqual({ walkTime: "largo" });
+    expect(defaultSort(config)).toEqual({ guide: "largo" });
     expect(applyCriteria([longe, sem, perto], undefined, defaultSort(config)).map((p) => p.slug)).toEqual(["z", "a", "b"]);
   });
 
   it("âncora principal: a do primeiro filtro de tempo; senão a primeira âncora; sem nenhuma, por nome", () => {
     expect(mainAnchor({ walkFilters: [], anchors: ["matriz"] })).toBe("matriz");
     expect(defaultSort({ walkFilters: [], anchors: [] })).toBe("name");
+    expect(defaultSort(config, [{ slug: "centro" }, { slug: "bairro" }])).toEqual({ guide: "largo", regions: ["centro", "bairro"] });
+  });
+
+  const approx = (p: Partial<Property>) => mk({ locationPrecision: "approx", ...p });
+  const photo = { src: "https://x/1.jpg", alt: "", width: 1, height: 1, license: "demo" } as Property["media"][number];
+
+  it("sem medição: da região de mediana mais curta para a mais longe, depois as medidas", () => {
+    const sort = defaultSort(config, [{ slug: "longe" }, { slug: "centro" }, { slug: "vazia" }]);
+    const medidas = [
+      mk({ slug: "m1", name: "M1", region: "centro", measurements: [walk(300)] }),
+      mk({ slug: "m2", name: "M2", region: "longe", measurements: [walk(1500)] }),
+    ];
+    const semLonge = approx({ slug: "s-longe", name: "A longe", region: "longe" });
+    const semCentro = approx({ slug: "s-centro", name: "Z centro", region: "centro" });
+    const semVazia = approx({ slug: "s-vazia", name: "B vazia", region: "vazia" });
+    const semOutra = approx({ slug: "s-outra", name: "A outra", region: "outra" });
+    const out = applyCriteria([semOutra, semVazia, semLonge, semCentro, ...medidas], undefined, sort).map((p) => p.slug);
+    // Medidas primeiro; depois centro (mediana 5 min), longe (25 min), vazia (sem medidas, mas publicada), outra.
+    expect(out).toEqual(["m1", "m2", "s-centro", "s-longe", "s-vazia", "s-outra"]);
+  });
+
+  it("dentro da região, a ficha mais completa primeiro; empate pelo nome", () => {
+    const completa = approx({
+      slug: "completa",
+      name: "Zeta",
+      media: [photo, photo, photo],
+      listingAmenities: [{ linkId: "l", channel: "airbnb_coleta", groups: [{ items: ["Wi-Fi"] }], observedAt: "2026-12-18" }] as unknown as Property["listingAmenities"],
+      attributes: { piscina: { state: "yes" }, lareira: { state: "no" }, hidro: { state: "unknown" } },
+    });
+    const pouca = approx({ slug: "pouca", name: "Alfa", media: [photo] });
+    const vazia1 = approx({ slug: "vazia-b", name: "Beta" });
+    const vazia2 = approx({ slug: "vazia-a", name: "Alfa B" });
+    expect(completenessScore(completa)).toBe(3 + 3 + 2);
+    const out = applyCriteria([vazia1, pouca, vazia2, completa], undefined, defaultSort(config)).map((p) => p.slug);
+    expect(out).toEqual(["completa", "pouca", "vazia-a", "vazia-b"]);
+  });
+
+  it("a ordem das regiões vem da lista inteira, não da filtrada", () => {
+    const sort = defaultSort(config);
+    const all = [
+      mk({ slug: "m-a", region: "a", kind: "casa", measurements: [walk(300)] }),
+      mk({ slug: "m-b", region: "b", kind: "casa", measurements: [walk(1200)] }),
+      approx({ slug: "s-b", name: "A", region: "b", kind: "pousada" }),
+      approx({ slug: "s-a", name: "B", region: "a", kind: "pousada" }),
+    ];
+    const pousadas = applyCriteria(all, tokenToCriterion(config, "pousada"), sort).map((p) => p.slug);
+    expect(pousadas).toEqual(["s-a", "s-b"]);
+  });
+
+  it("nota e preço não mudam a ordem padrão (ADR-0017, ADR-0027)", () => {
+    const a = approx({ slug: "a", name: "A" });
+    const b = approx({ slug: "b", name: "B", ratings: [{ score: 10 }] as unknown as Property["ratings"] });
+    expect(applyCriteria([b, a], undefined, defaultSort(config)).map((p) => p.slug)).toEqual(["a", "b"]);
+  });
+});
+
+describe("filtro por tipo de hospedagem", () => {
+  it("vira critério de tipo; tipos combinam com OU e com os outros filtros com E", () => {
+    expect(tokenToCriterion(config, "casa-inteira")).toEqual({ lodgingType: "casa" });
+    const state = parseFilterParams(config, { f: "pousada,casa-inteira,hidro,xyz" });
+    expect(state.tokens).toEqual(["casa-inteira", "hidro", "pousada"]);
+    const c = filterStateToCriteria(config, state)!;
+    const hidro = { id: "r", name: "Q", attributes: { banheira_hidromassagem: { state: "yes" as const } } } as unknown as RoomType;
+    expect(evaluate(mk({ kind: "casa", rooms: [hidro] }), c)).toBe(true);
+    expect(evaluate(mk({ kind: "pousada", rooms: [hidro] }), c)).toBe(true);
+    expect(evaluate(mk({ kind: "hotel", rooms: [hidro] }), c)).toBe(false);
+    expect(evaluate(mk({ kind: "casa" }), c)).toBe(false);
+  });
+
+  it("não é filtro de atributo; as opções são os tipos", () => {
+    const tipo = config.filters[0]!;
+    expect(isAttributeFilter(tipo)).toBe(false);
+    expect(filterChoices(tipo).map((o) => o.slug)).toEqual(["pousada", "casa-inteira", "quarto-privativo"]);
+    expect(knownTokens(config)).toContain("casa-inteira");
+  });
+
+  it("casa ou chalé só com anúncio de quarto é quarto privativo, não casa inteira", () => {
+    const whole = { id: "l1", channel: "airbnb", url: "https://www.airbnb.com.br/rooms/1", status: "ok" } as BookingLink;
+    const room = { ...whole, id: "l2", roomType: "airbnb-1" } as BookingLink;
+    const roomOnly = mk({ kind: "casa", links: [room] });
+    const mixed = mk({ kind: "casa", links: [room, whole] });
+    expect(lodgingType(roomOnly)).toBe("quarto_privativo");
+    expect(lodgingType(mk({ kind: "chale", links: [room] }))).toBe("quarto_privativo");
+    expect(lodgingType(mixed)).toBe("casa");
+    expect(lodgingType(mk({ kind: "pousada", links: [room] }))).toBe("pousada");
+    const casa = tokenToCriterion(config, "casa-inteira")!;
+    const quarto = tokenToCriterion(config, "quarto-privativo")!;
+    expect([evaluate(roomOnly, casa), evaluate(roomOnly, quarto)]).toEqual([false, true]);
+    expect([evaluate(mixed, casa), evaluate(mixed, quarto)]).toEqual([true, false]);
   });
 });
 

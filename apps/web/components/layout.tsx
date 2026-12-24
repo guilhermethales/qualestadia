@@ -3,6 +3,7 @@ import { site as siteParam } from "next/root-params";
 import { CONTACT_EMAIL, getSite, type Site } from "@qe/sites";
 import { getOpenSections } from "@/lib/data";
 import { absoluteUrl } from "@/lib/site";
+import { MobileMenu } from "./mobile-menu";
 
 export function DemoBanner({ show }: { show: boolean }) {
   if (!show) return null;
@@ -15,29 +16,38 @@ export function DemoBanner({ show }: { show: boolean }) {
 
 export async function SiteHeader({ site, live }: { site: Site; /** O guia está no ar. */ live: boolean }) {
   const open = site.kind === "guide" && live ? await getOpenSections(site.destination) : { stays: false, tours: false, comparisons: false, arrival: false, season: false, itineraries: false };
+  const links =
+    site.kind === "guide"
+      ? site.nav.filter((n) => !n.section || open[n.section]).map((n) => ({ href: n.href, label: n.label }))
+      : [
+          { href: "/#destinos", label: "Destinos" },
+          { href: "/busca", label: "Buscar" },
+        ];
   return (
     <header className="border-b border-line bg-surface">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
-        <Link href="/" className="flex items-center gap-2 font-serif text-xl font-semibold text-ink">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-x-6 gap-y-3 px-5 py-4 md:flex-wrap">
+        <Link href="/" className="flex min-w-0 items-center gap-2 font-serif text-xl leading-tight font-semibold text-ink">
           <span aria-hidden className="grid size-7 place-items-center rounded-full bg-brand text-sm text-white">
             {site.name.slice(0, 1)}
           </span>
           {site.name}
         </Link>
-        <nav aria-label="Principal" className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink">
-          {site.kind === "guide" ? (
-            site.nav.filter((n) => !n.section || open[n.section]).map((n) => (
-              <Link key={n.href} href={n.href} className="hover:underline">
+        <nav aria-label="Principal" className="hidden flex-wrap gap-x-5 gap-y-2 text-sm text-ink md:flex">
+          {links.map((n) => (
+            <Link key={n.href} href={n.href} className="hover:underline">
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <MobileMenu>
+          <nav aria-label="Principal" className="flex flex-col text-sm text-ink">
+            {links.map((n) => (
+              <Link key={n.href} href={n.href} className="rounded-lg px-3 py-2.5 hover:bg-accent-soft">
                 {n.label}
               </Link>
-            ))
-          ) : (
-            <>
-              <Link href="/#destinos" className="hover:underline">Destinos</Link>
-              <Link href="/busca" className="hover:underline">Buscar</Link>
-            </>
-          )}
-        </nav>
+            ))}
+          </nav>
+        </MobileMenu>
       </div>
     </header>
   );

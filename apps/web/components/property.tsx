@@ -9,8 +9,8 @@ import {
 } from "@qe/domain";
 import { formatDate, formatDay, plural } from "@/lib/format";
 import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
-import { Check, CircleHelp, X } from "lucide-react";
-import { amenitySummaryOf } from "@/lib/amenities";
+import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, Waves, Wifi, X, type LucideIcon } from "lucide-react";
+import { amenitySummaryOf, keyAmenities } from "@/lib/amenities";
 import { AmenityList } from "./amenities";
 import { OutboundLink } from "./analytics";
 
@@ -128,9 +128,9 @@ export function RatingsSection({ property }: { property: Property }) {
   return (
     <section className="space-y-3">
       <h2 className="font-serif text-2xl font-semibold">Notas dos hóspedes</h2>
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <ul className={`grid gap-3 ${rs.length > 1 ? "sm:grid-cols-2" : ""}`}>
         {rs.map(({ rating, label }) => (
-          <li key={rating.linkId} className="rounded-xl border border-line bg-paper p-4">
+          <li key={rating.linkId} className="rounded-xl border border-line bg-paper p-5">
             <p className="text-sm text-muted">{label}</p>
             <p>
               <span className="text-3xl font-semibold text-ink">{formatScore(rating)}</span>
@@ -138,11 +138,17 @@ export function RatingsSection({ property }: { property: Property }) {
             </p>
             <p className="text-sm text-muted">{plural(rating.reviewCount, "avaliação", "avaliações")}</p>
             {rating.subscores && rating.subscores.length > 0 && (
-              <dl className="mt-3 space-y-1 text-sm">
+              // Uma nota só: as notas por tema em duas colunas; duas (Booking e Airbnb), uma coluna em cada.
+              <dl className={`mt-4 grid gap-x-8 gap-y-3 text-sm ${rs.length === 1 ? "sm:grid-cols-2" : ""}`}>
                 {rating.subscores.map((s) => (
-                  <div key={s.key} className="flex justify-between gap-2 border-b border-line pb-1">
-                    <dt>{s.label}</dt>
-                    <dd className="font-medium">{formatScore({ score: s.score, scale: rating.scale })}</dd>
+                  <div key={s.key}>
+                    <div className="flex justify-between gap-2">
+                      <dt>{s.label}</dt>
+                      <dd className="font-medium tabular-nums">{formatScore({ score: s.score, scale: rating.scale })}</dd>
+                    </div>
+                    <div aria-hidden className="mt-1 h-1.5 overflow-hidden rounded-full bg-accent-soft">
+                      <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, (s.score / rating.scale) * 100)}%` }} />
+                    </div>
                   </div>
                 ))}
               </dl>
@@ -166,6 +172,8 @@ export interface FactRow {
   /** Valor de atributo de lista ("Vaga na propriedade"); ausente em sim/não. */
   value?: string;
 }
+
+const KEY_ICONS: Record<string, LucideIcon> = { wifi: Wifi, estacionamento: SquareParking, piscina: Waves, cafe: Coffee, ar: AirVent, cozinha: CookingPot };
 
 const FACT_ORDER: Record<AttributeValue["state"], number> = { yes: 0, no: 1, not_applicable: 2, unknown: 3 };
 
@@ -198,6 +206,7 @@ function FactItem({ fact }: { fact: FactRow }) {
 export function FacilitiesSection({ property, facts }: { property: Property; facts: FactRow[] }) {
   const summary = amenitySummaryOf(property);
   if (!facts.length && !summary) return null;
+  const main = summary ? keyAmenities(summary) : [];
   const sorted = [...facts].sort((a, b) => FACT_ORDER[a.state] - FACT_ORDER[b.state]);
   return (
     <section className="space-y-3">
@@ -211,7 +220,23 @@ export function FacilitiesSection({ property, facts }: { property: Property; fac
           </ul>
         )}
         {summary && (
-          <div className="p-5">
+          <div className="space-y-6 p-5">
+            {main.length > 0 && (
+              <div>
+                <h3 className="font-semibold">Principais</h3>
+                <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
+                  {main.map(({ key, label }) => {
+                    const Icon = KEY_ICONS[key] ?? Check;
+                    return (
+                      <li key={key} className="flex items-center gap-2">
+                        <Icon aria-hidden className="size-5 text-accent" strokeWidth={1.75} />
+                        {label}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             <AmenityList summary={summary} />
           </div>
         )}

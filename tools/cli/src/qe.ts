@@ -133,6 +133,7 @@ import {
 } from "@qe/content";
 import {
   applyCriteria,
+  isAttributeFilter,
   effectiveMeasurement,
   criteriaReferences,
   filterStateToCriteria,
@@ -248,6 +249,7 @@ async function validateDestination(slug: string, defs: Map<string, AttributeDefi
   if (!config) return view;
 
   for (const f of config.filters) {
+    if (!isAttributeFilter(f)) continue; // tipo de hospedagem: o schema já confere as opções
     const d = defs.get(f.key);
     if (!d) err(where, `filtro "${f.slug}" usa atributo desconhecido "${f.key}"`);
     else if (d.scope !== f.scope) err(where, `filtro "${f.slug}": escopo ${f.scope} ≠ ${d.scope} do atributo`);
