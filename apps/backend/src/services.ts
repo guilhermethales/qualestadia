@@ -6,6 +6,8 @@ import { listDestinationSlugs, loadAmenityMap, loadDestinationConfig } from "@qe
 import { createDb, schema, type AnyDatabase } from "@qe/db";
 import type { PublicationReason } from "@qe/db/schema";
 import { collectPrices, importBatch, pricesCollectedToday, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
+import { createLlmClient, type LlmClient } from "@qe/llm";
+import { dataForSeoReader, loadReviewGuide, refreshReviews, type GoogleReader, type RefreshReviewsReport } from "@qe/reviews";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
 import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
 import {
@@ -48,6 +50,7 @@ import {
   QUEUES,
   REVALIDATE_EVERY_MS,
   REVALIDATE_SCHEDULER_ID,
+  REVIEWS_CRON,
   SOURCE_QUEUE,
   SWEEP_EVERY_MS,
   TIMEZONE,
@@ -68,6 +71,8 @@ import {
   priceSchedulerId,
   publishDailySchedulerId,
   publishJob,
+  reviewsCatchUpId,
+  reviewsSchedulerId,
   stuckQueueAlert,
   sweeperJob,
   verifyCatchUpId,
@@ -94,6 +99,7 @@ type Log = (line: string) => void;
  * - `listings`: leitor de anúncios do `ota.verify`; `prices`: busca com datas do `price.collect`.
  * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
  * - `media`: leitores de fotos e o R2; `router`: o ORS.
+ * - `reviews`: Google Maps (DataForSEO) e a IA do resumo.
  * - `notifier`: canal dos alertas (Telegram; sem ele, o log).
  * - `heartbeat`: sinal de vida ao vigia externo (Healthchecks.io); nunca lança.
  */
@@ -104,6 +110,7 @@ export interface WorkerDeps {
   latestRevision(source: DatasetSource): Promise<string>;
   media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
   router(apiKey: string, log: Log): Router;
+  reviews(config: NonNullable<WorkerConfig["reviews"]>, log: Log): { google: GoogleReader; llm: LlmClient };
   notifier(config: WorkerConfig, log: Log): Notifier;
   heartbeat(url: string, status: "ok" | "fail", body: string): Promise<{ ok: boolean; error?: string }>;
 }
@@ -136,6 +143,7 @@ export const realDeps: WorkerDeps = {
     return { store: r2Store(config.r2), readers: { booking_coleta: () => booking.media!({ log }), airbnb_coleta: () => airbnb.media!({ log }) } };
   },
   router: (apiKey, log) => orsRouter({ apiKey, log }),
+  reviews: (config, log) => ({ google: dataForSeoReader({ login: config.login, password: config.password, log }), llm: createLlmClient({ keys: config.llmKeys, log }) }),
   notifier: (config, log) => (config.telegram ? telegramNotifier(config.telegram) : logNotifier(log)),
   heartbeat: (url, status, body) => pingHealthcheck(url, status, body),
 };
@@ -492,6 +500,45 @@ export class MeasureService {
   }
 }
 
+/**
+ * `reviews.refresh` (ADR-0032): notas e comentários do Google Maps e o resumo por IA. Saldo, chave ou teto
+ * de gasto param a rodada e viram alerta: sozinho isso não se resolve.
+ */
+@Injectable()
+export class ReviewsService {
+  private readonly logger = new Logger("reviews.refresh");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+    @Inject(AlertService) private readonly alerts: AlertService,
+  ) {}
+
+  async run({ destination }: DestinationJobData, { retry = false }: { retry?: boolean } = {}): Promise<RefreshReviewsReport> {
+    if (!this.config.reviews) throw new Error("reviews.refresh without DATAFORSEO_* and OPENROUTER_API_KEY");
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const r = await refreshReviews(this.database.db, { config: loadDestinationConfig(destination), guide: loadReviewGuide(), ...this.deps.reviews(this.config.reviews, log), log });
+    const s = r.summaries;
+    this.logger.log(
+      `${destination}: ${r.enrolled} de ${r.candidates} hospedagens no Google Maps; ${r.read} lidas, resumos ${s.approved} aprovados, ${s.rejected} reprovados, ${s.insufficient} sem comentários; ${r.failed} falhas; US$ ${(r.googleUsd + r.llmUsd).toFixed(3)}`,
+    );
+    if (r.changed || retry) await this.followUps.publish(destination, "avaliacoes");
+    if (r.stopped)
+      await this.alerts.raise({ key: alertKey("reviews_stopped", destination), level: "warn", title: "Google Maps: a rodada parou antes do fim", body: `${r.stopped}. O que já foi lido está gravado; o resto fica para amanhã.`, destination });
+    if (r.pending.length)
+      await this.alerts.raise({
+        key: alertKey("reviews_pending", destination),
+        level: "warn",
+        title: `Google Maps: ${r.pending.length} hospedagem(ns) para confirmar`,
+        body: `${r.pending.map((p) => `${p.name} → ${p.title}`).join("; ")}. Decida com pnpm qe reviews:match ${destination}`.slice(0, 900),
+        destination,
+      });
+    return r;
+  }
+}
+
 /** Publicação do destino e revalidação do site (as mesmas funções da CLI). */
 @Injectable()
 export class PublishService {
@@ -542,14 +589,15 @@ export interface SchedulePlan {
 }
 
 /**
- * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2. Sem
+ * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2; Google Maps
+ * só nos destinos de `reviews` (os que o ligam no destino.yaml, com as chaves configuradas). Sem
  * coleta (`QE_COLLECT=off`), só a publicação de conferência, a revalidação e os alertas.
  *
  * Recuperação na subida: `ota.verify` (só relê links vencendo), `ota.discover` (só coleta se a última
  * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
-export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; collect?: boolean }): SchedulePlan {
+export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; reviews?: string[]; collect?: boolean }): SchedulePlan {
   const plan: SchedulePlan = { schedulers: {}, catchUps: {} };
   for (const q of Object.values(QUEUES)) {
     plan.schedulers[q] = [];
@@ -603,6 +651,11 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       );
       plan.catchUps[QUEUES.measure]!.push(measureJob(destination, 0));
     }
+    if (features.reviews?.includes(destination)) {
+      const data: DestinationJobData = { destination };
+      plan.schedulers[QUEUES.reviews]!.push({ id: reviewsSchedulerId(destination), repeat: cron(REVIEWS_CRON), template: { name: JOBS.reviewsRefresh, data, opts: COLLECT_JOB_OPTS } });
+      plan.catchUps[QUEUES.reviews]!.push({ name: JOBS.reviewsRefresh, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: reviewsCatchUpId(destination) } } });
+    }
   }
   plan.schedulers[QUEUES.publish]!.push({ id: REVALIDATE_SCHEDULER_ID, repeat: { every: REVALIDATE_EVERY_MS }, template: { name: JOBS.publishRevalidate, data: {} } });
   // Alertas: a cada minuto e na subida (o que ficou pendente com o worker fora).
@@ -643,6 +696,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.sourceAirbnb) sourceAirbnb: Queue,
     @InjectQueue(QUEUES.datasets) datasets: Queue,
     @InjectQueue(QUEUES.measure) measure: Queue,
+    @InjectQueue(QUEUES.reviews) reviews: Queue,
     @InjectQueue(QUEUES.publish) publish: Queue,
     @InjectQueue(QUEUES.ops) ops: Queue,
   ) {
@@ -651,6 +705,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       [QUEUES.sourceAirbnb]: sourceAirbnb,
       [QUEUES.datasets]: datasets,
       [QUEUES.measure]: measure,
+      [QUEUES.reviews]: reviews,
       [QUEUES.publish]: publish,
       [QUEUES.ops]: ops,
     };
@@ -665,7 +720,8 @@ export class SchedulesService implements OnApplicationBootstrap {
 
   async apply({ boot }: { boot: boolean }): Promise<ScheduleReport> {
     const destinations = await this.destinations();
-    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, collect: this.config.collect });
+    const reviews = this.config.reviews ? destinations.filter((d) => loadDestinationConfig(d).googleReviews) : [];
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, reviews, collect: this.config.collect });
     const report: ScheduleReport = { destinations, missing: {}, removed: {} };
     for (const [name, queue] of Object.entries(this.queues)) {
       await queue.setGlobalConcurrency(1);
@@ -692,9 +748,10 @@ export class SchedulesService implements OnApplicationBootstrap {
     const { destinations } = await this.apply({ boot: true });
     this.ready = true;
     const off = [
-      !this.config.collect && "coleta das fontes, fotos e medição (QE_COLLECT=off)",
+      !this.config.collect && "coleta das fontes, fotos, medição e Google Maps (QE_COLLECT=off)",
       this.config.collect && !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
       this.config.collect && !this.config.r2 && "fotos (sem as variáveis R2_*)",
+      this.config.collect && !this.config.reviews && "Google Maps (sem DATAFORSEO_* e OPENROUTER_API_KEY)",
       !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",
       !this.config.healthcheckUrl && "vigia externo (sem HEALTHCHECK_PING_URL)",
     ].filter(Boolean);

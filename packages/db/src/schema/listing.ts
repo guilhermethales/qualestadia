@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uuid, date } from "drizzle-orm/pg-core";
+import { check, doublePrecision, index, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uuid, date } from "drizzle-orm/pg-core";
 import type { ListingAmenities, ListingRating, PriceSample } from "@qe/domain";
 import { id, updatedAt } from "./columns";
 import { importRun } from "./ops";
@@ -96,6 +96,73 @@ export const priceQuote = pgTable(
     check("price_quote_stay", sql`${t.checkout} > ${t.checkin} AND ${t.adults} > 0 AND ${t.children} >= 0`),
     check("price_quote_amount", sql`${t.amountMin} > 0 AND (${t.amountMax} IS NULL OR ${t.amountMax} >= ${t.amountMin})`),
     check("price_quote_validity", sql`${t.validUntil} > ${t.collectedAt}`),
+  ],
+);
+
+/**
+ * Busca de uma hospedagem no Google Maps (ADR-0032), uma linha por hospedagem já procurada. `matched`:
+ * mesmo nome e perto, com o lugar em `external_ref` (fonte `google_coleta`) e a nota em `listing_rating`;
+ * `pending`: achou um lugar parecido e espera a decisão de uma pessoa; `not_found`: não está no Maps;
+ * `refused`: a pessoa disse que é outro lugar. Guarda também quem está no piloto (`avaliacoes_google.limite`).
+ */
+export const googlePlace = pgTable(
+  "google_place",
+  {
+    propertyId: uuid("property_id")
+      .primaryKey()
+      .references(() => property.id),
+    status: text("status").$type<"matched" | "pending" | "not_found" | "refused">().notNull(),
+    placeId: text("place_id"),
+    title: text("title"),
+    category: text("category"),
+    similarity: doublePrecision("similarity"),
+    distanceM: integer("distance_m"),
+    externalRefId: uuid("external_ref_id").references(() => externalRef.id),
+    /** Última busca pelo nome. */
+    lookedUpAt: timestamp("looked_up_at", { withTimezone: true }).notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("google_place_status", sql`${t.status} IN ('matched', 'pending', 'not_found', 'refused')`),
+    check("google_place_matched", sql`${t.status} <> 'matched' OR (${t.externalRefId} IS NOT NULL AND ${t.placeId} IS NOT NULL)`),
+  ],
+);
+
+/**
+ * Resumo dos comentários do Google Maps escrito por IA (ADR-0032), um por lugar (`external_ref`, então a
+ * junção o leva junto). `approved` passou na conferência automática; `rejected` reprovou depois das novas
+ * tentativas; `insufficient`: comentários de menos ou velhos demais. O texto dos comentários fica só no
+ * bruto (`raw.record`, 30 dias); aqui ficam os ids lidos, para saber quantos são novos na próxima leitura.
+ */
+export const reviewSummary = pgTable(
+  "review_summary",
+  {
+    externalRefId: uuid("external_ref_id")
+      .primaryKey()
+      .references(() => externalRef.id),
+    status: text("status").$type<"approved" | "rejected" | "insufficient">().notNull(),
+    text: text("text"),
+    praises: jsonb("praises").$type<{ theme: string; reviews: number }[]>().notNull().default([]),
+    concerns: jsonb("concerns").$type<{ theme: string; reviews: number }[]>().notNull().default([]),
+    /** Saldo dos comentários (0 a 1), para a nota do guia; null sem temas suficientes. */
+    sentiment: doublePrecision("sentiment"),
+    /** Comentários com texto que entraram no resumo. */
+    reviewsRead: integer("reviews_read").notNull(),
+    reviewIds: jsonb("review_ids").$type<string[]>().notNull(),
+    /** Nota do Google quando o resumo foi feito: mudou 0,1 ou mais, refaz. */
+    ratingAt: numeric("rating_at", { precision: 4, scale: 2 }).notNull(),
+    model: text("model"),
+    guideHash: text("guide_hash"),
+    attempts: smallint("attempts").notNull().default(0),
+    /** Motivos de reprovação da última tentativa. */
+    problems: jsonb("problems").$type<string[]>(),
+    generatedAt: timestamp("generated_at", { withTimezone: true }).notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("review_summary_status", sql`${t.status} IN ('approved', 'rejected', 'insufficient')`),
+    check("review_summary_text", sql`${t.status} <> 'approved' OR ${t.text} IS NOT NULL`),
+    check("review_summary_sentiment", sql`${t.sentiment} IS NULL OR (${t.sentiment} >= 0 AND ${t.sentiment} <= 1)`),
   ],
 );
 

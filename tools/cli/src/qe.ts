@@ -25,6 +25,8 @@
  *   pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
+ *   pnpm qe reviews <destino> [--fast] [--dry-run]
+ *   pnpm qe reviews:match <destino> [<slug> sim|nao]
  *                                    rota a pé com elevação (ORS) de cada hospedagem com localização
  *                                    exata até as âncoras do destino (ADR-0013); exige ORS_API_KEY
  *   pnpm qe geo:regions <destino>    gera data/destinos/<destino>/regioes.geojson (contornos das
@@ -72,6 +74,7 @@ import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
 import { indexNowCommand } from "./indexnow";
 import { measureCommand } from "./measure";
+import { reviewsCommand, reviewsMatchCommand } from "./reviews";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
 import { proposalsRenderCommand } from "./proposals";
 import { geoRegionsCommand } from "./geo";
@@ -888,6 +891,8 @@ else if (cmd === "verify") await verifyCommand(args);
 else if (cmd === "prices") await pricesCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);
+else if (cmd === "reviews") await reviewsCommand(args);
+else if (cmd === "reviews:match") await reviewsMatchCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
 else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
@@ -900,7 +905,7 @@ else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
 else if (cmd === "proposals:render") await proposalsRenderCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
   );
   process.exit(cmd ? 1 : 0);
 }

@@ -22,7 +22,7 @@ import {
   type DestinationConfig,
   type Property,
 } from "@qe/domain";
-import { assembleDestination, curatedProperties, openProposals } from "./assemble";
+import { applyGuideScores, assembleDestination, curatedProperties, openProposals } from "./assemble";
 import { documentProblems, propertyGate, type DraftReason } from "./gates";
 import { canonical, sha256 } from "./hash";
 import { computeRedirects } from "./redirects";
@@ -116,7 +116,7 @@ const cap = <T>(xs: T[], n = 50) => xs.slice(0, n);
 
 /**
  * Conteúdo visível de uma ficha, para decidir se ela mudou: a data de verificação do link e as datas
- * de leitura da nota e da lista de comodidades não contam (mudam a cada `ota.verify`); a hora da
+ * de leitura das notas (com a do Google) e da lista de comodidades não contam (mudam a cada releitura); a hora da
  * coleta de uma cotação conta, porque a ficha a exibe.
  */
 const visible = (p: Property) =>
@@ -126,6 +126,7 @@ const visible = (p: Property) =>
     links: p.links.map((l) => ({ ...l, verifiedAt: undefined })),
     ratings: p.ratings?.map((r) => ({ ...r, observedAt: undefined })),
     listingAmenities: p.listingAmenities?.map((a) => ({ ...a, observedAt: undefined })),
+    google: p.google && { ...p.google, observedAt: undefined },
   });
 
 export async function publishDestination(db: AnyDatabase, input: PublishDestinationInput): Promise<PublishReport> {
@@ -191,10 +192,13 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
           for (const r of reasons) draftCounts[r] = (draftCounts[r] ?? 0) + 1;
           continue;
         }
-        // 4. Data da última mudança visível.
-        const prev = liveDocs.get(prop.id);
-        if (prev && visible(prev) === visible(doc!)) doc!.updatedAt = prev.updatedAt;
         published.push(doc!);
+      }
+      applyGuideScores(published, input.config, asm.reviews);
+      // 4. Data da última mudança visível.
+      for (const doc of published) {
+        const prev = liveDocs.get(doc.id);
+        if (prev && visible(prev) === visible(doc)) doc.updatedAt = prev.updatedAt;
       }
       published.sort((a, b) => a.id.localeCompare(b.id));
 

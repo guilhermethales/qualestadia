@@ -33,3 +33,5 @@
 | [0029](0029-identidade-e-juncao.md) | Identidade da hospedagem e junção automática com desfazer | Aceita |
 | [0030](0030-tipografia.md) | Tipografia: DM Sans no texto, Newsreader nos títulos | Aceita |
 | [0031](0031-fotos-do-r2-sem-otimizador.md) | Fotos do R2 direto do domínio de mídia, sem o otimizador da Vercel | Aceita |
+| [0032](0032-google-maps-coleta-e-resumo.md) | Google Maps: nota, contagem e resumo dos comentários por IA | Aceita |
+| [0033](0033-nota-do-guia.md) | Nota do guia, com régua por cidade | Aceita |

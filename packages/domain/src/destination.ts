@@ -1,4 +1,5 @@
 import type { SortSpec } from "./criteria";
+import type { GuideScoreConfig } from "./guide-score";
 import type { MeasurementMode, PlaceKind, TriState } from "./types";
 
 /** Filtro habilitado num destino (vem de data/destinos/<slug>/destino.yaml). */
@@ -73,6 +74,10 @@ export interface DestinationConfig {
    * de preço. Padrão: 2 adultos.
    */
   prices: { occupancies: { adults: number; children: number }[] };
+  /** Notas e comentários do Google Maps (ADR-0032); ausente = desligado. `limit`: no máximo n hospedagens. */
+  googleReviews?: { limit?: number };
+  /** Nota do guia (ADR-0033); ausente = desligada. */
+  guideScore?: GuideScoreConfig;
 }
 
 /** Âncora principal do destino: a do primeiro filtro de tempo a pé, senão a primeira âncora. */

@@ -1273,6 +1273,33 @@
           "validUntil": "2026-12-30T09:00:00.000Z"
         }
       ],
+      "google": {
+        "score": 4.7,
+        "reviewCount": 312,
+        "observedAt": "2026-12-10",
+        "summary": {
+          "text": "Os hóspedes elogiam o café da manhã variado, a atenção da equipe e a limpeza dos quartos. Nos comentários recentes, parte deles reclama do barulho da rua à noite.",
+          "praises": ["Café da manhã variado", "Equipe atenciosa", "Quartos limpos"],
+          "concerns": ["Barulho da rua à noite"],
+          "reviewsRead": 64,
+          "generatedAt": "2026-12-10"
+        }
+      },
+      "guideScore": {
+        "score": 7.9,
+        "parts": [
+          { "key": "platform", "score": 8.1, "weight": 25, "channel": "booking" },
+          { "key": "google", "score": 8.4, "weight": 20 },
+          { "key": "reviews", "score": 7.6, "weight": 20 },
+          { "key": "amenities", "score": 8.6, "weight": 15 },
+          { "key": "value", "score": 7.5, "weight": 15 },
+          { "key": "price", "score": 5.9, "weight": 5 }
+        ],
+        "comparedWith": 24,
+        "group": "inns",
+        "missing": ["Ar-condicionado"],
+        "uncommon": ["Piscina aquecida", "Sauna"]
+      },
       "priceLevels": [
         {
           "linkId": "2607106c-7855-5779-ac3a-df8d60ce959c",

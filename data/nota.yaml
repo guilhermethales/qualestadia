@@ -1,0 +1,34 @@
+# Nota do guia (ADR-0033): a mesma receita para toda cidade. A régua muda sozinha com os dados de cada uma.
+# Mudar peso ou comodidade muda a nota de todas as hospedagens na próxima publicação.
+
+# Quanto vale cada parte (soma 100). Parte sem dado sai da conta, e o peso dela vai para as outras.
+pesos:
+  nota_plataforma: 25      # Booking (sem Booking, Airbnb)
+  nota_google: 20
+  conteudo_avaliacoes: 20  # elogios e críticas nos comentários lidos pela IA
+  comodidades: 15
+  custo_beneficio: 15      # qualidade comparada com o preço
+  preco: 5
+
+# Comodidades que contam. O peso de cada uma é a fração das hospedagens da cidade que a tem:
+# faltar o que quase todas têm custa mais. `atributo` vem de data/atributos.yaml; `expressao` procura na
+# lista de comodidades do anúncio (minúsculas, sem acento).
+comodidades:
+  - { chave: wifi, rotulo: "Wi-Fi", expressao: "wi-?fi" }
+  - { chave: cafe_da_manha, rotulo: "Café da manhã", atributo: cafe_da_manha_incluso, expressao: "cafe da manha" }
+  - { chave: vaga, rotulo: "Estacionamento", expressao: "estacionamento|garagem" }
+  - { chave: ar_condicionado, rotulo: "Ar-condicionado", atributo: ar_condicionado }
+  - { chave: piscina, rotulo: "Piscina", atributo: piscina }
+  - { chave: piscina_aquecida, rotulo: "Piscina aquecida", atributo: piscina_aquecida }
+  - { chave: hidromassagem, rotulo: "Hidromassagem", atributo: banheira_hidromassagem, expressao: "hidromassagem|jacuzzi" }
+  - { chave: sauna, rotulo: "Sauna", atributo: sauna }
+  - { chave: jardim, rotulo: "Jardim", atributo: jardim }
+  - { chave: lareira, rotulo: "Lareira", atributo: lareira }
+  - { chave: cozinha, rotulo: "Cozinha para os hóspedes", atributo: cozinha }
+  - { chave: churrasqueira, rotulo: "Churrasqueira", atributo: churrasqueira }
+  - { chave: aceita_pets, rotulo: "Aceita pets", atributo: aceita_pets }
+  - { chave: acessivel, rotulo: "Acessível para cadeirantes", atributo: acessivel_cadeirantes }
+  - { chave: restaurante, rotulo: "Restaurante", expressao: "^restaurante" }
+  - { chave: recepcao_24h, rotulo: "Recepção 24 horas", expressao: "recepcao 24" }
+  - { chave: tv, rotulo: "TV", expressao: "\\btv\\b|televis" }
+  - { chave: frigobar, rotulo: "Frigobar ou geladeira", expressao: "frigobar|minibar|geladeira|refrigerador" }

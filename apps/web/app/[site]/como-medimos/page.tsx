@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { site as siteParam } from "next/root-params";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { getBundle } from "@/lib/data";
+import { guideWeights } from "@/lib/guide-score";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -57,6 +58,40 @@ export default async function HowWeMeasure() {
           Chuva e temperatura são médias de 30 anos de estações do INMET, com o nome da estação e a distância até a cidade.
           Movimento e tendência das diárias são a nossa leitura de feriados, eventos e das fontes citadas, não uma medição.
         </p>
+        {config.googleReviews && (
+          <>
+            <h2 id="avaliacoes">Avaliações dos hóspedes</h2>
+            <p>
+              As notas do Booking, do Airbnb e do Google Maps aparecem lado a lado, cada uma na sua escala, com o número de
+              avaliações e o dia da leitura. A do Google Maps é relida a cada 15 dias, em parte das hospedagens por enquanto.
+            </p>
+            <p>
+              O resumo dos comentários do Google Maps é escrito por inteligência artificial. Ela lê até 100 comentários
+              recentes, e um ponto só entra quando pelo menos 3 pessoas falam dele. Uma conferência automática recusa resumo
+              com preço, distância, nota ou trecho copiado. Com poucos comentários, não há resumo.
+            </p>
+          </>
+        )}
+        {config.guideScore && (
+          <>
+            <h2 id="nota-do-guia">Nota do guia</h2>
+            <p>
+              A nota compara cada hospedagem com as outras de {config.name}, e não com um padrão nacional. Vai de 5 a 10, e 7,5 é
+              o meio da cidade. Pousadas, hotéis e hostels se comparam entre si; casas e chalés, também.
+            </p>
+            <ul>
+              {guideWeights(config.guideScore).map((w) => (
+                <li key={w.label}>{w.label}: {w.weight}%.</li>
+              ))}
+            </ul>
+            <p>
+              Nas comodidades, o peso segue a cidade: não informar uma piscina onde 90% têm custa muito mais do que onde 10%
+              têm. No custo-benefício, comparamos a posição em qualidade com a posição em preço. Quando falta um dado, ele sai
+              da conta e o peso vai para os outros; com menos da metade do peso, não há nota. Pagamento não muda a nota, e a nota
+              não muda a ordem das listas.
+            </p>
+          </>
+        )}
         <h2>Preço</h2>
         <p>
           Coletamos preços do Booking e do Airbnb em datas variadas. A lista mostra o menor preço por noite de fim de semana

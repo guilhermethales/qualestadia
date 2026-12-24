@@ -26,6 +26,7 @@ import { syncCuration } from "@qe/curation";
 import { importBatch } from "@qe/ingest";
 import { contentHash, type ExternalRecord, type NormalizedFields, type SourceBatch } from "@qe/sources";
 import { priceSampleValidUntil, type Property } from "@qe/domain";
+import { applyGuideScores } from "./assemble";
 import { publishDestination, type PublishDestinationInput } from "./publish";
 import { listPublications, undoPublication } from "./undo";
 import { sendPendingRevalidations } from "./revalidate";
@@ -528,5 +529,74 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
     await db.update(schema.listingAmenities).set({ observedAt: at(10) }).where(eq(schema.listingAmenities.externalRefId, ref));
     await run({ now: at(29, 15), force: true });
     expect((await docs()).get("pousada-do-largo-2")!.listingAmenities).toBeUndefined();
+  });
+
+  it("Google Maps: nota com qualquer resumo, texto só do aprovado, validade de 35 dias; nova leitura igual não muda a ficha (ADR-0032)", async () => {
+    const p = await prop("pousada-do-largo-2");
+    const [ref] = await db
+      .insert(schema.externalRef)
+      .values({ sourceId: await sourceId("google_coleta"), externalId: "ChIJ-largo", propertyId: p.id })
+      .returning();
+    await db.insert(schema.listingRating).values({ externalRefId: ref!.id, score: "4.7", scale: 5, reviewCount: 312, observedAt: at(28) });
+    const summary = {
+      externalRefId: ref!.id,
+      status: "approved" as const,
+      text: "Os hóspedes elogiam o café da manhã.",
+      praises: [{ theme: "Café da manhã variado", reviews: 9 }],
+      concerns: [{ theme: "Barulho da rua", reviews: 4 }],
+      sentiment: 0.8,
+      reviewsRead: 40,
+      reviewIds: ["r1"],
+      ratingAt: "4.7",
+      generatedAt: at(28),
+    };
+    await db.insert(schema.reviewSummary).values(summary);
+    await run({ now: at(29, 16), force: true });
+    const doc = (await docs()).get("pousada-do-largo-2")!;
+    expect(doc.google).toEqual({
+      score: 4.7,
+      reviewCount: 312,
+      observedAt: "2026-12-28",
+      summary: { text: summary.text, praises: ["Café da manhã variado"], concerns: ["Barulho da rua"], reviewsRead: 40, generatedAt: "2026-12-28" },
+    });
+    // O Google não é anúncio: não entra nas notas das plataformas nem vira link.
+    expect(doc.ratings?.some((r) => r.reviewCount === 312) ?? false).toBe(false);
+
+    await db.update(schema.listingRating).set({ observedAt: at(29) }).where(eq(schema.listingRating.externalRefId, ref!.id));
+    expect((await run({ now: at(29, 17), force: true })).counts.diff.changed).toBe(0);
+
+    await db.update(schema.reviewSummary).set({ status: "rejected" }).where(eq(schema.reviewSummary.externalRefId, ref!.id));
+    await run({ now: at(29, 18), force: true });
+    expect((await docs()).get("pousada-do-largo-2")!.google).toEqual({ score: 4.7, reviewCount: 312, observedAt: "2026-12-29" });
+
+    // Destino sem a chave no destino.yaml: nada do Google na ficha.
+    await run({ now: at(29, 19), force: true, config: { ...config, googleReviews: undefined } });
+    expect((await docs()).get("pousada-do-largo-2")!.google).toBeUndefined();
+
+    await db.update(schema.listingRating).set({ observedAt: new Date(Date.UTC(2026, 10, 20)) }).where(eq(schema.listingRating.externalRefId, ref!.id));
+    await run({ now: at(29, 20), force: true });
+    expect((await docs()).get("pousada-do-largo-2")!.google).toBeUndefined();
+  });
+
+  it("nota do guia: a régua é a cidade inteira, mas no piloto só quem foi procurada no Google a mostra (ADR-0033)", () => {
+    const stays = () =>
+      Array.from({ length: 30 }, (_, i) => ({
+        id: `p${i}`,
+        kind: "pousada",
+        attributes: {},
+        rooms: [],
+        ratings: [{ linkId: "l", channel: "booking", score: 8 + i / 20, scale: 10, reviewCount: 100, observedAt: "2026-12-20" }],
+        google: { score: 4 + i / 40, reviewCount: 100, observedAt: "2026-12-20" },
+        listingAmenities: [{ linkId: "l", channel: "booking", observedAt: "2026-12-20", groups: [{ items: i % 2 ? ["Wi-Fi", "TV"] : ["Wi-Fi"] }] }],
+      })) as unknown as Property[];
+    const pilot = stays();
+    const reviews = { sentiment: new Map<string, number>(), enrolled: new Set(["p3"]) };
+    applyGuideScores(pilot, config, reviews);
+    expect(pilot.filter((p) => p.guideScore).map((p) => p.id)).toEqual(["p3"]);
+    expect(pilot[3]!.guideScore).toMatchObject({ comparedWith: 30, group: "inns" });
+    const all = stays();
+    applyGuideScores(all, { ...config, guideScore: { ...config.guideScore!, scope: "all" } }, reviews);
+    expect(all.every((p) => p.guideScore)).toBe(true);
+    expect(all[3]!.guideScore).toEqual(pilot[3]!.guideScore);
   });
 });

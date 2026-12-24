@@ -738,6 +738,7 @@ flowchart TB
 | Site oficial | Agente de enriquecimento sugere; curadoria confirma no YAML | `suggested` → `accepted` via PR |
 | Cadastur / Overture | Automático (identidade, CNPJ, nome, endereço, site; a coordenada do Overture só serve para detectar conflito de localização) | `accepted` para grupos de baixo risco; conflitos viram proposta |
 | Google Places (**sob demanda**, ADR-0016) | `place_id` e coordenada temporária para desempatar conflito de localização | Nunca vira conteúdo publicado |
+| Google Maps pela DataForSEO (`google_coleta`, ADR-0032) | Nota, contagem e comentários das hospedagens publicadas com localização exata | Nota e resumo por IA na ficha; o texto dos comentários fica só no bruto, por 30 dias |
 | Booking / Airbnb (coleta) | Automático: descobre as hospedagens da cidade, acha o anúncio de cada candidata, verifica o link toda semana, traz quartos e comodidades (ADR-0017) | Link: automático se o casamento for certo, senão proposta. Quartos e comodidades: `accepted` direto (ausente no anúncio = `unknown`, nunca `no`) |
 
 Exemplo de arquivo de curadoria (`templates/curadoria.yaml`; regras em `data/curadoria/AGENTS.md`):
@@ -993,6 +994,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `curation.sync` | CI verde num commit da `main` (Action `curation-sync.yml`, `workflow_run`, com `--existing`) | Por commit | Um por vez, em ordem; lock por destino; idempotente por SHA | A Action falha; estado anterior mantido; o próximo commit leva tudo |
 | `measure.straight_line` | Coordenada nova ou alterada | Por evento | — | Retry |
 | `measure.route` | Importação promovida ou `ota.verify` com mudança (o job calcula os pares: novo, coordenada > 25 m, âncora nova); diário às 05:30; varredura no dia 1 às 03:00 | Por evento + diário + mensal | Fila `measure`; limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event`; cota esgotada para a rodada, e o resto fica para o próximo disparo |
+| `reviews.refresh` | Agendado por destino com `avaliacoes_google`; na subida, se há hospedagem vencida | Diário, 07:00 BRT; cada lugar é relido a cada 15 dias; publica o destino depois | Fila `reviews` | Google Maps pela DataForSEO e resumo por IA, com teto de US$ 1 por cidade e rodada (ADR-0032) |
 | `measure.rule` | Lugar entra ou sai de uma regra; coordenada; rotas | Por evento + mensal | Por regra×destino | Idem |
 | `links.check_official` | Agendado (só quando o site oficial for habilitado — ADR-0028) | Semanal (só sites oficiais) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
 | `ota.discover` | Busca por cidade no Booking e no Airbnb: conferida todo dia às 02:00 e na subida, coleta quando a última descoberta da fonte no destino tem 6 dias ou mais. (Depois: candidata nova; hospedagem sem link) | Semanal (cidade), no mesmo dia da semana | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; tenta na próxima rodada |

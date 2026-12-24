@@ -1,6 +1,6 @@
 import type { DestinationConfig } from "./destination";
 import { isPriceSampleCurrent, priceRanges } from "./prices";
-import type { AttributeValue, BookingChannel, BookingLink, ListingAmenities, ListingRating, Property } from "./types";
+import type { AttributeValue, BookingChannel, BookingLink, GoogleReviews, ListingAmenities, ListingRating, Property } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Portão de publicação por hospedagem (ADR-0019)                      */
@@ -159,12 +159,12 @@ export function isLinkCurrent(link: BookingLink, asOf: Date): boolean {
  * Data de verificação (`AAAA-MM-DD`) dentro da janela de LINK_MAX_AGE_DAYS, na data `asOf`.
  * Também usada pela coleta para decidir se um anúncio conta como ativo.
  */
-export function isVerificationCurrent(verifiedAt: string | undefined, asOf: Date): boolean {
+export function isVerificationCurrent(verifiedAt: string | undefined, asOf: Date, maxAgeDays = LINK_MAX_AGE_DAYS): boolean {
   const verified = Date.parse(`${verifiedAt}T00:00:00Z`);
   if (Number.isNaN(verified)) return false;
   // Conta em dias de calendário (UTC): verificado dia 4 vale até o fim do dia 18.
   const today = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate());
-  return today - verified <= LINK_MAX_AGE_DAYS * DAY_MS;
+  return today - verified <= maxAgeDays * DAY_MS;
 }
 
 /** Nota só aparece com pelo menos este número de avaliações (ADR-0017). */
@@ -173,6 +173,14 @@ export const RATING_MIN_REVIEWS = 5;
 /** Nota exibível: avaliações suficientes e leitura do anúncio dentro da validade dos links. */
 export function isRatingShown(rating: ListingRating, asOf: Date): boolean {
   return rating.reviewCount >= RATING_MIN_REVIEWS && isVerificationCurrent(rating.observedAt, asOf);
+}
+
+/** O Google Maps é relido a cada 15 dias; a folga cobre uma rodada perdida (ADR-0032). */
+export const GOOGLE_MAX_AGE_DAYS = 35;
+
+/** Dados do Google exibíveis: avaliações suficientes e leitura dentro da validade própria. */
+export function isGoogleShown(google: Pick<GoogleReviews, "reviewCount" | "observedAt">, asOf: Date): boolean {
+  return google.reviewCount >= RATING_MIN_REVIEWS && isVerificationCurrent(google.observedAt, asOf, GOOGLE_MAX_AGE_DAYS);
 }
 
 /** Lista de comodidades exibível: tem itens e a leitura do anúncio está dentro da validade dos links. */
@@ -185,6 +193,7 @@ export function isListingAmenitiesShown(list: ListingAmenities, asOf: Date): boo
  * - links `ok` fora da janela de validade viram `expired`;
  * - notas, listas de comodidades e amostras de preço só ficam se o link delas continua `ok` e se elas
  *   mesmas estão na validade;
+ * - os dados do Google só ficam dentro da validade deles;
  * - o nível de preço só fica se o anúncio ainda tem faixa de fim de semana na ocupação dele.
  * Aplicado pelo leitor do catálogo ao montar o formato publicado; o resto do sistema só olha `status`.
  * Sem nada vencido, devolve o mesmo objeto.
@@ -207,8 +216,10 @@ export function withCurrentListingData(property: Property, asOf: Date): Property
     levels = levels.filter((l) => withWeekend.some((r) => r.linkId === l.linkId && r.adults === l.adults && r.children === l.children));
   }
   const levelsStale = levels !== property.priceLevels && levels!.length !== property.priceLevels!.length;
-  if (!linksStale && !ratingsStale && !amenitiesStale && !samplesStale && !levelsStale) return property;
+  const googleStale = property.google !== undefined && !isGoogleShown(property.google, asOf);
+  if (!linksStale && !ratingsStale && !amenitiesStale && !samplesStale && !levelsStale && !googleStale) return property;
   const out: Property = { ...property, links };
+  if (googleStale) delete out.google;
   if (ratingsStale) {
     if (ratings!.length) out.ratings = ratings;
     else delete out.ratings;

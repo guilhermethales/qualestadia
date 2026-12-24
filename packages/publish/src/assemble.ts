@@ -3,6 +3,8 @@ import { schema, type AnyDatabase } from "@qe/db";
 import {
   channelUrlProblem,
   ENABLED_CHANNELS,
+  guideScores,
+  isGoogleShown,
   isNearDuplicate,
   isPriceSampleCurrent,
   isListingAmenitiesShown,
@@ -13,6 +15,7 @@ import {
   type AttributeValue,
   type BookingLink,
   type DestinationConfig,
+  type GoogleReviews,
   type ListingAmenities,
   type ListingRating,
   type MediaAsset,
@@ -44,6 +47,8 @@ type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
  *   fonte (dHash) e com no máximo 15 (ADR-0009: o que a junção deixou para a publicação);
  * - nota e amostras de preço válidas de cada anúncio com link publicado, e o nível de preço calculado
  *   com o destino inteiro (ADR-0017, ADR-0027);
+ * - nota, contagem e resumo aprovado do Google Maps, dentro da validade (ADR-0032), e a nota do guia, com a
+ *   régua do destino inteiro (ADR-0033);
  * - descrição gerada aprovada, só quando não há `summary` da curadoria (ADR-0015).
  */
 export interface AssembleInput {
@@ -74,6 +79,8 @@ export interface Assembled {
   docs: Map<string, Property>;
   regions: Region[];
   places: Place[];
+  /** Google Maps: saldo dos comentários (0 a 1) e quem já foi procurada, para a nota do guia. */
+  reviews: { sentiment: ReadonlyMap<string, number>; enrolled: ReadonlySet<string> };
 }
 
 export class AssembleError extends Error {
@@ -144,8 +151,11 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
   const la = schema.listingAmenities;
   const pq = schema.priceQuote;
   const pd = schema.propertyDescription;
+  const er = schema.externalRef;
+  const rs = schema.reviewSummary;
+  const gp = schema.googlePlace;
 
-  const [props, regions, places, attrs, rooms, links, media, services, measurements, seasonality, observations, ratings, amenityLists, quotes, descriptions] = await Promise.all([
+  const [props, regions, places, attrs, rooms, links, media, services, measurements, seasonality, observations, ratings, amenityLists, quotes, descriptions, googleRefs, googlePlaces] = await Promise.all([
     tx
       .select({
         id: p.id,
@@ -314,6 +324,27 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       .select({ propertyId: pd.propertyId, text: pd.text, generatedAt: pd.generatedAt })
       .from(pd)
       .where(and(inArray(pd.propertyId, inDest), eq(pd.status, "approved"))),
+    tx
+      .select({
+        propertyId: er.propertyId,
+        score: lr.score,
+        reviewCount: lr.reviewCount,
+        observedAt: lr.observedAt,
+        status: rs.status,
+        text: rs.text,
+        praises: rs.praises,
+        concerns: rs.concerns,
+        sentiment: rs.sentiment,
+        reviewsRead: rs.reviewsRead,
+        generatedAt: rs.generatedAt,
+      })
+      .from(er)
+      .innerJoin(src, and(eq(src.id, er.sourceId), eq(src.key, "google_coleta")))
+      .innerJoin(lr, eq(lr.externalRefId, er.id))
+      .leftJoin(rs, eq(rs.externalRefId, er.id))
+      .where(inArray(er.propertyId, inDest))
+      .orderBy(er.id),
+    tx.select({ propertyId: gp.propertyId }).from(gp).where(inArray(gp.propertyId, inDest)),
   ]);
 
   // Valores de atributo por sujeito.
@@ -393,6 +424,21 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
   const ratingByRef = new Map(ratings.map((r) => [r.externalRefId, r]));
   const amenitiesByRef = new Map(amenityLists.map((a) => [a.externalRefId, a]));
   const quotesByRef = group(quotes, (q) => q.externalRefId);
+  // Junção de duas fichas pode deixar dois lugares: vale o de mais avaliações.
+  const googleByProperty = new Map<string, { doc: GoogleReviews; sentiment: number | null }>();
+  for (const g of googleRefs) {
+    const doc: GoogleReviews = { score: Number(g.score), reviewCount: g.reviewCount, observedAt: day(g.observedAt) };
+    if (!isGoogleShown(doc, now) || (googleByProperty.get(g.propertyId!)?.doc.reviewCount ?? -1) >= doc.reviewCount) continue;
+    if (g.status === "approved" && g.text)
+      doc.summary = {
+        text: g.text,
+        praises: g.praises!.map((t) => t.theme),
+        concerns: g.concerns!.map((t) => t.theme),
+        reviewsRead: g.reviewsRead!,
+        generatedAt: day(g.generatedAt!),
+      };
+    googleByProperty.set(g.propertyId!, { doc, sentiment: g.sentiment });
+  }
   const descriptionByProperty = new Map(descriptions.map((d) => [d.propertyId, d]));
   type MRow = {
     property_id: string;
@@ -611,6 +657,8 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     if (outRatings.length) doc.ratings = outRatings;
     if (outAmenities.length) doc.listingAmenities = outAmenities;
     if (priceSamples.length) doc.priceSamples = priceSamples;
+    const google = config.googleReviews ? googleByProperty.get(x.id) : undefined;
+    if (google) doc.google = google.doc;
     if (x.editorialNote) doc.editorialNote = x.editorialNote;
     if (x.sponsored) doc.sponsored = true;
     docs.set(x.id, doc);
@@ -627,7 +675,25 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     }
   }
 
-  return { properties: internal, docs, regions: outRegions, places: outPlaces };
+  const reviews = {
+    sentiment: new Map([...googleByProperty].flatMap(([id, g]) => (g.sentiment !== null ? [[id, g.sentiment] as const] : []))),
+    enrolled: new Set([...googlePlaces.map((g) => g.propertyId), ...googleByProperty.keys()]),
+  };
+  return { properties: internal, docs, regions: outRegions, places: outPlaces, reviews };
+}
+
+/**
+ * Nota do guia (ADR-0033), gravada nas fichas. Roda depois do portão: a régua são todas as que vão ao ar
+ * no destino, mesmo quando só as do piloto mostram a nota.
+ */
+export function applyGuideScores(published: Property[], config: DestinationConfig, reviews: Assembled["reviews"]): void {
+  const occupancy = config.prices.occupancies[0];
+  if (!config.guideScore || !occupancy) return;
+  const scores = guideScores(published, { config: config.guideScore, occupancy, sentiment: reviews.sentiment });
+  for (const doc of published) {
+    const score = scores.get(doc.id);
+    if (score && (config.guideScore.scope === "all" || reviews.enrolled.has(doc.id))) doc.guideScore = score;
+  }
 }
 
 /** Propostas abertas que seguram a publicação (ADR-0019, ADR-0029): ids das hospedagens envolvidas. */

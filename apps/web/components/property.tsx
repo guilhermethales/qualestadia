@@ -9,10 +9,14 @@ import {
 } from "@qe/domain";
 import { formatDate, formatDay, plural } from "@/lib/format";
 import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
-import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, Waves, Wifi, X, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { GROUP_TEXT, formatGuideScore, guidePartLabel, guidePartText, guidePosition } from "@/lib/guide-score";
+import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, ThumbsUp, TriangleAlert, Waves, Wifi, X, type LucideIcon } from "lucide-react";
 import { amenitySummaryOf, keyAmenities } from "@/lib/amenities";
 import { AmenityList } from "./amenities";
 import { OutboundLink } from "./analytics";
+
+const reviewCount = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "avaliação" : "avaliações"}`;
 
 /** Tipo de página da lista, enviado ao /ir/ e ao PostHog (`page_type`). */
 export type ListPageType = Exclude<PageType, "property" | "unknown">;
@@ -28,9 +32,17 @@ function outboundLinks(property: Property) {
 export function StaySummary({ property }: { property: Property }) {
   const ratings = cardRatings(property);
   const price = cardPrice(property);
-  if (!ratings && !price) return null;
+  const { google, guideScore } = property;
+  if (!ratings && !price && !google && !guideScore) return null;
   return (
-    <div className="flex flex-wrap gap-x-8 gap-y-2">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-8">
+      {guideScore && (
+        <p>
+          <a href="#nota-do-guia" className="text-muted underline">Nota do guia</a> <span className="text-lg font-semibold text-ink">{formatGuideScore(guideScore.score)}</span>
+          <span className="text-muted">/10</span>
+          <span className="block text-xs text-muted">comparada com {guideScore.comparedWith} {GROUP_TEXT[guideScore.group]}</span>
+        </p>
+      )}
       {ratings?.items.map((r) => (
         <p key={r.key}>
           <span className="text-muted">{r.label}</span> <span className="text-lg font-semibold text-ink">{r.score}</span>
@@ -38,8 +50,15 @@ export function StaySummary({ property }: { property: Property }) {
           <span className="block text-xs text-muted">{r.reviews} · nota lida até {formatDate(ratings.readDay)}</span>
         </p>
       ))}
-      {price && (
+      {google && (
         <p>
+          <span className="text-muted">Google Maps</span> <span className="text-lg font-semibold text-ink">{formatScore({ score: google.score, scale: 5 })}</span>
+          <span className="text-muted">/5</span>
+          <span className="block text-xs text-muted">{reviewCount(google.reviewCount)} · nota lida em {formatDate(google.observedAt)}</span>
+        </p>
+      )}
+      {price && (
+        <p className="col-span-2">
           <span className="text-muted">Fim de semana a partir de</span> <span className="text-lg font-semibold text-ink">{price.from}</span>
           <span className="text-muted">/noite no {price.source}</span>
           <span className="block text-xs text-muted">{price.occupancy} · coletado até {formatDay(price.collectedDay)}</span>
@@ -121,14 +140,16 @@ export function ChannelButtons({ property, pageType }: { property: Property; pag
   );
 }
 
-/** Bloco da ficha: uma nota por anúncio, com as notas por tema, a fonte e a data da leitura (ADR-0017). */
+/** Bloco da ficha: uma nota por anúncio e a do Google Maps, cada uma com a fonte e a data (ADR-0017, ADR-0032). */
 export function RatingsSection({ property }: { property: Property }) {
   const rs = ratingsOf(property);
-  if (!rs.length) return null;
+  const google = property.google;
+  if (!rs.length && !google) return null;
+  const cards = rs.length + (google ? 1 : 0);
   return (
     <section className="space-y-3">
       <h2 className="font-serif text-2xl font-semibold">Notas dos hóspedes</h2>
-      <ul className={`grid gap-3 ${rs.length > 1 ? "sm:grid-cols-2" : ""}`}>
+      <ul className={`grid items-start gap-3 ${cards > 1 ? "sm:grid-cols-2" : ""}`}>
         {rs.map(({ rating, label }) => (
           <li key={rating.linkId} className="rounded-xl border border-line bg-paper p-5">
             <p className="text-sm text-muted">{label}</p>
@@ -138,8 +159,8 @@ export function RatingsSection({ property }: { property: Property }) {
             </p>
             <p className="text-sm text-muted">{plural(rating.reviewCount, "avaliação", "avaliações")}</p>
             {rating.subscores && rating.subscores.length > 0 && (
-              // Uma nota só: as notas por tema em duas colunas; duas (Booking e Airbnb), uma coluna em cada.
-              <dl className={`mt-4 grid gap-x-8 gap-y-3 text-sm ${rs.length === 1 ? "sm:grid-cols-2" : ""}`}>
+              // Uma nota só: as notas por tema em duas colunas; mais de uma, uma coluna em cada.
+              <dl className={`mt-4 grid gap-x-8 gap-y-3 text-sm ${cards === 1 ? "sm:grid-cols-2" : ""}`}>
                 {rating.subscores.map((s) => (
                   <div key={s.key}>
                     <div className="flex justify-between gap-2">
@@ -158,8 +179,111 @@ export function RatingsSection({ property }: { property: Property }) {
             </p>
           </li>
         ))}
+        {google && (
+          <li className="rounded-xl border border-line bg-paper p-5">
+            <p className="text-sm text-muted">Google Maps</p>
+            <p>
+              <span className="text-3xl font-semibold text-ink">{formatScore({ score: google.score, scale: 5 })}</span>
+              <span className="text-muted"> de 5</span>
+            </p>
+            <p className="text-sm text-muted">{reviewCount(google.reviewCount)}</p>
+            <p className="mt-3 text-xs text-muted">Lida no Google Maps em {formatDate(google.observedAt)}</p>
+          </li>
+        )}
       </ul>
       <p className="text-xs text-muted">Cada plataforma usa a sua escala e as suas avaliações. Por isso as notas aparecem separadas.</p>
+    </section>
+  );
+}
+
+function ThemeList({ title, themes, icon: Icon }: { title: string; themes: string[]; icon: LucideIcon }) {
+  if (!themes.length) return null;
+  return (
+    <div>
+      <h3 className="font-semibold">{title}</h3>
+      <ul className="mt-2 space-y-2">
+        {themes.map((t) => (
+          <li key={t} className="flex items-start gap-2">
+            <Icon aria-hidden className="mt-1 size-4 shrink-0 text-accent" strokeWidth={2} />
+            {t}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Resumo dos comentários do Google Maps escrito por IA e conferido por regras (ADR-0032). */
+export function ReviewSummarySection({ property }: { property: Property }) {
+  const google = property.google;
+  const s = google?.summary;
+  if (!google || !s) return null;
+  return (
+    <section className="space-y-3">
+      <h2 className="font-serif text-2xl font-semibold">O que dizem os hóspedes no Google Maps</h2>
+      <div className="space-y-5 rounded-xl border border-line bg-paper p-5">
+        <p>{s.text}</p>
+        {(s.praises.length > 0 || s.concerns.length > 0) && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <ThemeList title="Hóspedes elogiam" themes={s.praises} icon={ThumbsUp} />
+            <ThemeList title="Pontos de atenção" themes={s.concerns} icon={TriangleAlert} />
+          </div>
+        )}
+        <p className="text-xs text-muted">
+          Resumo feito por IA em {formatDate(s.generatedAt)}, a partir de {plural(s.reviewsRead, "comentário recente", "comentários recentes")} do Google Maps. Cada ponto aparece em pelo menos 3 comentários.{" "}
+          <Link href="/como-medimos#avaliacoes" className="underline">Como fazemos</Link>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** Nota do guia: as partes, a régua da cidade e o que pesou nas comodidades (ADR-0033). */
+export function GuideScoreSection({ property, destinationName }: { property: Property; destinationName: string }) {
+  const g = property.guideScore;
+  if (!g) return null;
+  return (
+    <section id="nota-do-guia" className="scroll-mt-6 space-y-3">
+      <h2 className="font-serif text-2xl font-semibold">Nota do guia</h2>
+      <div className="space-y-5 rounded-xl border border-line bg-paper p-5">
+        <p>
+          <span className="text-3xl font-semibold text-ink">{formatGuideScore(g.score)}</span>
+          <span className="text-muted"> de 10</span>
+        </p>
+        <p>
+          {property.name} tem nota {formatGuideScore(g.score)} de 10 no guia, comparada com {g.comparedWith} {GROUP_TEXT[g.group]} de {destinationName}. A nota vai de 5 a 10, e 7,5 é o meio da cidade.
+        </p>
+        <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
+          {g.parts.map((p) => (
+            <div key={p.key}>
+              <div className="flex justify-between gap-2">
+                <dt>
+                  {guidePartLabel(p)} <span className="text-muted">({p.weight}%)</span>
+                </dt>
+                <dd className="font-medium tabular-nums">{formatGuideScore(p.score)}</dd>
+              </div>
+              <div aria-hidden className="mt-1 h-1.5 overflow-hidden rounded-full bg-accent-soft">
+                <div className="h-full rounded-full bg-ink" style={{ width: `${guidePosition(p.score)}%` }} />
+              </div>
+              <p className="mt-1 text-xs text-muted">{guidePartText(p)}</p>
+            </div>
+          ))}
+        </dl>
+        {g.missing && (
+          <p className="text-sm">
+            <span className="font-medium">A maioria tem, e o anúncio desta não informa:</span> {g.missing.join(", ")}.
+          </p>
+        )}
+        {g.uncommon && (
+          <p className="text-sm">
+            <span className="font-medium">Poucas têm, e esta tem:</span> {g.uncommon.join(", ")}.
+          </p>
+        )}
+        <p className="text-xs text-muted">
+          Cada parte é a posição desta hospedagem entre as comparadas, não a nota da plataforma. Pagamento não muda a nota.{" "}
+          <Link href="/como-medimos#nota-do-guia" className="underline">Como calculamos</Link>
+        </p>
+      </div>
     </section>
   );
 }
