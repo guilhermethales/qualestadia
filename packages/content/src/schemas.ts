@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROPERTY_KIND_FILTER_KEY, type Criterion, type DestinationConfig, type SortSpec } from "@qe/domain";
+import { PROPERTY_KIND_FILTER_KEY, type Criterion, type DestinationConfig, type GuideScoreConfig, type SortSpec } from "@qe/domain";
 
 /* ------------------------------------------------------------------ */
 /* Catálogo publicado (data/demo/<slug>.json) — mesmo formato das views */
@@ -124,6 +124,40 @@ const priceLevel = z
   })
   .strict();
 
+const google = z
+  .object({
+    score: z.number().min(1).max(5),
+    reviewCount: z.number().int().nonnegative(),
+    observedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "dia da leitura (AAAA-MM-DD)"),
+    summary: z
+      .object({
+        text: z.string().min(1),
+        praises: z.array(z.string().min(1)),
+        concerns: z.array(z.string().min(1)),
+        reviewsRead: z.number().int().positive(),
+        generatedAt: isoDate,
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+const guidePart = z.enum(["platform", "google", "reviews", "amenities", "value", "price"]);
+const guidePoints = z.number().min(5).max(10);
+
+const guideScore = z
+  .object({
+    score: guidePoints,
+    parts: z.array(z.object({ key: guidePart, score: guidePoints, weight: z.number().int().min(0).max(100), channel: listingChannel.optional() }).strict()).min(1),
+    comparedWith: z.number().int().positive(),
+    group: z.enum(["inns", "homes", "all"]),
+    position: z.number().int().positive(),
+    ranked: z.number().int().positive(),
+    missing: z.array(z.string().min(1)).min(1).optional(),
+    uncommon: z.array(z.string().min(1)).min(1).optional(),
+  })
+  .strict();
+
 export const propertySchema = z
   .object({
     id: z.uuid(),
@@ -174,6 +208,8 @@ export const propertySchema = z
     listingAmenities: z.array(listingAmenities).min(1).optional(),
     priceSamples: z.array(priceSample).min(1).optional(),
     priceLevels: z.array(priceLevel).min(1).optional(),
+    google: google.optional(),
+    guideScore: guideScore.optional(),
     sponsored: z.boolean().optional(),
     updatedAt: isoDate,
   })
@@ -350,8 +386,56 @@ export const destinationFileSchema = z
       })
       .strict()
       .default({ ocupacoes: [{ adultos: 2, criancas: 0 }] }),
+    /** Google Maps (ADR-0033): sem a chave, desligado. `limite`: no máximo n hospedagens (piloto). */
+    avaliacoes_google: z.object({ limite: z.number().int().positive().optional() }).strict().optional(),
+    /** Nota do guia (ADR-0034): sem a chave, desligada. `avaliacoes`: só as procuradas no Google Maps. */
+    nota_do_guia: z.object({ alcance: z.enum(["avaliacoes", "todas"]).default("avaliacoes") }).strict().optional(),
   })
   .strict();
+
+/** `data/nota.yaml`: pesos e comodidades da nota do guia, iguais para toda cidade (ADR-0034). */
+export const guideScoreFileSchema = z
+  .object({
+    pesos: z
+      .object({
+        nota_plataforma: z.number().nonnegative(),
+        nota_google: z.number().nonnegative(),
+        conteudo_avaliacoes: z.number().nonnegative(),
+        comodidades: z.number().nonnegative(),
+        custo_beneficio: z.number().nonnegative(),
+        preco: z.number().nonnegative(),
+      })
+      .strict()
+      .refine((p) => Math.abs(Object.values(p).reduce((a, b) => a + b, 0) - 100) < 0.001, "os pesos precisam somar 100"),
+    comodidades: z
+      .array(
+        z
+          .object({
+            chave: z.string().regex(/^[a-z0-9_]+$/),
+            rotulo: z.string().min(2),
+            atributo: z.string().optional(),
+            expressao: z.string().optional(),
+          })
+          .strict()
+          .refine((c) => c.atributo || c.expressao, "informe atributo ou expressao"),
+      )
+      .min(1),
+  })
+  .strict();
+
+export function toGuideScoreConfig(raw: z.infer<typeof guideScoreFileSchema>, scope: GuideScoreConfig["scope"]): GuideScoreConfig {
+  const p = raw.pesos;
+  return {
+    weights: { platform: p.nota_plataforma, google: p.nota_google, reviews: p.conteudo_avaliacoes, amenities: p.comodidades, value: p.custo_beneficio, price: p.preco },
+    amenities: raw.comodidades.map((c) => ({
+      key: c.chave,
+      label: c.rotulo,
+      ...(c.atributo ? { attribute: c.atributo } : {}),
+      ...(c.expressao ? { pattern: c.expressao } : {}),
+    })),
+    scope,
+  };
+}
 
 export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>): DestinationConfig {
   return {
@@ -398,6 +482,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
       mode: r.modo,
     })),
     prices: { occupancies: raw.precos.ocupacoes.map((o) => ({ adults: o.adultos, children: o.criancas })) },
+    ...(raw.avaliacoes_google ? { googleReviews: raw.avaliacoes_google.limite ? { limit: raw.avaliacoes_google.limite } : {} } : {}),
     publishMinimum: {
       photos: raw.publicacao_minima.fotos,
       channels: raw.publicacao_minima.canais,

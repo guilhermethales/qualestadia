@@ -15,7 +15,7 @@ export function DemoBanner({ show }: { show: boolean }) {
 }
 
 export async function SiteHeader({ site, live }: { site: Site; /** O guia está no ar. */ live: boolean }) {
-  const open = site.kind === "guide" && live ? await getOpenSections(site.destination) : { stays: false, tours: false, comparisons: false, arrival: false, season: false, itineraries: false };
+  const open = site.kind === "guide" && live ? await getOpenSections(site.destination) : { stays: false, tours: false, comparisons: false, arrival: false, season: false, itineraries: false, ranking: false };
   const links =
     site.kind === "guide"
       ? site.nav.filter((n) => !n.section || open[n.section]).map((n) => ({ href: n.href, label: n.label }))

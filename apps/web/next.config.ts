@@ -31,6 +31,8 @@ const usesDemoCatalog = (process.env.CATALOG_SOURCE ?? "json") === "json";
 const runtimeFiles = [
   "../../content/**/*.mdx",
   "../../data/atributos.yaml",
+  // Nota do guia: lida junto com o destino.yaml.
+  "../../data/nota.yaml",
   "../../data/destinos/**/destino.yaml",
   // Regiões e lugares do guia que abre só com conteúdo (sem versão publicada).
   "../../data/destinos/**/geografia.yaml",

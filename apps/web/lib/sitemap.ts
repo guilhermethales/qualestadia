@@ -86,6 +86,7 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     ...(open.stays
       ? [
           { path: "/hospedagens", lastmod: catalog },
+          ...(open.ranking ? [{ path: "/ranking", lastmod: catalog }] : []),
           { path: "/selecoes", lastmod: latest(...selections.filter((s) => s.indexable).map((s) => s.lastmod)) },
         ]
       : []),

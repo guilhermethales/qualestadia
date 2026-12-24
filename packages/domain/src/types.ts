@@ -239,6 +239,61 @@ export interface GeneratedDescription {
   generatedAt: string;
 }
 
+/**
+ * Google Maps (ADR-0033): nota, total de avaliações e resumo dos comentários escrito por IA. Não é canal
+ * de reserva: não tem link. Tudo sai do site quando a leitura passa da validade (`isGoogleShown`).
+ */
+export interface GoogleReviews {
+  /** De 1 a 5. */
+  score: number;
+  reviewCount: number;
+  /** Dia da última leitura (AAAA-MM-DD). */
+  observedAt: string;
+  summary?: {
+    text: string;
+    /** Temas citados por vários hóspedes, do mais citado para o menos. */
+    praises: string[];
+    concerns: string[];
+    /** Comentários com texto que a IA leu. */
+    reviewsRead: number;
+    generatedAt: string;
+  };
+}
+
+/**
+ * Partes da nota do guia: nota do Booking (ou do Airbnb), nota do Google Maps, conteúdo dos comentários,
+ * comodidades, custo-benefício e preço.
+ */
+export type GuideScorePartKey = "platform" | "google" | "reviews" | "amenities" | "value" | "price";
+
+export interface GuideScorePart {
+  key: GuideScorePartKey;
+  /** Na escala da nota (5 a 10): a posição entre as comparadas. */
+  score: number;
+  /** Peso usado nesta nota, em % (já sem as partes que faltam). */
+  weight: number;
+  /** De onde veio a parte `platform`. */
+  channel?: ListingChannel;
+}
+
+/** Nota do guia (ADR-0034), calculada na publicação com o destino inteiro. */
+export interface GuideScore {
+  /** De 5 a 10, com uma casa; 7,5 é o meio da cidade. */
+  score: number;
+  parts: GuideScorePart[];
+  /** Quantas hospedagens formam a régua, contando esta. */
+  comparedWith: number;
+  /** Com quem se compara: pousadas e hotéis, casas e chalés, ou todas (grupo pequeno). */
+  group: "inns" | "homes" | "all";
+  /** Colocação no ranking do grupo (1 = maior nota) e quantas do grupo têm nota. */
+  position: number;
+  ranked: number;
+  /** Comodidades que a maioria tem e o anúncio desta não informa. */
+  missing?: string[];
+  /** Comodidades que poucas têm e esta tem. */
+  uncommon?: string[];
+}
+
 export type PropertyKind = "pousada" | "hotel" | "chale" | "hostel" | "casa";
 
 /**
@@ -287,6 +342,10 @@ export interface Property {
   priceSamples?: PriceSample[];
   /** Nível de preço por anúncio, calculado na publicação com o destino inteiro (ADR-0027). */
   priceLevels?: PriceLevel[];
+  /** Google Maps: nota, contagem e resumo dos comentários (ADR-0033). */
+  google?: GoogleReviews;
+  /** Nota do guia, com a régua da cidade (ADR-0034). */
+  guideScore?: GuideScore;
   /** Slot pago — sempre sinalizado; nunca muda a ordem de uma seleção editorial. */
   sponsored?: boolean;
   updatedAt: string;

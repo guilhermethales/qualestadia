@@ -21,7 +21,7 @@ import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { BookingBar, ChannelButtons, FacilitiesSection, PriceSection, RatingsSection, StaySummary } from "@/components/property";
+import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceSection, RatingsSection, ReviewSummarySection, StaySummary } from "@/components/property";
 import { PriceHeadline, StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
 import { StayRow } from "@/components/stays";
@@ -160,7 +160,9 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             </section>
           )}
 
+          {isBookable(p) && <GuideScoreSection property={p} destinationName={bundle.config.name} />}
           <RatingsSection property={p} />
+          <ReviewSummarySection property={p} />
 
           <FacilitiesSection
             property={p}

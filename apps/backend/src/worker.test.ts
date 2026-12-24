@@ -1,6 +1,6 @@
 /** Worker sem Redis: configuração, checagem do Redis, filas, agendamentos e o encadeamento dos jobs. */
 import { DelayedError, type Job, type Queue } from "bullmq";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadAmenityMap, loadAttributeDefinitions } from "@qe/content";
 import { syncAttributeCatalog } from "@qe/curation";
@@ -8,6 +8,7 @@ import { RESOLVER_REVISION, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
 import { importBatch, type VerifyReport } from "@qe/ingest";
 import type { Router } from "@qe/measure";
+import { GoogleStoppedError } from "@qe/reviews";
 import { memoryStore } from "@qe/media";
 import type { PublishReport } from "@qe/publish";
 import type { AlertInput, Notifier } from "@qe/ops";
@@ -40,6 +41,7 @@ import {
   notifyJob,
   priceCatchUpId,
   priceSchedulerId,
+  reviewsSchedulerId,
   publishDailySchedulerId,
   publishDedupId,
   publishJob,
@@ -64,6 +66,7 @@ import {
   schedulePlan,
   type DatabaseService,
   type PublishService,
+  ReviewsService,
   type WorkerDeps,
 } from "./services";
 
@@ -231,6 +234,15 @@ describe("plano de agendamentos", () => {
     expect(on.catchUps[QUEUES.sourceBooking]).toContainEqual(mediaJob("tiradentes", 0));
   });
 
+  it("Google Maps só nos destinos que o ligam, e nunca sem coleta", () => {
+    const features = { media: false, measure: false, reviews: ["tiradentes"] };
+    const plan = schedulePlan(["tiradentes", "milagres"], features);
+    expect(ids(plan, QUEUES.reviews)).toEqual([reviewsSchedulerId("tiradentes")]);
+    expect(plan.catchUps[QUEUES.reviews]).toHaveLength(1);
+    expect(ids(schedulePlan(["tiradentes"], { media: false, measure: false }), QUEUES.reviews)).toEqual([]);
+    expect(ids(schedulePlan(["tiradentes"], { ...features, collect: false }), QUEUES.reviews)).toEqual([]);
+  });
+
   it("sem coleta (QE_COLLECT=off): só a publicação de conferência, a revalidação e os alertas", () => {
     const plan = schedulePlan(["tiradentes"], { media: true, measure: true, collect: false });
     for (const q of [QUEUES.sourceBooking, QUEUES.sourceAirbnb, QUEUES.datasets, QUEUES.measure]) {
@@ -324,6 +336,9 @@ describe("jobs do worker em banco efêmero", () => {
     },
     media: () => ({ store: memoryStore(), readers: {} }),
     router: () => router,
+    reviews: () => {
+      throw new Error("reviews not expected");
+    },
     notifier: () => ({ channel: "fake", send: async () => {} }),
     heartbeat: async () => ({ ok: true }),
     ...over,
@@ -552,6 +567,33 @@ describe("jobs do worker em banco efêmero", () => {
     });
   });
 
+  describe("reviews.refresh", () => {
+    const withReviews: WorkerConfig = { ...base, reviews: { login: "l", password: "p", llmKeys: { openrouter: "k" } } };
+    const google = { places: async () => ({ found: new Map(), costUsd: 0 }), reviews: async () => ({ found: new Map(), costUsd: 0 }) };
+    const service = (config: WorkerConfig, ops: FakeQueue, reader: WorkerDeps["reviews"]) =>
+      new ReviewsService(database(), config, deps({ reviews: reader }), followUps(config), new AlertService(database(), asQueue(ops)));
+
+    it("nada mudou: não pede publicação; nova tentativa pede; sem as chaves, recusa", async () => {
+      reset();
+      const s = service(withReviews, fakeQueue(), () => ({ google, llm: {} as never }));
+      expect(await s.run({ destination: "tiradentes" })).toMatchObject({ changed: false });
+      expect(requested().publish).toEqual([]);
+      await s.run({ destination: "tiradentes" }, { retry: true });
+      expect(requested().publish).toEqual(["avaliacoes"]);
+      await expect(service(base, fakeQueue(), () => ({ google, llm: {} as never })).run({ destination: "tiradentes" })).rejects.toThrow(/DATAFORSEO/);
+    });
+
+    it("sem saldo no Google: vira alerta", async () => {
+      await db.update(schema.property).set({ status: "published" }).where(isNotNull(schema.property.location));
+      const ops = fakeQueue();
+      const broke = { ...google, places: async () => Promise.reject(new GoogleStoppedError("Payment Required")) };
+      expect(await service(withReviews, ops, () => ({ google: broke, llm: {} as never })).run({ destination: "tiradentes" })).toMatchObject({ stopped: "Payment Required" });
+      expect(ops.added).toEqual([notifyJob()]);
+      // Os testes de envio contam os alertas abertos.
+      await db.delete(schema.opsAlert);
+    });
+  });
+
   describe("media.ingest", () => {
     it("anúncio lido sem foto nova não pede publicação e espera os 7 dias", async () => {
       reset();
@@ -587,10 +629,12 @@ describe("jobs do worker em banco efêmero", () => {
         airbnb: fakeQueue(),
         datasets: fakeQueue(),
         measure: fakeQueue([measureSchedulerId("tiradentes")]),
+
+        reviews: fakeQueue(),
         publish: fakeQueue([publishDailySchedulerId("cidade-que-saiu")]),
         ops: fakeQueue(),
       };
-      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.publish), asQueue(q.ops));
+      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.reviews), asQueue(q.publish), asQueue(q.ops));
       await service.onApplicationBootstrap();
       for (const x of Object.values(q)) expect(x.concurrency).toBe(1);
       expect(q.booking.upserts.map((u) => u.id)).toEqual([
@@ -615,10 +659,12 @@ describe("jobs do worker em banco efêmero", () => {
         airbnb: fakeQueue([discoverSchedulerId("airbnb_coleta", "tiradentes")]),
         datasets: fakeQueue([datasetSchedulerId("cadastur", "tiradentes")]),
         measure: fakeQueue([measureSchedulerId("tiradentes")]),
+
+        reviews: fakeQueue(),
         publish: fakeQueue(),
         ops: fakeQueue(),
       };
-      const service = new SchedulesService(database(), { ...full, collect: false }, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.publish), asQueue(q.ops));
+      const service = new SchedulesService(database(), { ...full, collect: false }, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.reviews), asQueue(q.publish), asQueue(q.ops));
       await service.onApplicationBootstrap();
       expect(q.booking.removed).toEqual([verifySchedulerId("booking_coleta", "tiradentes"), priceSchedulerId("booking_coleta", "tiradentes")]);
       expect(q.airbnb.removed).toEqual([discoverSchedulerId("airbnb_coleta", "tiradentes")]);
@@ -670,11 +716,13 @@ describe("jobs do worker em banco efêmero", () => {
       airbnb: fakeQueue(),
       datasets: fakeQueue(),
       measure: fakeQueue(),
+
+      reviews: fakeQueue(),
       publish: fakeQueue(),
       ops: fakeQueue(),
     });
     const schedulesOf = (q: ReturnType<typeof opsQueues>, config = base) =>
-      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.publish), asQueue(q.ops));
+      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.reviews), asQueue(q.publish), asQueue(q.ops));
     const sweeperOf = (q: ReturnType<typeof opsQueues>, over: { config?: WorkerConfig; deps?: Partial<WorkerDeps>; schedules?: SchedulesService } = {}) => {
       const config = over.config ?? base;
       return new SweeperService(database(), config, deps(over.deps), over.schedules ?? schedulesOf(q, config), followUps(config), new AlertService(database(), asQueue(q.ops)));

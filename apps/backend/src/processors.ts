@@ -25,6 +25,7 @@ import {
   OtaVerifyService,
   PriceService,
   PublishService,
+  ReviewsService,
   SweeperService,
 } from "./services";
 
@@ -158,6 +159,23 @@ export class MeasureProcessor extends AlertingProcessor {
   async process(job: Job) {
     if (job.name !== JOBS.measureRoute) throw unknownJob(QUEUES.measure, job);
     return this.measure.run(job.data as MeasureJobData, { retry: isRetry(job) });
+  }
+}
+
+@Processor(QUEUES.reviews, { concurrency: 1 })
+export class ReviewsProcessor extends AlertingProcessor {
+  protected readonly queue = QUEUES.reviews;
+
+  constructor(
+    @Inject(ReviewsService) private readonly reviews: ReviewsService,
+    @Inject(AlertService) alerts: AlertService,
+  ) {
+    super(alerts);
+  }
+
+  async process(job: Job) {
+    if (job.name !== JOBS.reviewsRefresh) throw unknownJob(QUEUES.reviews, job);
+    return this.reviews.run(job.data as DestinationJobData, { retry: isRetry(job) });
   }
 }
 

@@ -44,6 +44,7 @@ import {
 
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
+import { rankingGroups, type RankingGroup } from "./guide-score";
 import { walkSurvey } from "./survey";
 import { extraCardPhotos, nearby } from "./listing";
 import type { CardPhotos } from "./cards";
@@ -379,12 +380,21 @@ export async function getItinerariesIndex(dest: string) {
   return listItineraries(dest).map((i) => ({ slug: i.slug, ...i.frontmatter }));
 }
 
+/** Ranking da nota do guia (ADR-0034): um por tipo de estadia; vazio com poucas notas. */
+export async function getRanking(dest: string): Promise<RankingGroup[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return rankingGroups(await getCatalogReader().listProperties(dest));
+}
+
 /** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
 export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
   const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
   return {
     itineraries: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
     stays: !!bundle?.hasStays,
+    ranking: !!bundle?.hasStays && (await getRanking(dest)).length > 0,
     arrival: arrival !== null,
     season: season !== null,
     tours: tours.length >= MIN_SECTION_PAGES,
