@@ -68,6 +68,7 @@ Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs
 - **Levantamento da caminhada:** um artigo com `levantamento: { lugar: <slug> }` calcula dos dados publicados quantas hospedagens ficam a pé daquele lugar, por região e por ladeira. Não escreva os números no texto: eles mudam a cada publicação. Com menos de 20 medidas, a página não é publicada e o `pnpm validate` avisa.
 - **Dados com fonte (home e passeio):** `dados` vira a tabela “X em dados”, um fato por linha com a sua fonte; `fonte` em uma pergunta mostra o link logo abaixo da resposta. `mesmo_que` leva o Wikidata ou a Wikipédia do mesmo lugar: confira se é ele mesmo antes de colar.
 - **Metadados de página nova no `apps/web`:** use `pageMetadata` (`lib/metadata.ts`) e as entidades de `lib/entities.ts`. Nunca escreva `robots: undefined`: isso apaga o `noindex` do staging.
+- **Regra nova de resolução** (muda o resultado sem que as fontes mudem, como o tipo pelo nome do ADR-0032): suba `RESOLVER_REVISION` em `packages/db/src/resolve.ts`. O `sweeper.reconcile` reprocessa sozinho, em até 15 min depois do deploy, com ou sem coleta (staging com `QE_COLLECT=off`), e pede a publicação. Para ver antes: `DATABASE_URL=… pnpm qe resolve <destino> --dry-run`.
 - **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código.
 - **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
 - **Novo destino:** `templates/destino.yaml` + `templates/geografia.yaml` (regiões e lugares) + `templates/home.mdx` → `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
@@ -95,6 +96,7 @@ DATABASE_URL=… pnpm qe proposals:render <destino> [--md <arquivo>]  # robô de
 DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
 DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
 DATABASE_URL=… pnpm qe verify <destino> [fonte] [--limit n] [--all] [--dry-run]     # ota.verify: relê os anúncios vinculados (qe_worker)
+DATABASE_URL=… pnpm qe resolve [destino] [--dry-run]                                 # regra nova de resolução (RESOLVER_REVISION): o sweeper faz sozinho (qe_worker)
 DATABASE_URL=… pnpm qe prices <destino> [fonte] [--dry-run]                          # price.collect: buscas com datas do rodízio de hoje (qe_worker)
 DATABASE_URL=… REDIS_URL=… pnpm --filter @qe/backend worker                       # worker BullMQ (descoberta, ota.verify, Cadastur/Overture, fotos, medições, publicação)
 DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]  # fotos dos anúncios → R2 (qe_worker); --all ignora a espera de 7 dias

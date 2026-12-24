@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
-import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase } from "@qe/db";
+import { ensureDestination, inWaves, RESOLVER_REVISION, resolveProperty, schema, type AnyDatabase } from "@qe/db";
 import type { CurationRecord } from "@qe/content";
 import type { AttributeDefinition, Criterion, SortSpec } from "@qe/domain";
 import { pruneEnumValues, syncAttributeCatalog } from "./attributes";
@@ -206,7 +206,7 @@ async function ensureSubjects(ctx: Ctx, records: CurationRecord[]) {
     if (!p) {
       [p] = await tx
         .insert(schema.property)
-        .values({ destinationId, slug: rec.slug, name: rec.name, kind: rec.kind })
+        .values({ destinationId, slug: rec.slug, name: rec.name, kind: rec.kind, resolverRevision: RESOLVER_REVISION })
         .returning({ id: schema.property.id });
       ctx.log(`+ hospedagem ${rec.slug} (rascunho)`);
       ctx.bump("properties_created");

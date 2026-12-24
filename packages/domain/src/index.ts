@@ -9,3 +9,4 @@ export * from "./precedence";
 export * from "./matching";
 export * from "./slug";
 export * from "./media";
+export * from "./kind";

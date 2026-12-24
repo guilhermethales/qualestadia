@@ -3,7 +3,7 @@ import path from "node:path";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { loadAmenityMap, loadDestinationConfig, repoRoot } from "@qe/content";
 import { createDb, schema } from "@qe/db";
-import { collectPrices, importBatch, planVerification, undoMerge, verifyListings, VERIFY_DEFAULTS, type ImportReport, type VerifiableSource } from "@qe/ingest";
+import { collectPrices, importBatch, planVerification, reprocessDestination, staleDestinations, undoMerge, verifyListings, VERIFY_DEFAULTS, type ImportReport, type VerifiableSource } from "@qe/ingest";
 import { ADAPTERS, VERIFY_REVISION_PREFIX, site, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 
 /**
@@ -230,6 +230,28 @@ export async function pricesCommand(args: string[]) {
       if (r.meter) console.log(`  ${r.meter.requests} requisições · ${r.meter.failures} falhas · ${r.meter.blocks} bloqueios`);
     }
     if (written) console.log(`para levar ao site: pnpm qe publish ${destination}`);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * `pnpm qe resolve [destino] [--dry-run]`: o reprocessamento do `sweeper.reconcile` à mão (regra nova
+ * de resolução, ADR-0032). Sem destino, todos os que têm hospedagem na revisão anterior. Depois,
+ * `pnpm qe publish <destino>` (o worker publica sozinho).
+ */
+export async function resolveCommand(args: string[]) {
+  const dryRun = args.includes("--dry-run");
+  const [only] = args.filter((a) => !a.startsWith("--"));
+  const { db, client } = database();
+  try {
+    const destinations = only ? [only] : await staleDestinations(db);
+    if (!destinations.length) return console.log("Nenhuma hospedagem na revisão anterior; nada a fazer.");
+    for (const destination of destinations) {
+      const r = await reprocessDestination(db, { destination, now: new Date(), dryRun, log: (l) => console.log(l) });
+      if (!r.properties) console.log(`${destination}: nenhuma hospedagem na revisão anterior.`);
+      else if (dryRun) console.log(`${destination}: prévia, nada gravado.`);
+    }
   } finally {
     await client.end();
   }

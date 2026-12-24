@@ -12,6 +12,7 @@ filtros:
                 { valor: hotel, rotulo: "Hotel", slug: hotel },
                 { valor: casa, rotulo: "Casa inteira", slug: casa-inteira },
                 { valor: chale, rotulo: "Chalé", slug: chale },
+                { valor: hostel, rotulo: "Hostel", slug: hostel },
                 { valor: quarto_privativo, rotulo: "Quarto privativo", slug: quarto-privativo } ] }
   - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
       opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local },
