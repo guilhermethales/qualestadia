@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/images";
 import Link from "next/link";
 import { daysLabel, type ItineraryDay, type ItineraryTour } from "@/lib/itinerary";
 import { FactTable } from "./editorial";
@@ -74,7 +75,7 @@ export function ItineraryCards({ items }: { items: ItineraryCard[] }) {
         <li key={i.slug} className="relative flex flex-col overflow-hidden rounded-xl border border-line bg-paper">
           {i.foto && (
             <div className="relative aspect-[4/3] bg-accent-soft">
-              <Image src={i.foto.arquivo} alt={i.foto.alt} fill sizes="(min-width: 1024px) 270px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
+              <Image src={i.foto.arquivo} unoptimized={skipOptimizer(i.foto.arquivo)} alt={i.foto.alt} fill sizes="(min-width: 1024px) 270px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
             </div>
           )}
           <div className="flex flex-1 flex-col gap-2 p-4">
