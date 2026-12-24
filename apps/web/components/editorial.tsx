@@ -1,7 +1,7 @@
 import Image from "next/image";
 import type { GuideSite } from "@qe/sites";
 import { formatDate } from "@/lib/format";
-import { publisherEntity, websiteEntity } from "@/lib/entities";
+import { imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { absoluteUrl } from "@/lib/site";
 import { PhotoCredit, type CityPhoto } from "./guide-home";
 
@@ -98,7 +98,7 @@ export function articleGraph(site: GuideSite, path: string, a: { title: string; 
       dateModified: a.updated,
       url: absoluteUrl(site, path),
       mainEntityOfPage: absoluteUrl(site, path),
-      ...(a.photo ? { image: { "@type": "ImageObject", contentUrl: absoluteUrl(site, a.photo.arquivo), creditText: a.photo.credito, license: a.photo.licenca_url, acquireLicensePage: a.photo.fonte } } : {}),
+      ...(a.photo ? { image: imageEntity(site, a.photo) } : {}),
       about: a.about,
       citation: a.sources.map((s) => s.url),
       isPartOf: { "@id": websiteEntity(site)["@id"] },

@@ -12,6 +12,7 @@ import {
   type Region,
 } from "@qe/domain";
 import { coverPhoto, type Bar, type BestPick, type RegionOverview } from "@/lib/guide-overview";
+import type { CreditedPhoto } from "@/lib/entities";
 import { kindLabel, plural } from "@/lib/format";
 import { AllIcon, AttributeIcon, PlaceIcon } from "./guide-icons";
 
@@ -20,16 +21,8 @@ import { AllIcon, AttributeIcon, PlaceIcon } from "./guide-icons";
  * os números, dos dados publicados. Tudo é HTML do servidor, legível sem JavaScript.
  */
 
-export interface CityPhoto {
-  arquivo: string;
+export interface CityPhoto extends CreditedPhoto {
   alt: string;
-  legenda?: string;
-  largura: number;
-  altura: number;
-  credito: string;
-  licenca: string;
-  licenca_url?: string;
-  fonte: string;
 }
 
 export function Section({ id, title, intro, children }: { id: string; title: string; intro?: string; children: React.ReactNode }) {

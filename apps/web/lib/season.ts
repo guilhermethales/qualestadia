@@ -44,7 +44,7 @@ export function monthRanges(months: readonly Month[]): string {
   return join(runs.flatMap((r) => (r.length > 2 ? [`${MONTH_LABEL[r[0]!]} a ${MONTH_LABEL[r.at(-1)!]}`] : r.map((m) => MONTH_LABEL[m]))));
 }
 
-/** Eventos com começo e fim certos, para o schema.org. Feriado e "férias" não têm `de` e ficam só na tabela. */
+/** Eventos com começo e fim certos, para o schema.org. Feriado e "férias" não levam `de` e ficam só na tabela. */
 export function eventGraph(events: Season["eventos"], city: string) {
   return events.flatMap((e) =>
     e.de && e.ate

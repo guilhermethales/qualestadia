@@ -16,7 +16,7 @@ import { YearChart } from "@/components/season";
 import { TourCards } from "@/components/tour";
 import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getItinerariesIndex, getItineraryHub, getLanding, getOpenSections, getRaioX, getSeason, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
 import { formatDate, plural, staysSoonText } from "@/lib/format";
-import { cityEntity, publisherEntity, websiteEntity } from "@/lib/entities";
+import { cityEntity, imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireSite } from "@/lib/site";
 
@@ -301,7 +301,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
               publisher: { "@id": publisherEntity(site)["@id"] },
               ...(fm && fm.fontes.length > 0 ? { citation: fm.fontes.map((f) => f.url) } : {}),
               ...(updated ? { dateModified: updated } : {}),
-              ...(heroPhoto ? { primaryImageOfPage: { "@type": "ImageObject", contentUrl: absoluteUrl(site, heroPhoto.arquivo), creditText: heroPhoto.credito, license: heroPhoto.licenca_url, acquireLicensePage: heroPhoto.fonte } } : {}),
+              ...(heroPhoto ? { primaryImageOfPage: imageEntity(site, heroPhoto) } : {}),
               about: {
                 ...cityEntity(site, config.name, fm?.mesmo_que, anchor),
                 // Bate-volta fica em outra cidade.

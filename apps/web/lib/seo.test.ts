@@ -1,6 +1,6 @@
 import { guides } from "@qe/sites";
 import { describe, expect, it } from "vitest";
-import { cityEntity, freeAccess, publisherEntity } from "./entities";
+import { cityEntity, freeAccess, imageEntity, publisherEntity } from "./entities";
 import { headingIds } from "./headings";
 import { pageMetadata } from "./metadata";
 import { eventGraph } from "./season";
@@ -27,6 +27,13 @@ describe("dados para buscadores e IAs", () => {
 
   it("entrada em parte paga não vira gratuita nem paga", () => {
     expect([freeAccess("Gratuita na vila"), freeAccess("Paga"), freeAccess("Em parte paga")]).toEqual([true, false, undefined]);
+  });
+
+  it("foto leva autor, aviso de direitos e licença; domínio público ganha a marca da Creative Commons", () => {
+    const photo = { arquivo: "/fotos/x/y.jpg", largura: 800, altura: 600, credito: "Ana", licenca: "CC BY-SA 4.0", licenca_url: "https://creativecommons.org/licenses/by-sa/4.0/", fonte: "https://commons.wikimedia.org/wiki/File:Y.jpg" };
+    expect(imageEntity(site, photo)).toMatchObject({ creator: { "@type": "Person", name: "Ana" }, creditText: "Ana", copyrightNotice: "Ana", license: photo.licenca_url, acquireLicensePage: photo.fonte });
+    const pd = imageEntity(site, { ...photo, licenca: "Domínio público", licenca_url: undefined });
+    expect(pd).toMatchObject({ copyrightNotice: "Domínio público", license: "https://creativecommons.org/publicdomain/mark/1.0/" });
   });
 
   it("só evento com começo e fim vira Event", () => {
