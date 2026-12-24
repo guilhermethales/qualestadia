@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/images";
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ListPageType } from "./property";
@@ -181,6 +182,7 @@ function CardPhotos({ card: c, srcs: all, eager }: { card: CardData; srcs: strin
           <Link key={src} href={`/hospedagem/${c.slug}`} tabIndex={-1} aria-hidden className="relative h-full w-full shrink-0 snap-start">
             <Image
               src={src}
+              unoptimized={skipOptimizer(src)}
               alt={i === 0 ? (c.alt ?? "") : ""}
               fill
               loading={eager && i === 0 ? "eager" : "lazy"}

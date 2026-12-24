@@ -48,8 +48,9 @@ const neverShip = [
 ];
 
 /*
- * Fotos reais (ADR-0009): o `src` publicado é R2_MEDIA_PUBLIC_URL + chave. Só esse endereço passa
- * pelo otimizador de imagem; sem a variável (dados fictícios), nenhuma imagem externa.
+ * Fotos reais (ADR-0009): o `src` publicado é R2_MEDIA_PUBLIC_URL + chave. Só esse endereço é aceito
+ * como imagem externa (sem a variável, dados fictícios, nenhum); desde o ADR-0031 essas fotos vão
+ * direto, sem o otimizador (`skipOptimizer`).
  */
 const mediaBase = process.env.R2_MEDIA_PUBLIC_URL ? new URL(process.env.R2_MEDIA_PUBLIC_URL.replace(/\/*$/, "/")) : undefined;
 const remotePatterns = mediaBase ? [new URL(`${mediaBase.href}**`)] : [];

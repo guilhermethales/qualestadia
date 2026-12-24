@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/images";
 import type { GuideSite } from "@qe/sites";
 import { formatDate } from "@/lib/format";
 import { publisherEntity, websiteEntity } from "@/lib/entities";
@@ -11,7 +12,7 @@ export function LeadPhoto({ photo }: { photo: CityPhoto }) {
   return (
     <figure>
       <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-accent-soft md:aspect-[21/9]">
-        <Image src={photo.arquivo} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="object-cover" />
+        <Image src={photo.arquivo} unoptimized={skipOptimizer(photo.arquivo)} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="object-cover" />
       </div>
       <figcaption className="mt-2 text-xs text-muted">
         {photo.legenda && <>{photo.legenda}. </>}
