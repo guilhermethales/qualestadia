@@ -43,6 +43,42 @@ export function cityEntity(site: GuideSite, name: string, sameAs: string[] = [],
   };
 }
 
+/** Foto com crédito, como em `cityPhoto` (`@qe/content`). */
+export interface CreditedPhoto {
+  arquivo: string;
+  legenda?: string;
+  largura: number;
+  altura: number;
+  credito: string;
+  licenca: string;
+  licenca_url?: string;
+  fonte: string;
+}
+
+const PUBLIC_DOMAIN_MARK = "https://creativecommons.org/publicdomain/mark/1.0/";
+
+/**
+ * Metadados de imagem que o Google lê (autor, aviso de direitos, licença e onde licenciar), todos do crédito da foto.
+ * Domínio público e CC0 não têm dono: o aviso diz a licença em vez de um nome.
+ */
+export function imageEntity(site: Site, photo: CreditedPhoto) {
+  const publicDomain = /dom[ií]nio p[uú]blico/i.test(photo.licenca);
+  const noOwner = publicDomain || /^cc0\b/i.test(photo.licenca);
+  const license = photo.licenca_url ?? (publicDomain ? PUBLIC_DOMAIN_MARK : undefined);
+  return {
+    "@type": "ImageObject",
+    contentUrl: absoluteUrl(site, photo.arquivo),
+    width: photo.largura,
+    height: photo.altura,
+    ...(photo.legenda ? { caption: photo.legenda } : {}),
+    creator: { "@type": "Person", name: photo.credito },
+    creditText: photo.credito,
+    copyrightNotice: noOwner ? photo.licenca : photo.credito,
+    ...(license ? { license } : {}),
+    acquireLicensePage: photo.fonte,
+  };
+}
+
 /** `entrada` da ficha começa com Gratuita, Paga ou Em parte paga. "Em parte" não é uma resposta: fica de fora. */
 export function freeAccess(entrada: string): boolean | undefined {
   if (entrada.startsWith("Gratuita")) return true;

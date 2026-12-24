@@ -1099,7 +1099,8 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
   - `Article` nos guias, comparações, passeios, roteiros, "Quando ir" e "Como chegar", com `citation` das fontes e `FAQPage` das perguntas visíveis;
   - `TouristTrip` nos roteiros, com os passeios na ordem dos dias;
   - `TouristAttraction` nos passeios, com `sameAs` (`mesmo_que`) e `isAccessibleForFree`;
-  - `Event` em "Quando ir", só para evento com `de` e `ate`;
+  - `Event` em "Quando ir", só para evento com `de` e `ate` (festival, não feriado);
+  - `ImageObject` nas fotos da cidade, com `creator`, `creditText`, `copyrightNotice`, `license` e `acquireLicensePage` tirados do crédito (`imageEntity`);
   - `TouristDestination`, `Organization` e `WebSite` com o mesmo `@id` em todas as páginas (`apps/web/lib/entities.ts`).
   - **Sem** `AggregateRating`, porque as notas exibidas vêm do Booking e do Airbnb e o Google não aceita avaliação de outro site; **sem** `Offer`, porque o preço vem da coleta (ADR-0027).
 - **Consistência de entidades**: o mesmo nome e endereço da hospedagem em todas as páginas e no `schema.org`. Slugs estáveis e datas de atualização visíveis.

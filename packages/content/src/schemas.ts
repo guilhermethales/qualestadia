@@ -891,7 +891,7 @@ export const seasonFrontmatter = z
             meses: z.array(month).min(1).max(3),
             /** Como aparece na página: "22 a 30 de janeiro de 2027". */
             quando: z.string().min(4).max(80),
-            /** Primeiro dia. Só em evento com data certa: com `ate`, vira `Event` no schema.org. */
+            /** Primeiro dia. Só em festival ou evento com data certa: com `ate`, vira `Event` no schema.org. Feriado não leva. */
             de: isoDate.optional(),
             /** Último dia desta edição: passada a data, o `validate` pede a próxima. */
             ate: isoDate.optional(),
