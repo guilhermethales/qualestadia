@@ -36,6 +36,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 - **Sweeper (`sweeper.reconcile`, ADR-0024):** disparado por um relógio do próprio processo, não por um agendamento do Redis, porque é ele quem recria os agendamentos se o Redis perder os dados. A cada 15 min:
   - recria o agendamento que sumiu, com a rodada de recuperação da fila. Não remove nada (isso fica com a subida). Se sumiu o `notify` ou o `revalidate`, que existem desde a subida, avisa que o Redis perdeu os dados;
   - pede de novo a publicação cujo pedido se perdeu;
+  - reprocessa o destino com hospedagem resolvida por regra anterior (`RESOLVER_REVISION`, ADR-0032): refaz o tipo de cada fonte pelo rótulo guardado no bruto, resolve de novo e pede a publicação. Roda também com `QE_COLLECT=off`; depois da primeira rodada, não há o que fazer até a próxima regra. À mão: `pnpm qe resolve [destino] [--dry-run]`;
   - confere os alertas de estado de `@qe/ops` e a fila parada (job rodando, ou pronto e esperando, há mais de 3 h). Cada um é avisado uma vez e resolvido quando a condição acaba;
   - manda o sinal de vida ao Healthchecks.io (`HEALTHCHECK_PING_URL`); rodada que falha manda `/fail`, e o Healthchecks.io avisa no grupo. Sem sinal por 30 min (worker caído, travado, sem Redis ou sem banco), também avisa.
 

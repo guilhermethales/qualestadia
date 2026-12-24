@@ -1,10 +1,12 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
 import { airbnbPhotos, airbnbRecord, airbnbStayPrice, brlToCents, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
-import { bookingAmenityGroups, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { BOOKING_TYPES, bookingAmenityGroups, bookingKind, bookingKindId, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
+import { overtureKind } from "./adapters/overture";
 import { contentHash, htmlToText, isFresh, kindFrom, tidyName } from "./common";
+import { kindFromLabel } from "./kind";
 import { POLICIES, allowsField } from "./policies";
 
 const asOf = new Date("2026-12-21T10:00:00Z");
@@ -17,6 +19,51 @@ describe("normalização", () => {
     expect(kindFrom("Casa de temporada")).toBe("casa");
     expect(kindFrom("Albergue")).toBe("hostel");
     expect(kindFrom("Barco")).toBeUndefined();
+  });
+  it("flat do Airbnb é casa; apart-hotel do Cadastur é hotel", () => {
+    expect(kindFrom("Espaço inteiro: flat")).toBe("casa");
+    expect(kindFrom("Flat/Apart-Hotel")).toBe("hotel");
+    expect(kindFrom("Quarto privativo em pousada")).toBe("pousada");
+  });
+  it("Overture: a categoria genérica 'hotel' não informa o tipo; as específicas valem", () => {
+    expect(overtureKind("hotel")).toBeUndefined();
+    expect(overtureKind("accommodation")).toBeUndefined();
+    expect(overtureKind("bed_and_breakfast")).toBe("pousada");
+    expect(overtureKind("guest_house")).toBe("pousada");
+    expect(overtureKind("hostel")).toBe("hostel");
+    expect(overtureKind("cabin")).toBe("chale");
+    expect(overtureKind("resort")).toBe("hotel");
+  });
+  it("Booking: tipo pelo código da página; 'Hotel' (204) não informa", () => {
+    // Trechos da página do hotel lida em 23/12/2026 (o `accommodationTypeName` antigo não vem mais).
+    expect(bookingKindId(',"areaMeasurementUnit":"SQUARE_METER","accommodationTypeId":220,"hasRoomsWithDifferentPrivacyLevels":false,')).toBe(220);
+    expect(bookingKindId("<html>sem tipo</html>")).toBeUndefined();
+    expect(BOOKING_TYPES[220]).toEqual({ label: "Casa de temporada", kind: "casa" });
+    expect(BOOKING_TYPES[201]?.kind).toBe("casa");
+    expect(BOOKING_TYPES[218]?.kind).toBe("pousada");
+    expect(BOOKING_TYPES[204]).toEqual({ label: "Hotel" });
+  });
+  it("Booking: detalhe do cache sem código, com o nome do tipo antigo, guarda o tipo", () => {
+    expect(bookingKind({ kind: "Casa de temporada" })).toBe("casa");
+    expect(bookingKind({ kind: "Pousada" })).toBe("pousada");
+    expect(bookingKind({ kind: "Hotel" })).toBeUndefined();
+    expect(bookingKind({ kindId: 204, kind: "Hotel" })).toBeUndefined();
+    expect(bookingKind({})).toBeUndefined();
+    const old: HotelDetail = { fetchedAt: "2026-12-19", name: "Casa da Serra", lat: -21.11, lng: -44.17, kind: "Casa de temporada", photoCount: 12, facilities: ["Jardim"] };
+    const r = bookingRecord("casa-da-serra", old, { landings: [], inArea: true }, asOf);
+    expect(r.partial).toBe(false);
+    expect(r.fields.kind).toBe("casa");
+  });
+  it("tipo pelo rótulo do bruto, com as regras de hoje, por fonte", () => {
+    expect(kindFromLabel("overture", "hotel")).toBeUndefined();
+    expect(kindFromLabel("overture", "resort")).toBe("hotel");
+    expect(kindFromLabel("overture", "inn")).toBe("pousada");
+    expect(kindFromLabel("booking_coleta", "Hotel")).toBeUndefined();
+    expect(kindFromLabel("booking_coleta", "Casa de hóspedes")).toBe("pousada");
+    expect(kindFromLabel("airbnb_coleta", "Espaço inteiro: flat")).toBe("casa");
+    expect(kindFromLabel("airbnb_coleta", "Casa de hóspedes")).toBe("casa");
+    expect(kindFromLabel("cadastur", "Hotel")).toBe("hotel");
+    expect(kindFromLabel("cadastur", null)).toBeUndefined();
   });
   it("nome em caixa alta vira caixa mista; caixa mista fica", () => {
     expect(tidyName("POUSADA DO LARGO")).toBe("Pousada do Largo");
@@ -49,7 +96,7 @@ describe("normalização", () => {
 });
 
 describe("Booking", () => {
-  const detail: HotelDetail = { fetchedAt: "2026-12-19", name: "Pousada do Largo", lat: -21.11, lng: -44.17, kind: "Pousada", photoCount: 40, parkingText: "Estacionamento privativo no local", facilities: ["Jardim"] };
+  const detail: HotelDetail = { fetchedAt: "2026-12-19", name: "Pousada do Largo", lat: -21.11, lng: -44.17, kindId: 218, kind: "Pousada", photoCount: 40, parkingText: "Estacionamento privativo no local", facilities: ["Jardim"] };
   it("estacionamento: vaga pública na porta não é da hospedagem", () => {
     expect(bookingParking("Estacionamento público disponível no local")).toBe("street_or_nearby");
     expect(bookingParking("Estacionamento privativo gratuito no local")).toBe("on_site");

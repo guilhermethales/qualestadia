@@ -67,7 +67,7 @@ import { createDb, publishDemoCatalog, schema } from "@qe/db";
 import { syncCuration } from "@qe/curation";
 import { syncMergeDecisions } from "@qe/ingest";
 import { requestPublication } from "@qe/publish";
-import { importCommand, pricesCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
+import { importCommand, pricesCommand, promoteCommand, resolveCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
 import { indexNowCommand } from "./indexnow";
@@ -885,6 +885,7 @@ else if (cmd === "demo:generate") {
 else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "verify") await verifyCommand(args);
+else if (cmd === "resolve") await resolveCommand(args);
 else if (cmd === "prices") await pricesCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);

@@ -239,5 +239,27 @@ describe("importBatch", () => {
     await run(batch("airbnb_coleta", [casa(["Secadora"])]), { force: true });
     expect(await attrs(p.id)).toEqual({ aceita_pets: "yes" });
   });
-});
 
+  it("tipo: o nome publicado vence as fontes; quando a fonte diz casa, o nome só leva a chalé", async () => {
+    const airbnb = (id: string, name: string, kind: NormalizedFields["kind"], m: number, roomListing = false) =>
+      rec(id, { name, kind, location: { ...east(m), precision: "approx" }, listing: { verifiedAt: DAY, roomListing, hostId: `host-${id}`, title: name } }, { url: `https://www.airbnb.com.br/rooms/${id}` });
+    // Booking sem tipo (o "Hotel" genérico não informa): o nome diz chalé.
+    await run(batch("booking_coleta", [booking("chales-do-vale", "Chalés do Vale", 9000, { kind: undefined })]), { force: true });
+    expect((await propertyOf("booking_coleta", "chales-do-vale"))!.kind).toBe("chale");
+    // Palavra que é propriedade de objeto ("constructor") não derruba o lote.
+    expect((await run(batch("booking_coleta", [booking("constructor-hotel", "Constructor Hotel", 19000, { kind: undefined })]), { force: true })).status).toBe("promoted");
+    expect((await propertyOf("booking_coleta", "constructor-hotel"))!.kind).toBe("hotel");
+    await run(
+      batch("airbnb_coleta", [
+        airbnb("901", "Pouso Elohim / Casa para 6 pessoas", "casa", 11000),
+        airbnb("902", "Chalé 1, Vila das Ânforas", "casa", 13000),
+        airbnb("903", "Pouso Bela Vista (Quarto 03)", "casa", 15000, true),
+      ]),
+      { force: true },
+    );
+    expect((await propertyOf("airbnb_coleta", "901"))!.kind).toBe("casa");
+    expect((await propertyOf("airbnb_coleta", "902"))!.kind).toBe("chale");
+    // Anúncio de quarto ("Quarto privativo em casa"): continua casa, exibida como quarto privativo.
+    expect((await propertyOf("airbnb_coleta", "903"))!.kind).toBe("casa");
+  });
+});
