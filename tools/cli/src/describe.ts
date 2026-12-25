@@ -3,6 +3,7 @@ import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { descriptionConfigSchema, loadDescriptionGuide, loadDestinationConfig, type DescriptionGuide } from "@qe/content";
 import { createDb } from "@qe/db";
+import { providerKeysFromEnv } from "@qe/llm";
 import { createDescriber, describeDestination, loadDestinationInputs, missingKeys, referenceSchema, renderCompare, renderSample, seeded, shuffle, type CompareRun, type DescribeReport, type ProviderKeys, type Reference } from "@qe/describe";
 
 const usd = (n: number) => `US$ ${n.toFixed(4)}`;
@@ -24,7 +25,7 @@ function dbUrl(cmd: string): string {
 
 /** Chaves dos provedores da configuração: OPENROUTER_API_KEY e, se alguma passada usa a Maritaca, MARITACA_API_KEY. */
 function apiKeys(cmd: string, guides: DescriptionGuide[]): ProviderKeys {
-  const keys: ProviderKeys = { openrouter: process.env.OPENROUTER_API_KEY || undefined, maritaca: process.env.MARITACA_API_KEY || undefined };
+  const keys = providerKeysFromEnv();
   const missing = [...new Set(guides.flatMap((g) => missingKeys(g.config, keys)))];
   if (missing.length) throw new Error(`${cmd} exige ${missing.join(" e ")} (provedores da configuração; a lista com --plan dispensa).`);
   return keys;

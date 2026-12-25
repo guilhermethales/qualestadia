@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { mainAnchor } from "@qe/domain";
+import { defaultSort, mainAnchor } from "@qe/domain";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
 import { loadDestinationConfig } from "@qe/content";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getLanding, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
+import { getLanding, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -17,7 +17,7 @@ export const instant = false;
 
 /** Facetas únicas indexáveis (ADR-0020). Abaixo do mínimo → noindex automático. */
 export async function generateStaticParams() {
-  return (await guidesWithStays()).flatMap((g) => loadDestinationConfig(g.destination).landings.map((l) => ({ site: g.slug, faceta: l.slug })));
+  return staysParams((await guidesWithStays()).flatMap((g) => loadDestinationConfig(g.destination).landings.map((l) => ({ site: g.slug, faceta: l.slug }))), "faceta");
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/hospedagens/[faceta]">): Promise<Metadata> {
@@ -45,9 +45,9 @@ export default async function FacetPage(props: PageProps<"/[site]/hospedagens/[f
           <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { href: "/hospedagens", label: "Hospedagens" }, { label: title }]} />
         </PageHeader>
         <ListingAnswer properties={data.properties} subject={subject} anchor={anchor} bundle={bundle} />
-        <ListingMetrics properties={data.properties} anchor={anchor} />
       </div>
-      <PropertyGrid properties={data.properties} bundle={bundle} anchor={anchor} pageType="facet" />
+      <PropertyGrid properties={data.properties} bundle={bundle} anchor={anchor} pageType="facet" sort={defaultSort(bundle.config, bundle.regions)} />
+      <ListingMetrics properties={data.properties} anchor={anchor} />
       <ListingInsights site={site} bundle={bundle} path={`/hospedagens/${faceta}`} title={title} subject={subject} properties={data.properties} all={all} anchor={anchor} />
       <Track event="collection_viewed" props={{ page_type: "facet", page_slug: faceta, result_count: data.properties.length }} />
     </div>

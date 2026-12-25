@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, lte, ne, notInArray, notLike, or, sql } from "drizzle-orm";
 import type { AmenityMap } from "@qe/content";
 import { randomUUID } from "node:crypto";
-import { ensureDestination, inWaves, resolveProperty, schema, type AnyDatabase } from "@qe/db";
+import { ensureDestination, inWaves, RESOLVER_REVISION, resolveProperty, schema, type AnyDatabase } from "@qe/db";
 import { siteDomain, slugify, type PropertyKind } from "@qe/domain";
 import { POLICIES, VERIFY_REVISION_PREFIX, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 import { recordFacts, recordSignals, listingRoomSlug } from "./facts";
@@ -298,7 +298,8 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
     const kind: PropertyKind = rec.fields.kind ?? (batch.source === "airbnb_coleta" ? "casa" : "pousada");
     const [p] = await tx
       .insert(schema.property)
-      .values({ destinationId: ctx.destinationId, slug: uniqueSlug(ctx, rec.fields.name), name: rec.fields.name, kind, createdAt: now, updatedAt: now })
+      // Nasce na revisão atual: as afirmações dela já saem das regras de hoje.
+      .values({ destinationId: ctx.destinationId, slug: uniqueSlug(ctx, rec.fields.name), name: rec.fields.name, kind, resolverRevision: RESOLVER_REVISION, createdAt: now, updatedAt: now })
       .returning({ id: schema.property.id, slug: schema.property.slug });
     [ref] = await tx.update(er).set({ propertyId: p!.id }).where(eq(er.id, ref!.id)).returning();
     ctx.log(`+ hospedagem ${p!.slug} (rascunho) ← ${batch.source}:${rec.externalId}`);

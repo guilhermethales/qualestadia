@@ -56,7 +56,7 @@
 | Fila e agendamento | **Redis + BullMQ** (job schedulers do próprio BullMQ) | Tecnologia conhecida; retries, concorrência, prioridades e painel prontos |
 | Banco | **PostgreSQL + PostGIS** no Railway | Espacial nativo (`geography`, `ST_DWithin`, KNN); mesma rede do worker |
 | Acesso a dados | **Drizzle** com migrações SQL versionadas | Tipos + SQL explícito para PostGIS; funciona no Next e no Nest |
-| Mídia | **Cloudflare R2** em dois buckets (fotos públicas aprovadas; evidências privadas) + **next/image** na Vercel (entrega AVIF/WebP) | Sem custo de egress; um pipeline de imagem para todos os domínios; evidência nunca fica no bucket público |
+| Mídia | **Cloudflare R2** em dois buckets (fotos públicas aprovadas; evidências privadas) + **next/image** (fotos do R2 direto do domínio de mídia, sem o otimizador da Vercel, ADR-0031; fotos editoriais locais otimizadas) | Sem custo de egress; um pipeline de imagem para todos os domínios; evidência nunca fica no bucket público |
 | Conteúdo editorial | **MDX no repositório** | PR + preview + CI; a IA edita com naturalidade |
 | Fatos curados | **YAML no repositório**, com evidência por fato, sincronizado pelo worker | Sem sistema novo; histórico e revisão em PR |
 | Analytics | **PostHog** (já usado pela equipe) + tabela própria de cliques | Funil por destino/página/hospedagem/canal; relatórios para pousadas a partir do banco |
@@ -178,7 +178,7 @@ flowchart LR
   WEB -->|next/image| R2
 ```
 
-O Railway não tem região na América do Sul: as funções do Next devem rodar na mesma região do banco (ex.: `iad1` se o Railway estiver em US East). O visitante recebe páginas da CDN, então a distância não aparece para ele.
+O Railway não tem região na América do Sul: as funções do Next rodam na mesma região do banco. Produção no Railway us-east4, com as funções da Vercel em `iad1` (ADR-0025). O visitante recebe páginas da CDN, então a distância não aparece para ele.
 
 ### 2.4 Árvore do monorepo (pnpm + Turborepo)
 
@@ -289,13 +289,14 @@ CREATE TABLE property (
   region_id     uuid REFERENCES region(id),
   slug          text NOT NULL,            -- só URL; o ID é o uuid (ADR-0029). Mudou → 301
   name          text NOT NULL,
-  kind          text NOT NULL,            -- pousada | hotel | chale | hostel | casa
+  kind          text NOT NULL,            -- pousada | hotel | chale | hostel | casa (curadoria, nome publicado, fontes: ADR-0032)
   cnpj          text,
   location      geography(Point,4326),
   location_precision text NOT NULL DEFAULT 'unknown', -- entrance | rooftop | listing | approx | unknown
   status        text NOT NULL DEFAULT 'draft',        -- draft | published | hidden | closed (410, encerramento por dois sinais)
   is_demo       boolean NOT NULL DEFAULT false,
   name_claim_id uuid, location_claim_id uuid,         -- proveniência dos campos núcleo
+  resolver_revision int NOT NULL DEFAULT 0,           -- revisão das regras da última resolução (migração 0015): menor que RESOLVER_REVISION = o sweeper reprocessa (ADR-0032)
   published_at  timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (destination_id, slug)
 );
@@ -738,6 +739,7 @@ flowchart TB
 | Site oficial | Agente de enriquecimento sugere; curadoria confirma no YAML | `suggested` → `accepted` via PR |
 | Cadastur / Overture | Automático (identidade, CNPJ, nome, endereço, site; a coordenada do Overture só serve para detectar conflito de localização) | `accepted` para grupos de baixo risco; conflitos viram proposta |
 | Google Places (**sob demanda**, ADR-0016) | `place_id` e coordenada temporária para desempatar conflito de localização | Nunca vira conteúdo publicado |
+| Google Maps pela DataForSEO (`google_coleta`, ADR-0033) | Nota, contagem e comentários das hospedagens publicadas com localização exata | Nota e resumo por IA na ficha; o texto dos comentários fica só no bruto, por 30 dias |
 | Booking / Airbnb (coleta) | Automático: descobre as hospedagens da cidade, acha o anúncio de cada candidata, verifica o link toda semana, traz quartos e comodidades (ADR-0017) | Link: automático se o casamento for certo, senão proposta. Quartos e comodidades: `accepted` direto (ausente no anúncio = `unknown`, nunca `no`) |
 
 Exemplo de arquivo de curadoria (`templates/curadoria.yaml`; regras em `data/curadoria/AGENTS.md`):
@@ -834,7 +836,10 @@ export const precedence = {
   links:        ['curadoria', 'booking_demand', 'booking_coleta', 'airbnb_coleta'],
 } as const;
 // nome: o nome comercial do Booking vence o do Cadastur (razão social ou nome fantasia, ex.: "… Ltda");
-// CNPJ, tipo e demais campos de identidade continuam com o Cadastur à frente.
+// CNPJ e demais campos de identidade continuam com o Cadastur à frente.
+// tipo: curadoria e proprietário; depois, o nome publicado ("Pousada…", "Pouso…", "Hotel…", "Chalé…",
+// "Hostel…"); depois, a ordem de identidade. Fonte dizendo casa: o nome só leva a chalé. O "hotel"
+// genérico do Overture e do Booking não informa (`resolveKind`, ADR-0032).
 // Regras: fonte de nível maior substitui e registra; mesmo nível em desacordo, ou automática
 // contradizendo curadoria dentro do prazo de reverificação → proposta, valor publicado mantido.
 // 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos, comodidades e notas (ADR-0017).
@@ -886,6 +891,7 @@ export const precedence = {
   - Não junta automaticamente: duas hospedagens com fatos da curadoria (vira proposta); duas com vínculo da mesma fonte (dois anúncios do Booking são duas hospedagens; ponto duplicado do Overture não junta duas fichas), salvo quartos do mesmo anfitrião; par cuja junção já foi desfeita.
   - Nome ≥ 0,85 com coordenada aproximada a até 500 m, ou nome ≥ 0,6 com outro sinal (domínio, telefone ou nome ≥ 0,85) e sem coordenadas a mais de 300 m → proposta. Proposta decidida não reabre; proposta aberta cujo par deixou de parecer igual fica `superseded`.
   - Toda junção vai para `property_merge` e pode ser desfeita (`pnpm qe import:undo-merge`). A taxa de junções desfeitas é a métrica de qualidade do casamento.
+  - **Decisões da curadoria** (`data/curadoria/<destino>/_juncoes.yaml` → `merge_decision`, ADR-0011): o robô de PR escreve cada proposta aberta como `pendente`; a curadoria troca para `juntar` ou `separar`. Cada lado é a fonte e o id na fonte, e a decisão vale também para registro importado depois. Elas vêm antes das regras: `juntar` junta com a regra `manual` (mesmo par desfeito, com curadoria nos dois lados ou da mesma fonte) e aceita a proposta; `separar` impede que as duas hospedagens juntem por qualquer regra e recusa a proposta. `import:undo-merge` recusa desfazer o que um `juntar` em vigor cobre.
   - Anúncios por quarto (comum no Airbnb) viram links do quarto na mesma hospedagem, nunca fichas separadas.
 
 ### 4.6 Idempotência, retries, reprocessamento, concorrência e falhas
@@ -988,10 +994,11 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `import.discover` (overture) | Release nova do Overture (lista do bucket conferida todo dia às 01:00 e na subida) | Mensal | Fila `datasets` | Idem |
 | `import.normalize_match` | Fim do discover | Por lote | Por lote | Lote retido |
 | `enrich.official_site` | Candidato novo; reverificação | A cada 90 dias por hospedagem | 2 simultâneos; 1 por domínio | Sem sugestão; nada muda |
-| `proposals.open_pr` | Propostas novas | Diário (1 PR por destino, atualizado) | 1 por destino | Retry; propostas ficam no banco |
-| `curation.sync` | Merge em `main` (Action) | Por merge | Lock global por destino; idempotente por SHA | Retry 3×; estado anterior mantido; alerta |
+| `proposals.open_pr` | Action agendada `curation-pr.yml` (ADR-0011), não o worker: lê as propostas abertas do staging (`qe_readonly`) e roda `pnpm qe proposals:render` | Diário às 09:00 UTC (1 PR por destino, atualizado por cima das decisões já tomadas nele) | `concurrency` da Action | A Action falha; propostas ficam no banco e voltam na rodada seguinte |
+| `curation.sync` | CI verde num commit da `main` (Action `curation-sync.yml`, `workflow_run`, com `--existing`) | Por commit | Um por vez, em ordem; lock por destino; idempotente por SHA | A Action falha; estado anterior mantido; o próximo commit leva tudo |
 | `measure.straight_line` | Coordenada nova ou alterada | Por evento | — | Retry |
 | `measure.route` | Importação promovida ou `ota.verify` com mudança (o job calcula os pares: novo, coordenada > 25 m, âncora nova); diário às 05:30; varredura no dia 1 às 03:00 | Por evento + diário + mensal | Fila `measure`; limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event`; cota esgotada para a rodada, e o resto fica para o próximo disparo |
+| `reviews.refresh` | Agendado por destino com `avaliacoes_google`; na subida, se há hospedagem vencida | Diário, 07:00 BRT; cada lugar é relido a cada 15 dias; publica o destino depois | Fila `reviews` | Google Maps pela DataForSEO e resumo por IA, com teto de US$ 1 por cidade e rodada (ADR-0033) |
 | `measure.rule` | Lugar entra ou sai de uma regra; coordenada; rotas | Por evento + mensal | Por regra×destino | Idem |
 | `links.check_official` | Agendado (só quando o site oficial for habilitado — ADR-0028) | Semanal (só sites oficiais) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
 | `ota.discover` | Busca por cidade no Booking e no Airbnb: conferida todo dia às 02:00 e na subida, coleta quando a última descoberta da fonte no destino tem 6 dias ou mais. (Depois: candidata nova; hospedagem sem link) | Semanal (cidade), no mesmo dia da semana | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; tenta na próxima rodada |
@@ -1020,7 +1027,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 
   Cada job calcula a partir do banco o que falta, então pedir de novo é barato. Pedidos seguidos caem no mesmo job (deduplicação com janela: 2 min para medição e fotos, 15 min para a publicação).
 - **Alertas (ADR-0024):** job que esgota as tentativas vira alerta. O alerta é gravado em `ops_alert` (uma linha por problema) e o `ops.notify` envia ao grupo do Telegram, com o ambiente (`QE_ENV`) no começo da mensagem. O mesmo problema de novo soma ocorrências; o reaviso sai depois de 24 h, se ele continuou acontecendo. Envio que falha fica pendente e vai no seguinte. A tentativa que ainda vai ser repetida fica só no log e no painel da fila.
-- **Sweeper (ADR-0024):** a cada 15 min, o `sweeper.reconcile` recria o agendamento que sumiu do Redis (com a rodada de recuperação da fila; se sumiu um que existe desde a subida, avisa que o Redis perdeu os dados), pede de novo a publicação cujo pedido se perdeu e confere os alertas de estado: lote retido que ainda é o mais recente da fonte, erro registrado em `job_event`, revalidação tentada e não confirmada em 1 h, publicação parada depois de um desfazer, listas abaixo do mínimo na versão no ar, links do Booking e do Airbnb sem verificação há 10 dias (aviso) e 14 (fora do site), e fila com job rodando ou esperando há mais de 3 h. Cada alerta de estado é avisado uma vez e resolvido quando a condição acaba. No fim, manda o sinal de vida ao Healthchecks.io. `pnpm qe ops:check` mostra o que estaria aberto, sem gravar nada.
+- **Sweeper (ADR-0024):** a cada 15 min, o `sweeper.reconcile` recria o agendamento que sumiu do Redis (com a rodada de recuperação da fila; se sumiu um que existe desde a subida, avisa que o Redis perdeu os dados), pede de novo a publicação cujo pedido se perdeu, reprocessa os destinos com hospedagem resolvida por regra anterior (`RESOLVER_REVISION`: refaz o tipo de cada fonte pelo rótulo do bruto, resolve de novo e pede a publicação, também com `QE_COLLECT=off`, ADR-0032) e confere os alertas de estado: lote retido que ainda é o mais recente da fonte, erro registrado em `job_event`, revalidação tentada e não confirmada em 1 h, publicação parada depois de um desfazer, listas abaixo do mínimo na versão no ar, links do Booking e do Airbnb sem verificação há 10 dias (aviso) e 14 (fora do site), e fila com job rodando ou esperando há mais de 3 h. Cada alerta de estado é avisado uma vez e resolvido quando a condição acaba. No fim, manda o sinal de vida ao Healthchecks.io. `pnpm qe ops:check` mostra o que estaria aberto, sem gravar nada.
 - **Recuperação pela idade, não pela subida.** Na subida, o worker enfileira uma rodada de cada job, mas cada uma só faz o que está vencido: descoberta com 6 dias ou mais, revisão nova do Cadastur ou do Overture, links com checagem de 6 dias ou mais, pares sem medição, hospedagens sem fotos na vez. O worker sobe de novo a cada merge na `main`, e a descoberta (30 a 45 min por fonte) não se repete a cada deploy.
 
 ---
@@ -1068,6 +1075,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
   - `sitemap.xml` (índice) → `sitemap-hospedagens.xml`, `sitemap-selecoes.xml`, `sitemap-paginas.xml` (o portal só tem páginas);
   - `lastmod` = última mudança publicada que afeta o conteúdo visível: na ficha, `updatedAt` (a publicação só muda a data quando o conteúdo visível muda; a data de verificação do link não conta); nas listas, a mais recente das fichas listadas; nas seleções e artigos, também a do texto;
   - só entram páginas indexáveis que passaram nos portões: fichas reserváveis agora, facetas, seleções, regiões e pontos-âncora com o mínimo de resultados.
+- **IndexNow**: a Action `indexnow.yml` compara todo dia o sitemap no ar com o do último aviso e envia as páginas novas, mudadas ou que saíram (`packages/publish/src/indexnow.ts`). A chave é pública por exigência do protocolo e responde em `/<chave>.txt` de cada host (`proxy.ts`). O estado fica no cache da Action.
 - **robots.txt** por host. Não bloqueia `?f=`, para o `noindex` ser lido. Staging: `Disallow: /` + senha.
 - **Slug segue o nome** (ADR-0029): na publicação, hospedagem sem curadoria cujo nome mudou ganha o slug do nome novo (com sufixo se o slug já for de outra ou já tiver sido público de outra). Com curadoria, o slug é o nome do arquivo e não muda sozinho.
 - **Redirecionamentos**: tabela `pub.redirect(publication_id, from_path, to_path, code)`, versionada como o resto de `pub.*` (caminhos relativos ao host do guia). A cada publicação, o conjunto inteiro é montado a partir de `property_public_slug` (todo slug que já esteve no ar): slug antigo → slug atual da hospedagem, ou da sobrevivente de uma junção. Só aponta para página que existe na versão (publicada ou encerrada), cadeias saem encurtadas (a → b → c vira a → c) e slug que voltou a ser página viva não redireciona. O `proxy.ts` lê os redirects da versão no ar, com cache de 1 min por instância, e responde 301.
@@ -1098,7 +1106,8 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
   - `Article` nos guias, comparações, passeios, roteiros, "Quando ir" e "Como chegar", com `citation` das fontes e `FAQPage` das perguntas visíveis;
   - `TouristTrip` nos roteiros, com os passeios na ordem dos dias;
   - `TouristAttraction` nos passeios, com `sameAs` (`mesmo_que`) e `isAccessibleForFree`;
-  - `Event` em "Quando ir", só para evento com `de` e `ate`;
+  - `Event` em "Quando ir", só para evento com `de` e `ate` (festival, não feriado);
+  - `ImageObject` nas fotos da cidade, com `creator`, `creditText`, `copyrightNotice`, `license` e `acquireLicensePage` tirados do crédito (`imageEntity`);
   - `TouristDestination`, `Organization` e `WebSite` com o mesmo `@id` em todas as páginas (`apps/web/lib/entities.ts`).
   - **Sem** `AggregateRating`, porque as notas exibidas vêm do Booking e do Airbnb e o Google não aceita avaliação de outro site; **sem** `Offer`, porque o preço vem da coleta (ADR-0027).
 - **Consistência de entidades**: o mesmo nome e endereço da hospedagem em todas as páginas e no `schema.org`. Slugs estáveis e datas de atualização visíveis.
@@ -1109,11 +1118,13 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 
 **Listas que convertem** (catálogo, região, landing, seleção, "perto de"):
 
-- **Ordem padrão**: tempo a pé até a âncora principal do destino (a do primeiro filtro de tempo; senão a primeira âncora); o nome só desempata. "Por nome" só quando a seleção declara `sort: name`. Hospedagem sem medição vai para o fim, sem "X min". Patrocínio nunca muda a ordem (`defaultSort` em `packages/domain`).
-- **Páginas de lista** (perto de, faceta, região, seleção, catálogo): um template só (`apps/web/components/listing.tsx`, contas em `lib/listing.ts`), com resposta curta, números, cartões, "para quem é", comparação, mapa, gráficos e perguntas, tudo calculado dos dados. São estáticas (`ensureStatic`), com o conteúdo inteiro no HTML. O visitante escolhe 12, 24, 48 ou todas por página (`?por=`, `?pagina=`), sem mudar o canonical. Combinação de filtros é lida a cada pedido em `/filtrar`, para onde o proxy leva `/hospedagens?f=…`. Perfil sem dado (luxo, economia) fica "sem nota".
+- **Ordem padrão** (a "do guia", `defaultSort` e `guideOrder` em `packages/domain`): primeiro as hospedagens com tempo a pé medido até a âncora principal do destino (a do primeiro filtro de tempo; senão a primeira âncora), da mais perto para a mais longe. Depois as sem medição, sem "X min": por região, da que tem a menor mediana de caminhada entre as suas medidas para a maior (região sem nenhuma medida vem depois, na ordem publicada das regiões); dentro da região, a ficha mais completa primeiro (fotos até 6, comodidades do anúncio e atributos confirmados como sim ou não, até 6). A ordem das regiões sai da lista inteira, não muda com o filtro. O nome só desempata. "Por nome" só quando a seleção declara `sort: name`. Nota, preço e patrocínio nunca mudam a ordem padrão (ADR-0017, ADR-0027).
+- **Filtro por tipo**: `tipo: property_kind` em `destino.yaml › filtros`, com as opções entre os tipos de estadia (`lodgingType` no `@qe/domain`): os tipos de hospedagem (pousada, hotel, casa → "Casa inteira", chalé, hostel) e `quarto_privativo`. Casa ou chalé com todos os anúncios presos a um quarto (no Airbnb, "Quarto privativo em casa") é quarto privativo: sai de "Casa inteira" e de "Chalé", entra em "Quarto privativo" e aparece assim no cartão e na ficha, com a capacidade do quarto, nunca a da casa. Vale o tipo do anúncio, não a descrição escrita pelo anfitrião. As seleções editoriais (`property_kind` nos critérios) continuam pelo tipo da hospedagem. Não é atributo: não tem `chave` nem `escopo`. Os tipos marcados combinam com OU; com os outros filtros, com E.
+- **Páginas de lista** (perto de, faceta, região, seleção, catálogo): um template só (`apps/web/components/listing.tsx`, contas em `lib/listing.ts`), com resposta curta, números, cartões, "para quem é", comparação, mapa, gráficos e perguntas, tudo calculado dos dados. São estáticas (`ensureStatic`), com o conteúdo inteiro no HTML. Ordem das seções: no catálogo (`/hospedagens`, `/filtrar`), filtros, a lista e os números, que abrem com a frase de resumo (quantas são e quantas ficam a até 10 min a pé da âncora); nas outras, a resposta curta no topo (a mesma frase, sem citar hospedagem pelo nome: a mais perto está no primeiro cartão e nas perguntas), a lista, os números e depois o resto. Na ordem do guia, um divisor marca onde acabam as hospedagens com tempo a pé medido; a fonte, a ocupação e a data das notas e dos preços aparecem uma vez, no topo da lista (ADR-0027), e a data dos dados e "Como medimos", embaixo. A lista mostra 24 cartões e "Mostrar mais" acrescenta outros 24 (`?mostrar=48`, que a volta restaura), sem mudar o canonical; o HTML leva os primeiros 24 com até 3 fotos e os outros só com a capa, e as outras fotos vêm de `/fotos-dos-cartoes.json` quando aparecem (`apps/web/lib/cards.ts`). O visitante pode trocar a ordem padrão pela nota de **um** canal (`?ordem=nota-booking` ou `nota-airbnb`): maior primeiro, desempate pelo número de avaliações, sem nota nesse canal no fim; as escalas nunca se somam. A regra do ADR-0017 (nota não muda a ordem) vale para a ordem padrão. Combinação de filtros é lida a cada pedido em `/filtrar`, para onde o proxy leva `/hospedagens?f=…`. Acima da lista, filtros rápidos (tempo a pé, tipo e os das landings) com quantas hospedagens ficam, contadas no servidor, e os filtros ligados com "×"; marcar aplica na hora. No celular, o painel inteiro abre numa gaveta. Perfil sem dado (luxo, economia) fica "sem nota".
 - **Hospedagens em toda página de conteúdo**: depois da resposta (nos passeios, depois da ficha; nas comparações, depois de "qual escolher"; em "O que fazer", depois dos passeios principais), até 4 cartões com saída direta. O assunto vem de `hospedagens` no frontmatter, com os filtros do destino; sem ele, ou com menos de 3 resultados, entram as mais perto da âncora principal (`apps/web/lib/stays.ts`). Destino sem hospedagens publicadas não mostra o bloco.
-- **Ficha**: nota e preço abaixo do nome, todas as fotos publicadas, botão de reserva que acompanha a rolagem no celular (`pos=bar`) e "Parecidas com esta", pelos pontos confirmados em comum. Preço, nota e patrocínio não entram na escolha.
-- **Saída direto do cartão**: cada cartão tem "Ver no Booking" / "Ver no Airbnb" ao lado de "Ver hospedagem", pelo mesmo `/ir/`, com `page_type` da lista e `position` do cartão. Só anúncio por quarto → o botão leva o nome do quarto.
+- **Ficha**: nota e preço abaixo do nome, todas as fotos publicadas; depois, tipo, região e capacidade dos anúncios ("até 4 adultos") e até 3 destaques tirados dos dados (os da curadoria, o tempo a pé medido até a âncora principal, o estacionamento e os filtros confirmados). "Onde fica": com localização exata, a hospedagem e as âncoras no mapa; aproximada, só o contorno da região (`regioes.geojson`), sem ponto (§4.7), e a caminhada vira um parágrafo. "Onde reservar" começa pela faixa de preço por noite, depois os botões e o detalhe da coleta. Notas por tema em barras; nas comodidades, a linha "Principais" (só o que algum anúncio lista). Botão de reserva que acompanha a rolagem no celular (`pos=bar`) e "Parecidas com esta", pelos pontos confirmados em comum, em etiquetas. Preço, nota e patrocínio não entram na escolha.
+- **Cartão**: o cartão inteiro leva à ficha; fotos passam de lado; nome e notas (uma etiqueta por canal) na mesma linha; tipo e região; tempo a pé medido e ladeira numa linha, ou "Localização aproximada"; até 3 fatos confirmados; menor preço por noite no rodapé (fonte e data na nota da lista).
+- **Saída direto do cartão**: "Ver no Booking" / "Ver no Airbnb" no rodapé do cartão, pelo mesmo `/ir/`, com `page_type` da lista e `position` do cartão na ordem exibida. Só anúncio por quarto → o link leva o nome do quarto.
 
 ### 5.4 Renderização, cache e revalidação por tipo de página
 
@@ -1260,7 +1271,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 ### 5.10 Ambientes, CI e responsabilidades
 
-- **Ambientes**: Railway `staging` (Postgres e Redis próprios; importações reais de Tiradentes) e `production`. Preview da Vercel por PR → staging. Até o lançamento, o deploy de produção da Vercel (a `main`, em `qualestadia.vercel.app`) também é o staging (ADR-0025). Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate` (comando de pré-deploy `apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL`); migração que falha cancela o deploy.
+- **Ambientes**: Railway `staging` (worker na `main`) e `production` (worker na branch `production`, em us-east4), cada um com Postgres e Redis próprios. Na Vercel, um projeto só: o ambiente Production segue a branch `production`; o Preview (a `main`, nos domínios `*.staging.qualestadia.com.br`, e cada PR) é o staging. A `production` só avança por fast-forward até um commit da `main` já testado no staging, pela Action de promoção. A coleta (Booking, Airbnb, Cadastur, Overture, fotos e medições) roda só na produção; o staging recebe uma cópia semanal do banco da produção. Até a produção existir, o deploy de produção da Vercel (a `main`, em `qualestadia.vercel.app`) é o staging (ADR-0025; passo a passo em `docs/runbooks/producao.md`). Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate` (comando de pré-deploy `apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL`); migração que falha cancela o deploy.
 - **Usuários do banco** (ADR-0005): `qe_web` lê só `pub.*` e insere cliques; `qe_worker` escreve e publica; `qe_migrate` altera o schema; `qe_readonly` serve ao diagnóstico e ao validador. O `qe_migrate` é o dono do banco e não é superusuário. A migração cria `qe_web`, `qe_worker` e `qe_readonly` como papéis sem login, com as permissões.
 - **Provisionamento do banco**, uma vez por ambiente, antes da primeira migração:
   1. Um superusuário (no Railway, o `postgres`) roda `packages/db/scripts/provision.sql`. O script instala o PostGIS, que só superusuário instala, e cria o `qe_migrate` como dono do banco, com permissão de criar papéis.
@@ -1272,9 +1283,10 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 - **Build do web**: leva só MDX, `atributos.yaml` e `destino.yaml` (mais os JSON demo com `CATALOG_SOURCE=json`). Curadoria, evidências e `docs/` nunca entram. Rascunhos só pelo `@qe/catalog/diagnostics`, que o lint do web proíbe.
 - **Rede Vercel → Railway**: TLS, pool em modo transação, timeouts curtos, funções Node na região mais próxima do banco. Testar conexão fria e queda do banco no `/ir/`.
 - **Worker e CLI → banco**: conexão direta, sem PgBouncer, com prepared statements (`createDb(url, { prepare: true })`). Sem eles o postgres.js descreve cada consulta numa ida e volta separada e não usa pipelining. O importador e a resolução rodam registros e hospedagens em paralelo dentro da transação (`inWaves`). Da máquina de quem opera ou da Action do GitHub até o Railway (cerca de 200 ms), o Overture de Tiradentes caiu de mais de 25 minutos para 3.
-- **Backup**: restauração testada em staging antes do lançamento.
+- **Backup**: restauração testada em staging antes do lançamento; depois, toda semana, pela cópia da produção para o staging.
 - **Redis** (ADR-0007): `maxmemory-policy noeviction` e persistência AOF. O worker confere as duas na subida e não sobe se estiverem erradas (Redis que descarta chaves perde jobs em silêncio). Se o Redis for perdido, o `sweeper.reconcile` recria os agendamentos em até 15 min (sem esperar um deploy), roda a recuperação de cada fila e pede de novo a publicação pendente a partir do banco.
-- **Mídia em dois buckets** (ADR-0009): `qe-media` público, só com fotos aprovadas e servido por domínio próprio (o `next/image` só aceita esse domínio); `qe-evidence` privado, com evidências e coleta bruta, sem acesso público, aberto pelo painel com link assinado de curta duração. Um erro de permissão num não expõe o outro.
+- **Mídia em dois buckets** (ADR-0009): `qe-media` público, só com fotos aprovadas e servido por domínio próprio (o `next/image` só aceita esse domínio e, desde o ADR-0031, entrega essas fotos sem o otimizador da Vercel); `qe-evidence` privado, com evidências e coleta bruta, sem acesso público, aberto pelo painel com link assinado de curta duração. Um erro de permissão num não expõe o outro.
+- **Acessos da CI ao staging** (secrets do GitHub): `STAGING_READONLY_URL` (`qe_readonly`, robô de PR de curadoria), `STAGING_WORKER_URL` (`qe_worker`, `curation:sync` depois do merge) e `CURATION_BOT_TOKEN` (token fine-grained do repositório, com contents, pull requests e workflows: write, para o push e o PR do robô; com o `GITHUB_TOKEN`, a CI não rodaria no PR). O Postgres do staging é alcançado pelo proxy TCP público do Railway. Com a produção, pelo mesmo caminho: `PROD_READONLY_URL` (`qe_readonly`: robô de PR de junções e job `validate-production` da CI) e `PROD_WORKER_URL` (`qe_worker`: `curation:sync` a cada promoção). Sem eles, os jobs da produção só avisam.
 - **CODEOWNERS**: `content/**`, `data/**`, `sites/**` → Gabriel; `apps/**`, `packages/**`, `.github/**` → Guilherme. Branch `main` protegida.
 - **Checks por tipo de PR**:
 
@@ -1436,7 +1448,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
    O formato real dos dados (quartos, comodidades, fotos) orienta o schema do passo seguinte.
 4. `packages/db` (schema e publicação versionada), `DbCatalogReader`, suíte de equivalência.
-5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. Falta a Action que roda o sync depois do merge e comenta a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas foi feita no passo 9.
+5. `curation.sync` + CI de curadoria. Feito no pacote `@qe/curation` (`pnpm qe curation:sync <sha> [destino] [--dry-run]`, que lê os arquivos do próprio commit e recusa commit que não descende do último sincronizado): catálogo de atributos, `collection_def`, observações da curadoria por SHA e resolução das hospedagens afetadas. A CI confere formato e evidência no `pnpm validate`. A Action que roda o sync depois do merge veio com o robô de PR (passo 8); falta comentar a prévia (`--dry-run` contra o staging) no PR; a montagem da versão publicada a partir das tabelas internas foi feita no passo 9.
 6. Adaptadores Booking/Airbnb (coleta), Cadastur, Overture e site oficial; casamento de registros com desfazer (ADR-0029), `import_run`, portões de lote. Feito em `@qe/sources` (contrato, política por fonte, adaptadores) e `@qe/ingest` (`pnpm qe import <fonte> <destino>`, `import:promote`, `import:undo-merge`):
    - cada lote grava o bruto com TTL, um `external_ref` por registro (com os sinais do casamento) e uma observação por campo e revisão. Registro parcial (página não lida) não apaga nada;
    - hospedagem nova entra em rascunho; o site oficial só se liga à hospedagem que cita o domínio;
@@ -1467,7 +1479,16 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
    Ladeira recalibrada no mesmo dia: trechos de 100 m em vez de 50 m (`--all`, versão 3). Até o Largo, das 126 publicadas com Booking: plano 16, leve 65, forte 45 (antes 4, 64 e 58); o percentil 90 da inclinação máxima caiu de cerca de 30% para 18%. Até a Matriz, que fica no alto, 87 saem "ladeira forte". Os mesmos valores ainda se repetem em muitas rotas (14,2% em 51), porque o trecho final até a âncora é comum a todas.
 
    Falta: conferir algumas rotas no local para validar a classe de ladeira. Também falta o agendamento por evento e mensal (chega com o worker, passo 10); medição manual pela curadoria; regras de "mais próximo" com matriz (F3); linha reta gravada (`measure.straight_line`), que nada lê ainda.
-8. Robô de PR de curadoria, `enrich.official_site` (sugere).
+8. Robô de PR de curadoria, `enrich.official_site` (sugere). Feito para as junções (ADR-0011):
+   - `data/curadoria/<destino>/_juncoes.yaml` (`pendente`, `juntar`, `separar`, assinados com `por` e `em`), conferido pelo `pnpm validate` (par repetido, `separar` contraditório); modelo em `templates/juncoes.yaml`;
+   - `merge_decision` (migração 0014), gravada pelo `curation:sync`; o casamento aplica as decisões (§4.5) e fecha a proposta do par como `accepted` ou `rejected`, os primeiros estados de decisão gravados;
+   - `pnpm qe proposals:render <destino> [--md <arquivo>]`: reescreve o arquivo a partir das propostas abertas (decisões ficam, pendentes entram e saem) e o corpo do PR, com os dois lados, sinais e links;
+   - Action `curation-pr.yml` (diária, `qe_readonly`): um PR por destino, atualizado por cima das decisões já tomadas nele;
+   - Action `curation-sync.yml`: `curation:sync <sha> --existing` depois da CI verde na `main`; pede a publicação quando algo muda. `--force` pula a conferência do histórico, para fixar a base uma vez (a última revisão sincronizada no staging antes da Action, `64b0ffe`, é de uma branch anterior ao squash e não está na `main`).
+
+   Primeira leitura do staging em 2026-12-23: 122 propostas abertas, todas de junção (Booking × Airbnb 43, Cadastur × outras fontes 60, Overture × Airbnb ou Booking 19).
+
+   Falta: prévia do sync (`--dry-run`) comentada nos PRs de curadoria feitos à mão (exige o `qe_worker` na CI de PR, porque a prévia grava e desfaz); propostas de conflito de valor (Booking × Airbnb; coleta × curadoria) e sugestões do `enrich.official_site`, quando forem gravadas; alerta de estado para PR de curadoria aberto há mais de 7 dias e sync atrasado; curadoria no worker (`/internal/curation/sync`).
 9. Publicação versionada com desfazer, revalidação garantida; sitemaps; redirects; `schema.org`. Feito:
    - regiões e lugares do destino no banco (9.1, `curation:sync` + `geo:regions`);
    - `@qe/publish` (§5.4): montagem a partir das tabelas internas, portões por hospedagem e por lista, slug que segue o nome com 301, encerradas com 410, versões com desfazer e revalidação reenviada até confirmar; comandos `pnpm qe publish*`;
@@ -1490,7 +1511,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
     - alertas no Telegram (`ops_alert`, `@qe/ops`, `ops.notify`); job que esgota as tentativas vira alerta;
     - `sweeper.reconcile` a cada 15 min: agendamentos recriados, pedido de publicação durável (`destination.publish_requested_at` e `publish_checked_at`), alertas de estado que abrem e se resolvem (`ops_alert.resolved_at`), `pnpm qe ops:check` e o sinal de vida ao Healthchecks.io (`HEALTHCHECK_PING_URL`).
 
-    Falta: curadoria no worker (vem com o robô de PR, passo 8); claims aceitos sem resolução no sweeper (com a curadoria); encerramento pelos dois sinais; `main.api.ts` com health e Bull Board; Sentry; `ops_*` e resumo no Telegram.
+    Falta: curadoria no worker (o sync roda numa Action desde o passo 8); claims aceitos sem resolução no sweeper (com a curadoria); encerramento pelos dois sinais; `main.api.ts` com health e Bull Board; Sentry; `ops_*` e resumo no Telegram.
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.
 
 **Dados da ficha: comodidades, notas, descrição e preço** (antes do lançamento; ADR-0015, ADR-0017, ADR-0027). Antes destas frentes, a ficha só tinha as comodidades de 4 atributos e nenhuma nota, descrição ou preço.

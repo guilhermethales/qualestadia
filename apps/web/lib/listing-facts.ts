@@ -3,7 +3,7 @@ import { formatBRL, formatDay, plural } from "./format";
 
 /**
  * Notas dos anúncios (ADR-0017) e preço (ADR-0027) prontos para exibir, na ficha e no cartão das
- * listas. Funções puras: o cartão das listas é um componente de cliente e recebe só texto.
+ * listas. Funções puras; `formatScore` também roda no navegador (cartão das listas).
  */
 
 export const SOURCE_NAME: Record<ListingRating["channel"], string> = { booking: "Booking", airbnb: "Airbnb" };
@@ -113,18 +113,18 @@ const dayMonth = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /**
  * Fonte, ocupação e data das notas e dos preços, uma vez só para a lista (cada cartão mostra só a
- * plataforma). Data: a leitura ou coleta mais recente entre os cartões.
+ * plataforma). Data: a leitura ou coleta mais recente entre as hospedagens da lista.
  */
-export function sourcesNote(cards: { ratings?: CardRatings; price?: CardPrice }[]): string | undefined {
-  const rated = cards.filter((c) => c.ratings);
-  const priced = cards.filter((c) => c.price);
+export function sourcesNote(properties: Property[]): string | undefined {
+  const rated = properties.flatMap((p) => cardRatings(p) ?? []);
+  const priced = properties.flatMap((p) => cardPrice(p) ?? []);
   if (!rated.length && !priced.length) return undefined;
   const latest = (days: string[]) => dayMonth(days.sort().at(-1)!);
   const parts: string[] = [];
-  if (rated.length) parts.push(`Notas do Booking e do Airbnb lidas até ${latest(rated.map((c) => c.ratings!.readDay))}.`);
+  if (rated.length) parts.push(`Notas do Booking e do Airbnb lidas até ${latest(rated.map((r) => r.readDay))}.`);
   if (priced.length) {
-    const occupancies = [...new Set(priced.map((c) => c.price!.occupancy))].join(" ou ");
-    parts.push(`Preço: o menor por noite no fim de semana (sexta a domingo), para ${occupancies}, coletado até ${latest(priced.map((c) => c.price!.collectedDay))}.`);
+    const occupancies = [...new Set(priced.map((c) => c.occupancy))].join(" ou ");
+    parts.push(`Preço: o menor por noite no fim de semana (sexta a domingo), para ${occupancies}, coletado até ${latest(priced.map((c) => c.collectedDay))}.`);
   }
   return parts.join(" ");
 }

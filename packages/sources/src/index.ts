@@ -5,6 +5,7 @@ export { destinationArea, inArea, type DestinationArea } from "./area";
 export { displayEnv } from "./display";
 export { buildRegionAreas, osmNeighbourhoods, OVERPASS_ENDPOINTS, type Neighbourhood, type RegionAreasResult, type RegionSpec } from "./regions";
 export { canonical, contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, sha256, tidyName, writeCache } from "./common";
+export { kindFromLabel } from "./kind";
 export { cadastur, quarterOf } from "./adapters/cadastur";
 export { overture } from "./adapters/overture";
 export { booking, bookingAmenityGroups, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, type HotelDetail } from "./adapters/booking";

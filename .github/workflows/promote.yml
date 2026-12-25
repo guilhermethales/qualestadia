@@ -1,0 +1,68 @@
+# Promover para produção (ADR-0025, docs/runbooks/producao.md): avança a branch `production` até um
+# commit da `main` que já passou pelo staging. A Vercel (ambiente Production) e o worker de produção
+# no Railway acompanham a `production`; o push dela também dispara o `curation:sync` da produção
+# (curation-sync.yml).
+#
+# Confere antes de avançar:
+# - o commit está na `main`;
+# - a CI do commit terminou verde;
+# - é fast-forward: a `production` atual é ancestral do commit (nunca reescreve a produção).
+#
+# Secret: CURATION_BOT_TOKEN (o mesmo token do robô de curadoria: contents e workflows: write). Com o
+# GITHUB_TOKEN, o push na `production` não dispararia o curation-sync da produção.
+name: Promover para produção
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit da main a promover (vazio: o último da main)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: promote-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.CURATION_BOT_TOKEN }}
+          fetch-depth: 0
+      - name: conferir e avançar a production
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          git fetch -q origin main
+          sha=$(git rev-parse --verify "${INPUT_SHA:-origin/main}^{commit}")
+          echo "commit: $sha"
+
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha não está na main"; exit 1; }
+
+          ci=$(gh run list --workflow ci.yml --commit "$sha" --event push --json conclusion,status \
+            -q '[.[] | select(.status == "completed")][0].conclusion // ""')
+          [ "$ci" = "success" ] || { echo "::error::a CI de $sha na main não terminou verde (${ci:-sem rodada concluída})"; exit 1; }
+
+          if git ls-remote --exit-code --heads origin production >/dev/null; then
+            git fetch -q origin production
+            current=$(git rev-parse origin/production)
+            if [ "$current" = "$sha" ]; then echo "production já está em $sha"; exit 0; fi
+            git merge-base --is-ancestor "$current" "$sha" || { echo "::error::não é fast-forward: production ($current) não é ancestral de $sha"; exit 1; }
+            echo "production: $current → $sha"
+            git log --oneline "$current..$sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "production ainda não existe; criada em $sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Sem --force: o GitHub recusa o que não for fast-forward, mesmo que a conferência acima falhe.
+          git push origin "$sha:refs/heads/production"
+          echo "Promovido: $sha" >> "$GITHUB_STEP_SUMMARY"

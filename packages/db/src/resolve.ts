@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { pickWinner } from "@qe/domain";
+import { pickWinner, resolveKind, type PropertyKind } from "@qe/domain";
 import type { AnyDatabase } from "./publish";
 import * as schema from "./schema";
 import { toPointEwkt } from "./schema/columns";
@@ -7,6 +7,15 @@ import { toPointEwkt } from "./schema/columns";
 type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
 
 const day = (d: string) => new Date(`${d}T12:00:00Z`);
+
+/**
+ * Revisão das regras de resolução e de leitura dos rótulos das fontes. Suba quando uma regra mudar o
+ * resultado sem que as fontes mudem (revisão 1: tipo pelo nome publicado e rótulos genéricos que não
+ * informam, ADR-0032). O `sweeper.reconcile` refaz as afirmações pelo bruto e resolve de novo as
+ * hospedagens com revisão menor (`property.resolver_revision`, `reprocessDestination` no `@qe/ingest`),
+ * com ou sem coleta. Hospedagem criada depois já nasce na revisão atual.
+ */
+export const RESOLVER_REVISION = 1;
 
 /**
  * Resolve uma hospedagem a partir das observações vigentes e aceitas de todas as fontes: a fonte
@@ -25,7 +34,7 @@ export async function resolveProperty(
   const c = schema.claim;
   // Quartos e observações vigentes numa ida só (as consultas concorrentes vão juntas pela conexão).
   const roomsOfProperty = tx.select({ id: schema.roomType.id }).from(schema.roomType).where(eq(schema.roomType.propertyId, propertyId));
-  const [rooms, claims] = await Promise.all([
+  const [rooms, claims, [current]] = await Promise.all([
     tx.select().from(schema.roomType).where(eq(schema.roomType.propertyId, propertyId)),
     tx
       .select({
@@ -50,6 +59,7 @@ export async function resolveProperty(
           ),
         ),
       ),
+    tx.select({ name: schema.property.name }).from(schema.property).where(eq(schema.property.id, propertyId)),
   ]);
   const roomIds = rooms.map((r) => r.id);
   const groups = new Map<string, typeof claims>();
@@ -60,9 +70,14 @@ export async function resolveProperty(
   const winner = (subjectId: string, fieldKey: string) => pickWinner(groups.get(`${subjectId}/${fieldKey}`) ?? []);
   const val = <T>(w: { value: unknown } | null) => (w?.value ?? null) as T | null;
 
-  // Núcleo: sem vencedora, nome e tipo ficam como estão (não há "a confirmar" para nome).
+  // Núcleo: sem vencedora, nome e tipo ficam como estão (não há "a confirmar" para nome). O tipo
+  // passa pelo nome publicado depois da curadoria e do proprietário (`resolveKind`, ADR-0015).
   const name = winner(propertyId, "core:name");
-  const kind = winner(propertyId, "core:kind");
+  const resolvedName = name ? val<{ name: string }>(name)!.name : current?.name;
+  const kind = resolveKind(
+    (groups.get(`${propertyId}/core:kind`) ?? []).map((k) => ({ ...k, kind: val<{ kind: PropertyKind }>(k)!.kind })),
+    resolvedName,
+  );
   const loc = winner(propertyId, "core:location");
   const summary = winner(propertyId, "core:summary");
   const cnpj = winner(propertyId, "core:cnpj");
@@ -87,7 +102,7 @@ export async function resolveProperty(
       .update(schema.property)
       .set({
         ...(name ? { name: val<{ name: string }>(name)!.name, nameClaimId: name.id } : {}),
-        ...(kind ? { kind: val<{ kind: "pousada" }>(kind)!.kind } : {}),
+        ...(kind ? { kind: kind.kind } : {}),
         location: l ? { lat: l.lat, lng: l.lng } : null,
         locationPrecision: l?.precision ?? "unknown",
         // Região = a que contém a coordenada nova (mesma regra do `assignRegions`).

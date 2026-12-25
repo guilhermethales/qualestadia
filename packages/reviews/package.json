@@ -1,0 +1,28 @@
+{
+  "name": "@qe/reviews",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "reviews.refresh (ADR-0033): nota e comentários do Google Maps (DataForSEO) das hospedagens, com resumo escrito por IA e conferido",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qe/content": "workspace:*",
+    "@qe/db": "workspace:*",
+    "@qe/domain": "workspace:*",
+    "@qe/llm": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "yaml": "^2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
+}

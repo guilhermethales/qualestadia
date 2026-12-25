@@ -23,7 +23,7 @@ import {
 import { absoluteUrl } from "./site";
 
 /**
- * Sitemaps por host (§5.2): `sitemap.xml` é o índice e aponta para `sitemap-paginas.xml`,
+ * Sitemaps por host (§5.2): `sitemap.xml` (rota `sitemap-index.xml`, reescrita pelo proxy) é o índice e aponta para `sitemap-paginas.xml`,
  * `sitemap-hospedagens.xml` e `sitemap-selecoes.xml` (o portal só tem páginas).
  *
  * Só entram páginas indexáveis que passaram nos portões (ADR-0019/0020): fichas reserváveis agora,
@@ -86,6 +86,7 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     ...(open.stays
       ? [
           { path: "/hospedagens", lastmod: catalog },
+          ...(open.ranking ? [{ path: "/ranking", lastmod: catalog }] : []),
           { path: "/selecoes", lastmod: latest(...selections.filter((s) => s.indexable).map((s) => s.lastmod)) },
         ]
       : []),

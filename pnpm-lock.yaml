@@ -41,6 +41,9 @@ importers:
       '@qe/ingest':
         specifier: workspace:*
         version: link:../../packages/ingest
+      '@qe/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
       '@qe/measure':
         specifier: workspace:*
         version: link:../../packages/measure
@@ -53,6 +56,9 @@ importers:
       '@qe/publish':
         specifier: workspace:*
         version: link:../../packages/publish
+      '@qe/reviews':
+        specifier: workspace:*
+        version: link:../../packages/reviews
       '@qe/sources':
         specifier: workspace:*
         version: link:../../packages/sources
@@ -191,6 +197,9 @@ importers:
       '@qe/domain':
         specifier: workspace:*
         version: link:../domain
+      '@qe/llm':
+        specifier: workspace:*
+        version: link:../llm
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
@@ -287,6 +296,9 @@ importers:
       '@qe/domain':
         specifier: workspace:*
         version: link:../domain
+      '@qe/llm':
+        specifier: workspace:*
+        version: link:../llm
       '@qe/publish':
         specifier: workspace:*
         version: link:../publish
@@ -353,6 +365,22 @@ importers:
       '@qe/curation':
         specifier: workspace:*
         version: link:../curation
+      '@types/node':
+        specifier: ^22
+        version: 22.20.8
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+      vitest:
+        specifier: ^4
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/llm:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
       '@types/node':
         specifier: ^22
         version: 22.20.8
@@ -475,6 +503,40 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
 
+  packages/reviews:
+    dependencies:
+      '@qe/content':
+        specifier: workspace:*
+        version: link:../content
+      '@qe/db':
+        specifier: workspace:*
+        version: link:../db
+      '@qe/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@qe/llm':
+        specifier: workspace:*
+        version: link:../llm
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.11)
+      yaml:
+        specifier: ^2
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.8
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+      vitest:
+        specifier: ^4
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/sources:
     dependencies:
       '@duckdb/node-api':
@@ -562,6 +624,9 @@ importers:
       '@qe/ingest':
         specifier: workspace:*
         version: link:../../packages/ingest
+      '@qe/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
       '@qe/measure':
         specifier: workspace:*
         version: link:../../packages/measure
@@ -574,6 +639,12 @@ importers:
       '@qe/publish':
         specifier: workspace:*
         version: link:../../packages/publish
+      '@qe/reviews':
+        specifier: workspace:*
+        version: link:../../packages/reviews
+      '@qe/sites':
+        specifier: workspace:*
+        version: link:../../sites
       '@qe/sources':
         specifier: workspace:*
         version: link:../../packages/sources

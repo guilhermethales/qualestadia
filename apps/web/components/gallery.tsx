@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/images";
 import { useRef, useState } from "react";
 
 export interface GalleryPhoto {
@@ -37,7 +38,7 @@ export function PhotoGallery({ photos, name }: { photos: GalleryPhoto[]; name: s
             key={p.src}
             className={`relative aspect-[4/3] w-[85%] shrink-0 snap-start overflow-hidden rounded-xl bg-accent-soft md:w-auto md:rounded-none ${mosaic ? "md:aspect-auto" : "md:aspect-[3/2]"} ${mosaic && i === 0 ? "md:col-span-2 md:row-span-2" : ""} ${i >= (mosaic ? MOSAIC : 3) ? "md:hidden" : ""}`}
           >
-            <Image src={p.src} alt={p.alt} fill preload={i === 0} sizes={i === 0 ? "(min-width: 768px) 560px, 85vw" : "(min-width: 768px) 280px, 85vw"} className="object-cover" />
+            <Image src={p.src} unoptimized={skipOptimizer(p.src)} alt={p.alt} fill preload={i === 0} sizes={i === 0 ? "(min-width: 768px) 560px, 85vw" : "(min-width: 768px) 280px, 85vw"} className="object-cover" />
           </li>
         ))}
       </ul>
@@ -54,7 +55,7 @@ export function PhotoGallery({ photos, name }: { photos: GalleryPhoto[]; name: s
             <ul className="space-y-3">
               {photos.map((p) => (
                 <li key={p.src} className="relative aspect-[4/3] overflow-hidden rounded-xl bg-accent-soft">
-                  <Image src={p.src} alt={p.alt} fill sizes="(min-width: 768px) 728px, 100vw" className="object-contain" />
+                  <Image src={p.src} unoptimized={skipOptimizer(p.src)} alt={p.alt} fill sizes="(min-width: 768px) 728px, 100vw" className="object-contain" />
                 </li>
               ))}
             </ul>

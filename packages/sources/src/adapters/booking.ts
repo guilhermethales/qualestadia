@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Page } from "playwright";
 import { stripAccents } from "@qe/domain";
 import { destinationArea, inArea } from "../area";
+import type { PropertyKind } from "@qe/domain";
 import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
 import type {
   AmenityGroup,
@@ -45,6 +46,9 @@ export interface HotelDetail {
   lat?: number;
   lng?: number;
   address?: string;
+  /** Código do tipo no Booking (`accommodationTypeId`: 204 = Hotel, 218 = Pousada, 220 = Casa de temporada…). */
+  kindId?: number;
+  /** Nome do tipo no Booking, do código (`BOOKING_TYPES`). */
   kind?: string;
   photoCount: number;
   parkingText?: string;
@@ -53,6 +57,57 @@ export interface HotelDetail {
   rating?: ListingRatingRead;
   /** Texto "Sobre esta acomodação", só como entrada da descrição por IA (ADR-0015, ADR-0017). */
   description?: string;
+}
+
+/**
+ * Tipos do Booking (`accommodationTypeId`), com o nome em português da própria página e o tipo do
+ * guia. Sem tipo do guia = não informa: "Hotel" (204) vem também para pousada (das 14 páginas de
+ * Tiradentes lidas em 23/12/2026, 7 vieram como Hotel, 5 delas pousadas), como o "hotel" genérico
+ * do Overture; o nome publicado ou outra fonte decide (ADR-0015).
+ */
+export const BOOKING_TYPES: Record<number, { label: string; kind?: PropertyKind }> = {
+  201: { label: "Apartamento", kind: "casa" },
+  202: { label: "Acomodação" },
+  203: { label: "Hostel", kind: "hostel" },
+  204: { label: "Hotel" },
+  205: { label: "Motel americano", kind: "hotel" },
+  206: { label: "Resort", kind: "hotel" },
+  207: { label: "Residência turística" },
+  208: { label: "Cama e Café (B&B)", kind: "pousada" },
+  210: { label: "Hotel-fazenda rural", kind: "hotel" },
+  213: { label: "Villa", kind: "casa" },
+  216: { label: "Casa de hóspedes", kind: "pousada" },
+  218: { label: "Pousada", kind: "pousada" },
+  219: { label: "Apart-hotel", kind: "hotel" },
+  220: { label: "Casa de temporada", kind: "casa" },
+  221: { label: "Chalé", kind: "chale" },
+  222: { label: "Hospedagem domiciliar" },
+  223: { label: "Hotel-fazenda", kind: "hotel" },
+  226: { label: "Motel", kind: "hotel" },
+  228: { label: "Chalé alpino", kind: "chale" },
+  229: { label: "Acomodação em condomínio", kind: "casa" },
+  230: { label: "Casa de campo", kind: "casa" },
+  231: { label: "Hotel hipereconômico", kind: "hotel" },
+};
+
+const BY_LABEL = new Map(Object.values(BOOKING_TYPES).map((t) => [stripAccents(t.label.toLowerCase()), t]));
+
+/**
+ * Tipo do guia a partir do detalhe: pelo código; sem código (detalhe lido antes desta extração, com
+ * o nome do tipo do `accommodationTypeName` antigo), pelo nome, com a mesma tabela. "Hotel" não
+ * informa nos dois casos. Também refaz o tipo de uma afirmação antiga pelo rótulo do bruto.
+ */
+export function bookingKind(d: Pick<HotelDetail, "kindId" | "kind">): PropertyKind | undefined {
+  if (d.kindId) return BOOKING_TYPES[d.kindId]?.kind;
+  if (!d.kind) return undefined;
+  const known = BY_LABEL.get(stripAccents(d.kind.toLowerCase()));
+  return known ? known.kind : kindFrom(d.kind);
+}
+
+/** Código do tipo na página do hotel (o `accommodationTypeName` antigo não vem mais). */
+export function bookingKindId(html: string): number | undefined {
+  const id = Number(html.match(/"accommodationTypeId":(\d+)/)?.[1]);
+  return Number.isInteger(id) && id > 0 ? id : undefined;
 }
 
 async function launch(): Promise<Browser> {
@@ -288,6 +343,7 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
   const html = await page.content();
   meter.ok(html.length);
   const [lat, lng] = (html.match(/data-atlas-latlng="([^"]+)"/)?.[1] ?? "").split(",").map(Number);
+  const kindId = bookingKindId(html);
   const facilitiesText = (await page.locator(FACILITIES).first().innerText().catch(() => "")) ?? "";
   const iParking = facilitiesText.search(/Estacionamento\n/);
   const name =
@@ -307,7 +363,8 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
     lat: Number.isFinite(lat) ? lat : undefined,
     lng: Number.isFinite(lng) ? lng : undefined,
     address: address?.split("\n")[0],
-    kind: html.match(/"accommodationTypeName":"([^"]+)"/)?.[1],
+    kindId,
+    kind: kindId ? (BOOKING_TYPES[kindId]?.label ?? `tipo ${kindId}`) : undefined,
     photoCount: new Set((html.match(/xdata\/images\/hotel\/[a-z0-9_]+\/(\d+)\.jpg/g) ?? []).map((x) => x.split("/").pop())).size,
     parkingText: iParking >= 0 ? facilitiesText.slice(iParking + 15, iParking + 200).split("\n")[0] : undefined,
     facilities: [...new Set(facilitiesText.split("\n").map((s) => s.trim()).filter((s) => s.length > 2 && s.length < 80))],
@@ -342,7 +399,7 @@ export function bookingRecord(slug: string, detail: HotelDetail | undefined, ext
   const fields: NormalizedFields = d
     ? {
         name: d.name,
-        kind: kindFrom(d.kind),
+        kind: bookingKind(d),
         kindLabel: d.kind,
         address: d.address,
         location: d.lat !== undefined && d.lng !== undefined ? { lat: d.lat, lng: d.lng, precision: "exact" } : undefined,

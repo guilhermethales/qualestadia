@@ -7,6 +7,13 @@ inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }   # acima disso: ladeira fort
 ancoras: [largo-das-forras, matriz-de-santo-antonio, estacao-maria-fumaca]
 
 filtros:
+  - { slug: tipo, rotulo: "Tipo", grupo: "Tipo", tipo: property_kind,
+      opcoes: [ { valor: pousada, rotulo: "Pousada", slug: pousada },
+                { valor: hotel, rotulo: "Hotel", slug: hotel },
+                { valor: casa, rotulo: "Casa inteira", slug: casa-inteira },
+                { valor: chale, rotulo: "Chalé", slug: chale },
+                { valor: hostel, rotulo: "Hostel", slug: hostel },
+                { valor: quarto_privativo, rotulo: "Quarto privativo", slug: quarto-privativo } ] }
   - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
       opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local },
                 { valor: rua_facil, rotulo: "Fácil estacionar na rua", slug: rua-facil } ] }
@@ -30,6 +37,11 @@ landings:
   - { slug: com-estacionamento, titulo: "Hospedagens com estacionamento no local em Tiradentes", descricao: "Pousadas em Tiradentes com vaga dentro da propriedade, da mais perto para a mais longe do Largo das Forras.", filtro: vaga-no-local }
   - { slug: com-piscina, titulo: "Hospedagens com piscina em Tiradentes", descricao: "Pousadas com piscina em Tiradentes, com o tempo a pé até o Largo das Forras medido pelo trajeto.", filtro: piscina }
   - { slug: quarto-sem-degraus, titulo: "Hospedagens com quarto sem degraus em Tiradentes", descricao: "Pousadas em Tiradentes com ao menos uma categoria de quarto sem degraus desde a entrada.", filtro: sem-degraus, min_resultados: 2 }
+
+# Google Maps (ADR-0033): as que têm Booking e as pousadas só do Airbnb com nome próprio.
+avaliacoes_google: {}
+# Nota do guia (ADR-0034): em toda hospedagem com dados suficientes; o ranking precisa da cidade inteira.
+nota_do_guia: { alcance: todas }
 
 publicacao_minima:
   fotos: 3

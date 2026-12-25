@@ -9,6 +9,7 @@ import {
   type AttributeDefinition,
   type Criterion,
   type Property,
+  type SortSpec,
 } from "@qe/domain";
 import type { Bundle } from "@/lib/data";
 import { PropertyGrid } from "./listing";
@@ -39,6 +40,8 @@ export function selectionComponents(opts: {
   anchor?: string;
   anchorPlace?: Place;
   attributes: AttributeDefinition[];
+  /** Ordem da seleção: dá o nome da ordem no seletor da lista. */
+  sort?: SortSpec;
 }) {
   const refs = opts.criteria ? criteriaReferences(opts.criteria) : { places: [], attributes: [], rules: [], regions: [] };
   const anchor = opts.anchor ?? refs.places[0];
@@ -70,6 +73,7 @@ export function selectionComponents(opts: {
           bundle={opts.bundle}
           anchor={opts.anchorPlace}
           pageType="collection"
+          sort={opts.sort}
           note={(p) => (roomAttr ? describeRoomAttribute(p, roomAttr, label(roomAttr)) : undefined)}
         />
       </div>

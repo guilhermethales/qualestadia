@@ -12,13 +12,28 @@
   --color-line: var(--qe-border);
   --color-brand: var(--qe-brand);
   --font-sans: var(--font-dm-sans), system-ui, sans-serif;
-  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-serif: var(--font-newsreader), Georgia, serif;
 }
 
 body {
   background: var(--qe-surface);
   color: var(--qe-ink);
 }
+
+/* O Tailwind 4 tirou o cursor de mão dos botões; aqui ele volta para tudo o que é clicável. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"]):not(:disabled),
+  label:has(> input:is([type="checkbox"], [type="radio"]):not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
+/* Gaveta de filtros do celular sem JavaScript: o link "Todos os filtros" leva a #todos-os-filtros. */
+dialog#todos-os-filtros:target { display: block; z-index: 50; }
 
 /* Texto editorial (MDX). Em camada e com :where() para que utilitários do Tailwind e .not-prose sempre vençam. */
 @layer components {

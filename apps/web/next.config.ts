@@ -31,9 +31,13 @@ const usesDemoCatalog = (process.env.CATALOG_SOURCE ?? "json") === "json";
 const runtimeFiles = [
   "../../content/**/*.mdx",
   "../../data/atributos.yaml",
+  // Nota do guia: lida junto com o destino.yaml.
+  "../../data/nota.yaml",
   "../../data/destinos/**/destino.yaml",
   // Regiões e lugares do guia que abre só com conteúdo (sem versão publicada).
   "../../data/destinos/**/geografia.yaml",
+  // Contorno da região no mapa da ficha com localização aproximada.
+  "../../data/destinos/**/regioes.geojson",
   // pnpm-workspace.yaml marca a raiz para repoRoot() em runtime.
   "../../pnpm-workspace.yaml",
   ...(usesDemoCatalog ? ["../../data/demo/*.json"] : []),
@@ -46,8 +50,9 @@ const neverShip = [
 ];
 
 /*
- * Fotos reais (ADR-0009): o `src` publicado é R2_MEDIA_PUBLIC_URL + chave. Só esse endereço passa
- * pelo otimizador de imagem; sem a variável (dados fictícios), nenhuma imagem externa.
+ * Fotos reais (ADR-0009): o `src` publicado é R2_MEDIA_PUBLIC_URL + chave. Só esse endereço é aceito
+ * como imagem externa (sem a variável, dados fictícios, nenhum); desde o ADR-0031 essas fotos vão
+ * direto, sem o otimizador (`skipOptimizer`).
  */
 const mediaBase = process.env.R2_MEDIA_PUBLIC_URL ? new URL(process.env.R2_MEDIA_PUBLIC_URL.replace(/\/*$/, "/")) : undefined;
 const remotePatterns = mediaBase ? [new URL(`${mediaBase.href}**`)] : [];

@@ -15,8 +15,22 @@ Um arquivo por hospedagem: `data/curadoria/<destino>/<hospedagem>.yaml`. O nome 
 - **Tipos de evidência:** `url` e `listing` exigem `url`. `owner_message` exige `resumo`, uma frase pública curta. Prints e PDFs vão para o bucket privado (`arquivo`), nunca para o repo.
 - **Não copie texto de anúncio** (Booking, Airbnb) no `resumo` nem nas evidências.
 
+## Decisões de junção (`_juncoes.yaml`)
+
+Quando a importação acha dois registros que parecem a mesma hospedagem, mas sem os dois sinais independentes da junção automática (ADR-0029), ela grava uma proposta. Todo dia o robô (Action `curation-pr.yml`, `pnpm qe proposals:render <destino>`) escreve as propostas abertas em `data/curadoria/<destino>/_juncoes.yaml` e abre ou atualiza o PR "Curadoria: junções em <destino>". Modelo em `templates/juncoes.yaml`; formato em `packages/content/src/merge-decisions.ts`.
+
+- **Como decidir:** abra os dois lados (link do anúncio, mapa, endereço, CNPJ, site, que estão na tabela do PR) e compare nome, endereço, fotos e localização. Troque `decisao: pendente` por:
+  - `juntar`: é a mesma hospedagem. Os dois registros viram uma ficha só (regra `manual`), com os links, fotos e fatos dos dois;
+  - `separar`: não é a mesma hospedagem (homônimas, mesmo dono com casas diferentes, quarto de outra pousada). As duas nunca juntam sozinhas e o par não volta como proposta.
+- **Assine** com `por` (quem decidiu) e `em` (AAAA-MM-DD). Sem os dois, o `pnpm validate` falha. `nota` é livre e não é publicada.
+- **Na dúvida, deixe `pendente`.** Juntar errado mistura fotos e fatos de duas hospedagens e vai ao ar. Separar errado só duplica a ficha.
+- **Pode fazer o merge com só parte decidida.** O robô continua por cima do PR aberto: mantém o que você decidiu e só acrescenta ou tira pendentes. Proposta que deixou de estar aberta (o par juntou por outro caminho) sai do arquivo.
+- **Cada lado é a fonte e o id na fonte** (`fonte`, `id`). Não mexa neles; `nome`, `url`, `regra`, `score` e `distancia_m` são só informativos.
+- **Mudar de ideia:** trocar `separar` por `juntar` junta. Apagar uma decisão não desfaz a junção nem reabre a proposta. Para separar o que já foi juntado, troque para `separar` e rode `pnpm qe import:undo-merge <id>`, que recusa enquanto houver `juntar` para o par.
+- O `pnpm validate` também recusa par repetido e `separar` entre dois registros que as decisões `juntar` do arquivo põem na mesma hospedagem.
+
 ## O que acontece no merge
 
-A Action roda `pnpm qe curation:sync <sha>`, que lê os arquivos desse commit (não a pasta local) e recusa um commit que não descende do último sincronizado. Cada fato vira uma observação da fonte `curadoria` com a revisão = SHA (ADR-0015). Fatos que sumiram do arquivo são encerrados. A hospedagem é resolvida pela precedência (`packages/domain/src/precedence.ts`). Um link com a mesma URL guarda a checagem mais recente (ex.: a coleta o marcou quebrado depois da curadoria). Hospedagem nova entra como rascunho e só vai ao ar depois dos portões, na próxima publicação do destino.
+Depois da CI verde na `main`, a Action `curation-sync.yml` roda `pnpm qe curation:sync <sha> --existing` no staging. Ele lê os arquivos desse commit (não a pasta local) e recusa um commit que não descende do último sincronizado. Cada fato vira uma observação da fonte `curadoria` com a revisão = SHA (ADR-0015). Fatos que sumiram do arquivo são encerrados. A hospedagem é resolvida pela precedência (`packages/domain/src/precedence.ts`). Um link com a mesma URL guarda a checagem mais recente (ex.: a coleta o marcou quebrado depois da curadoria). Hospedagem nova entra como rascunho e só vai ao ar depois dos portões, na próxima publicação do destino. As decisões de junção vão para `merge_decision` e o casamento as aplica na hora; elas também valem para registros importados depois. Se algo mudou, o sync pede a publicação do destino, e o worker publica em até 15 min.
 
 Prévia do que muda, sem gravar: `DATABASE_URL=… pnpm qe curation:sync <sha> <destino> --dry-run`.

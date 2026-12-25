@@ -1,4 +1,5 @@
 import type { DescriptionGuide } from "@qe/content";
+import { jsonSchemaOf } from "@qe/llm";
 import { z } from "zod";
 import { singleRoom } from "./rooms";
 import type { DescribeInput, Fact } from "./types";
@@ -35,13 +36,9 @@ export const judgeSchema = z
   })
   .strict();
 
-/** O mesmo schema em JSON Schema, para a saída estruturada (todo campo obrigatório, sem campo extra). */
-const jsonSchema = (s: z.ZodType) => {
-  const { $schema: _drop, ...rest } = z.toJSONSchema(s) as Record<string, unknown>;
-  return rest;
-};
-export const DRAFT_JSON_SCHEMA = jsonSchema(draftSchema);
-export const JUDGE_JSON_SCHEMA = jsonSchema(judgeSchema);
+/** O mesmo schema em JSON Schema, para o prompt dos modelos sem saída estruturada (`json_object`). */
+export const DRAFT_JSON_SCHEMA = jsonSchemaOf(draftSchema);
+export const JUDGE_JSON_SCHEMA = jsonSchemaOf(judgeSchema);
 
 /** Itens que reprovam e pesos das notas de qualidade, como no "Antes de entregar" do guia. */
 export const BLOCKING_ITEMS = [1, 2, 3, 4] as const;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadDemoCatalog } from "@qe/content";
 import type { Property } from "@qe/domain";
-import { amenityCategory, amenitySummaryOf, shortRoomName } from "./amenities";
+import { amenityCategory, amenitySummaryOf, keyAmenities, shortRoomName } from "./amenities";
 
 const base = loadDemoCatalog("tiradentes").properties[0]!;
 
@@ -88,5 +88,17 @@ describe("ficha: comodidades dos anúncios", () => {
   it("sem lista publicada, nada", () => {
     expect(amenitySummaryOf(prop({}))).toBeUndefined();
     expect(amenitySummaryOf(prop({ links: [link("a", "airbnb")], listingAmenities: [list("a", "airbnb", { items: [] })] }))).toBeUndefined();
+  });
+});
+
+describe("keyAmenities", () => {
+  const summary = (items: { text: string; note?: string }[]) => ({ categories: [{ key: "internet" as const, label: "Internet", items }], total: items.length, source: "" });
+  it("não conta vista da piscina nem item de um quarto só", () => {
+    const keys = keyAmenities(summary([{ text: "Vista da piscina" }, { text: "Ar-condicionado", note: "só no quarto Suíte" }, { text: "Wi-Fi" }])).map((k) => k.key);
+    expect(keys).toEqual(["wifi"]);
+  });
+  it("conta a piscina e ignora os termos negativos", () => {
+    const keys = keyAmenities(summary([{ text: "Piscina ao ar livre" }, { text: "Sem estacionamento" }])).map((k) => k.key);
+    expect(keys).toEqual(["piscina"]);
   });
 });

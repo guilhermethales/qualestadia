@@ -1,0 +1,6 @@
+# Modelo que resume os comentários do Google Maps (ADR-0033). Trocar o modelo refaz os resumos aos poucos,
+# na próxima leitura de cada hospedagem. O teste com 6 pousadas (24/12/2026) escolheu o Haiku pelo teto de
+# US$ 1 por cidade: cerca de US$ 0,003 por hospedagem com raciocínio baixo (o alto custou 4 vezes mais e estourou o limite).
+modelo: anthropic/claude-haiku-5.5
+raciocinio: low
+max_tokens: 8000

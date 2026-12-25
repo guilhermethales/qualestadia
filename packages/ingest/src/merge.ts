@@ -118,6 +118,10 @@ export async function undoMerge(db: AnyDatabase, mergeId: string, opts: { now?: 
     }
     const moved = m.moved as Partial<Moved>;
     const refs = moved.external_ref ?? [];
+    // Junção coberta por uma decisão `juntar` da curadoria voltaria na próxima importação.
+    const covering = await mergeDecisionBetween(tx, m.survivorId, refs);
+    if (covering)
+      throw new UndoMergeError(`a curadoria decidiu juntar ${covering} (_juncoes.yaml): troque a decisão para separar ou apague-a antes de desfazer`);
     const back = { propertyId: m.absorbedId };
     if (refs.length) await tx.update(schema.externalRef).set(back).where(and(inArray(schema.externalRef.id, refs), eq(schema.externalRef.propertyId, m.survivorId)));
     // Observações: as movidas e as gravadas depois para os mesmos vínculos.
@@ -175,6 +179,31 @@ export async function undoMerge(db: AnyDatabase, mergeId: string, opts: { now?: 
   });
 }
 
+/**
+ * Decisão `merge` da curadoria com um lado entre os vínculos que a junção trouxe (`movedRefs`) e o
+ * outro entre os que a sobrevivente já tinha. Devolve o par (`fonte:id + fonte:id`) ou null.
+ */
+async function mergeDecisionBetween(tx: Tx, survivorId: string, movedRefs: string[]): Promise<string | null> {
+  if (!movedRefs.length) return null;
+  const rows = await tx
+    .select({ id: schema.externalRef.id, externalId: schema.externalRef.externalId, source: schema.source.key, destinationId: schema.property.destinationId })
+    .from(schema.externalRef)
+    .innerJoin(schema.source, eq(schema.source.id, schema.externalRef.sourceId))
+    .innerJoin(schema.property, eq(schema.property.id, schema.externalRef.propertyId))
+    .where(eq(schema.externalRef.propertyId, survivorId));
+  if (!rows.length) return null;
+  const moved = new Set(movedRefs);
+  const came = new Set(rows.filter((r) => moved.has(r.id)).map((r) => `${r.source}:${r.externalId}`));
+  const had = new Set(rows.filter((r) => !moved.has(r.id)).map((r) => `${r.source}:${r.externalId}`));
+  const d = schema.mergeDecision;
+  const decisions = await tx
+    .select({ a: sql<string>`${d.sourceA} || ':' || ${d.externalIdA}`, b: sql<string>`${d.sourceB} || ':' || ${d.externalIdB}` })
+    .from(d)
+    .where(and(eq(d.destinationId, rows[0]!.destinationId), eq(d.decision, "merge")));
+  const hit = decisions.find((x) => (came.has(x.a) && had.has(x.b)) || (came.has(x.b) && had.has(x.a)));
+  return hit ? `${hit.a} + ${hit.b}` : null;
+}
+
 const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 /**
@@ -184,8 +213,13 @@ const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
  * - as duas com fatos da curadoria (a curadoria decide: vira proposta);
  * - as duas com vínculo da mesma fonte (dois anúncios do Booking são duas hospedagens; ponto
  *   duplicado do Overture não junta duas fichas). Exceção: quartos do mesmo anfitrião no Airbnb.
- * O resto que parece a mesma hospedagem vira proposta (`proposal`, tipo `merge`). Devolve as
- * hospedagens que mudaram.
+ * O resto que parece a mesma hospedagem vira proposta (`proposal`, tipo `merge`).
+ *
+ * As decisões da curadoria (`merge_decision`, de `_juncoes.yaml`) vêm antes de tudo: `merge` junta
+ * com a regra `manual`, mesmo par desfeito, com fatos da curadoria nos dois lados ou da mesma fonte
+ * (quem decidiu foi uma pessoa); `separate` impede que as duas hospedagens juntem e que o par vire
+ * proposta. A proposta aberta do par decidido fica `accepted` ou `rejected`. Devolve as hospedagens
+ * que mudaram.
  */
 export async function matchDestination(ctx: MatchContext): Promise<Set<string>> {
   const { tx, destinationId } = ctx;
@@ -235,6 +269,52 @@ export async function matchDestination(ctx: MatchContext): Promise<Set<string>> 
     .where(inArray(schema.property.id, [...new Set(refs.map((r) => r.propertyId!))]));
   const createdAt = new Map(created.map((p) => [p.id, p.createdAt.getTime()]));
 
+  // Decisões da curadoria: cada lado é a fonte e o id na fonte; só valem com os dois registros aqui.
+  const refByKey = new Map(refs.map((r) => [`${r.source}:${r.externalId}`, r.id]));
+  const decisions = (await tx.select().from(schema.mergeDecision).where(eq(schema.mergeDecision.destinationId, destinationId)))
+    .map((d) => ({ ...d, refA: refByKey.get(`${d.sourceA}:${d.externalIdA}`), refB: refByKey.get(`${d.sourceB}:${d.externalIdB}`) }))
+    .filter((d): d is typeof d & { refA: string; refB: string } => !!d.refA && !!d.refB);
+  const separated = decisions.filter((d) => d.decision === "separate");
+  /** Uma decisão `separate` tem um lado em cada hospedagem: as duas nunca juntam. */
+  const isSeparated = (pa: string, pb: string) =>
+    separated.some((d) => {
+      const x = propOf.get(d.refA);
+      const y = propOf.get(d.refB);
+      return (x === pa && y === pb) || (x === pb && y === pa);
+    });
+
+  /** Junta as duas hospedagens. Sobrevivente: a curada; senão a que tem anúncio do Booking (pino); senão a mais antiga. */
+  const join = async (pa: string, pb: string, rule: MatchRule, score: number | null, a: string, b: string) => {
+    const rank = (id: string) => [curated.has(id) ? 0 : 1, sourcesOf.get(id)!.has("booking_coleta") ? 0 : 1, createdAt.get(id) ?? 0];
+    const [ra, rb] = [rank(pa), rank(pb)];
+    const aFirst = ra[0]! - rb[0]! || ra[1]! - rb[1]! || ra[2]! - rb[2]! || (pa < pb ? -1 : 1);
+    const [survivor, absorbed] = aFirst <= 0 ? [pa, pb] : [pb, pa];
+    await mergeProperties(ctx, survivor, absorbed, rule, score);
+    const ia = info.get(a)!;
+    const ib = info.get(b)!;
+    ctx.log(`= junção ${rule}${score === null ? "" : ` (${score})`}: ${ia.source}:${ia.externalId} + ${ib.source}:${ib.externalId}`);
+    for (const [ref, prop] of propOf) if (prop === absorbed) propOf.set(ref, survivor);
+    for (const s of sourcesOf.get(absorbed)!) sourcesOf.get(survivor)!.add(s);
+    sourcesOf.delete(absorbed);
+    if (curated.has(absorbed)) curated.add(survivor);
+    touched.add(survivor);
+    touched.delete(absorbed);
+  };
+
+  for (const d of decisions) {
+    if (d.decision !== "merge") continue;
+    const pa = propOf.get(d.refA)!;
+    const pb = propOf.get(d.refB)!;
+    if (pa === pb) continue;
+    if (isSeparated(pa, pb)) {
+      ctx.log(`! junção manual barrada por separar: ${d.sourceA}:${d.externalIdA} + ${d.sourceB}:${d.externalIdB}`);
+      ctx.bump("merges_manual_blocked");
+      continue;
+    }
+    await join(pa, pb, "manual", null, d.refA, d.refB);
+    ctx.bump("merges_manual");
+  }
+
   type Pair = { a: string; b: string; rule: string; score: number; distanceM?: number; auto: boolean; roomGroup?: boolean };
   const pairs: Pair[] = [];
   const rooms = airbnbRoomGroups(signals.filter((s) => s.source === "airbnb_coleta"));
@@ -254,6 +334,10 @@ export async function matchDestination(ctx: MatchContext): Promise<Set<string>> 
     const pa = propOf.get(p.a)!;
     const pb = propOf.get(p.b)!;
     if (pa === pb) continue;
+    if (isSeparated(pa, pb)) {
+      ctx.bump("pairs_separated");
+      continue;
+    }
     if (!p.auto) {
       propose.push(p);
       continue;
@@ -273,21 +357,29 @@ export async function matchDestination(ctx: MatchContext): Promise<Set<string>> 
       ctx.bump("merges_blocked_same_source");
       continue;
     }
-    // Sobrevivente: a curada; senão a que tem anúncio do Booking (pino); senão a mais antiga.
-    const rank = (id: string) => [curated.has(id) ? 0 : 1, sourcesOf.get(id)!.has("booking_coleta") ? 0 : 1, createdAt.get(id) ?? 0];
-    const [ra, rb] = [rank(pa), rank(pb)];
-    const aFirst = ra[0]! - rb[0]! || ra[1]! - rb[1]! || ra[2]! - rb[2]! || (pa < pb ? -1 : 1);
-    const [survivor, absorbed] = aFirst <= 0 ? [pa, pb] : [pb, pa];
-    await mergeProperties(ctx, survivor, absorbed, p.rule as MatchRule, p.score);
-    const ia = info.get(p.a)!;
-    const ib = info.get(p.b)!;
-    ctx.log(`= junção ${p.rule} (${p.score}): ${ia.source}:${ia.externalId} + ${ib.source}:${ib.externalId}`);
-    for (const [ref, prop] of propOf) if (prop === absorbed) propOf.set(ref, survivor);
-    for (const s of sourcesOf.get(absorbed)!) sourcesOf.get(survivor)!.add(s);
-    sourcesOf.delete(absorbed);
-    if (curated.has(absorbed)) curated.add(survivor);
-    touched.add(survivor);
-    touched.delete(absorbed);
+    await join(pa, pb, p.rule as MatchRule, p.score, p.a, p.b);
+  }
+
+  // Proposta aberta de par decidido pela curadoria: aceita (juntar) ou recusada (separar).
+  for (const [decision, status] of [
+    ["merge", "accepted"],
+    ["separate", "rejected"],
+  ] as const) {
+    const keys = decisions.filter((d) => d.decision === decision).map((d) => `merge:${pairKey(d.refA, d.refB)}`);
+    if (!keys.length) continue;
+    const closed = await tx
+      .update(schema.proposal)
+      .set({ status, decidedAt: ctx.now })
+      .where(
+        and(
+          eq(schema.proposal.destinationId, destinationId),
+          eq(schema.proposal.kind, "merge"),
+          eq(schema.proposal.status, "open"),
+          inArray(schema.proposal.dedupeKey, keys),
+        ),
+      )
+      .returning({ id: schema.proposal.id });
+    if (closed.length) ctx.bump(`proposals_${status}`, closed.length);
   }
 
   // Propostas: uma por par de vínculos; decidida uma vez (aceita ou recusada), não reabre.
@@ -304,7 +396,7 @@ export async function matchDestination(ctx: MatchContext): Promise<Set<string>> 
   for (const p of propose) {
     const pa = propOf.get(p.a)!;
     const pb = propOf.get(p.b)!;
-    if (pa === pb) continue;
+    if (pa === pb || isSeparated(pa, pb)) continue;
     const key = `merge:${pairKey(p.a, p.b)}`;
     if (openKeys.has(key)) continue;
     openKeys.add(key);

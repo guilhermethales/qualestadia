@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Sans, Fraunces } from "next/font/google";
+import { DM_Sans, Newsreader } from "next/font/google";
 import { site as siteParam } from "next/root-params";
 import { catalogSource } from "@qe/catalog";
 import { sites } from "@qe/sites";
@@ -11,7 +11,8 @@ import { originOf, requireSite } from "@/lib/site";
 import "../globals.css";
 
 const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"] });
-const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"] });
+// Texto em DM Sans; títulos em Newsreader, sem o eixo de tamanho óptico, que mais que dobra o arquivo (ADR-0030).
+const newsreader = Newsreader({ variable: "--font-newsreader", subsets: ["latin"] });
 
 export function generateStaticParams() {
   return sites.map((s) => ({ site: s.slug }));
@@ -47,7 +48,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/[site]">) {
     "--qe-brand": t.brand,
   } as React.CSSProperties;
   return (
-    <html lang="pt-BR" className={`${dmSans.variable} ${fraunces.variable} h-full antialiased`}>
+    <html lang="pt-BR" className={`${dmSans.variable} ${newsreader.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans" style={vars}>
         <AnalyticsInit site={site.slug} destination={site.kind === "guide" ? site.destination : undefined} />
         <DemoBanner show={showDemo} />

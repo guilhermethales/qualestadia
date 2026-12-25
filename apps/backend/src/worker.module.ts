@@ -1,7 +1,7 @@
 import { BullModule } from "@nestjs/bullmq";
 import { type DynamicModule, Module } from "@nestjs/common";
 import type { WorkerConfig } from "./config";
-import { AirbnbSourceProcessor, BookingSourceProcessor, DatasetsProcessor, DescribeProcessor, MeasureProcessor, OpsProcessor, PublishProcessor } from "./processors";
+import { AirbnbSourceProcessor, BookingSourceProcessor, DatasetsProcessor, DescribeProcessor, MeasureProcessor, OpsProcessor, PublishProcessor, ReviewsProcessor } from "./processors";
 import { QUEUES } from "./queues";
 import { bullConnection } from "./redis";
 import {
@@ -20,6 +20,7 @@ import {
   OtaVerifyService,
   PriceService,
   PublishService,
+  ReviewsService,
   SchedulesService,
   SweeperService,
   realDeps,
@@ -51,6 +52,7 @@ export class WorkerModule {
         DescribeService,
         PriceService,
         PublishService,
+        ReviewsService,
         SchedulesService,
         SweeperService,
         LegacyQueuesCleanup,
@@ -59,6 +61,7 @@ export class WorkerModule {
         DatasetsProcessor,
         MeasureProcessor,
         DescribeProcessor,
+        ReviewsProcessor,
         PublishProcessor,
         OpsProcessor,
       ],

@@ -23,6 +23,7 @@ export {
   LINK_WARN_DAYS,
   REVALIDATION_STUCK_MS,
   STATE_CHECKS,
+  COLLECTION_CHECKS,
   runStateChecks,
   type StateCheck,
   type StateReport,

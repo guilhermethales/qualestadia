@@ -6,7 +6,11 @@ municipios:                       # filtro do Cadastur (UF + nome exatamente com
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
 ancoras: [praca-principal]        # lugares de geografia.yaml com ancora: true (no demo, de data/demo/<slug>.json)
 
-filtros:                          # só atributos que existem em data/atributos.yaml
+filtros:                          # só atributos que existem em data/atributos.yaml (o de tipo não é atributo;
+                                  # casa inteira e chalé deixam de fora os só com anúncio de quarto, que são quarto_privativo)
+  - { slug: tipo, rotulo: "Tipo", grupo: "Tipo", tipo: property_kind,
+      opcoes: [ { valor: pousada, rotulo: "Pousada", slug: pousada }, { valor: casa, rotulo: "Casa inteira", slug: casa-inteira },
+                { valor: quarto_privativo, rotulo: "Quarto privativo", slug: quarto-privativo } ] }
   - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
       opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }

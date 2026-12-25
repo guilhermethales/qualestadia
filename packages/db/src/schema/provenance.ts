@@ -218,3 +218,38 @@ export const proposal = pgTable(
     index("proposal_status").on(t.destinationId, t.status),
   ],
 );
+
+/**
+ * Decisões de junção da curadoria (`data/curadoria/<destino>/_juncoes.yaml`, ADR-0029), gravadas
+ * pelo `curation:sync`. Cada lado é a fonte e o id na fonte, em ordem canônica (`a` < `b` por
+ * `fonte:id`), para valer também para registros que ainda não foram importados. O casamento
+ * (`matchDestination`) aplica: `merge` junta com a regra `manual`; `separate` impede a junção e a
+ * proposta do par. Decisão que sai do arquivo sai da tabela.
+ */
+export const mergeDecision = pgTable(
+  "merge_decision",
+  {
+    id: id(),
+    destinationId: uuid("destination_id")
+      .notNull()
+      .references(() => destination.id),
+    sourceA: text("source_a").$type<SourceKey>().notNull(),
+    externalIdA: text("external_id_a").notNull(),
+    sourceB: text("source_b").$type<SourceKey>().notNull(),
+    externalIdB: text("external_id_b").notNull(),
+    decision: text("decision").$type<"merge" | "separate">().notNull(),
+    decidedBy: text("decided_by").notNull(),
+    /** Dia da decisão (`em` no arquivo). */
+    decidedOn: text("decided_on").notNull(),
+    /** SHA do commit que gravou a decisão como está. */
+    sourceRevision: text("source_revision").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("merge_decision_pair").on(t.destinationId, t.sourceA, t.externalIdA, t.sourceB, t.externalIdB),
+    check("merge_decision_kind", sql`${t.decision} in ('merge', 'separate')`),
+    // Ordem de bytes (C), a mesma da comparação de strings do código para ids ASCII.
+    check("merge_decision_order", sql`(${t.sourceA} || ':' || ${t.externalIdA}) collate "C" < (${t.sourceB} || ':' || ${t.externalIdB}) collate "C"`),
+  ],
+);

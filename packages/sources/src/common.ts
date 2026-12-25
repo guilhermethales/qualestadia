@@ -100,7 +100,8 @@ export function kindFrom(label: string | undefined | null): PropertyKind | undef
   if (/hostel|albergue/.test(t)) return "hostel";
   if (/chale|cabana|cabin|cottage/.test(t)) return "chale";
   if (/pousada|guest.?house|bed.?and.?breakfast|cama e cafe|inn\b|guesthouse/.test(t)) return "pousada";
-  if (/hotel|resort|motel|flat|apart.?hotel/.test(t)) return "hotel";
-  if (/casa|home|apartamento|apartment|holiday|villa|vila|loft|condominio|temporada|entire|sitio|fazenda|chacara/.test(t)) return "casa";
+  if (/hotel|resort|motel/.test(t)) return "hotel";
+  // "Espaço inteiro: flat" no Airbnb é apartamento alugado inteiro; apart-hotel já caiu acima.
+  if (/casa|home|apartamento|apartment|flat|holiday|villa|vila|loft|condominio|temporada|entire|sitio|fazenda|chacara/.test(t)) return "casa";
   return undefined;
 }

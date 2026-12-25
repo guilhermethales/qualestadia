@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { site as siteParam } from "next/root-params";
-import { portal } from "@qe/sites";
+import { CONTACT_EMAIL, portal } from "@qe/sites";
 import { JsonLd, PageHeader } from "@/components/layout";
 import { getBundle } from "@/lib/data";
 import { publisherEntity, websiteEntity } from "@/lib/entities";
@@ -10,7 +10,7 @@ import { crossSiteUrl, requireSite } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireSite(await siteParam());
-  return pageMetadata(site, { title: `Sobre ${site.name}`, description: `Quem publica ${site.name}, como o guia ganha dinheiro, de onde vêm as informações e o que não publicamos.`, path: "/sobre" });
+  return pageMetadata(site, { title: `Sobre ${site.name}`, description: `Quem publica ${site.name}, como o guia ganha dinheiro, de onde vêm as informações e como falar com a gente.`, path: "/sobre" });
 }
 
 export default async function About() {
@@ -54,12 +54,24 @@ export default async function About() {
           Quando as fontes discordam, mostramos a diferença. O que não dá para confirmar aparece como “a confirmar”.
           {site.kind === "guide" && <> O método completo está em <Link href="/como-medimos">Como medimos</Link>.</>}
         </p>
+        <h2>Preços e notas</h2>
+        <p>
+          Quando temos o dado, o guia mostra o preço por noite e a nota de cada hospedagem, sempre com a fonte (Booking ou
+          Airbnb) e o dia da coleta. O preço é uma referência: o valor da sua data aparece no Booking ou no Airbnb. Preço e
+          nota não mudam a ordem das listas.
+        </p>
         <h2>O que não publicamos</h2>
         <ul>
-          <li>Preço de diária, porque muda todo dia. Você vê o valor atual no Booking ou no Airbnb.</li>
           <li>Tempo a pé calculado em linha reta.</li>
-          <li>Nota ou avaliação copiada de outro site.</li>
+          <li>Média que mistura as notas do Booking e do Airbnb.</li>
+          <li>Texto de avaliação de hóspede copiado de outro site.</li>
         </ul>
+        <h2>Contato</h2>
+        <p>
+          Encontrou um erro, tem uma hospedagem no guia ou quer falar com a gente? Escreva para{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Para corrigir uma informação, mande o link da página e, se
+          tiver, a fonte.
+        </p>
       </div>
       <JsonLd data={{ "@context": "https://schema.org", "@graph": [publisherEntity(site), websiteEntity(site), { "@type": "AboutPage", name: `Sobre ${site.name}`, inLanguage: "pt-BR", about: { "@id": publisherEntity(site)["@id"] } }] }} />
     </div>

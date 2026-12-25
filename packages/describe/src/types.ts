@@ -129,9 +129,5 @@ export interface JudgeVerdict {
   improvement: string;
 }
 
-export interface Usage {
-  promptTokens: number;
-  completionTokens: number;
-  /** Em dólares, como o OpenRouter informa. */
-  costUsd: number;
-}
+/** Tokens e custo de uma chamada ou de uma rodada (`@qe/llm`). */
+export type { Usage } from "@qe/llm";

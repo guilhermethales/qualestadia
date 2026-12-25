@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { modelPassSchema, type ModelPass } from "@qe/llm";
 import { z } from "zod";
 import { repoRoot } from "./loaders";
 import { ContentError } from "./schemas";
@@ -8,41 +9,15 @@ import { ContentError } from "./schemas";
 /**
  * Guia da descrição por IA (ADR-0015): `data/ia/descricao/` (guia, exemplos e `config.yaml`) e o
  * complemento do destino em `data/destinos/<slug>/descricao.md`. O guia é a fonte única das regras do
- * texto; o código lê dele também a lista de palavras proibidas.
+ * texto; o código lê dele também a lista de palavras proibidas. As passadas de modelo seguem o
+ * `modelPassSchema` do `@qe/llm`, como todo uso de IA.
  */
 
-const pass = z
-  .object({
-    /**
-     * Quem atende: `openrouter` (padrão; vários modelos com uma chave, `OPENROUTER_API_KEY`) ou
-     * `maritaca` (API da Maritaca, que não está no OpenRouter; `MARITACA_API_KEY`).
-     */
-    provedor: z.enum(["openrouter", "maritaca"]).default("openrouter"),
-    /** Id do modelo no provedor (`anthropic/claude-sonnet-5.5` no OpenRouter, `S5-nano` na Maritaca). */
-    modelo: z.string().min(2),
-    /**
-     * Como pedir o JSON: `json_schema` (o modelo segue o schema) ou `json_object` (só JSON; o schema vai
-     * no prompt e a resposta é conferida). Use `json_object` para modelos sem saída estruturada.
-     */
-    saida: z.enum(["json_schema", "json_object"]).default("json_schema"),
-    /** Só para modelos que aceitam (o OpenRouter recusa o pedido com parâmetro não suportado). */
-    temperatura: z.number().min(0).max(2).optional(),
-    /** Esforço de raciocínio, quando o modelo aceita (`none` desliga, nos modelos que permitem). */
-    raciocinio: z.enum(["none", "minimal", "low", "medium", "high"]).optional(),
-    /** Limite da resposta; na Maritaca, conta também o raciocínio. */
-    max_tokens: z.number().int().positive().default(2000),
-    /**
-     * Preço em dólares por milhão de tokens, para o provedor que não informa o custo (Maritaca). O
-     * OpenRouter informa o custo de cada chamada, e ele vale mais que este.
-     */
-    preco_por_milhao: z.object({ entrada: z.number().nonnegative(), saida: z.number().nonnegative() }).strict().optional(),
-  })
-  .strict();
 
 export const descriptionConfigSchema = z
   .object({
-    escrita: pass,
-    avaliacao: pass,
+    escrita: modelPassSchema,
+    avaliacao: modelPassSchema,
     /** Escritas por hospedagem: a primeira e as reescritas com os motivos da reprovação. */
     tentativas: z.number().int().min(1).max(5).default(3),
     /** Hospedagens escritas ao mesmo tempo. */
@@ -50,7 +25,8 @@ export const descriptionConfigSchema = z
   })
   .strict();
 
-export type DescriptionPass = z.infer<typeof pass>;
+/** Uma passada de modelo (`modelPassSchema` do `@qe/llm`). */
+export type DescriptionPass = ModelPass;
 export type DescriptionConfig = z.infer<typeof descriptionConfigSchema>;
 
 export interface DescriptionGuide {

@@ -1,15 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCatalogReader, type CatalogRouting } from "@qe/catalog";
-import { getSite, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
+import { getSite, INDEXNOW_KEY, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
 
 /**
  * Host → site (ADR-0004). Reescreve /x para /[site]/x.
  * - Staging/preview: senha (SITE_PASSWORD) e X-Robots-Tag: noindex em tudo. No `next dev`, localhost
  *   dispensa a senha (o túnel do ngrok não).
+ * - Produção antes da abertura: com SITE_PASSWORD definida, fica fechada como o staging (senha e noindex
+ *   em tudo), já nos domínios finais. Na abertura, apaga-se a variável (docs/runbooks/producao.md).
  * - Previews da Vercel (*.vercel.app) não têm host próprio por guia: use ?__site=<slug> (fica em cookie).
  * - Combinações de filtro (?f= / ?ate=) recebem noindex,follow (ADR-0020).
  * - Fichas (§5.2): slug antigo → 301 para o atual; hospedagem encerrada → 410 (rota `/encerrada/`).
  *   Os dois vêm da versão no ar (`pub.redirect`, `pub.closed_property`).
+ * - `/<chave>.txt`: arquivo da chave do IndexNow, igual em todos os hosts.
  * - `/api/revalidate` dispensa a senha do staging: tem o próprio segredo (Bearer).
  */
 
@@ -20,9 +23,9 @@ function env(): QeEnv {
 }
 
 function unauthorized() {
-  return new NextResponse("Acesso restrito ao ambiente de homologação.", {
+  return new NextResponse("Acesso restrito.", {
     status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Qual Estadia staging", charset="UTF-8"' },
+    headers: { "WWW-Authenticate": 'Basic realm="Qual Estadia", charset="UTF-8"' },
   });
 }
 
@@ -70,13 +73,21 @@ function routingFor(destination: string): Promise<CatalogRouting | null> {
   return value;
 }
 
+/**
+ * Endereço público → rota interna. `sitemap.xml` não pode ser o nome da pasta da rota: o Next trata
+ * `app/[site]/sitemap.xml` como a convenção de metadados e a publica sem o site (`/-/sitemap.xml`).
+ */
+const INTERNAL_PATHS: Record<string, string> = { "/sitemap.xml": "/sitemap-index.xml" };
+
 const PROPERTY_PATH = /^\/hospedagem\/([a-z0-9-]+)\/?$/;
 
 export async function proxy(req: NextRequest) {
   const e = env();
   const url = req.nextUrl;
+  // Fechado: senha (se houver) e noindex em tudo. Na produção, só enquanto a SITE_PASSWORD existir.
+  const closed = e !== "production" || Boolean(process.env.SITE_PASSWORD);
 
-  if (e !== "production" && url.pathname !== "/api/revalidate" && !checkPassword(req, e)) return unauthorized();
+  if (closed && url.pathname !== "/api/revalidate" && !checkPassword(req, e)) return unauthorized();
 
   // Override de site para previews e desenvolvimento.
   const override = url.searchParams.get("__site");
@@ -93,8 +104,10 @@ export async function proxy(req: NextRequest) {
   const site = siteForHost(host, e) ?? (fromCookie ? getSite(fromCookie) : undefined) ?? (e !== "production" ? getSite("portal") : undefined);
   if (!site) return new NextResponse("Site não encontrado.", { status: 404 });
 
+  if (url.pathname === `/${INDEXNOW_KEY}.txt`) return new NextResponse(INDEXNOW_KEY, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+
   const rewritten = url.clone();
-  rewritten.pathname = `/${site.slug}${url.pathname === "/" ? "" : url.pathname}`;
+  rewritten.pathname = `/${site.slug}${url.pathname === "/" ? "" : (INTERNAL_PATHS[url.pathname] ?? url.pathname)}`;
 
   const propertySlug = site.kind === "guide" ? PROPERTY_PATH.exec(url.pathname)?.[1] : undefined;
   if (site.kind === "guide" && propertySlug) {
@@ -115,7 +128,7 @@ export async function proxy(req: NextRequest) {
 
   const res = NextResponse.rewrite(rewritten);
 
-  if (e !== "production") res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (closed) res.headers.set("X-Robots-Tag", "noindex, nofollow");
   else if (isFilterCombo || url.pathname.startsWith("/ir/") || url.pathname.startsWith("/busca"))
     res.headers.set("X-Robots-Tag", "noindex, follow");
 

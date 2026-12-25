@@ -1,14 +1,15 @@
 /** Worker sem Redis: configuração, checagem do Redis, filas, agendamentos e o encadeamento dos jobs. */
 import { DelayedError, type Job, type Queue } from "bullmq";
-import { eq, sql } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadAmenityMap, loadAttributeDefinitions } from "@qe/content";
 import { syncAttributeCatalog } from "@qe/curation";
-import { schema, type AnyDatabase } from "@qe/db";
+import { RESOLVER_REVISION, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
 import { importBatch, type VerifyReport } from "@qe/ingest";
 import { ProviderError, type Describer } from "@qe/describe";
 import type { Router } from "@qe/measure";
+import { GoogleStoppedError } from "@qe/reviews";
 import { memoryStore } from "@qe/media";
 import type { PublishReport } from "@qe/publish";
 import type { AlertInput, Notifier } from "@qe/ops";
@@ -44,6 +45,7 @@ import {
   notifyJob,
   priceCatchUpId,
   priceSchedulerId,
+  reviewsSchedulerId,
   publishDailySchedulerId,
   publishDedupId,
   publishJob,
@@ -69,6 +71,7 @@ import {
   schedulePlan,
   type DatabaseService,
   type PublishService,
+  ReviewsService,
   type WorkerDeps,
 } from "./services";
 
@@ -108,6 +111,13 @@ describe("configuração", () => {
     expect(loadWorkerConfig(base).healthcheckUrl).toBeUndefined();
     expect(loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "https://hc-ping.com/abc" }).healthcheckUrl).toBe("https://hc-ping.com/abc");
     expect(() => loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "http://hc-ping.com/abc" })).toThrow(/worker: HEALTHCHECK_PING_URL/);
+  });
+
+  it("coleta ligada por padrão; QE_COLLECT=off desliga; outro valor derruba a subida", () => {
+    expect(loadWorkerConfig(base).collect).toBe(true);
+    expect(loadWorkerConfig({ ...base, QE_COLLECT: "on" }).collect).toBe(true);
+    expect(loadWorkerConfig({ ...base, QE_COLLECT: "off" }).collect).toBe(false);
+    expect(() => loadWorkerConfig({ ...base, QE_COLLECT: "false" })).toThrow(/QE_COLLECT deve ser on ou off/);
   });
 });
 
@@ -236,6 +246,26 @@ describe("plano de agendamentos", () => {
     expect(described.catchUps[QUEUES.describe]).toEqual([describeJob("tiradentes", 0)]);
   });
 
+  it("Google Maps só nos destinos que o ligam, e nunca sem coleta", () => {
+    const features = { media: false, measure: false, reviews: ["tiradentes"] };
+    const plan = schedulePlan(["tiradentes", "milagres"], features);
+    expect(ids(plan, QUEUES.reviews)).toEqual([reviewsSchedulerId("tiradentes")]);
+    expect(plan.catchUps[QUEUES.reviews]).toHaveLength(1);
+    expect(ids(schedulePlan(["tiradentes"], { media: false, measure: false }), QUEUES.reviews)).toEqual([]);
+    expect(ids(schedulePlan(["tiradentes"], { ...features, collect: false }), QUEUES.reviews)).toEqual([]);
+  });
+
+  it("sem coleta (QE_COLLECT=off): só a publicação de conferência, a revalidação e os alertas", () => {
+    const plan = schedulePlan(["tiradentes"], { media: true, measure: true, collect: false });
+    for (const q of [QUEUES.sourceBooking, QUEUES.sourceAirbnb, QUEUES.datasets, QUEUES.measure]) {
+      expect(ids(plan, q)).toEqual([]);
+      expect(plan.catchUps[q]).toEqual([]);
+    }
+    expect(ids(plan, QUEUES.publish)).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
+    expect(ids(plan, QUEUES.ops)).toEqual([NOTIFY_SCHEDULER_ID]);
+    expect(plan.catchUps[QUEUES.ops]).toEqual([notifyJob()]);
+  });
+
   it("alertas: um envio a cada minuto, fora dos destinos, e um na subida", () => {
     for (const destinations of [[], ["tiradentes", "milagres"]]) {
       const plan = schedulePlan(destinations, { media: false, measure: false });
@@ -274,7 +304,7 @@ describe("jobs do worker em banco efêmero", () => {
   let db: AnyDatabase;
   let client: Awaited<ReturnType<typeof createTestDb>>["client"];
   const database = () => ({ db }) as DatabaseService;
-  const base: WorkerConfig = { databaseUrl: "", redisUrl: "", sourceCacheRoot: "/tmp/qe-worker-test", publishDelayMs: 1000, env: "development" };
+  const base: WorkerConfig = { databaseUrl: "", redisUrl: "", sourceCacheRoot: "/tmp/qe-worker-test", publishDelayMs: 1000, env: "development", collect: true, llmKeys: {} };
   const full: WorkerConfig = { ...base, orsApiKey: "ors", r2: { endpoint: "x", accessKeyId: "x", secretAccessKey: "x", bucket: "x", publicUrl: "https://media.test" } };
 
   const LARGO = { lat: -21.1105, lng: -44.177 };
@@ -320,6 +350,9 @@ describe("jobs do worker em banco efêmero", () => {
     router: () => router,
     describer: () => {
       throw new Error("describer not expected");
+    },
+    reviews: () => {
+      throw new Error("reviews not expected");
     },
     notifier: () => ({ channel: "fake", send: async () => {} }),
     heartbeat: async () => ({ ok: true }),
@@ -550,7 +583,7 @@ describe("jobs do worker em banco efêmero", () => {
   });
 
   describe("describe.property", () => {
-    const keyed: WorkerConfig = { ...full, openRouterApiKey: "or" };
+    const keyed: WorkerConfig = { ...full, llmKeys: { openrouter: "or" } };
     const describer: Describer = {
       models: { write: "fake/w", judge: "fake/j" },
       write: async (input) => ({ draft: { texto: `A ${input.name} é uma pousada em Tiradentes.`, afirmacoes: [{ trecho: input.name, origem: "fato:nome", apoio: "" }] }, usage: { promptTokens: 1, completionTokens: 1, costUsd: 0.001 } }),
@@ -561,6 +594,9 @@ describe("jobs do worker em banco efêmero", () => {
       reset();
       await expect(new DescribeService(database(), base, deps(), followUps(base)).run({ destination: "tiradentes" })).rejects.toThrow(/OPENROUTER_API_KEY/);
       await followUps(base).afterChange("tiradentes", "links", { media: false });
+      expect(queues.describe.added).toEqual([]);
+      // Sem coleta (staging), não escreve: as descrições chegam pela cópia do banco da produção.
+      await followUps({ ...keyed, collect: false }).afterChange("tiradentes", "links", { media: false });
       expect(queues.describe.added).toEqual([]);
       await followUps(keyed).afterChange("tiradentes", "links", { media: false });
       expect(queues.describe.added).toEqual([expect.objectContaining({ name: JOBS.describeProperty, data: { destination: "tiradentes" } })]);
@@ -592,6 +628,33 @@ describe("jobs do worker em banco efêmero", () => {
       const service = new DescribeService(database(), keyed, deps({ describer: () => failing }), followUps(keyed));
       await db.delete(schema.propertyDescription);
       await expect(service.run({ destination: "tiradentes" })).rejects.toThrow(/parou: all \d+ descriptions failed/);
+    });
+  });
+
+  describe("reviews.refresh", () => {
+    const withReviews: WorkerConfig = { ...base, reviews: { login: "l", password: "p", llmKeys: { openrouter: "k" } } };
+    const google = { places: async () => ({ found: new Map(), costUsd: 0 }), reviews: async () => ({ found: new Map(), costUsd: 0 }) };
+    const service = (config: WorkerConfig, ops: FakeQueue, reader: WorkerDeps["reviews"]) =>
+      new ReviewsService(database(), config, deps({ reviews: reader }), followUps(config), new AlertService(database(), asQueue(ops)));
+
+    it("nada mudou: não pede publicação; nova tentativa pede; sem as chaves, recusa", async () => {
+      reset();
+      const s = service(withReviews, fakeQueue(), () => ({ google, llm: {} as never }));
+      expect(await s.run({ destination: "tiradentes" })).toMatchObject({ changed: false });
+      expect(requested().publish).toEqual([]);
+      await s.run({ destination: "tiradentes" }, { retry: true });
+      expect(requested().publish).toEqual(["avaliacoes"]);
+      await expect(service(base, fakeQueue(), () => ({ google, llm: {} as never })).run({ destination: "tiradentes" })).rejects.toThrow(/DATAFORSEO/);
+    });
+
+    it("sem saldo no Google: vira alerta", async () => {
+      await db.update(schema.property).set({ status: "published" }).where(isNotNull(schema.property.location));
+      const ops = fakeQueue();
+      const broke = { ...google, places: async () => Promise.reject(new GoogleStoppedError("Payment Required")) };
+      expect(await service(withReviews, ops, () => ({ google: broke, llm: {} as never })).run({ destination: "tiradentes" })).toMatchObject({ stopped: "Payment Required" });
+      expect(ops.added).toEqual([notifyJob()]);
+      // Os testes de envio contam os alertas abertos.
+      await db.delete(schema.opsAlert);
     });
   });
 
@@ -631,10 +694,11 @@ describe("jobs do worker em banco efêmero", () => {
         datasets: fakeQueue(),
         measure: fakeQueue([measureSchedulerId("tiradentes")]),
         describe: fakeQueue(),
+        reviews: fakeQueue(),
         publish: fakeQueue([publishDailySchedulerId("cidade-que-saiu")]),
         ops: fakeQueue(),
       };
-      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.publish), asQueue(q.ops));
+      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.publish), asQueue(q.ops));
       await service.onApplicationBootstrap();
       for (const x of Object.values(q)) expect(x.concurrency).toBe(1);
       expect(q.booking.upserts.map((u) => u.id)).toEqual([
@@ -651,6 +715,44 @@ describe("jobs do worker em banco efêmero", () => {
       // Alertas: envio a cada minuto e, na subida, o que ficou pendente.
       expect(q.ops.upserts.map((u) => u.id)).toEqual([NOTIFY_SCHEDULER_ID]);
       expect(q.ops.added.map((a) => a.name)).toEqual([JOBS.opsNotify]);
+    });
+
+    it("sem coleta: remove os agendamentos de coleta que existiam e não enfileira recuperação de coleta", async () => {
+      const q = {
+        booking: fakeQueue([verifySchedulerId("booking_coleta", "tiradentes"), priceSchedulerId("booking_coleta", "tiradentes")]),
+        airbnb: fakeQueue([discoverSchedulerId("airbnb_coleta", "tiradentes")]),
+        datasets: fakeQueue([datasetSchedulerId("cadastur", "tiradentes")]),
+        measure: fakeQueue([measureSchedulerId("tiradentes")]),
+        describe: fakeQueue([describeSchedulerId("tiradentes")]),
+        reviews: fakeQueue(),
+        publish: fakeQueue(),
+        ops: fakeQueue(),
+      };
+      const service = new SchedulesService(
+        database(),
+        { ...full, collect: false, llmKeys: { openrouter: "or" } },
+        asQueue(q.booking),
+        asQueue(q.airbnb),
+        asQueue(q.datasets),
+        asQueue(q.measure),
+        asQueue(q.describe),
+        asQueue(q.reviews),
+        asQueue(q.publish),
+        asQueue(q.ops),
+      );
+      await service.onApplicationBootstrap();
+      expect(q.booking.removed).toEqual([verifySchedulerId("booking_coleta", "tiradentes"), priceSchedulerId("booking_coleta", "tiradentes")]);
+      expect(q.airbnb.removed).toEqual([discoverSchedulerId("airbnb_coleta", "tiradentes")]);
+      expect(q.datasets.removed).toEqual([datasetSchedulerId("cadastur", "tiradentes")]);
+      expect(q.measure.removed).toEqual([measureSchedulerId("tiradentes")]);
+      // Sem coleta, nem a descrição por IA (as descrições chegam pela cópia do banco da produção).
+      expect(q.describe.removed).toEqual([describeSchedulerId("tiradentes")]);
+      for (const x of [q.booking, q.airbnb, q.datasets, q.measure, q.describe]) {
+        expect(x.upserts).toEqual([]);
+        expect(x.added).toEqual([]);
+      }
+      expect(q.publish.upserts.map((u) => u.id)).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
+      expect(q.ops.upserts.map((u) => u.id)).toEqual([NOTIFY_SCHEDULER_ID]);
     });
   });
 
@@ -692,11 +794,12 @@ describe("jobs do worker em banco efêmero", () => {
       datasets: fakeQueue(),
       measure: fakeQueue(),
       describe: fakeQueue(),
+      reviews: fakeQueue(),
       publish: fakeQueue(),
       ops: fakeQueue(),
     });
     const schedulesOf = (q: ReturnType<typeof opsQueues>, config = base) =>
-      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.publish), asQueue(q.ops));
+      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.publish), asQueue(q.ops));
     const sweeperOf = (q: ReturnType<typeof opsQueues>, over: { config?: WorkerConfig; deps?: Partial<WorkerDeps>; schedules?: SchedulesService } = {}) => {
       const config = over.config ?? base;
       return new SweeperService(database(), config, deps(over.deps), over.schedules ?? schedulesOf(q, config), followUps(config), new AlertService(database(), asQueue(q.ops)));
@@ -723,6 +826,23 @@ describe("jobs do worker em banco efêmero", () => {
       // Atendido pela publicação: some.
       await db.update(schema.destination).set({ publishRequestedAt: new Date(Date.now() - 3_600_000), publishCheckedAt: new Date() }).where(eq(schema.destination.slug, "tiradentes"));
       expect((await sweeperOf(q).run()).republished).toEqual([]);
+    });
+
+    it("regra nova de resolução: reprocessa sem coleta e pede a publicação, uma vez", async () => {
+      const dest = await destRow();
+      const [p] = await db
+        .insert(schema.property)
+        .values({ destinationId: dest.id, slug: "pousada-da-regra-nova", name: "Pousada da Regra Nova", kind: "hotel", resolverRevision: 0 })
+        .returning();
+      const q = opsQueues();
+      reset();
+      const r = await sweeperOf(q, { config: { ...base, collect: false } }).run();
+      expect(r.reprocessed).toEqual(["tiradentes"]);
+      expect(requested().publish).toEqual(["rotina"]);
+      const [after] = await db.select().from(schema.property).where(eq(schema.property.id, p!.id));
+      expect(after).toMatchObject({ kind: "pousada", resolverRevision: RESOLVER_REVISION });
+      reset();
+      expect((await sweeperOf(q).run()).reprocessed).toEqual([]);
     });
 
     it("alertas de estado: abre e pede o envio, resolve quando acaba; fila parada; sinal ao vigia", async () => {

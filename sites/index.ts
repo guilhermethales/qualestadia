@@ -3,6 +3,15 @@
  * Abrir um destino = um arquivo aqui + data/destinos/<slug>/ + content/<slug>/ + domínio.
  */
 
+/** Contato público, um só para o portal e todos os guias. */
+export const CONTACT_EMAIL = "contato@qualestadia.com.br";
+
+/**
+ * Chave do IndexNow, a mesma em todos os sites. Não é segredo: o protocolo exige que fique pública em
+ * `/<chave>.txt` de cada domínio (servida pelo `proxy.ts`), para provar quem controla o site.
+ */
+export const INDEXNOW_KEY = "9e374cdfdd3b31ac274dbea5f1e2c07e";
+
 export interface SiteTheme {
   /** Cor principal (botões, links). */
   accent: string;
@@ -34,7 +43,7 @@ export interface PortalSite extends BaseSite {
 export interface NavItem {
   href: string;
   label: string;
-  section?: "stays" | "tours" | "comparisons" | "arrival" | "season" | "itineraries";
+  section?: "stays" | "tours" | "comparisons" | "arrival" | "season" | "itineraries" | "ranking";
 }
 
 export interface GuideSite extends BaseSite {
@@ -77,6 +86,7 @@ export const portal: PortalSite = {
 const guideNav: NavItem[] = [
   { href: "/", label: "Onde ficar" },
   { href: "/hospedagens", label: "Hospedagens", section: "stays" },
+  { href: "/ranking", label: "Ranking", section: "ranking" },
   { href: "/quando-ir", label: "Quando ir", section: "season" },
   { href: "/o-que-fazer", label: "O que fazer", section: "tours" },
   { href: "/roteiros", label: "Roteiros", section: "itineraries" },
@@ -88,12 +98,12 @@ export const tiradentes: GuideSite = {
   kind: "guide",
   slug: "tiradentes",
   destination: "tiradentes",
-  // Marca local provisória: domínio ainda não registrado (ADR-0001).
-  name: "Pousadas de Tiradentes",
+  // Marca local = domínio (ADR-0001).
+  name: "Onde Ficar em Tiradentes",
   tagline: "Onde ficar em Tiradentes, com a caminhada até o Largo medida pelo trajeto.",
   endorsement: "um guia Qual Estadia",
   hosts: {
-    production: [],
+    production: ["ondeficaremtiradentes.com.br", "www.ondeficaremtiradentes.com.br"],
     staging: ["tiradentes.staging.qualestadia.com.br"],
     dev: ["tiradentes.localhost"],
   },
@@ -121,7 +131,8 @@ export const paraty: GuideSite = {
   kind: "guide",
   slug: "paraty",
   destination: "paraty",
-  name: "Pousadas de Paraty",
+  // Domínio registrado (ondeficaremparaty.com.br); fica fora da produção até a cidade abrir.
+  name: "Onde Ficar em Paraty",
   tagline: "Onde ficar em Paraty, do Centro Histórico às praias de Trindade.",
   endorsement: "um guia Qual Estadia",
   hosts: {
@@ -137,7 +148,8 @@ export const gramado: GuideSite = {
   kind: "guide",
   slug: "gramado",
   destination: "gramado",
-  name: "Pousadas de Gramado",
+  // Domínio registrado (ondeficaremgramado.com.br); fica fora da produção até a cidade abrir.
+  name: "Onde Ficar em Gramado",
   tagline: "Onde ficar em Gramado e Canela, bairro por bairro.",
   endorsement: "um guia Qual Estadia",
   hosts: {

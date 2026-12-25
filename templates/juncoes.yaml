@@ -1,0 +1,32 @@
+# Modelo do arquivo de DECISÕES DE JUNÇÃO: data/curadoria/<destino>/_juncoes.yaml (ADR-0011, ADR-0029).
+# Quem escreve é o robô de PR (pnpm qe proposals:render): um item pendente para cada proposta de junção
+# aberta no banco. A curadoria decide trocando decisao e assinando com por e em; regras em data/curadoria/AGENTS.md.
+#   pendente = ainda não decidido (não faz nada)
+#   juntar   = os dois registros são a mesma hospedagem (junta com a regra manual)
+#   separar  = não são a mesma hospedagem (nunca juntam sozinhos nem voltam como proposta)
+# Cada lado é a fonte e o id na fonte; nome, url, regra, score e distancia_m são só informativos.
+juncoes:
+  - a: { fonte: booking_coleta, id: "br/pousada-exemplo-das-forras", nome: "Pousada Exemplo das Forras", url: "https://www.booking.com/hotel/br/pousada-exemplo-das-forras.html" }
+    b: { fonte: airbnb_coleta, id: "12345678", nome: "Pousada Exemplo - Suíte 2", url: "https://www.airbnb.com.br/rooms/12345678" }
+    regra: name_approx_distance
+    score: 0.91
+    distancia_m: 320
+    decisao: juntar
+    por: curadoria
+    em: 2026-12-20
+    nota: Mesmas fotos da fachada e do café; o Airbnb é o anúncio de um dos quartos.
+  - a: { fonte: cadastur, id: "00000000000100", nome: "POUSADA EXEMPLO LTDA" }
+    b: { fonte: overture, id: "08f-exemplo", nome: "Pousada Exemplo do Largo" }
+    regra: name
+    score: 0.88
+    distancia_m: null
+    decisao: separar
+    por: curadoria
+    em: 2026-12-20
+    nota: Mesmo dono, hospedagens diferentes (endereços em ruas distintas).
+  - a: { fonte: airbnb_coleta, id: "87654321", nome: "Chalé do Vale" }
+    b: { fonte: overture, id: "08f-chale", nome: "Chalés do Vale" }
+    regra: name_approx_distance
+    score: 0.86
+    distancia_m: 410
+    decisao: pendente

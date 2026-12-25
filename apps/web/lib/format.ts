@@ -1,3 +1,5 @@
+import { lodgingType, type Property } from "@qe/domain";
+
 export function formatDate(iso: string): string {
   const [y, m, d] = iso.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;
@@ -24,8 +26,13 @@ export const KIND_LABEL: Record<"pousada" | "hotel" | "chale" | "hostel" | "casa
   hotel: "Hotel",
   chale: "Chalé",
   hostel: "Hostel",
-  casa: "Casa para temporada",
+  casa: "Casa inteira",
 };
+
+/** Tipo exibido de uma hospedagem: o tipo de estadia (`lodgingType`), com casa e chalé só com anúncio de quarto como "Quarto privativo". */
+export function kindLabel(p: Pick<Property, "kind" | "links">): string {
+  return lodgingType(p) === "quarto_privativo" ? "Quarto privativo" : KIND_LABEL[p.kind];
+}
 
 /** Aviso do guia que abriu só com conteúdo (sem versão publicada das hospedagens). */
 export function staysSoonText(city: string): string {

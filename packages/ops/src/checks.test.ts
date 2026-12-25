@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
 import { dispatchAlerts, syncStateAlerts } from "./alerts";
-import { STATE_CHECKS, runStateChecks } from "./checks";
+import { COLLECTION_CHECKS, STATE_CHECKS, runStateChecks } from "./checks";
 import { healthcheckUrlFromEnv, pingHealthcheck } from "./heartbeat";
 
 const HOUR = 3_600_000;
@@ -138,6 +138,10 @@ describe("checagens de estado", () => {
       ["links_expiring__tiradentes__booking", "warn", "2 links do Booking sem verificação há mais de 10 dias"],
       ["links_expired__tiradentes__airbnb", "error", "1 link do Airbnb fora do site: sem verificação há mais de 14 dias"],
     ]);
+    // Sem coleta (staging com QE_COLLECT=off): as checagens de link contam como conferidas e sem nada aberto.
+    const skipped = await runStateChecks(db, { now, skip: COLLECTION_CHECKS });
+    expect(skipped.alerts.filter((x) => x.key.startsWith("links_"))).toEqual([]);
+    expect(skipped.checked).toEqual([...STATE_CHECKS]);
   });
 });
 

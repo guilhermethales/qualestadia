@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { airbnbRoomGroups, listingPropertyNames, matchPair, nameSimilarity, normalizeAddress, type MatchSignals } from "./matching";
+import { airbnbRoomGroups, businessName, listingPropertyNames, matchPair, nameSimilarity, normalizeAddress, type MatchSignals } from "./matching";
 
 const LARGO = { lat: -21.1105, lng: -44.177 };
 const east = (p: { lat: number; lng: number }, m: number) => ({ lat: p.lat, lng: p.lng + m / (111_320 * Math.cos((p.lat * Math.PI) / 180)) });
@@ -17,6 +17,16 @@ describe("normalização", () => {
     expect(listingPropertyNames("Pousada Vila Rica, Quarto 2")).toEqual(["vila rica"]);
     expect(listingPropertyNames("Suíte 20 - Pousada Vila Rica")).toEqual(["vila rica"]);
     expect(listingPropertyNames("Suíte Standard")).toEqual([]);
+  });
+  it("nome do negócio no título do anúncio; nome genérico não vale", () => {
+    const name = (t: string) => businessName(t, "Tiradentes");
+    expect(name("Pousada Santa Maria , Quarto com duas camas 2")).toBe("Pousada Santa Maria");
+    expect(name("Quarto 03 -Suíte Jade- Pouso do Bizuca, Quarto 03.")).toBe("Pouso do Bizuca");
+    expect(name("Quarto 06-Suíte Azaléia-Pouso do Bisuca")).toBe("Pouso do Bisuca");
+    expect(name("Villa Carmela vista para Serra de São José, Suíte.")).toBe("Villa Carmela");
+    expect(name("Pousada Em Cantos de Minas - Suite Ouro Preto")).toBe("Pousada Em Cantos de Minas");
+    expect(name("Casa da Tuta, Aconchegante quarto de casal")).toBe("Casa da Tuta");
+    for (const t of ["Quarto Deluxe", "Suíte Standard Jardim", "Pousada com café da manhã e piscina em Tiradentes", "Suite Camping Cuiabá", "Casa Azul"]) expect(name(t)).toBeNull();
   });
   it("endereço sem CEP, pontuação nem logradouro", () => {
     expect(normalizeAddress("R. Direita, 120 - 36325-000")).toBe(normalizeAddress("Rua Direita 120"));

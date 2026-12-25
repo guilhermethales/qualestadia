@@ -20,17 +20,27 @@ const GROUP_COLORS: (string | undefined)[] = [undefined, "#c07f10", "#8a6fc4"];
 
 const ANCHOR_BADGE = "flex size-9 items-center justify-center rounded-full border-2 border-paper bg-brand text-white shadow-md";
 
+/** Contorno de uma região (MultiPolygon do GeoJSON: [lng, lat]). */
+export type MapArea = number[][][][];
+
 /**
  * Mapa das hospedagens com localização exata (Leaflet + OpenStreetMap). A biblioteca e as imagens do
  * mapa só carregam quando a seção chega perto da tela. O mesmo conteúdo está em texto na página.
+ * Na ficha: `highlight` (a hospedagem, com localização exata) ou `area` (o contorno da região, quando a
+ * localização é aproximada: sem ponto, ADR-0019).
  */
-export function PropertyMap({ points, anchors, label, fit, groups }: {
+export function PropertyMap({ points, anchors, label, fit, groups, highlight, area, areaLabel, height = 420 }: {
   points: MapPoint[];
   anchors: MapAnchor[];
   label: string;
   fit?: boolean;
   /** Nomes dos lados de uma comparação; cada ponto diz o seu em `group`. */
   groups?: string[];
+  highlight?: { name: string; lat: number; lng: number };
+  area?: MapArea;
+  /** Legenda do contorno ("Região Canjica e Parque das Abelhas"). */
+  areaLabel?: string;
+  height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLUListElement>(null);
@@ -92,9 +102,27 @@ export function PropertyMap({ points, anchors, label, fit, groups }: {
         }
       }
 
+      if (highlight) {
+        const tip = document.createElement("span");
+        tip.textContent = highlight.name;
+        L.circleMarker([highlight.lat, highlight.lng], { radius: 11, weight: 3, color: color("--qe-paper"), fillColor: color("--qe-accent"), fillOpacity: 1 })
+          .bindTooltip(tip, { permanent: true, direction: "right", offset: [12, 0] })
+          .addTo(map);
+      }
+      let shape: import("leaflet").Polygon | undefined;
+      if (area) {
+        const latLngs = area.map((poly) => poly.map((ring) => ring.map(([lng, lat]) => [lat!, lng!] as [number, number])));
+        shape = L.polygon(latLngs, { color: color("--qe-accent"), weight: 2, fillColor: color("--qe-accent"), fillOpacity: 0.15 }).addTo(map);
+      }
+
       const main = anchors[0];
+      if (shape) map.fitBounds(shape.getBounds(), { padding: [24, 24], maxZoom: 16 });
+      else if (highlight) {
+        const near = main ? [[main.lat, main.lng] as [number, number]] : [];
+        map.fitBounds(L.latLngBounds([[highlight.lat, highlight.lng], ...near]), { padding: [48, 48], maxZoom: 16 });
+      }
       // Sem hospedagem no mapa, os lugares são o assunto: mostra todos.
-      if (!points.length && anchors.length > 1) map.fitBounds(L.latLngBounds(anchors.map((a) => [a.lat, a.lng])), { padding: [40, 40], maxZoom: 15 });
+      else if (!points.length && anchors.length > 1) map.fitBounds(L.latLngBounds(anchors.map((a) => [a.lat, a.lng])), { padding: [40, 40], maxZoom: 15 });
       else if (main && !(fit && points.length)) map.setView([main.lat, main.lng], 15);
       else if (points.length) map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [32, 32], maxZoom: 16 });
     }
@@ -113,12 +141,24 @@ export function PropertyMap({ points, anchors, label, fit, groups }: {
       seen.disconnect();
       cleanup?.();
     };
-  }, [points, anchors, fit]);
+  }, [points, anchors, fit, highlight, area]);
 
   return (
     <div className="space-y-3">
-      <div ref={box} role="region" aria-label={label} className="isolate h-[420px] w-full overflow-hidden rounded-xl border border-line bg-accent-soft" />
+      <div ref={box} role="region" aria-label={label} style={{ height }} className="isolate w-full overflow-hidden rounded-xl border border-line bg-accent-soft" />
       <ul ref={legend} aria-label="Legenda do mapa" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        {highlight && (
+          <li className="flex items-center gap-2">
+            <span aria-hidden className="size-4 rounded-full border-2 border-paper bg-accent" />
+            {highlight.name}
+          </li>
+        )}
+        {area && areaLabel && (
+          <li className="flex items-center gap-2">
+            <span aria-hidden className="size-4 rounded border-2 border-accent bg-accent-soft" />
+            {areaLabel}
+          </li>
+        )}
         {(groups ?? (points.length ? ["Hospedagem"] : [])).map((g, i) => (
           <li key={g} className="flex items-center gap-2">
             <span aria-hidden className="size-3.5 rounded-full bg-accent" style={GROUP_COLORS[i] ? { background: GROUP_COLORS[i] } : undefined} />

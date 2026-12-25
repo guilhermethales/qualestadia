@@ -5,11 +5,14 @@ import { and, desc, eq, notLike } from "drizzle-orm";
 import { listDestinationSlugs, loadAmenityMap, loadDescriptionGuide, loadDestinationConfig, type DescriptionGuide } from "@qe/content";
 import { createDb, schema, type AnyDatabase } from "@qe/db";
 import type { PublicationReason } from "@qe/db/schema";
-import { collectPrices, importBatch, pricesCollectedToday, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
-import { createDescriber, describeDestination, type DescribeReport, type Describer, type ProviderKeys } from "@qe/describe";
+import { collectPrices, importBatch, pricesCollectedToday, reprocessDestination, staleDestinations, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
+import { createDescriber, describeDestination, type DescribeReport, type Describer } from "@qe/describe";
+import { createLlmClient, type LlmClient, type ProviderKeys } from "@qe/llm";
+import { dataForSeoReader, loadReviewGuide, refreshReviews, type GoogleReader, type RefreshReviewsReport } from "@qe/reviews";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
 import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
 import {
+  COLLECTION_CHECKS,
   alertKey,
   dispatchAlerts,
   logNotifier,
@@ -49,6 +52,7 @@ import {
   QUEUES,
   REVALIDATE_EVERY_MS,
   REVALIDATE_SCHEDULER_ID,
+  REVIEWS_CRON,
   SOURCE_QUEUE,
   SWEEP_EVERY_MS,
   TIMEZONE,
@@ -71,6 +75,8 @@ import {
   priceSchedulerId,
   publishDailySchedulerId,
   publishJob,
+  reviewsCatchUpId,
+  reviewsSchedulerId,
   stuckQueueAlert,
   sweeperJob,
   verifyCatchUpId,
@@ -98,6 +104,7 @@ type Log = (line: string) => void;
  * - `listings`: leitor de anúncios do `ota.verify`; `prices`: busca com datas do `price.collect`.
  * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
  * - `media`: leitores de fotos e o R2; `router`: o ORS; `describer`: o OpenRouter ou a Maritaca (descrição por IA).
+ * - `reviews`: Google Maps (DataForSEO) e a IA do resumo.
  * - `notifier`: canal dos alertas (Telegram; sem ele, o log).
  * - `heartbeat`: sinal de vida ao vigia externo (Healthchecks.io); nunca lança.
  */
@@ -109,6 +116,7 @@ export interface WorkerDeps {
   media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
   router(apiKey: string, log: Log): Router;
   describer(keys: ProviderKeys, guide: DescriptionGuide, log: Log): Describer;
+  reviews(config: NonNullable<WorkerConfig["reviews"]>, log: Log): { google: GoogleReader; llm: LlmClient };
   notifier(config: WorkerConfig, log: Log): Notifier;
   heartbeat(url: string, status: "ok" | "fail", body: string): Promise<{ ok: boolean; error?: string }>;
 }
@@ -142,12 +150,13 @@ export const realDeps: WorkerDeps = {
   },
   router: (apiKey, log) => orsRouter({ apiKey, log }),
   describer: (keys, guide, log) => createDescriber({ keys, guide, log }),
+  reviews: (config, log) => ({ google: dataForSeoReader({ login: config.login, password: config.password, log }), llm: createLlmClient({ keys: config.llmKeys, log }) }),
   notifier: (config, log) => (config.telegram ? telegramNotifier(config.telegram) : logNotifier(log)),
   heartbeat: (url, status, body) => pingHealthcheck(url, status, body),
 };
 
 /** A descrição por IA liga com a chave de um provedor; a configuração diz qual delas cada passada usa. */
-const hasDescribeKey = (config: WorkerConfig) => !!(config.openRouterApiKey || config.maritacaApiKey);
+const hasDescribeKey = (config: WorkerConfig) => !!(config.llmKeys.openrouter || config.llmKeys.maritaca);
 
 /** Banco do worker (`qe_worker`), conexão direta com prepared statements (ver `createDb`). */
 @Injectable()
@@ -246,9 +255,12 @@ export class FollowUpService {
     await this.publish(destination, reason);
   }
 
-  /** Descrições do destino (ADR-0015), só com a chave de um provedor de modelo. */
+  /**
+   * Descrições do destino (ADR-0015), só com a coleta ligada e a chave de um provedor de modelo. Com
+   * `QE_COLLECT=off` (staging), as descrições chegam pela cópia do banco da produção.
+   */
   async describe(destination: string) {
-    if (!hasDescribeKey(this.config)) return;
+    if (!this.config.collect || !hasDescribeKey(this.config)) return;
     const job = describeJob(destination);
     await this.describeQueue.add(job.name, job.data, job.opts);
   }
@@ -539,13 +551,52 @@ export class DescribeService {
       config: loadDestinationConfig(destination),
       guide,
       // Falta a chave de um provedor que a configuração usa: o job falha e alerta.
-      describer: this.deps.describer({ openrouter: this.config.openRouterApiKey, maritaca: this.config.maritacaApiKey }, guide, log),
+      describer: this.deps.describer(this.config.llmKeys, guide, log),
       log,
     });
     const summary = `${destination}: ${r.planned} a escrever (${r.upToDate} em dia, ${r.noListingText} sem texto de anúncio, ${r.curated} com resumo); ${r.approved} aprovadas, ${r.rejected} reprovadas, ${r.failed} falhas; US$ ${r.usage.costUsd.toFixed(4)}`;
     if (r.approved + r.rejected > 0 || retry) await this.followUps.publish(destination, "descricoes");
     if (r.stopped) throw new Error(`${summary}; parou: ${r.stopped}`);
     this.logger.log(summary);
+    return r;
+  }
+}
+
+/**
+ * `reviews.refresh` (ADR-0033): notas e comentários do Google Maps e o resumo por IA. Saldo, chave ou teto
+ * de gasto param a rodada e viram alerta: sozinho isso não se resolve.
+ */
+@Injectable()
+export class ReviewsService {
+  private readonly logger = new Logger("reviews.refresh");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+    @Inject(AlertService) private readonly alerts: AlertService,
+  ) {}
+
+  async run({ destination }: DestinationJobData, { retry = false }: { retry?: boolean } = {}): Promise<RefreshReviewsReport> {
+    if (!this.config.reviews) throw new Error("reviews.refresh without DATAFORSEO_* and OPENROUTER_API_KEY");
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const r = await refreshReviews(this.database.db, { config: loadDestinationConfig(destination), guide: loadReviewGuide(), ...this.deps.reviews(this.config.reviews, log), log });
+    const s = r.summaries;
+    this.logger.log(
+      `${destination}: ${r.enrolled} de ${r.candidates} hospedagens no Google Maps; ${r.read} lidas, resumos ${s.approved} aprovados, ${s.rejected} reprovados, ${s.insufficient} sem comentários; ${r.failed} falhas; US$ ${(r.googleUsd + r.llmUsd).toFixed(3)}`,
+    );
+    if (r.changed || retry) await this.followUps.publish(destination, "avaliacoes");
+    if (r.stopped)
+      await this.alerts.raise({ key: alertKey("reviews_stopped", destination), level: "warn", title: "Google Maps: a rodada parou antes do fim", body: `${r.stopped}. O que já foi lido está gravado; o resto fica para amanhã.`, destination });
+    if (r.pending.length)
+      await this.alerts.raise({
+        key: alertKey("reviews_pending", destination),
+        level: "warn",
+        title: `Google Maps: ${r.pending.length} hospedagem(ns) para confirmar`,
+        body: `${r.pending.map((p) => `${p.name} → ${p.title}`).join("; ")}. Decida com pnpm qe reviews:match ${destination}`.slice(0, 900),
+        destination,
+      });
     return r;
   }
 }
@@ -600,20 +651,30 @@ export interface SchedulePlan {
 }
 
 /**
- * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2.
+ * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2; descrição
+ * por IA só com a chave de um provedor de modelo; Google Maps só nos destinos de `reviews` (os que o
+ * ligam no destino.yaml, com as chaves configuradas). Sem coleta (`QE_COLLECT=off`), só a publicação de
+ * conferência, a revalidação e os alertas.
  *
  * Recuperação na subida: `ota.verify` (só relê links vencendo), `ota.discover` (só coleta se a última
  * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
-export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean }): SchedulePlan {
+export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean; reviews?: string[]; collect?: boolean }): SchedulePlan {
   const plan: SchedulePlan = { schedulers: {}, catchUps: {} };
   for (const q of Object.values(QUEUES)) {
     plan.schedulers[q] = [];
     plan.catchUps[q] = [];
   }
   const cron = (pattern: string) => ({ pattern, tz: TIMEZONE });
+  const collect = features.collect ?? true;
   for (const destination of destinations) {
+    plan.schedulers[QUEUES.publish]!.push({
+      id: publishDailySchedulerId(destination),
+      repeat: cron(PUBLISH_DAILY_CRON),
+      template: { name: JOBS.publishDestination, data: { destination, reason: "rotina" } satisfies PublishJobData, opts: PUBLISH_DAILY_OPTS },
+    });
+    if (!collect) continue;
     for (const source of VERIFIABLE_SOURCES) {
       const q = SOURCE_QUEUE[source];
       const data: SourceJobData = { source, destination };
@@ -661,11 +722,11 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       });
       plan.catchUps[QUEUES.describe]!.push(describeJob(destination, 0));
     }
-    plan.schedulers[QUEUES.publish]!.push({
-      id: publishDailySchedulerId(destination),
-      repeat: cron(PUBLISH_DAILY_CRON),
-      template: { name: JOBS.publishDestination, data: { destination, reason: "rotina" } satisfies PublishJobData, opts: PUBLISH_DAILY_OPTS },
-    });
+    if (features.reviews?.includes(destination)) {
+      const data: DestinationJobData = { destination };
+      plan.schedulers[QUEUES.reviews]!.push({ id: reviewsSchedulerId(destination), repeat: cron(REVIEWS_CRON), template: { name: JOBS.reviewsRefresh, data, opts: COLLECT_JOB_OPTS } });
+      plan.catchUps[QUEUES.reviews]!.push({ name: JOBS.reviewsRefresh, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: reviewsCatchUpId(destination) } } });
+    }
   }
   plan.schedulers[QUEUES.publish]!.push({ id: REVALIDATE_SCHEDULER_ID, repeat: { every: REVALIDATE_EVERY_MS }, template: { name: JOBS.publishRevalidate, data: {} } });
   // Alertas: a cada minuto e na subida (o que ficou pendente com o worker fora).
@@ -707,6 +768,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.datasets) datasets: Queue,
     @InjectQueue(QUEUES.measure) measure: Queue,
     @InjectQueue(QUEUES.describe) describe: Queue,
+    @InjectQueue(QUEUES.reviews) reviews: Queue,
     @InjectQueue(QUEUES.publish) publish: Queue,
     @InjectQueue(QUEUES.ops) ops: Queue,
   ) {
@@ -716,6 +778,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       [QUEUES.datasets]: datasets,
       [QUEUES.measure]: measure,
       [QUEUES.describe]: describe,
+      [QUEUES.reviews]: reviews,
       [QUEUES.publish]: publish,
       [QUEUES.ops]: ops,
     };
@@ -730,7 +793,8 @@ export class SchedulesService implements OnApplicationBootstrap {
 
   async apply({ boot }: { boot: boolean }): Promise<ScheduleReport> {
     const destinations = await this.destinations();
-    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config) });
+    const reviews = this.config.reviews ? destinations.filter((d) => loadDestinationConfig(d).googleReviews) : [];
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config), reviews, collect: this.config.collect });
     const report: ScheduleReport = { destinations, missing: {}, removed: {} };
     for (const [name, queue] of Object.entries(this.queues)) {
       await queue.setGlobalConcurrency(1);
@@ -757,9 +821,11 @@ export class SchedulesService implements OnApplicationBootstrap {
     const { destinations } = await this.apply({ boot: true });
     this.ready = true;
     const off = [
-      !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
-      !hasDescribeKey(this.config) && "descrição por IA (sem OPENROUTER_API_KEY nem MARITACA_API_KEY)",
-      !this.config.r2 && "fotos (sem as variáveis R2_*)",
+      !this.config.collect && "coleta das fontes, fotos, medição, Google Maps e descrição por IA (QE_COLLECT=off)",
+      this.config.collect && !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
+      this.config.collect && !this.config.r2 && "fotos (sem as variáveis R2_*)",
+      this.config.collect && !this.config.reviews && "Google Maps (sem DATAFORSEO_* e OPENROUTER_API_KEY)",
+      this.config.collect && !hasDescribeKey(this.config) && "descrição por IA (sem OPENROUTER_API_KEY nem MARITACA_API_KEY)",
       !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",
       !this.config.healthcheckUrl && "vigia externo (sem HEALTHCHECK_PING_URL)",
     ].filter(Boolean);
@@ -772,6 +838,8 @@ export interface SweepReport {
   recreated: Record<string, string[]> | null;
   /** Destinos cujo pedido de publicação se perdeu e foi feito de novo. */
   republished: string[];
+  /** Destinos reprocessados por regra nova de resolução (`RESOLVER_REVISION`), com publicação pedida. */
+  reprocessed: string[];
   /** Alertas de estado abertos agora, abertos nesta rodada e resolvidos nesta rodada. */
   open: number;
   opened: string[];
@@ -879,8 +947,21 @@ export class SweeperService implements OnApplicationBootstrap, OnApplicationShut
       republished.push(lost.destination);
     }
 
-    // 3. Alertas de estado.
-    const state = await runStateChecks(db, { now });
+    // 3. Regra nova de resolução (ADR-0032): refaz pelo bruto e resolve de novo as hospedagens da
+    // revisão anterior, com ou sem coleta, e pede a publicação. Depois da primeira rodada, não há o
+    // que fazer até a próxima regra.
+    const reprocessed: string[] = [];
+    for (const destination of await staleDestinations(db)) {
+      const r = await reprocessDestination(db, { destination, now, log: (l) => this.logger.log(l) });
+      if (r.properties) {
+        await this.followUps.publish(destination, "rotina");
+        reprocessed.push(destination);
+      }
+    }
+
+    // 4. Alertas de estado.
+    // Sem coleta, nada relê os links: o envelhecimento deles não é alerta neste ambiente.
+    const state = await runStateChecks(db, { now, skip: this.config.collect ? [] : COLLECTION_CHECKS });
     for (const f of state.failed) this.logger.error(`checagem ${f.check} falhou: ${f.error}`);
     const queues = await this.queueAlerts(now);
     const sync = await syncStateAlerts(db, { alerts: [...state.alerts, ...queues], checks: [...state.checked, "queue_stuck"], now });
@@ -893,7 +974,7 @@ export class SweeperService implements OnApplicationBootstrap, OnApplicationShut
       }
     }
     if (state.failed.length) throw new Error(`checagens que falharam: ${state.failed.map((f) => `${f.check} (${f.error})`).join("; ")}`);
-    return { recreated, republished, open: state.alerts.length + queues.length, opened: sync.opened, resolved: sync.resolved };
+    return { recreated, republished, reprocessed, open: state.alerts.length + queues.length, opened: sync.opened, resolved: sync.resolved };
   }
 
   /** Fila parada: job rodando há mais de 3 h, ou pronto e esperando há mais de 3 h. */

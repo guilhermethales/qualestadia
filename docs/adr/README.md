@@ -10,13 +10,13 @@
 | [0006](0006-backend-nest-api-worker.md) | Backend de escrita em NestJS com duas entradas | Aceita |
 | [0007](0007-redis-bullmq.md) | Fila em Redis com BullMQ | Aceita |
 | [0008](0008-postgres-postgis-drizzle.md) | Postgres + PostGIS no Railway, com Drizzle | Aceita |
-| [0009](0009-midia-r2-next-image.md) | Mídia no R2 com next/image | Aceita |
+| [0009](0009-midia-r2-next-image.md) | Mídia no R2 com next/image | Aceita; entrega substituída pelo [0031](0031-fotos-do-r2-sem-otimizador.md) |
 | [0010](0010-editorial-em-mdx.md) | Conteúdo editorial em MDX no repositório | Aceita |
 | [0011](0011-curadoria-yaml-robo-pr.md) | Fatos curados em YAML e robô de PR | Aceita |
 | [0012](0012-modelo-de-atributos.md) | Modelo de atributos em três camadas | Aceita |
 | [0013](0013-medicoes-geograficas.md) | Medições: linha reta, rota e manual | Aceita |
 | [0014](0014-lugares-caracteristicas-condicoes.md) | Lugares: características, sazonalidade e observações | Aceita |
-| [0015](0015-precedencia-e-ia.md) | Precedência por grupo de campo; a IA só sugere, exceto a descrição conferida; coleta de OTA publica comodidades | Aceita |
+| [0015](0015-precedencia-e-ia.md) | Precedência por grupo de campo; a IA só sugere, exceto a descrição conferida; coleta de OTA publica comodidades | Aceita; tipo da hospedagem substituído pelo [0032](0032-tipo-da-hospedagem.md) |
 | [0016](0016-fontes-de-hospedagens.md) | Fontes de hospedagens: Booking, Airbnb, Cadastur, Overture e site oficial; Google de reserva | Aceita (ODbL pendente de parecer) |
 | [0017](0017-booking-airbnb-coleta.md) | Booking e Airbnb: coleta para achar anúncio, verificar link e publicar quartos, comodidades e notas | Aceita |
 | [0018](0018-politica-de-uso-por-fonte.md) | Política de uso por fonte; coleta ligada para Booking e Airbnb | Aceita |
@@ -31,3 +31,8 @@
 | [0027](0027-preco.md) | Preço: faixa por noite a partir de datas coletadas, sempre com fonte e período | Aceita |
 | [0028](0028-saida-so-booking-e-airbnb.md) | Saída para reserva: só Booking e Airbnb no lançamento | Aceita |
 | [0029](0029-identidade-e-juncao.md) | Identidade da hospedagem e junção automática com desfazer | Aceita |
+| [0030](0030-tipografia.md) | Tipografia: DM Sans no texto, Newsreader nos títulos | Aceita |
+| [0031](0031-fotos-do-r2-sem-otimizador.md) | Fotos do R2 direto do domínio de mídia, sem o otimizador da Vercel | Aceita |
+| [0032](0032-tipo-da-hospedagem.md) | Tipo da hospedagem: o nome publicado antes das fontes, e rótulo genérico não informa | Aceita |
+| [0033](0033-google-maps-coleta-e-resumo.md) | Google Maps: nota, contagem e resumo dos comentários por IA | Aceita |
+| [0034](0034-nota-do-guia.md) | Nota do guia, com régua por cidade | Aceita |

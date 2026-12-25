@@ -6,11 +6,13 @@
  *   pnpm qe demo:generate <destino>  gera volume extra fictício (data/demo/<destino>.generated.json)
  *   pnpm qe demo:load [destino]      publica o catálogo fictício no banco de DATABASE_URL (só local);
  *                                    sem destino, publica todos
- *   pnpm qe curation:sync <sha> [destino] [--dry-run]
- *                                    leva data/curadoria, data/atributos.yaml e os critérios das
- *                                    seleções DO COMMIT <sha> (não da árvore de trabalho) para o banco
- *                                    de DATABASE_URL (qe_worker); recusa commit que não descende do
- *                                    último sincronizado; --dry-run mostra o que mudaria e desfaz
+ *   pnpm qe curation:sync <sha> [destino] [--dry-run] [--existing] [--force]
+ *                                    leva data/curadoria (com as decisões de junção do _juncoes.yaml),
+ *                                    data/atributos.yaml e os critérios das seleções DO COMMIT <sha>
+ *                                    (não da árvore de trabalho) para o banco de DATABASE_URL
+ *                                    (qe_worker) e pede a publicação do que mudou; recusa commit que não
+ *                                    descende do último sincronizado (--force pula, uma vez); --existing
+ *                                    só destinos já no banco; --dry-run mostra o que mudaria e desfaz
  *   pnpm qe import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run]
  *                                    coleta a fonte (booking_coleta | airbnb_coleta | cadastur |
  *                                    overture | site_oficial) e importa no banco de DATABASE_URL
@@ -23,6 +25,8 @@
  *   pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
+ *   pnpm qe reviews <destino> [--fast] [--dry-run]
+ *   pnpm qe reviews:match <destino> [<slug> sim|nao]
  *                                    rota a pé com elevação (ORS) de cada hospedagem com localização
  *                                    exata até as âncoras do destino (ADR-0013); exige ORS_API_KEY
  *   pnpm qe describe <destino> [--limit n] [--slug s …] [--all] [--dry-run] [--plan] [--out amostra.md]
@@ -41,6 +45,9 @@
  *                                    volta a versão no ar para a anterior (ou para a indicada)
  *   pnpm qe publish:list <destino>   versões guardadas, a no ar e o estado da revalidação
  *   pnpm qe publish:revalidate       reenvia ao site as revalidações pendentes
+ *   pnpm qe indexnow [--state <arquivo>] [--dry-run]
+ *                                    avisa ao IndexNow (Bing e outros) as páginas que mudaram nos sites
+ *                                    de produção, pelo sitemap no ar; --state guarda o último aviso
  *   pnpm qe ops:alert-test [--db]    confere o envio dos alertas ao Telegram (TELEGRAM_BOT_TOKEN e
  *                                    TELEGRAM_CHAT_ID); --db grava um alerta no banco de DATABASE_URL
  *                                    e envia os pendentes, como o worker
@@ -48,6 +55,10 @@
  *                                    comodidades dos anúncios do Booking e do Airbnb no cache da coleta,
  *                                    com a frequência e o atributo do mapa (data/fontes/comodidades.yaml);
  *                                    --md grava docs/research/comodidades-<destino>.md
+ *   pnpm qe proposals:render <destino> [--md <arquivo>]
+ *                                    robô de PR de curadoria: reescreve data/curadoria/<destino>/_juncoes.yaml
+ *                                    com as propostas de junção abertas no banco de DATABASE_URL
+ *                                    (qe_readonly basta); --md grava o corpo do PR
  *   pnpm qe ops:check [destino]      o que o sweeper.reconcile abriria como alerta de estado agora e os
  *                                    pedidos de publicação sem atendimento, no banco de DATABASE_URL
  *                                    (só lê; qe_readonly serve). A fila parada só o worker confere
@@ -60,20 +71,30 @@ import path from "node:path";
 import matter from "gray-matter";
 import { parse as parseYaml } from "yaml";
 import { catalogSource, DbCatalogReader } from "@qe/catalog";
-import { createDb, publishDemoCatalog } from "@qe/db";
+import { createDb, publishDemoCatalog, schema } from "@qe/db";
 import { syncCuration } from "@qe/curation";
-import { importCommand, pricesCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
+import { syncMergeDecisions } from "@qe/ingest";
+import { requestPublication } from "@qe/publish";
+import { importCommand, pricesCommand, promoteCommand, resolveCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
 import { describeCommand, describeCompareCommand } from "./describe";
+import { indexNowCommand } from "./indexnow";
 import { measureCommand } from "./measure";
+import { reviewsCommand, reviewsMatchCommand } from "./reviews";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
+import { proposalsRenderCommand } from "./proposals";
 import { geoRegionsCommand } from "./geo";
 import { publishCommand, publishListCommand, publishRevalidateCommand, publishUndoCommand } from "./publish";
 import {
   allMdxFiles,
   checkAmenityMap,
   checkCurationRecord,
+  checkMergeDecisions,
+  loadMergeDecisions,
+  mergeDecisionsFileSchema,
+  mergeDecisionsPath,
+  toMergeDecisions,
   checkGeography,
   loadDestinationGeography,
   geographyFileSchema,
@@ -122,6 +143,7 @@ import {
 } from "@qe/content";
 import {
   applyCriteria,
+  isAttributeFilter,
   effectiveMeasurement,
   criteriaReferences,
   filterStateToCriteria,
@@ -237,6 +259,7 @@ async function validateDestination(slug: string, defs: Map<string, AttributeDefi
   if (!config) return view;
 
   for (const f of config.filters) {
+    if (!isAttributeFilter(f)) continue; // tipo de hospedagem: o schema já confere as opções
     const d = defs.get(f.key);
     if (!d) err(where, `filtro "${f.slug}" usa atributo desconhecido "${f.key}"`);
     else if (d.scope !== f.scope) err(where, `filtro "${f.slug}": escopo ${f.scope} ≠ ${d.scope} do atributo`);
@@ -535,7 +558,7 @@ function validateCuration(defs: Map<string, AttributeDefinition>, destinations: 
   if (existsSync(root))
     for (const d of readdirSync(root, { withFileTypes: true }))
       if (d.isDirectory() && !destinations.includes(d.name)) err(`data/curadoria/${d.name}`, "destino inexistente em data/destinos");
-  for (const dest of destinations)
+  for (const dest of destinations) {
     for (const file of curationFiles(dest)) {
       const where = path.relative(repoRoot(), file);
       const rec = attempt(where, () => loadCurationFile(dest, file));
@@ -544,6 +567,17 @@ function validateCuration(defs: Map<string, AttributeDefinition>, destinations: 
       for (const e of r.errors) err(where, e);
       for (const w of r.warnings) warn(where, w);
     }
+    // Decisões de junção (`_juncoes.yaml`); outro arquivo com `_` não é lido por ninguém.
+    const dir = path.join(root, dest);
+    if (existsSync(dir))
+      for (const f of readdirSync(dir))
+        if (f.startsWith("_") && f !== path.basename(mergeDecisionsPath(dest))) err(`data/curadoria/${dest}/${f}`, "arquivo desconhecido (só _juncoes.yaml começa com _)");
+    const file = mergeDecisionsPath(dest);
+    if (!existsSync(file)) continue;
+    const where = path.relative(repoRoot(), file);
+    const decisions = attempt(where, () => loadMergeDecisions(dest));
+    if (decisions) for (const e of checkMergeDecisions(decisions, today)) err(where, e);
+  }
 }
 
 /**
@@ -560,6 +594,10 @@ function validateTemplates() {
     const rec = toCurationRecord("modelo", curationFileSchema.parse(parseYaml(read("curadoria.yaml"))));
     const r = checkCurationRecord(rec, new Map(loadAttributeDefinitions().map((a) => [a.key, a])), "9999-12-31");
     if (r.errors.length || r.warnings.length) throw new Error([...r.errors, ...r.warnings].join("; "));
+  });
+  attempt("templates/juncoes.yaml", () => {
+    const problems = checkMergeDecisions(toMergeDecisions(mergeDecisionsFileSchema.parse(parseYaml(read("juncoes.yaml")))), "9999-12-31");
+    if (problems.length) throw new Error(problems.join("; "));
   });
   attempt("templates/selecao.mdx", () => {
     const { frontmatter } = readMdx(path.join(dir, "selecao.mdx"), selectionFrontmatter);
@@ -765,7 +803,7 @@ function assertDescends(fullSha: string, gitRoot: string) {
  * o catálogo de atributos e as seleções DESSE commit. Antes de gravar, confere a curadoria com as
  * mesmas regras do `validate`; arquivo com erro barra o destino inteiro.
  */
-async function curationSync(sha: string, only: string | undefined, dryRun: boolean) {
+async function curationSync(sha: string, only: string | undefined, dryRun: boolean, opts: { force?: boolean; existing?: boolean } = {}) {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("curation:sync exige DATABASE_URL (usuário qe_worker).");
   const { root, fullSha } = extractCommit(sha);
@@ -776,7 +814,14 @@ async function curationSync(sha: string, only: string | undefined, dryRun: boole
   // Conexão direta, sem PgBouncer: prepared statements ligados (pipelining; ver createDb).
   const { db, client } = createDb(url, { max: 1, prepare: true });
   try {
-    const destinations = only ? [only] : listDestinationSlugs();
+    // --existing: só os destinos que já estão no banco. Criar o destino faz o worker começar a coletar
+    // a cidade; quem abre um destino é a primeira importação, à mão (Action do sync usa --existing).
+    const inDb = new Set((await db.select({ slug: schema.destination.slug }).from(schema.destination)).map((d) => d.slug));
+    const destinations = (only ? [only] : listDestinationSlugs()).filter((d) => {
+      if (!opts.existing || inDb.has(d)) return true;
+      console.log(`${d}: ainda não está no banco; fica para a primeira importação.`);
+      return false;
+    });
     const attributes = loadAttributeDefinitions();
     const defs = new Map(attributes.map((a) => [a.key, a]));
     const today = new Date().toISOString().slice(0, 10);
@@ -784,8 +829,10 @@ async function curationSync(sha: string, only: string | undefined, dryRun: boole
       const records = loadCuration(dest);
       const config = loadDestinationConfig(dest);
       const geography = loadDestinationGeography(dest);
+      const decisions = loadMergeDecisions(dest);
       const problems = records.flatMap((r) => checkCurationRecord(r, defs, today).errors.map((e) => `${r.slug}: ${e}`));
       if (geography) problems.push(...checkGeography(geography, config).map((e) => `geografia: ${e}`));
+      problems.push(...checkMergeDecisions(decisions, today).map((e) => `_juncoes.yaml: ${e}`));
       if (problems.length) throw new Error(`${dest}: curadoria com erro, nada foi gravado:\n- ${problems.join("\n- ")}`);
       const report = await syncCuration(db, {
         destination: dest,
@@ -801,15 +848,28 @@ async function curationSync(sha: string, only: string | undefined, dryRun: boole
         })),
         ...(geography ? { geography: { geography, config } } : {}),
         dryRun,
-        // A prévia de um PR não grava nada: pode partir de um commit atrás da última revisão.
-        ...(dryRun ? {} : { assertAfter: assertDescends(fullSha, gitRoot) }),
+        // A prévia de um PR não grava nada: pode partir de um commit atrás da última revisão. --force
+        // pula a conferência (uma vez, quando a última revisão não está na história da main).
+        ...(dryRun || opts.force ? {} : { assertAfter: assertDescends(fullSha, gitRoot) }),
       });
-      if (report.skipped) {
-        console.log(`${dest}: ${fullSha} já sincronizado; nada a fazer.`);
-        continue;
+      if (report.skipped) console.log(`${dest}: ${fullSha} já sincronizado.`);
+      else {
+        console.log(`${dest}${dryRun ? " (prévia, nada gravado)" : ""}: ${report.changes.length} mudança(s)`);
+        for (const c of report.changes) console.log(`  ${c}`);
       }
-      console.log(`${dest}${dryRun ? " (prévia, nada gravado)" : ""}: ${report.changes.length} mudança(s)`);
-      for (const c of report.changes) console.log(`  ${c}`);
+      // Decisões de junção: sempre, mesmo com o SHA já sincronizado (é idempotente e cobre a rodada
+      // que gravou a curadoria e caiu antes de aplicar as junções).
+      const merges = await syncMergeDecisions(db, { destination: dest, sha: fullSha, decisions, dryRun, requireCurrentRevision: !dryRun });
+      if (merges.skipped === "stale_revision") console.log(`${dest}: ${fullSha} não é a última revisão sincronizada; decisões de junção não aplicadas.`);
+      if (merges.changes.length) {
+        console.log(`${dest}${dryRun ? " (prévia, nada gravado)" : ""}: junções, ${merges.changes.length} mudança(s)`);
+        for (const c of merges.changes) console.log(`  ${c}`);
+      }
+      // O sweeper.reconcile do worker pede a publicação (ver requestPublication).
+      if (!dryRun && (report.changes.length || merges.changes.length)) {
+        await requestPublication(db, dest);
+        console.log(`${dest}: publicação pedida.`);
+      }
     }
   } finally {
     await client.end();
@@ -828,30 +888,34 @@ else if (cmd === "demo:generate") {
 } else if (cmd === "demo:load") {
   await demoLoad(args[0] ? [args[0]] : listDestinationSlugs().filter((d) => existsSync(demoCatalogPath(d))));
 } else if (cmd === "curation:sync") {
-  const dryRun = args.includes("--dry-run");
-  const [sha, dest] = args.filter((a) => a !== "--dry-run");
-  if (!sha) throw new Error("uso: pnpm qe curation:sync <sha> [destino] [--dry-run]");
-  await curationSync(sha, dest, dryRun);
+  const [sha, dest] = args.filter((a) => !a.startsWith("--"));
+  if (!sha) throw new Error("uso: pnpm qe curation:sync <sha> [destino] [--dry-run] [--existing] [--force]");
+  await curationSync(sha, dest, args.includes("--dry-run"), { force: args.includes("--force"), existing: args.includes("--existing") });
 } else if (cmd === "import") await importCommand(args);
 else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "verify") await verifyCommand(args);
+else if (cmd === "resolve") await resolveCommand(args);
 else if (cmd === "prices") await pricesCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);
 else if (cmd === "describe") await describeCommand(args);
 else if (cmd === "describe:compare") await describeCompareCommand(args);
+else if (cmd === "reviews") await reviewsCommand(args);
+else if (cmd === "reviews:match") await reviewsMatchCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
 else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
 else if (cmd === "publish:list") await publishListCommand(args);
 else if (cmd === "publish:revalidate") await publishRevalidateCommand();
+else if (cmd === "indexnow") await indexNowCommand(args);
 else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
 else if (cmd === "ops:check") await opsCheckCommand(args);
 else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
+else if (cmd === "proposals:render") await proposalsRenderCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
   );
   process.exit(cmd ? 1 : 0);
 }

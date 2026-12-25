@@ -1,7 +1,8 @@
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/images";
 import type { GuideSite } from "@qe/sites";
 import { formatDate } from "@/lib/format";
-import { publisherEntity, websiteEntity } from "@/lib/entities";
+import { imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { absoluteUrl } from "@/lib/site";
 import { PhotoCredit, type CityPhoto } from "./guide-home";
 
@@ -11,7 +12,7 @@ export function LeadPhoto({ photo }: { photo: CityPhoto }) {
   return (
     <figure>
       <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-accent-soft md:aspect-[21/9]">
-        <Image src={photo.arquivo} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="object-cover" />
+        <Image src={photo.arquivo} unoptimized={skipOptimizer(photo.arquivo)} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="object-cover" />
       </div>
       <figcaption className="mt-2 text-xs text-muted">
         {photo.legenda && <>{photo.legenda}. </>}
@@ -98,7 +99,7 @@ export function articleGraph(site: GuideSite, path: string, a: { title: string; 
       dateModified: a.updated,
       url: absoluteUrl(site, path),
       mainEntityOfPage: absoluteUrl(site, path),
-      ...(a.photo ? { image: { "@type": "ImageObject", contentUrl: absoluteUrl(site, a.photo.arquivo), creditText: a.photo.credito, license: a.photo.licenca_url, acquireLicensePage: a.photo.fonte } } : {}),
+      ...(a.photo ? { image: imageEntity(site, a.photo) } : {}),
       about: a.about,
       citation: a.sources.map((s) => s.url),
       isPartOf: { "@id": websiteEntity(site)["@id"] },

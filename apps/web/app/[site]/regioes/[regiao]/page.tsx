@@ -4,7 +4,7 @@ import { site as siteParam } from "next/root-params";
 import { defaultSort, mainAnchor } from "@qe/domain";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getRegionsIndex, getStaysBundle, guidesWithStays, listProperties } from "@/lib/data";
+import { getRegionsIndex, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -17,7 +17,7 @@ export async function generateStaticParams() {
   const all = await Promise.all(
     (await guidesWithStays()).map(async (g) => (await getStaysBundle(g.destination)).regions.map((r) => ({ site: g.slug, regiao: r.slug }))),
   );
-  return all.flat();
+  return staysParams(all.flat(), "regiao");
 }
 
 export async function generateMetadata(props: PageProps<"/[site]/regioes/[regiao]">): Promise<Metadata> {
@@ -43,8 +43,9 @@ export default async function RegionPage(props: PageProps<"/[site]/regioes/[regi
   if (!r) notFound();
   const anchorSlug = mainAnchor(b.config);
   const anchor = b.places.find((p) => p.slug === anchorSlug);
+  const sort = defaultSort(b.config, b.regions);
   const [properties, all] = await Promise.all([
-    listProperties(site.destination, { region: regiao }, defaultSort(b.config)),
+    listProperties(site.destination, { region: regiao }, sort),
     listProperties(site.destination),
   ]);
   const title = `Onde ficar: ${r.name}, ${b.config.name}`;
@@ -56,9 +57,9 @@ export default async function RegionPage(props: PageProps<"/[site]/regioes/[regi
           <Breadcrumbs items={[{ href: "/", label: b.config.name }, { label: r.name }]} />
         </PageHeader>
         <ListingAnswer properties={properties} subject={subject} anchor={anchor} bundle={b} />
-        <ListingMetrics properties={properties} anchor={anchor} />
       </div>
-      <PropertyGrid properties={properties} bundle={b} anchor={anchor} pageType="region" />
+      <PropertyGrid properties={properties} bundle={b} anchor={anchor} pageType="region" sort={sort} />
+      <ListingMetrics properties={properties} anchor={anchor} />
       <ListingInsights site={site} bundle={b} path={`/regioes/${regiao}`} title={title} subject={subject} properties={properties} all={all} anchor={anchor} fitMap />
     </div>
   );

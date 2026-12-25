@@ -15,6 +15,7 @@
     "@qe/content": "workspace:*",
     "@qe/db": "workspace:*",
     "@qe/domain": "workspace:*",
+    "@qe/llm": "workspace:*",
     "@qe/publish": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "zod": "^4.6.7"

@@ -1,6 +1,6 @@
 # ADR-0015 — Precedência por grupo de campo; a IA só sugere, exceto a descrição conferida
 
-- **Status:** Aceita
+- **Status:** Aceita; tipo da hospedagem substituído pelo [ADR-0032](0032-tipo-da-hospedagem.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

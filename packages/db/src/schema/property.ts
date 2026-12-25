@@ -70,6 +70,11 @@ export const property = pgTable(
      * ela volta à rodada depois de 7 dias (não a cada disparo); junção zera, porque chegam anúncios.
      */
     mediaCheckedAt: timestamp("media_checked_at", { withTimezone: true }),
+    /**
+     * Revisão das regras do resolvedor (`RESOLVER_REVISION`) da última resolução. Regra nova sobe a
+     * revisão, e o importador resolve de novo, na rodada seguinte, as que ficaram para trás.
+     */
+    resolverRevision: integer("resolver_revision").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -11,7 +11,7 @@ import {
   type Property,
   type Region,
 } from "@qe/domain";
-import { KIND_LABEL } from "./format";
+import { kindLabel } from "./format";
 import { confirmedFilters, NEAR_MIN, nearby } from "./listing";
 import { walkSeconds } from "./guide-overview";
 
@@ -48,7 +48,9 @@ export function stayPicks(props: Property[], config: DestinationConfig, places: 
   });
   if (spec) {
     const state = { tokens: [...spec.filtros].sort(), ...(spec.ate_min ? { walkMax: spec.ate_min } : {}) };
-    const matched = applyCriteria(props, filterStateToCriteria(config, state), anchorSlug ? { walkTime: anchorSlug } : "name");
+    // Só filtra: `props` já vem na ordem do guia, que vale também aqui.
+    const keep = new Set(applyCriteria(props, filterStateToCriteria(config, state), "name"));
+    const matched = props.filter((p) => keep.has(p));
     if (matched.length >= MIN_STAYS) return result(matched, { title: spec.titulo, intro: spec.motivo, href: listHref(config, state, matched.length) });
   }
   const title = `Onde ficar em ${config.name}`;
@@ -87,7 +89,7 @@ export function similarIndex(all: Property[], ctx: { config: DestinationConfig; 
   const items = all.map((p) => ({
     slug: p.slug,
     name: nameKey(p),
-    kind: p.kind,
+    kind: kindLabel(p),
     region: p.region ? regions.get(p.region) : undefined,
     filters: confirmedFilters(p, ctx.config),
     walk: anchor ? walkSeconds(p, anchor) : undefined,
@@ -103,7 +105,7 @@ export function similarIndex(all: Property[], ctx: { config: DestinationConfig; 
           name: x.name,
           slug: x.slug,
           shared: [
-            ...(x.kind === me.kind ? [KIND_LABEL[x.kind]] : []),
+            ...(x.kind === me.kind ? [x.kind] : []),
             ...(me.region && x.region === me.region ? [me.region] : []),
             ...x.filters.filter((f) => me.filters.includes(f)),
             ...(me.walk !== undefined && x.walk !== undefined && Math.abs(x.walk - me.walk) <= CLOSE_WALK_S ? ["tempo a pé próximo"] : []),

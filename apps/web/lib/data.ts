@@ -44,8 +44,10 @@ import {
 
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
+import { rankingGroups, type RankingGroup } from "./guide-score";
 import { walkSurvey } from "./survey";
-import { nearby } from "./listing";
+import { extraCardPhotos, nearby } from "./listing";
+import type { CardPhotos } from "./cards";
 import { similarIndex, type SimilarStay } from "./stays";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
@@ -124,6 +126,24 @@ export async function guidesWithStays(): Promise<GuideSite[]> {
   return guides.filter((_, i) => stays[i]);
 }
 
+/**
+ * Parâmetros de rota que dependem de hospedagens publicadas. Com Cache Components, o Next recusa o build
+ * se `generateStaticParams` devolve lista vazia, e é o que acontece num banco sem nenhuma versão no ar
+ * (ambiente novo, antes da primeira publicação). Sem parâmetros, devolve um só, do portal: as páginas de
+ * guia respondem 404 para ele (`requireGuide`), e as reais continuam saindo sob demanda.
+ */
+export function staysParams<K extends string>(params: ({ site: string } & Record<K, string>)[], key: K): ({ site: string } & Record<K, string>)[] {
+  return params.length > 0 ? params : [{ site: "portal", [key]: "_" } as { site: string } & Record<K, string>];
+}
+
+/** Fotos depois da capa, para os cartões das listas (`lib/cards.ts`). */
+export async function getCardPhotos(dest: string): Promise<CardPhotos> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return extraCardPhotos(await getCatalogReader().listProperties(dest));
+}
+
 export async function listProperties(dest: string, criteria?: Criterion, sort?: SortSpec): Promise<Property[]> {
   "use cache";
   cacheLife("catalog");
@@ -148,7 +168,7 @@ function readSimilarIndex(dest: string, b: Bundle) {
   const running = similarInFlight.get(dest);
   if (running) return running;
   const started = getCatalogReader()
-    .listProperties(dest, { sort: defaultSort(b.config) })
+    .listProperties(dest, { sort: defaultSort(b.config, b.regions) })
     .then((all) => similarIndex(all, b))
     .finally(() => similarInFlight.delete(dest));
   similarInFlight.set(dest, started);
@@ -189,7 +209,7 @@ export async function getLanding(dest: string, slug: string) {
   const landing = config.landings.find((l) => l.slug === slug);
   if (!landing) return null;
   const criterion = tokenToCriterion(config, landing.filter);
-  const properties = await getCatalogReader().listProperties(dest, { criteria: criterion, sort: defaultSort(config) });
+  const properties = await getCatalogReader().listProperties(dest, { criteria: criterion, sort: defaultSort(config, b.regions) });
   return { landing, properties, indexable: properties.length >= landing.minResults, lastmod: latest(...properties.map((p) => p.updatedAt)) };
 }
 
@@ -201,7 +221,7 @@ export async function getSelection(dest: string, slug: string) {
   const b = await findBundle(dest);
   if (!doc || !b) return null;
   const { config } = b;
-  const sort = doc.sort ?? defaultSort(config);
+  const sort = doc.sort ?? defaultSort(config, b.regions);
   const all = await getCatalogReader().listProperties(dest);
   const properties = applyCriteria(all, doc.criteria, sort);
   return {
@@ -274,7 +294,7 @@ export async function getComparison(dest: string, slug: string) {
   const b = await findBundle(dest);
   if (!doc || !b) return null;
   const all = await getCatalogReader().listProperties(dest);
-  const sides = doc.sides.map((s) => ({ ...s, properties: s.criteria && applyCriteria(all, s.criteria, sideSort(s.criteria) ?? defaultSort(b.config)) }));
+  const sides = doc.sides.map((s) => ({ ...s, properties: s.criteria && applyCriteria(all, s.criteria, sideSort(s.criteria) ?? defaultSort(b.config, b.regions)) }));
   return { slug: doc.slug, frontmatter: doc.frontmatter, body: doc.body, sides, indexable: enoughOnEachSide(sides, doc.frontmatter.min_results) };
 }
 
@@ -360,12 +380,21 @@ export async function getItinerariesIndex(dest: string) {
   return listItineraries(dest).map((i) => ({ slug: i.slug, ...i.frontmatter }));
 }
 
+/** Ranking da nota do guia (ADR-0034): um por tipo de estadia; vazio com poucas notas. */
+export async function getRanking(dest: string): Promise<RankingGroup[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return rankingGroups(await getCatalogReader().listProperties(dest));
+}
+
 /** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
 export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
   const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
   return {
     itineraries: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
     stays: !!bundle?.hasStays,
+    ranking: !!bundle?.hasStays && (await getRanking(dest)).length > 0,
     arrival: arrival !== null,
     season: season !== null,
     tours: tours.length >= MIN_SECTION_PAGES,
@@ -439,7 +468,7 @@ export async function getGuideOverview(dest: string) {
   cacheTag(`destination:${dest}`);
   const b = await findBundle(dest);
   if (!b) return null;
-  const props = await getCatalogReader().listProperties(dest, { sort: defaultSort(b.config) });
+  const props = await getCatalogReader().listProperties(dest, { sort: defaultSort(b.config, b.regions) });
   const anchor = mainAnchor(b.config);
   const walks = anchor ? props.flatMap((p) => walkSeconds(p, anchor) ?? []) : [];
   const picks = loadGuideHome(dest)?.picks ?? defaultPicks(b.config, b.places.find((p) => p.slug === anchor)?.name);
