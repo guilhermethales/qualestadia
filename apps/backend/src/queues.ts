@@ -12,6 +12,7 @@ import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
  *   entre páginas vale para todo o tráfego da fonte, e o Booking e o Airbnb não esperam um pelo outro.
  * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
  * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
+ * - `reviews`: Google Maps e o resumo por IA (ADR-0033); espera a fila da DataForSEO, por isso separada.
  * - `publish`: publicação do destino (junta as mudanças de uma janela) e revalidação do site.
  * - `ops`: operação (ADR-0024): envio dos alertas e o `sweeper.reconcile`. Separada para não esperar
  *   atrás de uma coleta.
@@ -24,6 +25,7 @@ export const QUEUES = {
   sourceAirbnb: "source-airbnb",
   datasets: "datasets",
   measure: "measure",
+  reviews: "reviews",
   publish: "publish",
   ops: "ops",
 } as const;
@@ -49,6 +51,7 @@ export const JOBS = {
   mediaIngest: "media.ingest",
   importDiscover: "import.discover",
   measureRoute: "measure.route",
+  reviewsRefresh: "reviews.refresh",
   publishDestination: "publish.destination",
   publishRevalidate: "publish.revalidate",
   opsNotify: "ops.notify",
@@ -119,6 +122,12 @@ export const MEASURE_CRON = "30 5 * * *";
 export const MEASURE_REFRESH_CRON = "0 3 1 * *";
 
 /**
+ * `reviews.refresh` (ADR-0033) confere todo dia quem está vencido; cada lugar só é relido 15 dias depois
+ * da última leitura, então quase todo dia não há nada a pagar.
+ */
+export const REVIEWS_CRON = "0 7 * * *";
+
+/**
  * Publicação de conferência, todo dia depois do `ota.verify`: leva ao site a mudança cujo pedido de
  * publicação se perdeu (fila fora do ar logo depois de gravar no banco, tentativas esgotadas). Sem
  * mudança, não cria versão.
@@ -169,6 +178,8 @@ export const datasetCatchUpId = (source: DatasetSource, destination: string) => 
 export const mediaSchedulerId = (destination: string) => `media__daily__${destination}`;
 export const measureSchedulerId = (destination: string) => `measure__daily__${destination}`;
 export const measureRefreshSchedulerId = (destination: string) => `measure__refresh__${destination}`;
+export const reviewsSchedulerId = (destination: string) => `reviews__daily__${destination}`;
+export const reviewsCatchUpId = (destination: string) => `${reviewsSchedulerId(destination)}__catchup`;
 export const publishDailySchedulerId = (destination: string) => `publish__daily__${destination}`;
 export const publishDedupId = (destination: string) => `publish__${destination}`;
 export const mediaDedupId = (destination: string) => `media__${destination}`;

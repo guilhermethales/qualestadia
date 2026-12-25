@@ -38,6 +38,11 @@ landings:
   - { slug: com-piscina, titulo: "Hospedagens com piscina em Tiradentes", descricao: "Pousadas com piscina em Tiradentes, com o tempo a pé até o Largo das Forras medido pelo trajeto.", filtro: piscina }
   - { slug: quarto-sem-degraus, titulo: "Hospedagens com quarto sem degraus em Tiradentes", descricao: "Pousadas em Tiradentes com ao menos uma categoria de quarto sem degraus desde a entrada.", filtro: sem-degraus, min_resultados: 2 }
 
+# Google Maps (ADR-0033): as que têm Booking e as pousadas só do Airbnb com nome próprio.
+avaliacoes_google: {}
+# Nota do guia (ADR-0034): em toda hospedagem com dados suficientes; o ranking precisa da cidade inteira.
+nota_do_guia: { alcance: todas }
+
 publicacao_minima:
   fotos: 3
   canais: 1

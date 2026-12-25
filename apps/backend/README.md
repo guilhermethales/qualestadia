@@ -13,6 +13,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `source-booking`, `source-airbnb` | `price.collect` | Todo dia às 06:00 e na subida, uma vez por dia | 3 buscas com datas em rodízio por ocupação do destino (ADR-0027, `collectPrices` de `@qe/ingest`): grava as amostras de preço dos anúncios vinculados; as vencidas saem do site e ficam no banco como histórico. Em Tiradentes, cada busca leva ~1,5 min no Booking (uma página, rolada até o fim, num Chrome com janela sobre um Xvfb que o worker sobe) e ~4 min e 95 páginas no Airbnb. Nenhum preço lido é erro (vira alerta depois das tentativas) |
 | `datasets` | `import.discover` | Todo dia às 01:00 e na subida | Confere a revisão publicada do Cadastur e do Overture e só baixa e importa revisão nova |
 | `measure` | `measure.route` | Depois de uma importação ou `ota.verify` com mudança, todo dia às 05:30 e na subida; varredura completa no dia 1 às 03:00 | Rotas a pé que faltam (`measureDestination` de `@qe/measure`). Só com `ORS_API_KEY` |
+| `reviews` | `reviews.refresh` | Todo dia às 07:00 e na subida | Nota, contagem e comentários do Google Maps de quem foi lida há 15 dias ou mais, e o resumo por IA (`refreshReviews` de `@qe/reviews`, ADR-0033). Só nos destinos com `avaliacoes_google` e com `DATAFORSEO_*` e `OPENROUTER_API_KEY` |
 | `publish` | `publish.destination` | 15 min depois da primeira mudança e todo dia às 06:30 (conferência) | Publica o destino (`publishDestination`) e revalida o site. Sem mudança, não cria versão |
 | `publish` | `publish.revalidate` | A cada 10 min | Reenvia ao site as revalidações pendentes |
 | `ops` | `ops.notify` | Logo depois de cada alerta novo, a cada minuto e na subida | Envia ao grupo do Telegram os alertas pendentes em `ops_alert` (`dispatchAlerts` de `@qe/ops`). Sem o Telegram configurado, só no log |
@@ -51,13 +52,14 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `R2_MEDIA_PUBLIC_URL` | quando há fotos | Endereço público das fotos, usado na publicação |
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_MEDIA_BUCKET` | não | Envio de fotos (`media.ingest`), junto com a `R2_MEDIA_PUBLIC_URL`. Vão todas juntas; sem elas, o job não é agendado |
 | `ORS_API_KEY` | não | Rotas a pé (`measure.route`). Sem ela, o job não é agendado |
+| `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD`, `OPENROUTER_API_KEY` | não | Google Maps e o resumo por IA (`reviews.refresh`). Sem as três, o job não é agendado |
 | `REVALIDATE_URL`, `REVALIDATE_SECRET` | não | Revalidação do site. Sem elas, a revalidação fica pendente no banco e o teto de 24 h do ISR leva a versão ao ar |
 | `QE_SOURCE_CACHE_ROOT` | não | Cache das fontes (padrão `.cache/sources` na raiz do repositório). No Railway, um volume |
 | `QE_PUBLISH_DELAY_MS` | não | Janela que junta as mudanças numa publicação (padrão 15 min) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | não | Alertas no grupo do Telegram (bot `@qualestadia_ops_bot`). Vão juntas; sem elas, os alertas ficam no banco e no log. Para conferir: `pnpm qe ops:alert-test` |
 | `QE_ENV` | com o Telegram | `production`, `staging` ou `development`: abre cada mensagem, para um alerta do staging nunca parecer da produção |
 | `HEALTHCHECK_PING_URL` | não | Vigia externo: monitor do Healthchecks.io do ambiente (período de 15 min, 15 min de folga). Sem ela, nada sai. A URL é credencial |
-| `QE_COLLECT` | não | `on` (padrão) ou `off`. Com `off`, o worker não agenda descoberta, `ota.verify`, preços, Cadastur, Overture, fotos nem medições, remove na subida os agendamentos deles e não avisa links envelhecendo; ficam a publicação, a revalidação, os alertas e o sweeper. É o staging depois da produção, que recebe a cópia semanal do banco da produção (ADR-0025) |
+| `QE_COLLECT` | não | `on` (padrão) ou `off`. Com `off`, o worker não agenda descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições nem Google Maps, remove na subida os agendamentos deles e não avisa links envelhecendo; ficam a publicação, a revalidação, os alertas e o sweeper. É o staging depois da produção, que recebe a cópia semanal do banco da produção (ADR-0025) |
 | `MIGRATE_DATABASE_URL` | só no pré-deploy | Postgres com o usuário `qe_migrate`, para `pnpm --filter @qe/backend migrate` |
 
 ## Local

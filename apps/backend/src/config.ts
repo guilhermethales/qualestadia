@@ -1,6 +1,7 @@
 import path from "node:path";
 import { repoRoot } from "@qe/content";
 import { R2_MEDIA_ENV, r2MediaConfigFromEnv, type R2MediaConfig } from "@qe/media";
+import { providerKeysFromEnv, type ProviderKeys } from "@qe/llm";
 import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEnv, type TelegramConfig } from "@qe/ops";
 
 /**
@@ -13,6 +14,8 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` e `R2_MEDIA_BUCKET` (com a
  *   `R2_MEDIA_PUBLIC_URL`): envio de fotos (`media.ingest`). Sem elas, o job não é agendado.
  * - `ORS_API_KEY`: rotas a pé (`measure.route`). Sem ela, o job não é agendado.
+ * - `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` e `OPENROUTER_API_KEY`: Google Maps e o resumo por IA
+ *   (`reviews.refresh`, ADR-0033). Sem as três, o job não é agendado.
  * - `REVALIDATE_URL` e `REVALIDATE_SECRET`: revalidação do site; sem elas, fica pendente no banco
  *   e o teto de 24 h do ISR leva a versão ao ar.
  * - `QE_SOURCE_CACHE_ROOT`: pasta do cache das fontes (padrão `.cache/sources` na raiz do repo). No
@@ -25,7 +28,7 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `HEALTHCHECK_PING_URL`: vigia externo (Healthchecks.io, ADR-0024). Cada rodada do
  *   `sweeper.reconcile` manda um sinal de vida; sem sinal, o Healthchecks.io avisa. Sem ela, nada sai.
  * - `QE_COLLECT` (`on`, padrão, ou `off`): coleta das fontes (ADR-0025). Com `off`, o worker não agenda
- *   descoberta, `ota.verify`, preços, Cadastur, Overture, fotos nem medições, e remove na subida os
+ *   descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições nem Google Maps, e remove na subida os
  *   agendamentos que existiam; ficam a publicação, a revalidação, os alertas e o sweeper. É o staging
  *   depois da produção: os dados chegam pela cópia semanal do banco da produção.
  */
@@ -37,6 +40,8 @@ export interface WorkerConfig {
   r2?: R2MediaConfig;
   /** Chave do openrouteservice; ausente = `measure.route` desligado. */
   orsApiKey?: string;
+  /** DataForSEO e OpenRouter; ausente = `reviews.refresh` desligado. */
+  reviews?: { login: string; password: string; llmKeys: ProviderKeys };
   revalidate?: { endpoint: string; secret: string };
   sourceCacheRoot: string;
   publishDelayMs: number;
@@ -66,6 +71,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     const absent = R2_MEDIA_ENV.filter((k) => !env[k]);
     throw new Error(`worker: o envio de fotos precisa de todas as variáveis do R2; faltam ${absent.join(", ")}`);
   }
+  if (!!env.DATAFORSEO_LOGIN !== !!env.DATAFORSEO_PASSWORD) throw new Error("worker: DATAFORSEO_LOGIN e DATAFORSEO_PASSWORD vão juntas");
   const delay = env.QE_PUBLISH_DELAY_MS ? Number(env.QE_PUBLISH_DELAY_MS) : DEFAULT_PUBLISH_DELAY_MS;
   if (!Number.isFinite(delay) || delay < 0) throw new Error("worker: QE_PUBLISH_DELAY_MS deve ser um número de milissegundos ≥ 0");
   const telegram = withPrefix(() => telegramConfigFromEnv(env));
@@ -78,6 +84,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     mediaBaseUrl: env.R2_MEDIA_PUBLIC_URL || undefined,
     r2: r2Given.length ? r2MediaConfigFromEnv(env) : undefined,
     orsApiKey: env.ORS_API_KEY || undefined,
+    reviews: env.DATAFORSEO_LOGIN && env.OPENROUTER_API_KEY ? { login: env.DATAFORSEO_LOGIN, password: env.DATAFORSEO_PASSWORD!, llmKeys: providerKeysFromEnv(env) } : undefined,
     revalidate: env.REVALIDATE_URL ? { endpoint: env.REVALIDATE_URL, secret: env.REVALIDATE_SECRET! } : undefined,
     sourceCacheRoot: env.QE_SOURCE_CACHE_ROOT || path.join(repoRoot(), ".cache/sources"),
     publishDelayMs: delay,
