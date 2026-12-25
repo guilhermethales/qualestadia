@@ -249,6 +249,9 @@ export const catalogSchema = z
 /* Catálogo global de atributos (data/atributos.yaml)                   */
 /* ------------------------------------------------------------------ */
 
+/** Rótulo de alcance incerto: "pelo menos", "parte dos quartos", "no quarto ou em área comum". */
+const UNCERTAIN_LABEL = /pelo menos|\bparte d|\sou\s/i;
+
 export const attributesFileSchema = z.object({
   atributos: z.array(
     z
@@ -258,11 +261,40 @@ export const attributesFileSchema = z.object({
         tipo: z.enum(["boolean", "enum", "number"]),
         rotulo: z.string(),
         unidade: z.enum(["m", "s", "pct", "count"]).optional(),
-        valores: z.array(z.object({ valor: z.string(), rotulo: z.string() })).optional(),
+        /**
+         * Opções do atributo `enum`. `na_descricao`: a forma de escrever a opção na descrição por IA,
+         * quando o rótulo puxa um detalhe que a entrada não tem ("Vaga na propriedade" virava "uma vaga").
+         */
+        valores: z.array(z.object({ valor: z.string(), rotulo: z.string(), na_descricao: z.string().min(3).optional() }).strict()).optional(),
         evidencia_obrigatoria: z.boolean().default(true),
         reverificar_meses: z.number().int().positive().default(12),
+        /**
+         * Para a descrição por IA (ADR-0015), quando o rótulo não serve de frase: o nome curto e o que
+         * `sim` e `nao` querem dizer. Exigido em atributo sim/não com rótulo de alcance incerto
+         * ("pelo menos", "parte dos", " ou "), que a IA nega ou copia errado. `um_quarto`: o mesmo
+         * `sim`/`nao` para a hospedagem de um quarto só, no singular ("O quarto não tem."), para o
+         * plural da frase geral ("Nenhum quarto tem.") não passar para o texto.
+         */
+        na_descricao: z
+          .object({
+            nome: z.string().min(2).optional(),
+            sim: z.string().min(3).optional(),
+            nao: z.string().min(3).optional(),
+            um_quarto: z.object({ sim: z.string().min(3).optional(), nao: z.string().min(3).optional() }).strict().optional(),
+          })
+          .strict()
+          .optional(),
       })
-      .strict(),
+      .strict()
+      .superRefine((a, ctx) => {
+        if (a.tipo !== "boolean" || !UNCERTAIN_LABEL.test(a.rotulo)) return;
+        if (!a.na_descricao?.nome || !a.na_descricao.sim || !a.na_descricao.nao)
+          ctx.addIssue({
+            code: "custom",
+            path: ["na_descricao"],
+            message: `o rótulo "${a.rotulo}" tem alcance incerto: preencha na_descricao (nome, sim e nao) para a descrição por IA`,
+          });
+      }),
   ),
 });
 
@@ -335,6 +367,11 @@ export const destinationFileSchema = z
       })
       .strict()
       .default({ ocupacoes: [{ adultos: 2, criancas: 0 }] }),
+    /**
+     * Descrição por IA (ADR-0015): `publicar: true` leva ao site as descrições aprovadas. Desligada até
+     * a calibração do destino (amostra lida antes de abrir).
+     */
+    descricao: z.object({ publicar: z.boolean().default(false) }).strict().default({ publicar: false }),
   })
   .strict();
 
@@ -371,6 +408,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
       mode: r.modo,
     })),
     prices: { occupancies: raw.precos.ocupacoes.map((o) => ({ adults: o.adultos, children: o.criancas })) },
+    description: { publish: raw.descricao.publicar },
     publishMinimum: {
       photos: raw.publicacao_minima.fotos,
       channels: raw.publicacao_minima.canais,

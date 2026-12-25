@@ -1008,14 +1008,15 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
 | `price.collect` | Agendado por fonte e destino (Booking e Airbnb); na subida, se ainda não coletou no dia | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
-| `describe.property` | Entradas da hospedagem mudaram (hash); guia ou exemplos mudaram; diário para conferência | Por evento + diário | Fila `describe`; limite de taxa do provedor de IA | Reprovou na conferência 3 vezes: sem descrição, `job_event` e alerta; falha do provedor mantém a descrição anterior |
+| `describe.property` | Importação promovida, `ota.verify` com mudança ou medição nova (o job calcula pelo hash: entradas, guia, exemplos, config e modelos); diário às 06:00 | Por evento + diário | Fila `describe`, uma hospedagem de cada vez por job até `concorrencia` do `config.yaml`; limite de taxa do OpenRouter | Reprovou na conferência 3 vezes: sem descrição, `job_event` de erro e alerta; falha do provedor mantém a descrição anterior; chave recusada ou crédito esgotado param a rodada e o job falha |
 
 **Filas e encadeamento no worker** (`apps/backend`):
-- **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure`, `publish` e `ops` (envio dos alertas, que não espera atrás de uma coleta). Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
+- **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure`, `describe` (descrição por IA), `publish` e `ops` (envio dos alertas, que não espera atrás de uma coleta). Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
 - **Por evento** quer dizer "olhar o destino de novo":
-  - importação promovida pede `measure.route`, `media.ingest` e `publish.destination` do destino;
-  - `ota.verify` com mudança pede medição e publicação;
-  - medição ou foto nova pede publicação.
+  - importação promovida pede `measure.route`, `media.ingest`, `describe.property` e `publish.destination` do destino;
+  - `ota.verify` com mudança pede medição, descrição e publicação;
+  - medição nova pede descrição e publicação;
+  - foto ou descrição nova pede publicação.
 
   Cada job calcula a partir do banco o que falta, então pedir de novo é barato. Pedidos seguidos caem no mesmo job (deduplicação com janela: 2 min para medição e fotos, 15 min para a publicação).
 - **Alertas (ADR-0024):** job que esgota as tentativas vira alerta. O alerta é gravado em `ops_alert` (uma linha por problema) e o `ops.notify` envia ao grupo do Telegram, com o ambiente (`QE_ENV`) no começo da mensagem. O mesmo problema de novo soma ocorrências; o reaviso sai depois de 24 h, se ele continuou acontecendo. Envio que falha fica pendente e vai no seguinte. A tentativa que ainda vai ser repetida fica só no log e no painel da fila.
@@ -1517,7 +1518,14 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
   - no site: bloco "Notas dos hóspedes" na ficha (uma caixa por anúncio, com as notas por tema e "Lida no Booking em …") e linha de notas no cartão (só anúncios da hospedagem inteira, com a data da leitura mais antiga). O demo de Tiradentes tem notas fictícias em quatro hospedagens, uma com 3 avaliações (não aparece).
 - **Frente D · descrição por IA**:
   1. guia de escrita (`data/ia/descricao/guia.md`) e 3 a 5 exemplos (`data/ia/descricao/exemplos/`), feitos pela equipe; pode começar antes do código. O guia tem um rascunho para a equipe ajustar; o formato dos exemplos está em `exemplos/README.md`;
-  2. `describe.property`: duas passadas, saída estruturada, conferência automática, versão por hash; `pnpm qe describe <destino> [--limit n] [--dry-run]`; depende do texto lido na frente C;
+  2. `describe.property` (`packages/describe`): uma passada de escrita fiel aos anúncios (texto e lista de comodidades), saída estruturada com a origem de cada afirmação, conferência fixa por código e avaliador por IA pelo "Antes de entregar" do guia, versão por hash. Feito:
+     - só hospedagens com o texto de pelo menos um anúncio (só a lista de comodidades não basta); entradas da mesma montagem da publicação (`assembleDestination`): fatos com o rótulo do catálogo, quartos, serviços, tempo a pé medido até os lugares de referência (o principal marcado) e, de cada anúncio com link `ok`, o texto da última leitura no bruto dentro da validade e a lista de comodidades;
+     - modelos por `data/ia/descricao/config.yaml`, pelo OpenRouter (`OPENROUTER_API_KEY`): uma chave para vários modelos, só fornecedores que não guardam os dados, saída `json_schema` ou `json_object` para modelos sem saída estruturada; a Maritaca, que não está no OpenRouter, pela API dela (`provedor: maritaca`, `MARITACA_API_KEY`), com o custo pelo `preco_por_milhao` da configuração. Escolhidos no teste comparativo: Claude Haiku 5.5 escreve, GPT-6 Luna confere (ADR-0015);
+     - conferência fixa: algarismo, preço, nota, plataforma, contato, distância, tempo que não bate com a medição, "perto" sem medição de até dez minutos, região diferente da dos fatos, animais sem o fato `aceita_pets`, fato `no` contradito, cópia de oito palavras do texto de um anúncio (enumeração de itens e nomes de itens da lista não contam), origem que não está nas entradas. O nome da hospedagem e os nomes de lugar ficam fora das checagens de algarismo, palavras proibidas e cópia;
+     - sinais em `review`: atributo do catálogo citado sem valor nas entradas ("a confirmar" na ficha), para decidir se o texto do anúncio vira fato;
+     - `pnpm qe describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out amostra.md]` e `pnpm qe describe:compare` (teste comparativo às cegas, sem gravar);
+     - trava por destino: `destino.yaml › descricao.publicar` (padrão `false`) até a calibração;
+     - ponto de contato com o robô de PR da curadoria: o sync da curadoria também deve pedir o `describe.property` (fato novo muda as entradas);
   3. calibração: amostra de 20 sem publicar, ajuste do guia até a amostra ficar boa;
   4. publicação e exibição na ficha.
 - **Frente E · preço** (a maior; formato do ADR-0027 revisto em 22/12/2026 depois do teste da busca com datas):

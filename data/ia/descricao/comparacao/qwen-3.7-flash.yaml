@@ -1,0 +1,15 @@
+# Qwen3.7 Flash pelo OpenRouter. Sem saída estruturada: json_object, com o schema no prompt.
+# Raciocina por padrão e o raciocínio conta no max_tokens: com o guia maior, mesmo com esforço baixo
+# e 8000 tokens a resposta era cortada. Sem raciocínio na escrita.
+escrita:
+  modelo: qwen/qwen3.7-flash
+  saida: json_object
+  raciocinio: none
+  max_tokens: 8000
+avaliacao:
+  modelo: anthropic/claude-sonnet-5.5
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 4000
+tentativas: 3
+concorrencia: 3

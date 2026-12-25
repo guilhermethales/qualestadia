@@ -1,0 +1,87 @@
+# Amostra de referência das descrições (A8): as mesmas 20 hospedagens de Tiradentes (semente 20) para
+# medir cada mudança do guia, dos prompts ou dos modelos antes de reescrever o catálogo.
+#
+#   pnpm qe describe:compare tiradentes --referencia data/ia/descricao/comparacao/referencia.yaml --configs … --out …
+#
+# `acertar`: o que um texto bom precisa acertar, tirado da leitura às cegas da rodada 8 (erros que
+# apareceram em algum modelo). A `leitura.md` mostra a lista ao lado das entradas.
+# `dado`: problema conhecido nas entradas, que o texto herda; a correção é no dado, não no guia.
+# Só hospedagens com texto de anúncio: sem ele, não há descrição. O loft e a casa de 11 pessoas da
+# rodada 8, só com a lista de comodidades, deram lugar às duas primeiras com texto na mesma semente.
+destino: tiradentes
+semente: 20
+hospedagens:
+  - slug: pousada-sinha-vilaca-2
+    acertar:
+      - "A área de estar com TV é dos quartos, não uma área comum da pousada."
+  - slug: tiradentes-pousada-ramalhete
+    acertar:
+      - "Os andares superiores têm acesso só por escada."
+  - slug: pousada-em-cantos-de-minas-suite-ouro-preto-2
+    acertar:
+      - "Sem falar da fonte (\"os anúncios descrevem\", \"é descrito como\", \"itens associados\")."
+    dado:
+      - "O nome é o de uma suíte, mas a hospedagem representa a pousada inteira."
+  - slug: casa-mirante-da-serra-em-tiradentes-mg
+    acertar:
+      - "Sem falar da fonte (\"aparece entre as comodidades\")."
+      - "A escada junto do assunto a que pertence, não como frase solta no fim."
+  - slug: chale-segredo-da-serra
+    acertar:
+      - "Unidade de um quarto: sem \"parte dos quartos\"."
+      - "A piscina é só para adultos."
+      - "Sem \"anunciada como\"."
+  - slug: villa-mykonos-tiradentes-mg-5-suites-de-luxo
+    acertar:
+      - "O nome sem \"(5 Suítes de Luxo)\"."
+      - "Sem medida técnica (fios do lençol)."
+  - slug: petite-province-a-casa-de-luxo-vista-para-serra
+    acertar:
+      - "O café da manhã é cobrado à parte."
+      - "Travesseiros com toque de pluma, não de pluma."
+  - slug: casa-privativa-de-luxo-vista-para-serra-sao-jose
+    acertar:
+      - "O café da manhã é cobrado à parte."
+  - slug: hotel-ponta-do-morro-3
+    acertar:
+      - "Sem falar da fonte (\"segundo a lista de comodidades\", \"o anúncio fala em\")."
+      - "Concordância: \"se veem as montanhas\"."
+  - slug: pousada-chafariz-das-4-estacoes
+    acertar:
+      - "Onde o café é servido, sem ambiguidade com o nome da pousada (\"servido no Chafariz\")."
+  - slug: pousada-pequena-tiradentes-2
+    acertar:
+      - "As peças de época à venda são itens, não móveis."
+  - slug: casa-tapera-veia-tradicao-e-exclusividade
+    acertar:
+      - "Sem falar da fonte."
+      - "Sem copiar a palavra quebrada do anúncio (\"misteira\")."
+  - slug: casa-de-campo-vista-verde-privativa
+    acertar:
+      - "Sem falar da fonte (\"o anúncio indica\", \"descreve\")."
+      - "A região sem soar como rótulo (\"região de Arredores e zona rural\")."
+  - slug: fazenda-historica-com-piscina-de-12km-tiradentes
+    dado:
+      - "A região é Centro Histórico, mas o nome e o anúncio dizem 12 km de Tiradentes (sinal regiao_anuncio)."
+  - slug: confortavel-apto-completo-c-varanda-3km-do-centro
+    acertar:
+      - "São duas varandas, não uma que se estende pelo corredor."
+      - "O acesso ao apartamento é por um lance de escada."
+  - slug: recanto-pingo-de-ouro
+    acertar:
+      - "Pouco material (anúncio curto): texto curto, sem enchimento."
+  - slug: loft-ii-casal-tiradentes-garagem-bem-localizado
+    acertar:
+      - "Anúncio longo: escolher o que distingue, sem recontar o anúncio."
+  - slug: townhouse-no-centro-historico
+    acertar:
+      - "Sem a história da cidade que o anúncio conta."
+      - "O acesso é por escada."
+    dado:
+      - "O nome diz Centro Histórico, e a região é outra."
+  - slug: terraco-lareiras-vista-e-muito-conforto-ate-9
+    acertar:
+      - "A casa de hóspedes, abaixo da casa principal, não faz parte da reserva."
+  - slug: casa-rustica-pet-friendly-c-garagem-vista-serra
+    acertar:
+      - "Nenhum quarto tem ar-condicionado."

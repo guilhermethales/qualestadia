@@ -44,7 +44,8 @@ type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
  *   fonte (dHash) e com no máximo 15 (ADR-0009: o que a junção deixou para a publicação);
  * - nota e amostras de preço válidas de cada anúncio com link publicado, e o nível de preço calculado
  *   com o destino inteiro (ADR-0017, ADR-0027);
- * - descrição gerada aprovada, só quando não há `summary` da curadoria (ADR-0015).
+ * - descrição gerada aprovada, só quando não há `summary` da curadoria e o destino tem
+ *   `descricao.publicar` (ADR-0015).
  */
 export interface AssembleInput {
   destinationId: string;
@@ -603,8 +604,8 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       updatedAt: day(now),
     };
     if (x.summary) doc.summary = x.summary;
-    else {
-      // A curadoria vence a descrição gerada (ADR-0015).
+    else if (config.description?.publish) {
+      // A curadoria vence a descrição gerada; a gerada só vai ao ar com o destino calibrado (ADR-0015).
       const d = descriptionByProperty.get(x.id);
       if (d?.text) doc.description = { text: d.text, generatedAt: day(d.generatedAt) };
     }

@@ -28,6 +28,11 @@ export const geographyFileSchema = z
             tipo: z.enum(REGION_KINDS),
             descricao: z.string().min(1).optional(),
             /**
+             * Como a região entra numa frase, com a preposição e a cidade ("na zona rural de Tiradentes").
+             * A descrição por IA escreve assim; exigida quando o destino publica descrições.
+             */
+            na_frase: z.string().min(1).optional(),
+            /**
              * Nomes exatamente como no OSM (`place=suburb|neighbourhood|quarter|hamlet|village`), ou a
              * referência (`node/<id>`) quando dois bairros do destino têm o mesmo nome.
              */
@@ -95,6 +100,8 @@ export const regionAreasFileSchema = z.object({
 export type RegionAreasFile = z.infer<typeof regionAreasFileSchema>;
 
 export interface GeographyRegion extends Region {
+  /** `na_frase`: a região dentro de uma frase, com a preposição e a cidade. */
+  phrase?: string;
   osmNeighbourhoods: string[];
   rest: boolean;
 }
@@ -117,6 +124,7 @@ export function toGeography(destination: string, raw: GeographyFile, areas: Regi
       name: r.nome,
       kind: r.tipo,
       ...(r.descricao ? { description: r.descricao } : {}),
+      ...(r.na_frase ? { phrase: r.na_frase } : {}),
       osmNeighbourhoods: r.bairros_osm,
       rest: r.resto,
     })),
@@ -174,7 +182,7 @@ function nearAnyRegion(geo: DestinationGeography, p: { lat: number; lng: number 
  * Problemas da geografia (erros do `validate`): slugs, bairros repetidos, região `resto`, âncoras
  * do `destino.yaml` e contornos ausentes ou desatualizados em relação ao YAML.
  */
-export function checkGeography(geo: DestinationGeography, config: Pick<DestinationConfig, "anchors" | "walkFilters">): string[] {
+export function checkGeography(geo: DestinationGeography, config: Pick<DestinationConfig, "anchors" | "walkFilters"> & Partial<Pick<DestinationConfig, "description">>): string[] {
   const out: string[] = [];
   const dup = (xs: string[]) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];
   for (const s of dup(geo.regions.map((r) => r.slug))) out.push(`região repetida "${s}"`);
@@ -185,6 +193,7 @@ export function checkGeography(geo: DestinationGeography, config: Pick<Destinati
   for (const r of geo.regions) {
     if (r.rest && r.osmNeighbourhoods.length) out.push(`região "${r.slug}": a região resto não lista bairros`);
     if (!r.rest && !r.osmNeighbourhoods.length) out.push(`região "${r.slug}": liste ao menos um bairro do OSM em bairros_osm`);
+    if (config.description?.publish && !r.phrase) out.push(`região "${r.slug}": o destino publica descrições; diga em na_frase como a região entra numa frase ("na zona rural de …")`);
   }
 
   const places = new Map(geo.places.map((p) => [p.slug, p]));

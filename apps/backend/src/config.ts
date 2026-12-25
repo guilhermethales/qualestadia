@@ -13,6 +13,8 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` e `R2_MEDIA_BUCKET` (com a
  *   `R2_MEDIA_PUBLIC_URL`): envio de fotos (`media.ingest`). Sem elas, o job não é agendado.
  * - `ORS_API_KEY`: rotas a pé (`measure.route`). Sem ela, o job não é agendado.
+ * - `OPENROUTER_API_KEY` e `MARITACA_API_KEY`: descrição por IA (`describe.property`, ADR-0015), pelo
+ *   provedor de cada passada em `data/ia/descricao/config.yaml`. Sem nenhuma, o job não é agendado.
  * - `REVALIDATE_URL` e `REVALIDATE_SECRET`: revalidação do site; sem elas, fica pendente no banco
  *   e o teto de 24 h do ISR leva a versão ao ar.
  * - `QE_SOURCE_CACHE_ROOT`: pasta do cache das fontes (padrão `.cache/sources` na raiz do repo). No
@@ -33,6 +35,10 @@ export interface WorkerConfig {
   r2?: R2MediaConfig;
   /** Chave do openrouteservice; ausente = `measure.route` desligado. */
   orsApiKey?: string;
+  /** Chave do OpenRouter; sem ela e sem a da Maritaca, `describe.property` fica desligado. */
+  openRouterApiKey?: string;
+  /** Chave da API da Maritaca, para a passada com `provedor: maritaca`. */
+  maritacaApiKey?: string;
   revalidate?: { endpoint: string; secret: string };
   sourceCacheRoot: string;
   publishDelayMs: number;
@@ -70,6 +76,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     mediaBaseUrl: env.R2_MEDIA_PUBLIC_URL || undefined,
     r2: r2Given.length ? r2MediaConfigFromEnv(env) : undefined,
     orsApiKey: env.ORS_API_KEY || undefined,
+    openRouterApiKey: env.OPENROUTER_API_KEY || undefined,
+    maritacaApiKey: env.MARITACA_API_KEY || undefined,
     revalidate: env.REVALIDATE_URL ? { endpoint: env.REVALIDATE_URL, secret: env.REVALIDATE_SECRET! } : undefined,
     sourceCacheRoot: env.QE_SOURCE_CACHE_ROOT || path.join(repoRoot(), ".cache/sources"),
     publishDelayMs: delay,

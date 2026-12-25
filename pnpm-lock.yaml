@@ -35,6 +35,9 @@ importers:
       '@qe/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@qe/describe':
+        specifier: workspace:*
+        version: link:../../packages/describe
       '@qe/ingest':
         specifier: workspace:*
         version: link:../../packages/ingest
@@ -273,6 +276,49 @@ importers:
         specifier: ^4
         version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/describe:
+    dependencies:
+      '@qe/content':
+        specifier: workspace:*
+        version: link:../content
+      '@qe/db':
+        specifier: workspace:*
+        version: link:../db
+      '@qe/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@qe/publish':
+        specifier: workspace:*
+        version: link:../publish
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@3.4.11)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@qe/curation':
+        specifier: workspace:*
+        version: link:../curation
+      '@qe/ingest':
+        specifier: workspace:*
+        version: link:../ingest
+      '@qe/sources':
+        specifier: workspace:*
+        version: link:../sources
+      '@types/node':
+        specifier: ^22
+        version: 22.20.8
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+      vitest:
+        specifier: ^4
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      yaml:
+        specifier: ^2
+        version: 2.9.1
+
   packages/domain:
     dependencies:
       zod:
@@ -507,6 +553,9 @@ importers:
       '@qe/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@qe/describe':
+        specifier: workspace:*
+        version: link:../../packages/describe
       '@qe/domain':
         specifier: workspace:*
         version: link:../../packages/domain

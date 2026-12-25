@@ -56,6 +56,11 @@ export interface DestinationConfig {
    * de preço. Padrão: 2 adultos.
    */
   prices: { occupancies: { adults: number; children: number }[] };
+  /**
+   * Descrição por IA (ADR-0015): só vai ao site com `publish`, ligado depois da calibração do destino.
+   * Ausente = desligada.
+   */
+  description?: { publish: boolean };
 }
 
 /** Âncora principal do destino: a do primeiro filtro de tempo a pé, senão a primeira âncora. */

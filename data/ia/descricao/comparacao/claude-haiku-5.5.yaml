@@ -1,0 +1,14 @@
+# Claude Haiku 5.5 pelo OpenRouter. Não aceita temperatura.
+escrita:
+  modelo: anthropic/claude-haiku-5.5
+  saida: json_schema
+  raciocinio: low
+  # Com 6000, uma resposta foi cortada com o guia maior.
+  max_tokens: 10000
+avaliacao:
+  modelo: anthropic/claude-sonnet-5.5
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 4000
+tentativas: 3
+concorrencia: 3

@@ -12,6 +12,7 @@
     "@qe/content": "workspace:*",
     "@qe/curation": "workspace:*",
     "@qe/db": "workspace:*",
+    "@qe/describe": "workspace:*",
     "@qe/domain": "workspace:*",
     "@qe/ingest": "workspace:*",
     "@qe/measure": "workspace:*",

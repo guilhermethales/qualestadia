@@ -25,6 +25,12 @@
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
  *                                    rota a pé com elevação (ORS) de cada hospedagem com localização
  *                                    exata até as âncoras do destino (ADR-0013); exige ORS_API_KEY
+ *   pnpm qe describe <destino> [--limit n] [--slug s …] [--all] [--dry-run] [--plan] [--out amostra.md]
+ *                                    descrição das hospedagens por IA pelo guia data/ia/descricao/
+ *                                    (ADR-0015); exige OPENROUTER_API_KEY (MARITACA_API_KEY se a
+ *                                    configuração usa a Maritaca); --dry-run não grava
+ *   pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--seed n] --out <pasta>  (ou --referencia r.yaml)
+ *                                    teste comparativo dos modelos, às cegas, sem gravar
  *   pnpm qe geo:regions <destino>    gera data/destinos/<destino>/regioes.geojson (contornos das
  *                                    regiões) a partir dos bairros do OSM listados no geografia.yaml
  *   pnpm qe publish <destino> [--dry-run] [--force]
@@ -59,6 +65,7 @@ import { syncCuration } from "@qe/curation";
 import { importCommand, pricesCommand, promoteCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
+import { describeCommand, describeCompareCommand } from "./describe";
 import { measureCommand } from "./measure";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
 import { geoRegionsCommand } from "./geo";
@@ -832,6 +839,8 @@ else if (cmd === "verify") await verifyCommand(args);
 else if (cmd === "prices") await pricesCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);
+else if (cmd === "describe") await describeCommand(args);
+else if (cmd === "describe:compare") await describeCompareCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
 else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
@@ -842,7 +851,7 @@ else if (cmd === "ops:check") await opsCheckCommand(args);
 else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n]",
   );
   process.exit(cmd ? 1 : 0);
 }

@@ -33,6 +33,24 @@ const file = (over: Record<string, unknown> = {}) =>
 const config = { anchors: ["praca"], walkFilters: [{ anchor: "praca", optionsMin: [5] }] };
 
 describe("checkGeography", () => {
+  it("destino que publica descrições exige na_frase em toda região", () => {
+    const geo = toGeography("teste", file(), areas());
+    expect(checkGeography(geo, config)).toEqual([]);
+    expect(checkGeography(geo, { ...config, description: { publish: true } })).toEqual([
+      'região "centro": o destino publica descrições; diga em na_frase como a região entra numa frase ("na zona rural de …")',
+      'região "arredores": o destino publica descrições; diga em na_frase como a região entra numa frase ("na zona rural de …")',
+    ]);
+    const withPhrase = file({
+      regioes: [
+        { slug: "centro", nome: "Centro", tipo: "centro_historico", bairros_osm: ["Centro"], na_frase: "no Centro de Teste" },
+        { slug: "arredores", nome: "Arredores", tipo: "arredores", resto: true, na_frase: "nos arredores de Teste" },
+      ],
+    });
+    expect(checkGeography(toGeography("teste", withPhrase, areas()), { ...config, description: { publish: true } })).toEqual([]);
+    expect(toGeography("teste", withPhrase, areas()).regions[1]!.phrase).toBe("nos arredores de Teste");
+  });
+
+
   it("geografia coerente não tem problema; regionAt acha a região do ponto", () => {
     const geo = toGeography("teste", file(), areas());
     expect(checkGeography(geo, config)).toEqual([]);

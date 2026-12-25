@@ -79,9 +79,19 @@ export function loadAttributeDefinitions(): AttributeDefinition[] {
       valueType: a.tipo,
       label: a.rotulo,
       unit: a.unidade,
-      enumValues: a.valores?.map((v) => ({ value: v.valor, label: v.rotulo })),
+      enumValues: a.valores?.map((v) => ({ value: v.valor, label: v.rotulo, ...(v.na_descricao ? { writing: v.na_descricao } : {}) })),
       evidenceRequired: a.evidencia_obrigatoria,
       reverifyMonths: a.reverificar_meses,
+      ...(a.na_descricao
+        ? {
+            writing: {
+              name: a.na_descricao.nome,
+              yes: a.na_descricao.sim,
+              no: a.na_descricao.nao,
+              ...(a.na_descricao.um_quarto ? { singleRoom: { yes: a.na_descricao.um_quarto.sim, no: a.na_descricao.um_quarto.nao } } : {}),
+            },
+          }
+        : {}),
     }));
   });
 }

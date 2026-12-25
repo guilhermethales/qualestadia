@@ -2,10 +2,11 @@ import { InjectQueue } from "@nestjs/bullmq";
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import { Queue, type JobsOptions, type RepeatOptions } from "bullmq";
 import { and, desc, eq, notLike } from "drizzle-orm";
-import { listDestinationSlugs, loadAmenityMap, loadDestinationConfig } from "@qe/content";
+import { listDestinationSlugs, loadAmenityMap, loadDescriptionGuide, loadDestinationConfig, type DescriptionGuide } from "@qe/content";
 import { createDb, schema, type AnyDatabase } from "@qe/db";
 import type { PublicationReason } from "@qe/db/schema";
 import { collectPrices, importBatch, pricesCollectedToday, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
+import { createDescriber, describeDestination, type DescribeReport, type Describer, type ProviderKeys } from "@qe/describe";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
 import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
 import {
@@ -26,6 +27,7 @@ import { ADAPTERS, VERIFY_REVISION_PREFIX, airbnb, booking, type CollectContext,
 import { sourceCacheDir, type WorkerConfig } from "./config";
 import {
   DATASETS_CRON,
+  DESCRIBE_CRON,
   DATASET_SOURCES,
   DISCOVER_CRON,
   DISCOVER_EVERY_DAYS,
@@ -55,6 +57,8 @@ import {
   VERIFY_JOB_OPTS,
   datasetCatchUpId,
   datasetSchedulerId,
+  describeJob,
+  describeSchedulerId,
   discoverCatchUpId,
   discoverSchedulerId,
   measureJob,
@@ -73,6 +77,7 @@ import {
   verifySchedulerId,
   type DatasetJobData,
   type DatasetSource,
+  type DescribeJobData,
   type DestinationJobData,
   type MeasureJobData,
   type PublishJobData,
@@ -92,7 +97,7 @@ type Log = (line: string) => void;
  *
  * - `listings`: leitor de anúncios do `ota.verify`; `prices`: busca com datas do `price.collect`.
  * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
- * - `media`: leitores de fotos e o R2; `router`: o ORS.
+ * - `media`: leitores de fotos e o R2; `router`: o ORS; `describer`: o OpenRouter ou a Maritaca (descrição por IA).
  * - `notifier`: canal dos alertas (Telegram; sem ele, o log).
  * - `heartbeat`: sinal de vida ao vigia externo (Healthchecks.io); nunca lança.
  */
@@ -103,6 +108,7 @@ export interface WorkerDeps {
   latestRevision(source: DatasetSource): Promise<string>;
   media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
   router(apiKey: string, log: Log): Router;
+  describer(keys: ProviderKeys, guide: DescriptionGuide, log: Log): Describer;
   notifier(config: WorkerConfig, log: Log): Notifier;
   heartbeat(url: string, status: "ok" | "fail", body: string): Promise<{ ok: boolean; error?: string }>;
 }
@@ -135,9 +141,13 @@ export const realDeps: WorkerDeps = {
     return { store: r2Store(config.r2), readers: { booking_coleta: () => booking.media!({ log }), airbnb_coleta: () => airbnb.media!({ log }) } };
   },
   router: (apiKey, log) => orsRouter({ apiKey, log }),
+  describer: (keys, guide, log) => createDescriber({ keys, guide, log }),
   notifier: (config, log) => (config.telegram ? telegramNotifier(config.telegram) : logNotifier(log)),
   heartbeat: (url, status, body) => pingHealthcheck(url, status, body),
 };
+
+/** A descrição por IA liga com a chave de um provedor; a configuração diz qual delas cada passada usa. */
+const hasDescribeKey = (config: WorkerConfig) => !!(config.openRouterApiKey || config.maritacaApiKey);
 
 /** Banco do worker (`qe_worker`), conexão direta com prepared statements (ver `createDb`). */
 @Injectable()
@@ -219,6 +229,7 @@ export class FollowUpService {
     @InjectQueue(QUEUES.publish) private readonly publishQueue: Queue,
     @InjectQueue(QUEUES.measure) private readonly measureQueue: Queue,
     @InjectQueue(QUEUES.sourceBooking) private readonly mediaQueue: Queue,
+    @InjectQueue(QUEUES.describe) private readonly describeQueue: Queue,
   ) {}
 
   async afterChange(destination: string, reason: PublicationReason, { measure = true, media = true }: { measure?: boolean; media?: boolean } = {}) {
@@ -226,11 +237,20 @@ export class FollowUpService {
       const job = measureJob(destination);
       await this.measureQueue.add(job.name, job.data, job.opts);
     }
+    // Anúncio, fato ou medição novos mudam as entradas da descrição; o job só escreve o que mudou.
+    await this.describe(destination);
     if (media && this.config.r2) {
       const job = mediaJob(destination);
       await this.mediaQueue.add(job.name, job.data, job.opts);
     }
     await this.publish(destination, reason);
+  }
+
+  /** Descrições do destino (ADR-0015), só com a chave de um provedor de modelo. */
+  async describe(destination: string) {
+    if (!hasDescribeKey(this.config)) return;
+    const job = describeJob(destination);
+    await this.describeQueue.add(job.name, job.data, job.opts);
   }
 
   /**
@@ -486,7 +506,46 @@ export class MeasureService {
     // Cota do ORS esgotada ou chave recusada: o resto fica para o próximo disparo (diário ou por mudança).
     if (r.stopped) this.logger.warn(`${summary}; parou: ${r.stopped} (${r.remaining} pares ficam para depois)`);
     else this.logger.log(summary);
+    // Tempo a pé novo entra na descrição: o job só reescreve as hospedagens cujas entradas mudaram.
+    if (r.written > 0) await this.followUps.describe(destination);
     if (r.written > 0 || retry) await this.followUps.publish(destination, "medicoes");
+    return r;
+  }
+}
+
+/**
+ * `describe.property` (ADR-0015): descrição das hospedagens por IA, só o que mudou (guia, entradas ou
+ * modelos). Descrição nova pede publicação; o site só a mostra com `descricao.publicar` no destino.
+ * Rodada que parou (chave recusada, crédito esgotado, todas falharam) falha o job: tenta de novo e,
+ * esgotadas as tentativas, vira alerta. Descrição reprovada vira `job_event` de erro (alerta do sweeper).
+ */
+@Injectable()
+export class DescribeService {
+  private readonly logger = new Logger("describe.property");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
+  ) {}
+
+  async run({ destination }: DescribeJobData, { retry = false }: { retry?: boolean } = {}): Promise<Omit<DescribeReport, "results">> {
+    if (!hasDescribeKey(this.config)) throw new Error("describe.property without OPENROUTER_API_KEY or MARITACA_API_KEY");
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const guide = loadDescriptionGuide(destination);
+    const { results: _results, ...r } = await describeDestination(this.database.db, {
+      destination,
+      config: loadDestinationConfig(destination),
+      guide,
+      // Falta a chave de um provedor que a configuração usa: o job falha e alerta.
+      describer: this.deps.describer({ openrouter: this.config.openRouterApiKey, maritaca: this.config.maritacaApiKey }, guide, log),
+      log,
+    });
+    const summary = `${destination}: ${r.planned} a escrever (${r.upToDate} em dia, ${r.noListingText} sem texto de anúncio, ${r.curated} com resumo); ${r.approved} aprovadas, ${r.rejected} reprovadas, ${r.failed} falhas; US$ ${r.usage.costUsd.toFixed(4)}`;
+    if (r.approved + r.rejected > 0 || retry) await this.followUps.publish(destination, "descricoes");
+    if (r.stopped) throw new Error(`${summary}; parou: ${r.stopped}`);
+    this.logger.log(summary);
     return r;
   }
 }
@@ -547,7 +606,7 @@ export interface SchedulePlan {
  * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
-export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean }): SchedulePlan {
+export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean }): SchedulePlan {
   const plan: SchedulePlan = { schedulers: {}, catchUps: {} };
   for (const q of Object.values(QUEUES)) {
     plan.schedulers[q] = [];
@@ -594,6 +653,14 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       );
       plan.catchUps[QUEUES.measure]!.push(measureJob(destination, 0));
     }
+    if (features.describe) {
+      plan.schedulers[QUEUES.describe]!.push({
+        id: describeSchedulerId(destination),
+        repeat: cron(DESCRIBE_CRON),
+        template: { name: JOBS.describeProperty, data: { destination } satisfies DescribeJobData, opts: FOLLOW_UP_JOB_OPTS },
+      });
+      plan.catchUps[QUEUES.describe]!.push(describeJob(destination, 0));
+    }
     plan.schedulers[QUEUES.publish]!.push({
       id: publishDailySchedulerId(destination),
       repeat: cron(PUBLISH_DAILY_CRON),
@@ -639,6 +706,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.sourceAirbnb) sourceAirbnb: Queue,
     @InjectQueue(QUEUES.datasets) datasets: Queue,
     @InjectQueue(QUEUES.measure) measure: Queue,
+    @InjectQueue(QUEUES.describe) describe: Queue,
     @InjectQueue(QUEUES.publish) publish: Queue,
     @InjectQueue(QUEUES.ops) ops: Queue,
   ) {
@@ -647,6 +715,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       [QUEUES.sourceAirbnb]: sourceAirbnb,
       [QUEUES.datasets]: datasets,
       [QUEUES.measure]: measure,
+      [QUEUES.describe]: describe,
       [QUEUES.publish]: publish,
       [QUEUES.ops]: ops,
     };
@@ -661,7 +730,7 @@ export class SchedulesService implements OnApplicationBootstrap {
 
   async apply({ boot }: { boot: boolean }): Promise<ScheduleReport> {
     const destinations = await this.destinations();
-    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey });
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config) });
     const report: ScheduleReport = { destinations, missing: {}, removed: {} };
     for (const [name, queue] of Object.entries(this.queues)) {
       await queue.setGlobalConcurrency(1);
@@ -689,6 +758,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     this.ready = true;
     const off = [
       !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
+      !hasDescribeKey(this.config) && "descrição por IA (sem OPENROUTER_API_KEY nem MARITACA_API_KEY)",
       !this.config.r2 && "fotos (sem as variáveis R2_*)",
       !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",
       !this.config.healthcheckUrl && "vigia externo (sem HEALTHCHECK_PING_URL)",

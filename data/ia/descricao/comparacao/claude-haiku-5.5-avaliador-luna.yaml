@@ -1,0 +1,13 @@
+# Claude Haiku 5.5 escreve e o GPT-6 Luna confere (rodada 2: avaliador de outra família que o escritor).
+escrita:
+  modelo: anthropic/claude-haiku-5.5
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 10000
+avaliacao:
+  modelo: openai/gpt-6-luna
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 4000
+tentativas: 3
+concorrencia: 3

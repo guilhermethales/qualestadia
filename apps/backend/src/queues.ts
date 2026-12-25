@@ -12,6 +12,7 @@ import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
  *   entre páginas vale para todo o tráfego da fonte, e o Booking e o Airbnb não esperam um pelo outro.
  * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
  * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
+ * - `describe`: descrição das hospedagens por IA (ADR-0015), pelo OpenRouter.
  * - `publish`: publicação do destino (junta as mudanças de uma janela) e revalidação do site.
  * - `ops`: operação (ADR-0024): envio dos alertas e o `sweeper.reconcile`. Separada para não esperar
  *   atrás de uma coleta.
@@ -24,6 +25,7 @@ export const QUEUES = {
   sourceAirbnb: "source-airbnb",
   datasets: "datasets",
   measure: "measure",
+  describe: "describe",
   publish: "publish",
   ops: "ops",
 } as const;
@@ -49,6 +51,7 @@ export const JOBS = {
   mediaIngest: "media.ingest",
   importDiscover: "import.discover",
   measureRoute: "measure.route",
+  describeProperty: "describe.property",
   publishDestination: "publish.destination",
   publishRevalidate: "publish.revalidate",
   opsNotify: "ops.notify",
@@ -73,6 +76,10 @@ export interface MeasureJobData {
   destination: string;
   /** Varredura: mede de novo todos os pares (o OSM muda). */
   refresh?: boolean;
+}
+
+export interface DescribeJobData {
+  destination: string;
 }
 
 export interface PublishJobData {
@@ -117,6 +124,12 @@ export const MEDIA_CRON = "0 5 * * *";
 /** Medições pendentes (par novo, coordenada mudou), todo dia; varredura completa no dia 1. */
 export const MEASURE_CRON = "30 5 * * *";
 export const MEASURE_REFRESH_CRON = "0 3 1 * *";
+
+/**
+ * Descrições (ADR-0015), todo dia depois das medições e antes da publicação de conferência: escreve
+ * só o que mudou (guia, entradas ou modelos). Também roda depois de cada mudança no destino.
+ */
+export const DESCRIBE_CRON = "0 6 * * *";
 
 /**
  * Publicação de conferência, todo dia depois do `ota.verify`: leva ao site a mudança cujo pedido de
@@ -169,10 +182,12 @@ export const datasetCatchUpId = (source: DatasetSource, destination: string) => 
 export const mediaSchedulerId = (destination: string) => `media__daily__${destination}`;
 export const measureSchedulerId = (destination: string) => `measure__daily__${destination}`;
 export const measureRefreshSchedulerId = (destination: string) => `measure__refresh__${destination}`;
+export const describeSchedulerId = (destination: string) => `describe__daily__${destination}`;
 export const publishDailySchedulerId = (destination: string) => `publish__daily__${destination}`;
 export const publishDedupId = (destination: string) => `publish__${destination}`;
 export const mediaDedupId = (destination: string) => `media__${destination}`;
 export const measureDedupId = (destination: string) => `measure__${destination}`;
+export const describeDedupId = (destination: string) => `describe__${destination}`;
 
 const keep = { removeOnComplete: { count: 200 }, removeOnFail: { count: 500 } } satisfies JobsOptions;
 
@@ -198,6 +213,9 @@ export const mediaJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =>
 
 export const measureJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =>
   followUpJob<MeasureJobData>(JOBS.measureRoute, { destination }, measureDedupId(destination), delayMs);
+
+export const describeJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =>
+  followUpJob<DescribeJobData>(JOBS.describeProperty, { destination }, describeDedupId(destination), delayMs);
 
 /**
  * Publicação do destino depois de uma mudança. A primeira mudança abre a janela (`delay`); as

@@ -35,3 +35,6 @@ publicacao_minima:
   fotos: 3
   canais: 1
   atributos_obrigatorios: [estacionamento]
+
+# Descrição por IA (ADR-0015): desligada até a calibração do destino.
+descricao: { publicar: false }
