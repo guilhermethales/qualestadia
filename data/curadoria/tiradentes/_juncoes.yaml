@@ -111,18 +111,6 @@ juncoes:
     score: 1
     distancia_m: 49
     decisao: pendente
-  - a: { fonte: airbnb_coleta, id: "1831112658837595643", nome: "Casa Da Libélula ", url: "https://www.airbnb.com.br/rooms/1831112658837595643" }
-    b: { fonte: booking_coleta, id: "recanto-das-libelulas-pousada", nome: "Recanto das Libélulas Pousada", url: "https://www.booking.com/hotel/br/recanto-das-libelulas-pousada.html" }
-    regra: "name_approx_distance"
-    score: 0.933
-    distancia_m: 456
-    decisao: pendente
-  - a: { fonte: airbnb_coleta, id: "1831112658837595643", nome: "Casa Da Libélula ", url: "https://www.airbnb.com.br/rooms/1831112658837595643" }
-    b: { fonte: cadastur, id: "62845217000150", nome: "Recanto das Libelulas" }
-    regra: "name"
-    score: 0.933
-    distancia_m: null
-    decisao: pendente
   - a: { fonte: booking_coleta, id: "casa-da-vila-tiradentes", nome: "Casa da Vila", url: "https://www.booking.com/hotel/br/casa-da-vila-tiradentes.html" }
     b: { fonte: cadastur, id: "06209909000130", nome: "Hospedaria da Villa Ltda" }
     regra: "name"
