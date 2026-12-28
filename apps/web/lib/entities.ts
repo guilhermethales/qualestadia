@@ -21,7 +21,8 @@ export function publisherEntity(site: Site) {
 }
 
 /** Quem faz os guias. O `@id` é o mesmo em todos os sites; o LinkedIn diz qual pessoa é. */
-export function personEntity(person: TeamMember) {
+export function personEntity(person: TeamMember, destination?: string) {
+  const experience = destination && person.experience?.[destination];
   return {
     "@type": "Person",
     "@id": `${originOf(portal) ?? ""}/#${person.slug}`,
@@ -29,12 +30,14 @@ export function personEntity(person: TeamMember) {
     jobTitle: person.role,
     url: absoluteUrl(portal, `/sobre#${person.slug}`),
     sameAs: [person.linkedin],
+    ...(person.photo ? { image: absoluteUrl(portal, person.photo) } : {}),
+    ...(experience ? { description: experience } : {}),
   };
 }
 
 /** Para a página Sobre: quem publica, com as pessoas. */
 export function publisherWithTeam(site: Site) {
-  return { ...publisherEntity(site), member: team.map(personEntity) };
+  return { ...publisherEntity(site), member: team.map((p) => personEntity(p)) };
 }
 
 export function websiteEntity(site: Site) {

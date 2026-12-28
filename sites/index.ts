@@ -14,6 +14,10 @@ export interface TeamMember {
   /** O que faz no projeto, em uma frase. Só o que é do Qual Estadia. */
   bio: string;
   linkedin: string;
+  /** Retrato quadrado em `apps/web/public`. Sem ele, o cartão mostra as iniciais. */
+  photo?: string;
+  /** Vivência em cada destino, em uma frase verdadeira e confirmada pela pessoa. Só aparece no guia daquele destino. */
+  experience?: Record<string, string>;
 }
 
 /** Assina os textos de todos os sites. */
@@ -23,6 +27,10 @@ export const EDITOR: TeamMember = {
   role: "Produto e conteúdo",
   bio: "Define o que cada guia responde e cuida dos textos e das fontes.",
   linkedin: "https://www.linkedin.com/in/gabriel-pires-ramos/",
+  photo: "/fotos/equipe/gabriel-pires-ramos.jpg",
+  experience: {
+    tiradentes: "Já visitou Tiradentes mais de 30 vezes e fez o próprio casamento na cidade.",
+  },
 };
 
 export const team: TeamMember[] = [

@@ -116,7 +116,7 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     ...(open.roteiros ? [{ path: "/o-que-fazer/roteiros", lastmod: latest(itineraryHub?.frontmatter.updated, ...itineraries.map((i) => i.updated)) }] : []),
     ...itineraries.map((i) => ({ path: `/o-que-fazer/roteiros/${i.slug}`, lastmod: i.updated })),
     ...(open.news ? [{ path: "/noticias", lastmod: latest(...news.map((n) => n.updated)) }] : []),
-    ...(open.comparisons ? [{ path: "/comparacoes", lastmod: latest(...comparisons.map((c) => c.lastmod)) }] : []),
+    ...(open.comparisons ? [{ path: "/comparacoes", lastmod: latest(...comparisons.map((c) => c.lastmod), ...articles.filter((a) => a.opiniao).map((a) => a.lastmod)) }] : []),
     ...comparisons.map((c) => ({ path: `/comparacoes/${c.slug}`, lastmod: c.lastmod })),
     ...articles.map((a) => ({ path: `/guia/${a.slug}`, lastmod: a.lastmod })),
   ];

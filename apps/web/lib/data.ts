@@ -453,7 +453,7 @@ export type OpenSection = NonNullable<NavItem["section"]> | TourSection;
 
 /** Seções opcionais do menu (`sites/index.ts › guideNav`) e de /o-que-fazer que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
 export async function getOpenSections(dest: string): Promise<Record<OpenSection, boolean>> {
-  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries, news] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest), getNews(dest)]);
+  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries, news, opinions] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest), getNews(dest), getOpinions(dest)]);
   return {
     news: news.length >= MIN_SECTION_PAGES,
     roteiros: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
@@ -465,7 +465,7 @@ export async function getOpenSections(dest: string): Promise<Record<OpenSection,
     arrival: arrival !== null,
     season: season !== null,
     tours: tours.length >= MIN_SECTION_PAGES,
-    comparisons: comparisons.filter((c) => c.indexable).length >= MIN_SECTION_PAGES,
+    comparisons: comparisons.filter((c) => c.indexable).length + opinions.length >= MIN_SECTION_PAGES,
   };
 }
 
@@ -498,6 +498,11 @@ export async function getArticles(dest: string) {
     }),
   );
   return all.flat();
+}
+
+/** Artigos de opinião: ficam na seção "Comparações". */
+export async function getOpinions(dest: string) {
+  return (await getArticles(dest)).filter((a) => a.opiniao);
 }
 
 /** Levantamento da caminhada até um lugar, com a data do dado mais novo; `null` se há poucas medidas. */

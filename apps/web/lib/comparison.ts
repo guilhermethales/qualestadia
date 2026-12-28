@@ -21,7 +21,7 @@ export interface CompareRow {
 export const comparisonLabel = (names: string[], subject: string | undefined, link: "e" | "ou" = "ou"): string => subject ?? names.join(` ${link} `);
 
 /** Título de /comparacoes: serve para dúvida de cidade, de região, de hospedagem e de passeio. */
-export const comparisonsTitle = (n: number, city: string) => `Em dúvida sobre ${city}? ${n} comparações para decidir a viagem`;
+export const comparisonsTitle = (n: number, city: string) => `Em dúvida sobre ${city}? ${n > 0 ? `${n} comparações para decidir a viagem` : "O que vale a pena, na opinião do guia"}`;
 
 const DESCRIPTION_MAX = 160;
 

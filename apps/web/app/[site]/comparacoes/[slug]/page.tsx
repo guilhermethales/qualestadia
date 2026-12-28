@@ -5,7 +5,7 @@ import { listComparisons } from "@qe/content";
 import { criteriaReferences, mainAnchor } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { ChooseCards, DuelTable, duelNote, SideBySide } from "@/components/comparison";
-import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
+import { Answer, articleGraph, AuthorCard, LeadPhoto, SourceList } from "@/components/editorial";
 import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { RelatedPages } from "@/components/listing";
@@ -69,7 +69,7 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
         <PageHeader title={fm.title}>
           <Breadcrumbs items={[{ href: "/", label: config.name }, { href: "/comparacoes", label: "Comparações" }, { label: either }]} />
         </PageHeader>
-        <Answer text={fm.resposta} updated={fm.updated} />
+        <Answer text={fm.resposta} updated={fm.updated} opinion />
         {fm.foto && <LeadPhoto photo={fm.foto} />}
       </div>
 
@@ -116,6 +116,7 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
       )}
 
       {questions.length > 0 && <Section id="perguntas" title={`Perguntas sobre ${either}`}><QuestionList items={questions} /></Section>}
+      <AuthorCard dest={site.destination} />
       <SourceList items={fm.fontes} checked={fm.updated} />
       <RelatedPages bundle={bundle} dest={site.destination} path={path} />
 
@@ -123,7 +124,7 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
         data={{
           "@context": "https://schema.org",
           "@graph": articleGraph(site, path, {
-            title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions,
+            title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions, opinion: true,
             about: [cityEntity(site, config.name, home?.frontmatter.mesmo_que), ...anchors.map((p) => ({ "@type": "Place", name: p.name, geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } }))],
           }),
         }}

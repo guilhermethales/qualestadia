@@ -739,13 +739,16 @@ export const articleFrontmatter = z
     roteiro: z.array(itineraryDay).min(1).max(5).optional(),
     /** Levantamento da caminhada até um lugar: a resposta e as tabelas são calculadas dos dados publicados. */
     levantamento: z.object({ lugar: slug }).strict().optional(),
+    /** Artigo de opinião: aparece em "Comparações", com o aviso no topo e o cartão de quem assina. */
+    opiniao: z.boolean().default(false),
     hospedagens: staysBlock.optional(),
     dados: facts.default([]),
     perguntas: questions.default([]),
     fontes: sources.default([]),
   })
   .strict()
-  .refine((a) => !(a.levantamento && a.resposta), { path: ["resposta"], message: "com levantamento, a resposta sai dos dados: apague o campo" });
+  .refine((a) => !(a.levantamento && a.resposta), { path: ["resposta"], message: "com levantamento, a resposta sai dos dados: apague o campo" })
+  .refine((a) => !a.opiniao || a.resposta, { path: ["resposta"], message: "artigo de opinião abre com o veredito: preencha a resposta" });
 
 /**
  * Notícia com data marcada (`noticias/*.mdx`, ADR-0038): o site só a mostra a partir de `publicar_em`.

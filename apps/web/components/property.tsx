@@ -9,7 +9,7 @@ import {
 } from "@qe/domain";
 import { descriptionParagraphs } from "@/lib/description";
 import { formatDate, formatDay, plural } from "@/lib/format";
-import { SOURCE_NAME, cardPrice, cardRatings, formatScore, ratingsOf } from "@/lib/listing-facts";
+import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
 import Link from "next/link";
 import { GROUP_TEXT, RANKING_MIN, formatGuideScore, guidePartLabel, guidePartText, guidePosition } from "@/lib/guide-score";
 import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, ThumbsUp, TriangleAlert, Waves, Wifi, X, type LucideIcon } from "lucide-react";

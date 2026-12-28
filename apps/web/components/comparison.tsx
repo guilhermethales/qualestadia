@@ -79,13 +79,22 @@ export interface ComparisonCard {
 }
 
 export function ComparisonCards({ items }: { items: ComparisonCard[] }) {
+  return <TextCards items={items.map((c) => ({ href: `/comparacoes/${c.slug}`, kicker: c.sides.length === 2 ? c.sides.map((s) => s.name).join(" × ") : c.label, title: c.title, description: c.description }))} />;
+}
+
+/** Artigos com `opiniao: true`, na mesma seção das comparações. */
+export function OpinionCards({ items }: { items: { slug: string; title: string; description: string }[] }) {
+  return <TextCards items={items.map((a) => ({ href: `/guia/${a.slug}`, kicker: "Opinião", title: a.title, description: a.description }))} />;
+}
+
+function TextCards({ items }: { items: { href: string; kicker: string; title: string; description: string }[] }) {
   return (
     <ul className="grid gap-4 md:grid-cols-2">
       {items.map((c) => (
-        <li key={c.slug} className="relative flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
-          <p className="text-sm text-brand">{c.sides.length === 2 ? c.sides.map((s) => s.name).join(" × ") : c.label}</p>
+        <li key={c.href} className="relative flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
+          <p className="text-sm text-brand">{c.kicker}</p>
           <h3 className="font-serif text-xl leading-snug font-semibold">
-            <Link href={`/comparacoes/${c.slug}`} className="after:absolute after:inset-0 hover:underline">{c.title}</Link>
+            <Link href={c.href} className="after:absolute after:inset-0 hover:underline">{c.title}</Link>
           </h3>
           <p className="text-sm text-muted">{c.description}</p>
         </li>

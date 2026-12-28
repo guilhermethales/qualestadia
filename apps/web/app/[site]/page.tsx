@@ -224,7 +224,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
         </div>
       </Section>}
 
-      {open.comparisons && (
+      {open.comparisons && comparisons.some((c) => c.indexable) && (
         <Section id="comparacoes" title={`Em dúvida sobre onde ficar em ${config.name}?`} intro="As dúvidas mais comuns, com os dois lados comparados.">
           <ComparisonCards items={comparisons.filter((c) => c.indexable).slice(0, 4)} />
           <p><Link href="/comparacoes" className="underline">Ver todas as comparações em {config.name}</Link></p>

@@ -24,21 +24,43 @@ export function LeadPhoto({ photo }: { photo: CityPhoto }) {
 }
 
 /** Quem assina e quando o texto foi revisado, em toda página escrita. */
-export function Byline({ updated }: { updated: string }) {
+export function Byline({ updated, opinion }: { updated: string; opinion?: boolean }) {
   return (
     <p className="text-sm text-muted">
-      Por <Link href={`/sobre#${EDITOR.slug}`} className="underline">{EDITOR.name}</Link>. Texto revisado em <time dateTime={updated}>{formatDate(updated)}</time>.
+      {opinion && "Artigo de opinião. "}Por <Link href={`/sobre#${EDITOR.slug}`} className="underline">{EDITOR.name}</Link>. Texto revisado em <time dateTime={updated}>{formatDate(updated)}</time>.
     </p>
   );
 }
 
+/** Quem assina um texto de opinião. Os dados saem de `sites/index.ts › EDITOR`, iguais em todos os guias. */
+export function AuthorCard({ dest }: { dest: string }) {
+  const experience = EDITOR.experience?.[dest];
+  const initials = EDITOR.name.split(" ").slice(0, 2).map((n) => n[0]).join("");
+  return (
+    <aside aria-labelledby="autor" className="flex max-w-3xl gap-4 rounded-xl border border-line bg-paper p-5">
+      {EDITOR.photo ? <Image src={EDITOR.photo} alt={`Retrato de ${EDITOR.name}`} width={80} height={80} className="size-20 shrink-0 rounded-full object-cover" /> : <span aria-hidden className="flex size-20 shrink-0 items-center justify-center rounded-full bg-accent-soft font-serif text-xl font-semibold">{initials}</span>}
+      <div className="space-y-2">
+        <p className="text-sm text-muted">Quem escreve</p>
+        <h2 id="autor" className="font-serif text-xl font-semibold">{EDITOR.name}</h2>
+        {experience && <p className="font-medium">{experience}</p>}
+        <p>{EDITOR.role} no Qual Estadia. {EDITOR.bio}</p>
+        <p className="text-sm text-muted">Este é um artigo de opinião: o veredito é do guia, e os fatos têm as fontes listadas na página.</p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <a href={EDITOR.linkedin} className="underline">LinkedIn de {EDITOR.name}</a>
+          <Link href={`/sobre#${EDITOR.slug}`} className="underline">Como o guia é feito</Link>
+        </p>
+      </div>
+    </aside>
+  );
+}
+
 /** Resposta direta no topo: o trecho que a busca e as IAs citam. */
-export function Answer({ text, updated, children }: { text: string; updated: string; children?: React.ReactNode }) {
+export function Answer({ text, updated, opinion, children }: { text: string; updated: string; opinion?: boolean; children?: React.ReactNode }) {
   return (
     <div className="max-w-3xl space-y-3 text-lg">
       <p>{text}</p>
       {children}
-      <Byline updated={updated} />
+      <Byline updated={updated} opinion={opinion} />
     </div>
   );
 }
@@ -96,7 +118,7 @@ export function faqGraph(questions: { question: string; answer: string }[]) {
 }
 
 /** Artigo + perguntas para os robôs. */
-export function articleGraph(site: GuideSite, path: string, a: { title: string; description: string; updated: string; photo?: CityPhoto; sources: { url: string }[]; questions: { question: string; answer: string }[]; about: unknown }) {
+export function articleGraph(site: GuideSite, path: string, a: { title: string; description: string; updated: string; photo?: CityPhoto; sources: { url: string }[]; questions: { question: string; answer: string }[]; about: unknown; opinion?: boolean }) {
   const publisher = publisherEntity(site);
   return [
     publisher,
@@ -104,6 +126,7 @@ export function articleGraph(site: GuideSite, path: string, a: { title: string; 
     {
       "@type": "Article",
       headline: a.title,
+      ...(a.opinion ? { genre: "Opinião" } : {}),
       description: a.description,
       inLanguage: "pt-BR",
       dateModified: a.updated,
@@ -113,7 +136,7 @@ export function articleGraph(site: GuideSite, path: string, a: { title: string; 
       about: a.about,
       citation: a.sources.map((s) => s.url),
       isPartOf: { "@id": websiteEntity(site)["@id"] },
-      author: personEntity(EDITOR),
+      author: personEntity(EDITOR, site.destination),
       publisher: { "@id": publisher["@id"] },
     },
     ...faqGraph(a.questions),
