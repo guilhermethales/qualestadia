@@ -18,3 +18,9 @@ tools/source-pilot/.data/
 
 # Cache local dos adaptadores de fonte e lotes coletados pelo `pnpm qe import` (dados de terceiros)
 .cache/
+
+# Agentes de IA: worktrees e ajustes de cada máquina ficam fora; skills e configuração do projeto entram.
+.claude/worktrees/
+.claude/settings.local.json
+.agents/*
+!.agents/skills/
