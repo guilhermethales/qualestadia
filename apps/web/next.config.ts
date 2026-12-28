@@ -63,8 +63,9 @@ const nextConfig: NextConfig = {
   experimental: {
     // A máquina de build da Vercel tem 2 núcleos: o Next usaria 1 worker e devolveria as ~1200 páginas,
     // cada uma com o cache das leituras do catálogo, numa só mensagem IPC, que passa do limite de string
-    // do Node (RangeError: Invalid string length). Com 4 workers, são 4 lotes de ~1/4 do tamanho.
-    cpus: 4,
+    // do Node (RangeError: Invalid string length). Com 2 workers, são 2 lotes de ~metade do tamanho.
+    // 4 workers estouram os 8 GB da máquina no build de produção (SIGKILL).
+    cpus: 2,
   },
   // Só no `next dev`: abrir pelo IP da rede local ou por túnel do ngrok (teste no celular).
   // Sem isso, o Next bloqueia os scripts. Pelo túnel, use SITE_PASSWORD no .env.local.
