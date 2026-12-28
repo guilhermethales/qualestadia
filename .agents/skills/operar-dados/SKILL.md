@@ -1,0 +1,46 @@
+---
+name: operar-dados
+description: Opera os dados de um destino no staging ou na produção (importar, verificar links, medir, coletar preços, descrever, notícias, publicar, desfazer). Só quando o usuário chamar.
+disable-model-invocation: true
+---
+
+# Operar os dados de um destino
+
+O worker faz quase tudo sozinho (`apps/backend/README.md`). Isto é para adiantar, corrigir ou desfazer à mão.
+
+## Roteiro
+
+1. **Confirme ambiente, destino e operação.** Se o pedido não disser o ambiente, pergunte.
+2. **Carregue a credencial sem mostrar o conteúdo** e rode tudo na mesma chamada:
+   - Staging: `set -a && source .env.staging.local && set +a && DATABASE_URL=$STAGING_WORKER_URL QE_ENV=staging pnpm qe …`
+   - Produção: `set -a && source .env.production.local && set +a && DATABASE_URL=$PROD_WORKER_URL QE_ENV=production pnpm qe …`
+   - Só leitura na produção (`ops:check`, `publish:list`): `PROD_READONLY_URL`.
+3. **Simule** com `--dry-run`, quando o comando tiver, e mostre o que mudaria.
+4. **Na produção, peça confirmação** com o comando exato. Uma confirmação vale para um comando.
+5. **Execute** e mostre o resultado, inclusive lote retido ou falha parcial.
+6. **Confira:** `pnpm qe ops:check <destino>`. O worker publica sozinho em até 15 min; para já, `pnpm qe publish <destino>`.
+
+O staging roda com `QE_COLLECT=off` e recebe toda semana a cópia do banco da produção: o que for gravado lá se perde na cópia seguinte.
+
+## Operações
+
+`pnpm qe` sem argumentos mostra as opções de cada comando.
+
+| Quero | Comando | Atenção |
+|---|---|---|
+| Importar uma fonte | `import <fonte> <destino>` | Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido |
+| Promover lote retido | `import:promote <run>` | Só depois de entender o motivo |
+| Desfazer junção errada | `import:undo-merge <id>` | O par não volta a juntar sozinho |
+| Reler anúncios | `verify <destino> [fonte]` | Checagem de 6 dias ou mais; `--all` relê todos. 404 deixa o link quebrado; erro ou bloqueio não muda nada |
+| Preços de hoje | `prices <destino> [fonte]` | `--dry-run` busca de verdade, sem gravar. No Mac, o Booking abre uma janela do Chrome |
+| Fotos | `media:ingest <destino>` | Exige as `R2_*`; `--all` ignora a espera de 7 dias |
+| Tempo a pé | `measure <destino>` | Exige `ORS_API_KEY`; mede par novo ou coordenada que mudou > 25 m. Rota absurda e par sem rota ficam em `job_event` |
+| Google Maps | `reviews <destino>` | Pago; `--fast` leva minutos em vez de até 45, pelo dobro do preço. Teto de US$ 1 de IA por cidade e rodada |
+| Lugar do Google incerto | `reviews:match <destino> [<slug> sim\|nao]` | Sem slug, lista |
+| Descrição por IA | `describe <destino>` | Pago; leia antes `references/descricao-ia.md` |
+| Notícia do dia | `news <destino>` | Publica sem aprovação. `news:withdraw <destino> <slug>` tira do ar; com `REVALIDATE_URL` e `REVALIDATE_SECRET`, na hora |
+| Regra nova de resolução | `resolve <destino>` | O sweeper faz sozinho |
+| Levar a curadoria | `curation:sync <sha> <destino>` | Lê o commit, não a pasta. A Action já faz no merge e na promoção |
+| Propostas de junção | `proposals:render <destino>` | Só lê; o robô já abre o PR todo dia |
+| Publicar | `publish <destino>` | Exige `R2_MEDIA_PUBLIC_URL`; revalida o site com `REVALIDATE_URL` e `REVALIDATE_SECRET`. Conteúdo igual não cria versão |
+| Desfazer publicação | `publish:list <destino>`, `publish:undo <destino> [versão]` | A publicação fica segura até corrigir os dados e rodar `publish <destino> --force` |
