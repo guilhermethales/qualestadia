@@ -21,8 +21,9 @@ import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceSection, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary } from "@/components/property";
-import { PriceHeadline, StayOverview } from "@/components/property-overview";
+import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceNotes, PriceSummary, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary, staySources } from "@/components/property";
+import { StayDates } from "@/components/stay-dates";
+import { StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
 import { StayRow } from "@/components/stays";
 import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
@@ -231,9 +232,10 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             <h2 className="mb-3 font-semibold">Onde reservar</h2>
             {isBookable(p) ? (
               <div className="space-y-4">
-                <PriceHeadline property={p} />
+                <PriceSummary property={p} destinationName={bundle.config.name} />
+                {staySources(p) && <StayDates />}
                 <ChannelButtons property={p} pageType="property" />
-                <PriceSection property={p} destinationName={bundle.config.name} pageType="property" />
+                <PriceNotes property={p} sources={staySources(p)} />
               </div>
             ) : (
               <p className="text-sm text-muted">Reserva indisponível no momento.</p>

@@ -4,6 +4,7 @@ import { getCatalogReader, getClickRecorder } from "@qe/catalog";
 import { isOutboundAllowed, type BookingChannel, type PageType } from "@qe/domain";
 import { requireGuide } from "@/lib/site";
 import { buildTargetUrl, isBot, pageSlugFromReferer, parsePageType, parsePosition, refererHost, sha256 } from "@/lib/outbound";
+import { stayFromQuery, stayNights } from "@/lib/stay";
 
 /**
  * Saída para reserva (ADR-0022): registra o clique no servidor e redireciona (302).
@@ -28,6 +29,8 @@ export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) 
   const referer = req.headers.get("referer");
   const clickId = crypto.randomUUID();
   const rawPosition = url.searchParams.get("pos");
+  // Datas escolhidas na ficha (`ci`, `co`, `a`); inválidas ou passadas são ignoradas.
+  const stay = stayFromQuery(url.searchParams);
   const event: ClickEvent = {
     click_id: clickId,
     ts: new Date().toISOString(),
@@ -46,6 +49,9 @@ export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) 
     ua_hash: ua ? await sha256(ua) : null,
     is_bot: isBot(ua),
     is_demo: found.property.isDemo,
+    has_dates: !!stay,
+    nights: stay ? stayNights(stay) : null,
+    adults: stay?.adults ?? null,
   };
 
   after(async () => {
@@ -55,7 +61,7 @@ export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) 
 
   return new Response(null, {
     status: 302,
-    headers: { ...noStore, Location: buildTargetUrl(found.link, found.property, host) },
+    headers: { ...noStore, Location: buildTargetUrl(found.link, found.property, host, stay) },
   });
 }
 
@@ -77,6 +83,10 @@ interface ClickEvent {
   ua_hash: string | null;
   is_bot: boolean;
   is_demo: boolean;
+  /** Datas e adultos escolhidos na ficha (só no log e no PostHog; o banco não guarda). */
+  has_dates: boolean;
+  nights: number | null;
+  adults: number | null;
 }
 
 /** `outbound_click` no banco (fonte dos relatórios). Sem banco (modo JSON), fica só o log. */

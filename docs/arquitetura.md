@@ -970,7 +970,7 @@ export const precedence = {
 
 | Situação | Exibição |
 |---|---|
-| Faixa nos dois tipos de dia | "Preço por noite no Airbnb, 2 adultos · Fim de semana: R$ 480 a R$ 560 · Dia de semana: R$ 320 a R$ 380 · Em 11 datas entre 05/01 e 28/02, coletadas de 15 a 22/12" + "Ver preço para as suas datas" |
+| Faixa nos dois tipos de dia | "R$ 480 a R$ 560 /noite · Fim de semana no Airbnb · 2 adultos · Dia de semana: R$ 320 a R$ 380" e, na nota do card, "De 11 estadias de 2 noites (05/01 a 28/02), coletadas de 15 a 22/12" |
 | Menos de 3 amostras num tipo de dia | Só a linha do outro tipo |
 | Booking e Airbnb com faixa | Um bloco por fonte; nunca um número combinado |
 | Taxas `unknown` | A faixa + "taxas a confirmar" |
@@ -1139,7 +1139,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | Seleções | ISR, pré-gerada | `destination:{slug}` |
 | Ficha | ISR sob demanda (gerada no 1º acesso) | `destination:{slug}` |
 | Filtros combinados | Dinâmica + `Cache-Control: s-maxage=300, stale-while-revalidate=3600`, query normalizada | — |
-| `/ir/` | Dinâmica, sem cache, 302; confere o link na hora do clique | — |
+| `/ir/` | Dinâmica, sem cache, 302; confere o link na hora do clique e repassa as datas escolhidas na ficha (`ci`, `co`, `a`) ao Booking e ao Airbnb | — |
 | Sitemap, robots | Rota com cache + tag | `destination:{slug}` |
 
 Teto de revalidação por tempo: 24 h em todas as ISR, como rede de segurança. Na Vercel, cada deploy começa com cache novo.
@@ -1207,7 +1207,8 @@ PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destin
 | `filter_applied` | `filters[]`, `result_count`, `zero_results` | Uso de filtros por cidade; filtros que zeram resultados |
 | `collection_viewed` | `collection_slug`, `result_count` | Desempenho das seleções |
 | `property_viewed` | `property_id`, `from_list_type`, `from_list_slug`, `position` | Visualizações por hospedagem e origem |
-| `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb; site oficial quando habilitado), `page_type` (`property`, `catalog`, `facet`, `poi`, `collection`, `region`; `unknown` quando o `/ir/` chega sem `?p=` válido), `page_slug` (último segmento do caminho de origem, só do próprio site), `position`, `click_id` | Cliques de saída por destino, página, hospedagem e parceiro; cartão × ficha |
+| `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb; site oficial quando habilitado), `page_type` (`property`, `catalog`, `facet`, `poi`, `collection`, `region`; `unknown` quando o `/ir/` chega sem `?p=` válido), `page_slug` (último segmento do caminho de origem, só do próprio site), `position`, `click_id`, `has_dates`, `nights` e `adults` (só no PostHog) | Cliques de saída por destino, página, hospedagem e parceiro; cartão × ficha |
+| `stay_dates_set` | `nights`, `adults` | Quantas pessoas escolhem datas na ficha antes de sair |
 | `broken_link_reported` | `booking_link_id` | Qualidade dos links |
 
 - **IDs**: `property_id`, `booking_link_id` e afins são os IDs internos imutáveis, nunca o slug (ADR-0029).
