@@ -550,13 +550,14 @@ export class DescribeService {
     @Inject(CONFIG) private readonly config: WorkerConfig,
     @Inject(DEPS) private readonly deps: WorkerDeps,
     @Inject(FollowUpService) private readonly followUps: FollowUpService,
+    @Inject(AlertService) private readonly alerts: AlertService,
   ) {}
 
   async run({ destination }: DescribeJobData, { retry = false }: { retry?: boolean } = {}): Promise<Omit<DescribeReport, "results">> {
     if (!hasDescribeKey(this.config)) throw new Error("describe.property without OPENROUTER_API_KEY or MARITACA_API_KEY");
     const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
     const guide = loadDescriptionGuide(destination);
-    const { results: _results, ...r } = await describeDestination(this.database.db, {
+    const { results, ...r } = await describeDestination(this.database.db, {
       destination,
       config: loadDestinationConfig(destination),
       guide,
@@ -566,10 +567,35 @@ export class DescribeService {
     });
     const summary = `${destination}: ${r.planned} a escrever (${r.upToDate} em dia, ${r.drafts} em rascunho, ${r.noListingText} sem texto de anúncio, ${r.curated} com resumo); ${r.approved} aprovadas, ${r.rejected} reprovadas, ${r.failed} falhas; US$ ${r.usage.costUsd.toFixed(4)}${r.usage.costUsd > 0 ? ` (${usageLine(r.usageByPass)})` : ""}`;
     if (r.approved + r.rejected > 0 || retry) await this.followUps.publish(destination, "descricoes");
+    // Um aviso por rodada com reprovadas, não um por hospedagem: na primeira rodada seriam dezenas.
+    if (r.rejected > 0) await this.alerts.raise(rejectedSummary(destination, r, results, new Date()));
     if (r.stopped) throw new Error(`${summary}; parou: ${r.stopped}`);
     this.logger.log(summary);
     return r;
   }
+}
+
+/** Resumo das reprovadas de uma rodada, com os motivos mais comuns. Chave por rodada: cada uma avisa. */
+export function rejectedSummary(destination: string, r: Omit<DescribeReport, "results">, results: DescribeReport["results"], now: Date): AlertInput {
+  const rejected = results.filter((x) => x.status === "rejected");
+  const reasons = new Map<string, number>();
+  for (const x of rejected) for (const f of new Set(x.attempts.at(-1)?.reject.map((f) => f.code) ?? [])) reasons.set(f, (reasons.get(f) ?? 0) + 1);
+  const top = [...reasons].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
+  const slugs = rejected.map((x) => x.slug);
+  return {
+    key: alertKey("describe_rejected", destination, now.toISOString()),
+    level: "warn",
+    title: `Descrição por IA: ${r.rejected} reprovada(s) e ${r.approved} aprovada(s)`,
+    body: [
+      top.length ? `Motivos mais comuns: ${top.map(([code, n]) => `${code} (${n})`).join(", ")}.` : "",
+      `Ficam sem descrição: ${slugs.slice(0, 15).join(", ")}${slugs.length > 15 ? ` e mais ${slugs.length - 15}` : ""}.`,
+      `Gasto da rodada: US$ ${r.usage.costUsd.toFixed(2)}. Para ler: pnpm qe describe ${destination} --dry-run --slug <slug> --out amostra.md`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+    destination,
+    data: { rejected: r.rejected, approved: r.approved, slugs },
+  };
 }
 
 /**

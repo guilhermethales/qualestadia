@@ -274,7 +274,7 @@ async function save(db: AnyDatabase, r: PropertyResult, meta: { model: string; g
   });
 }
 
-async function event(db: AnyDatabase, destination: string, r: PropertyResult, level: "warn" | "error", message: string, data: Record<string, unknown> = {}) {
+async function event(db: AnyDatabase, destination: string, r: PropertyResult, level: "info" | "warn" | "error", message: string, data: Record<string, unknown> = {}) {
   await db.insert(schema.jobEvent).values({
     job: "describe.property",
     level,
@@ -388,8 +388,9 @@ export async function describeDestination(db: AnyDatabase, opts: DescribeOptions
         return;
       }
       await save(db, r, { model: model!, guideHash, inputHash }, now());
+      // Reprovar é esperado: fica registrado, e o alerta é um resumo só, no fim da rodada (worker).
       if (r.status === "rejected")
-        await event(db, opts.destination, r, "error", `description rejected after ${r.attempts.length} attempts`, {
+        await event(db, opts.destination, r, "info", `description rejected after ${r.attempts.length} attempts`, {
           reasons: r.attempts.at(-1)?.reject.map(reasonOf) ?? [],
         });
     },
