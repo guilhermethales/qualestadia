@@ -5,7 +5,7 @@ import { deLugar } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getAnchorsIndex, getStaysBundle, guidesWithStays, listNearby, listProperties, staysParams } from "@/lib/data";
+import { getAnchorsIndex, getStaysBundle, guidesWithStays, listNearby, listCityStays, staysParams } from "@/lib/data";
 import { NEAR_MIN } from "@/lib/listing";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
@@ -46,7 +46,7 @@ export default async function NearPage(props: PageProps<"/[site]/perto-de/[lugar
   const b = await getStaysBundle(site.destination);
   const place = b.places.find((p) => p.slug === lugar && p.isAnchor);
   if (!place) notFound();
-  const [near, all] = await Promise.all([listNearby(site.destination, lugar), listProperties(site.destination)]);
+  const [near, all] = await Promise.all([listNearby(site.destination, lugar), listCityStays(site.destination)]);
   const title = `Hospedagens perto ${deLugar(place)}`;
   const subject = `perto ${deLugar(place)}`;
   return (

@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { amenityAttributes, loadAmenityMap, loadAttributeDefinitions, loadDestinationGeography, type AmenityMap } from "@qe/content";
 import { schema, type AnyDatabase } from "@qe/db";
-import { isBookingUnitSlug, mainAnchor, minutes, type AttributeDefinition, type AttributeMap, type DestinationConfig, type Property } from "@qe/domain";
+import { isBookingUnitSlug, mainAnchor, minutes, neighborMunicipality, type AttributeDefinition, type AttributeMap, type DestinationConfig, type Property } from "@qe/domain";
 import { assembleDestination, evidenceLabel } from "@qe/publish";
 import { findCaveats } from "./caveats";
 import { normalize, plainText } from "./text";
@@ -134,10 +134,13 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
   const regions = new Map(asm.regions.map((r) => [r.slug, r]));
   const places = new Map(asm.places.map((p) => [p.slug, p]));
   const main = mainAnchor(config);
-  const city = config.municipalities.length === 1 ? config.municipalities[0]!.name : config.name;
+  const towns = config.municipalities.filter((m) => !m.region);
+  const mainCity = towns.length === 1 ? towns[0]!.name : config.name;
+  // Região de município vizinho: a cidade da hospedagem é a do município, não a do guia.
+  const cityOf = (region: string) => neighborMunicipality(config, region)?.name ?? mainCity;
   // A frase da região só vale se trouxer a cidade da hospedagem ("na zona rural de Tiradentes").
   const phrases = new Map(
-    (loadDestinationGeography(destination)?.regions ?? []).filter((r) => r.phrase && normalize(r.phrase).includes(normalize(city))).map((r) => [r.slug, r.phrase!]),
+    (loadDestinationGeography(destination)?.regions ?? []).filter((r) => r.phrase && normalize(r.phrase).includes(normalize(cityOf(r.slug)))).map((r) => [r.slug, r.phrase!]),
   );
 
   const docs = [...asm.docs.values()];
@@ -182,7 +185,7 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
         name: doc.name,
         kind: KIND_TEXT[doc.kind],
         ...(region ? { region: { slug: region.slug, name: region.name, kind: region.kind, ...(phrases.has(region.slug) ? { phrase: phrases.get(region.slug)! } : {}) } } : {}),
-        city,
+        city: cityOf(doc.region),
         locationPrecision: doc.locationPrecision,
         facts: facts(doc.attributes, defs, petsFromHouseRules(doc, amenityMap) ? new Set(["aceita_pets"]) : undefined),
         rooms: doc.rooms.filter((r) => !isBookingUnitSlug(r.slug)).map((r) => ({
@@ -204,7 +207,8 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
   return {
     destinationId: dest.id,
     candidates,
-    regionNames: asm.regions.map((r) => r.name),
+    // Sem as vizinhas: o texto de uma hospedagem da cidade pode citar a vila ("no caminho de Bichinho").
+    regionNames: asm.regions.filter((r) => !neighborMunicipality(config, r.slug)).map((r) => r.name),
     placeNames: asm.places.map((p) => p.name),
     catalog: [...defs.values()].filter((d) => d.scope === "property" || d.scope === "room_type" || d.scope === "location").map((d) => ({ key: d.key, label: writingName(d, d.key) })),
   };

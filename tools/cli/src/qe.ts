@@ -150,6 +150,7 @@ import {
 } from "@qe/content";
 import {
   applyCriteria,
+  cityStays,
   isAttributeFilter,
   effectiveMeasurement,
   criteriaReferences,
@@ -540,7 +541,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
     for (const p of refs.places) if (!places.has(p)) err(w, `lugar desconhecido "${p}"`);
     for (const r of refs.rules) if (!rules.has(r)) err(w, `regra desconhecida "${r}"`);
     for (const r of refs.regions) if (!regions.has(r)) err(w, `região desconhecida "${r}"`);
-    const n = applyCriteria(published, s.criteria, s.sort).length;
+    const n = applyCriteria(cityStays(published, config, s.criteria), s.criteria, s.sort).length;
     if (n < s.frontmatter.min_results)
       warn(w, `${n} resultado(s) < min_results ${s.frontmatter.min_results}: a página sai como noindex e fora do sitemap`);
   }
@@ -551,7 +552,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
   validateArrival(slug, config, places);
   validateSeason(slug);
   for (const l of config.landings) {
-    const n = published.filter((p) => matchesToken(config, p, l.filter)).length;
+    const n = cityStays(published, config).filter((p) => matchesToken(config, p, l.filter)).length;
     if (n < l.minResults) warn(`data/destinos/${slug}/destino.yaml › landing ${l.slug}`, `${n} resultado(s) < ${l.minResults}: noindex`);
   }
 }

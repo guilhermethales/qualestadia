@@ -376,7 +376,22 @@ export const destinationFileSchema = z
   .object({
     destino: slug,
     nome: z.string(),
-    municipios: z.array(z.object({ uf: z.string().length(2), nome: z.string(), ibge: z.number().int().optional() }).strict()).min(1),
+    municipios: z
+      .array(
+        z
+          .object({
+            uf: z.string().length(2),
+            nome: z.string(),
+            ibge: z.number().int().optional(),
+            /** Só o que fica a até `raio_m` do ponto entra no destino. */
+            recorte: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), raio_m: z.number().int().positive() }).strict().optional(),
+            /** Município vizinho que entra como esta região do `geografia.yaml`, fora das listas "em <cidade>". */
+            regiao: slug.optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .refine((ms) => !ms[0]?.regiao, "o primeiro município é a própria cidade: não leva regiao"),
     inclinacao: z.object({ plano_ate_pct: z.number(), leve_ate_pct: z.number() }),
     ancoras: z.array(slug),
     filtros: z.array(
@@ -511,7 +526,13 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
   return {
     slug: raw.destino,
     name: raw.nome,
-    municipalities: raw.municipios.map((m) => ({ uf: m.uf, name: m.nome, ibge: m.ibge })),
+    municipalities: raw.municipios.map((m) => ({
+      uf: m.uf,
+      name: m.nome,
+      ibge: m.ibge,
+      ...(m.recorte ? { clip: { lat: m.recorte.lat, lng: m.recorte.lng, radiusM: m.recorte.raio_m } } : {}),
+      ...(m.regiao ? { region: m.regiao } : {}),
+    })),
     slope: { flatMaxPct: raw.inclinacao.plano_ate_pct, gentleMaxPct: raw.inclinacao.leve_ate_pct },
     anchors: raw.ancoras,
     filters: raw.filtros.map((f) =>

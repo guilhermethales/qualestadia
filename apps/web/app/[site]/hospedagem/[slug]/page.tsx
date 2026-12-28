@@ -16,6 +16,7 @@ import {
   type AttributeDefinition,
   type AttributeValue,
   type Property,
+  neighborMunicipality,
 } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
@@ -120,7 +121,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
           <ShareButton title={p.name.trim()} propertyId={p.id} slug={p.slug} />
         </div>
         <p className="text-muted">
-          {region?.name} · {bundle.config.name}
+          {region?.name} · {neighborMunicipality(bundle.config, p.region)?.name ?? bundle.config.name}
           {!hasExactLocation(p) && " · localização aproximada"}
           {p.sponsored && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Patrocinado</span>}
         </p>
@@ -290,7 +291,8 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 /** Metadados da ficha sem resumo nem descrição: tipo, região e destino. */
 function fallbackDescription(p: Property, bundle: Bundle): string {
   const region = bundle.regions.find((r) => r.slug === p.region);
-  const where = region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
+  const neighbor = neighborMunicipality(bundle.config, p.region);
+  const where = region && neighbor ? `${region.name}, ${neighbor.name}, perto de ${bundle.config.name}` : region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
   return `${kindLabel(p)} em ${where}: localização, estrutura, quartos e onde reservar.`;
 }
 
@@ -299,7 +301,8 @@ function fallbackDescription(p: Property, bundle: Bundle): string {
  * "sim" com evidência; sem AggregateRating e sem Offer (ADR-0020/0027).
  */
 function lodgingJsonLd(p: Property, bundle: Bundle, abs: (path: string) => string, defs: Map<string, AttributeDefinition>) {
-  const towns = bundle.config.municipalities;
+  const neighbor = neighborMunicipality(bundle.config, p.region);
+  const towns = neighbor ? [neighbor] : bundle.config.municipalities.filter((m) => !m.region);
   const ufs = [...new Set(towns.map((m) => m.uf))];
   const description = p.summary ?? (p.description && descriptionParagraphs(p.description.text).join(" "));
   return {

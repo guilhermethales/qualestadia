@@ -1,4 +1,4 @@
-import type { SortSpec } from "./criteria";
+import { criteriaReferences, type Criterion, type SortSpec } from "./criteria";
 import type { GuideScoreConfig } from "./guide-score";
 import type { MeasurementMode, PlaceKind, TriState } from "./types";
 
@@ -57,11 +57,24 @@ export interface PlaceRule {
   mode: MeasurementMode;
 }
 
+export interface DestinationMunicipality {
+  uf: string;
+  name: string;
+  ibge?: number;
+  /** Só o que fica a até `radiusM` do ponto entra no destino (vila de um município vizinho). */
+  clip?: { lat: number; lng: number; radiusM: number };
+  /**
+   * Município vizinho que entra como uma região só (ADR-0003). As hospedagens dela têm a página da
+   * região e a ficha, mas ficam fora das listas, dos números e da nota "em <cidade>".
+   */
+  region?: string;
+}
+
 export interface DestinationConfig {
   slug: string;
   name: string;
   /** Filtro do Cadastur: UF + nome (o arquivo não traz código IBGE). */
-  municipalities: { uf: string; name: string; ibge?: number }[];
+  municipalities: DestinationMunicipality[];
   slope: { flatMaxPct: number; gentleMaxPct: number };
   anchors: string[];
   filters: DestinationFilter[];
@@ -85,6 +98,21 @@ export interface DestinationConfig {
   news?: { queries: string[] };
   /** Nota do guia (ADR-0034); ausente = desligada. */
   guideScore?: GuideScoreConfig;
+}
+
+/** Município vizinho dono da região, ou `undefined` se a região é da própria cidade. */
+export function neighborMunicipality(config: Pick<DestinationConfig, "municipalities">, region: string | undefined): DestinationMunicipality | undefined {
+  return region ? config.municipalities.find((m) => m.region === region) : undefined;
+}
+
+/**
+ * Hospedagens que uma lista "em <cidade>" pode mostrar: todas, menos as das regiões vizinhas. Critério
+ * que cita uma região vizinha pelo nome vale como escrito.
+ */
+export function cityStays<T extends { region: string }>(properties: T[], config: Pick<DestinationConfig, "municipalities">, criteria?: Criterion): T[] {
+  const cited = criteria ? criteriaReferences(criteria).regions : [];
+  if (cited.some((r) => neighborMunicipality(config, r))) return properties;
+  return properties.filter((p) => !neighborMunicipality(config, p.region));
 }
 
 /** Âncora principal do destino: a do primeiro filtro de tempo a pé, senão a primeira âncora. */

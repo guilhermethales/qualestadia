@@ -12,6 +12,7 @@ import {
 import type { PublicationReason } from "@qe/db/schema";
 import {
   applyCriteria,
+  cityStays,
   DEFAULT_MIN_RESULTS,
   effectiveMeasurement,
   isBookable,
@@ -383,12 +384,12 @@ async function listGate(tx: Tx, destinationId: string, config: DestinationConfig
   const collections = await tx.select().from(schema.collectionDef).where(eq(schema.collectionDef.destinationId, destinationId));
   for (const c of collections.sort((a, b) => a.slug.localeCompare(b.slug))) {
     if (!c.criteria) continue;
-    const n = applyCriteria(bookable, c.criteria, c.sort ?? undefined).length;
+    const n = applyCriteria(cityStays(bookable, config, c.criteria), c.criteria, c.sort ?? undefined).length;
     if (n < c.minResults) out.push({ list: `selecao:${c.slug}`, count: n, min: c.minResults });
   }
   for (const l of config.landings) {
     const criterion = tokenToCriterion(config, l.filter);
-    const n = criterion ? applyCriteria(bookable, criterion).length : 0;
+    const n = criterion ? applyCriteria(cityStays(bookable, config, criterion), criterion).length : 0;
     if (n < l.minResults) out.push({ list: `faceta:${l.slug}`, count: n, min: l.minResults });
   }
   for (const a of config.anchors) {

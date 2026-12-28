@@ -50,6 +50,8 @@ import {
   type Property,
   type RoomType,
   type AttributeMap,
+  cityStays,
+  neighborMunicipality,
 } from "./index";
 
 const base: Property = {
@@ -697,5 +699,23 @@ describe("domínio da URL por canal (ADR-0028)", () => {
     const link = { id: "x", channel: "booking" as const, url: "https://example.com/demo/booking/x", verifiedAt: "2026-12-18", status: "ok" as const };
     expect(isOutboundAllowed(link)).toBe(false);
     expect(isOutboundAllowed(link, true)).toBe(true);
+  });
+});
+
+describe("região de município vizinho (ADR-0003)", () => {
+  const cfg = { municipalities: [{ uf: "MG", name: "Cidade" }, { uf: "MG", name: "Vizinho", region: "vila" }] };
+  const stays = [{ region: "centro" }, { region: "vila" }];
+
+  it("fica fora das listas da cidade, menos quando o critério cita a região", () => {
+    expect(cityStays(stays, cfg)).toEqual([{ region: "centro" }]);
+    expect(cityStays(stays, cfg, { region: "centro" })).toEqual([{ region: "centro" }]);
+    expect(cityStays(stays, cfg, { any: [{ region: "vila" }, { region: "centro" }] })).toEqual(stays);
+    expect(cityStays(stays, { municipalities: [cfg.municipalities[0]!] })).toEqual(stays);
+  });
+
+  it("neighborMunicipality devolve o dono da região", () => {
+    expect(neighborMunicipality(cfg, "vila")?.name).toBe("Vizinho");
+    expect(neighborMunicipality(cfg, "centro")).toBeUndefined();
+    expect(neighborMunicipality(cfg, undefined)).toBeUndefined();
   });
 });

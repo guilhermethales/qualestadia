@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
-import { defaultSort, mainAnchor } from "@qe/domain";
+import { cityStays, defaultSort, mainAnchor, neighborMunicipality } from "@qe/domain";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { getRegionPhrase, getRegionsIndex, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
@@ -47,11 +47,13 @@ export default async function RegionPage(props: PageProps<"/[site]/regioes/[regi
   const anchorSlug = mainAnchor(b.config);
   const anchor = b.places.find((p) => p.slug === anchorSlug);
   const sort = defaultSort(b.config, b.regions);
-  const [properties, all, phrase] = await Promise.all([
+  const [properties, published, phrase] = await Promise.all([
     listProperties(site.destination, { region: regiao }, sort),
     listProperties(site.destination),
     getRegionPhrase(site.destination, regiao),
   ]);
+  // Região vizinha se compara com o guia inteiro; as da cidade, só com a cidade.
+  const all = neighborMunicipality(b.config, regiao) ? published : cityStays(published, b.config);
   const title = regionTitle(r.name, b.config.name, phrase);
   const subject = `na região ${r.name}`;
   return (

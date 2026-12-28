@@ -634,5 +634,13 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
     applyGuideScores(all, { ...config, guideScore: { ...config.guideScore!, scope: "all" } }, reviews);
     expect(all.every((p) => p.guideScore)).toBe(true);
     expect(all[3]!.guideScore).toEqual(pilot[3]!.guideScore);
+
+    // Região de município vizinho: sem nota, e a régua da cidade não muda.
+    const vila = stays().map((p) => ({ ...p, id: `v-${p.id}`, region: "vila" }));
+    const mixed = [...stays(), ...vila];
+    const municipalities = [...config.municipalities, { uf: "MG", name: "Vizinho", region: "vila" }];
+    applyGuideScores(mixed, { ...config, municipalities, guideScore: { ...config.guideScore!, scope: "all" } }, reviews);
+    expect(mixed.filter((p) => p.region === "vila").some((p) => p.guideScore)).toBe(false);
+    expect(mixed[3]!.guideScore).toEqual(all[3]!.guideScore);
   });
 });

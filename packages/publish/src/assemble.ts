@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { schema, type AnyDatabase } from "@qe/db";
 import {
   channelUrlProblem,
+  cityStays,
   ENABLED_CHANNELS,
   guideScores,
   isGoogleShown,
@@ -695,12 +696,12 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 
 /**
  * Nota do guia (ADR-0034), gravada nas fichas. Roda depois do portão: a régua são todas as que vão ao ar
- * no destino e podem ser reservadas, mesmo quando só as do piloto mostram a nota.
+ * na cidade e podem ser reservadas (as de região vizinha ficam sem nota), mesmo quando só as do piloto mostram a nota.
  */
 export function applyGuideScores(published: Property[], config: DestinationConfig, reviews: Assembled["reviews"]): void {
   const occupancy = config.prices.occupancies[0];
   if (!config.guideScore || !occupancy) return;
-  const scores = guideScores(published.filter((p) => p.links.length > 0), { config: config.guideScore, occupancy, sentiment: reviews.sentiment });
+  const scores = guideScores(cityStays(published, config).filter((p) => p.links.length > 0), { config: config.guideScore, occupancy, sentiment: reviews.sentiment });
   for (const doc of published) {
     const score = scores.get(doc.id);
     if (score && (config.guideScore.scope === "all" || reviews.enrolled.has(doc.id))) doc.guideScore = score;
