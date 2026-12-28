@@ -399,10 +399,11 @@ function validateTours(slug: string, knownPlaces: Set<string>) {
   const { places } = geographyOr(slug, { places: knownPlaces, regions: new Set() });
   for (const t of attempt(`content/${slug}/passeios`, () => listTours(slug)) ?? []) {
     const w = `content/${slug}/passeios/${t.slug}.mdx`;
-    const { lugar, ponto_de_partida, pontos_no_mapa, foto, ficha, updated } = t.frontmatter;
+    const { lugar, ponto_de_partida, pontos_no_mapa, foto, ficha, evento, updated } = t.frontmatter;
     checkPhoto(w, foto);
     for (const p of [lugar, ponto_de_partida, ...pontos_no_mapa]) if (p && !places.has(p)) err(w, `lugar desconhecido "${p}"`);
     if (ficha.conferido_em > updated) err(w, "ficha.conferido_em é depois de updated");
+    if (evento && evento.ate < new Date().toISOString().slice(0, 10)) warn(w, `evento já passou (${evento.ate}): atualize com a próxima edição`);
     const age = (Date.now() - Date.parse(ficha.conferido_em)) / 86_400_000;
     if (age > 180) warn(w, `horário e acesso conferidos há ${Math.floor(age)} dias: confira de novo nas fontes`);
   }

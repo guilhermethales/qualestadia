@@ -20,9 +20,16 @@ filtros:
   - { chave: banheira_hidromassagem, slug: hidro, rotulo: "Hidro no quarto", grupo: "Quarto", escopo: room_type, tipo: toggle }
   - { chave: quarto_sem_degraus, slug: sem-degraus, rotulo: "Quarto sem degraus", grupo: "Quarto", escopo: room_type, tipo: toggle }
   - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: piscina_aquecida, slug: piscina-aquecida, rotulo: "Piscina aquecida", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: sauna, slug: sauna, rotulo: "Sauna", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: cafe_da_manha_incluso, slug: cafe-da-manha, rotulo: "Café da manhã incluso", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: aceita_pets, slug: aceita-pets, rotulo: "Aceita pets", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: lareira, slug: lareira, rotulo: "Lareira", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: ar_condicionado, slug: ar-condicionado, rotulo: "Ar-condicionado", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: cozinha, slug: cozinha, rotulo: "Cozinha", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: churrasqueira, slug: churrasqueira, rotulo: "Churrasqueira", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: jardim, slug: jardim, rotulo: "Jardim", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: acessivel_cadeirantes, slug: acessivel-cadeirantes, rotulo: "Acessível para cadeirantes", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: casarao_colonial_original, slug: casarao-colonial, rotulo: "Casarão colonial", grupo: "Estilo", escopo: property, tipo: toggle }
   - { chave: imovel_tombado, slug: tombado, rotulo: "Imóvel tombado", grupo: "Estilo", escopo: property, tipo: toggle }
   - { chave: vista_serra, slug: vista-serra, rotulo: "Vista para a Serra de São José", grupo: "Estilo", escopo: property, tipo: toggle, valor: sao_jose }
@@ -37,6 +44,10 @@ landings:
   - { slug: com-estacionamento, titulo: "Hospedagens com estacionamento no local em Tiradentes", descricao: "Pousadas em Tiradentes com vaga dentro da propriedade, da mais perto para a mais longe do Largo das Forras.", filtro: vaga-no-local }
   - { slug: com-piscina, titulo: "Hospedagens com piscina em Tiradentes", descricao: "Pousadas com piscina em Tiradentes, com o tempo a pé até o Largo das Forras medido pelo trajeto.", filtro: piscina }
   - { slug: quarto-sem-degraus, titulo: "Hospedagens com quarto sem degraus em Tiradentes", descricao: "Pousadas em Tiradentes com ao menos uma categoria de quarto sem degraus desde a entrada.", filtro: sem-degraus, min_resultados: 2 }
+  - { slug: aceita-pets, titulo: "Pousadas e casas que aceitam pets em Tiradentes", descricao: "Hospedagens pet friendly em Tiradentes, com o tempo a pé até o Largo das Forras e o que perguntar antes de levar o cachorro.", filtro: aceita-pets }
+  - { slug: com-lareira, titulo: "Hospedagens com lareira em Tiradentes", descricao: "Pousadas, chalés e casas com lareira em Tiradentes, com a distância a pé até o Largo das Forras medida pelo trajeto.", filtro: lareira }
+  - { slug: com-churrasqueira, titulo: "Hospedagens com churrasqueira em Tiradentes", descricao: "Casas, chalés e pousadas com churrasqueira em Tiradentes, com o tempo a pé até o Largo das Forras medido pelo trajeto.", filtro: churrasqueira }
+  - { slug: com-ar-condicionado, titulo: "Hospedagens com ar-condicionado em Tiradentes", descricao: "Pousadas, casas e hotéis com ar-condicionado em Tiradentes, com a distância a pé até o Largo das Forras.", filtro: ar-condicionado }
 
 # Google Maps (ADR-0033): as que têm Booking e as pousadas só do Airbnb com nome próprio.
 avaliacoes_google: {}

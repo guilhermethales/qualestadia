@@ -11,7 +11,7 @@ import { getBundle, getGuideHome, getOpenSections, getToursIndex, latest } from 
 import { formatDate, plural } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
-import { tourQuestions } from "@/lib/tours";
+import { isEvent, tourQuestions } from "@/lib/tours";
 
 export const ensureStatic = "navigation";
 
@@ -31,9 +31,11 @@ export default async function ToursIndex() {
   const [bundle, tours, home] = await Promise.all([getBundle(site.destination), getToursIndex(site.destination), getGuideHome(site.destination)]);
   if (tours.length === 0) notFound();
   const { config } = bundle;
-  const main = tours.filter((t) => t.tipo !== "trilha");
+  const main = tours.filter((t) => t.tipo !== "trilha" && !isEvent(t));
+  const events = tours.filter(isEvent);
+  const anytime = tours.filter((t) => !isEvent(t));
   const trails = tours.filter((t) => t.tipo === "trilha");
-  const spots = tours.flatMap((t) => {
+  const spots = anytime.flatMap((t) => {
     const p = bundle.places.find((x) => x.slug === t.lugar);
     return p ? [{ name: t.nome, kind: p.kind, lat: p.lat, lng: p.lng, href: `/o-que-fazer/${t.slug}` }] : [];
   });
@@ -44,7 +46,7 @@ export default async function ToursIndex() {
   return (
     <div className="space-y-12">
       <div className="space-y-4">
-        <PageHeader title={title} intro={`${plural(tours.length, "passeio conferido", "passeios conferidos")} em mais de uma fonte, com o tempo que cada um pede e o que confirmar antes de sair.`}>
+        <PageHeader title={title} intro={`${plural(anytime.length, "passeio conferido", "passeios conferidos")} em mais de uma fonte, com o tempo que cada um pede e o que confirmar antes de sair.`}>
           <Breadcrumbs items={[{ href: "/", label: config.name }, { label: "O que fazer" }]} />
         </PageHeader>
         <p className="text-sm text-muted">Atualizado em <time dateTime={updated}>{formatDate(updated)}</time>.</p>
@@ -52,16 +54,17 @@ export default async function ToursIndex() {
       {main.length > 0 && <Section id="passeios" title={`Principais passeios em ${config.name}`}><TourCards items={main} /></Section>}
       <StayPicksSection dest={site.destination} />
       <Section id="comparar" title="Compare os passeios" intro="Para montar o roteiro: quanto tempo reservar, como ir e o que funciona com chuva.">
-        <TourTable items={tours} caption={`Passeios em ${config.name} comparados`} />
+        <TourTable items={anytime} caption={`Passeios em ${config.name} comparados`} />
       </Section>
       {spots.length > 1 && (
-        <Section id="mapa" title="Os passeios no mapa" intro={spots.length < tours.length ? "Só os passeios com um ponto exato aparecem aqui." : undefined}>
+        <Section id="mapa" title="Os passeios no mapa" intro={spots.length < anytime.length ? "Só os passeios com um ponto exato aparecem aqui." : undefined}>
           <PropertyMap points={[]} anchors={spots} label={`Mapa dos passeios em ${config.name}`} />
         </Section>
       )}
       {trails.length > 0 && (
         <Section id="trilhas" title={`Trilhas em ${config.name}`} intro="Distância e dificuldade vêm da fonte citada em cada página. Confirme a situação do acesso antes de ir."><TourCards items={trails} /></Section>
       )}
+      {events.length > 0 && <Section id="eventos" title={`Eventos em ${config.name}`} intro="Só nas datas de cada edição. Confirme a programação com quem organiza."><TourCards items={events} /></Section>}
       <Section id="perguntas" title={`Perguntas sobre o que fazer em ${config.name}`}><QuestionList items={questions} /></Section>
       <RelatedPages bundle={bundle} dest={site.destination} path="/o-que-fazer" />
       <JsonLd

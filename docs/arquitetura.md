@@ -1107,6 +1107,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
   - `Place` nos pontos;
   - `BreadcrumbList`;
   - `Article` nos guias, comparações, passeios, roteiros, "Quando ir" e "Como chegar", com `citation` das fontes e `FAQPage` das perguntas visíveis;
+  - `Event` nos passeios do tipo `evento` (com datas, em vez de `TouristAttraction`), e fora de "o que fazer sem data";
   - `TouristTrip` nos roteiros, com os passeios na ordem dos dias;
   - `TouristAttraction` nos passeios, com `sameAs` (`mesmo_que`) e `isAccessibleForFree`;
   - `Event` em "Quando ir", só para evento com `de` e `ate` (festival, não feriado);

@@ -12,6 +12,7 @@ export const TOUR_KIND_LABEL: Record<TourKind, string> = {
   natureza: "Natureza",
   bate_volta: "Bate-volta",
   motorizado: "Bugre ou 4x4",
+  evento: "Evento",
   trilha: "Trilha",
 };
 
@@ -25,8 +26,12 @@ interface TourSummary {
 
 const list = (tours: TourSummary[]) => tours.map((t) => t.nome).join(", ").replace(/, ([^,]*)$/, " e $1");
 
+/** Evento dura poucos dias: fora das listas do que se faz em qualquer data. */
+export const isEvent = (t: { tipo: TourKind }) => t.tipo === "evento";
+
 /** Perguntas que as fichas respondem sozinhas. Os prefixos de `entrada` e `se_chover` são validados no schema. */
-export function tourQuestions(tours: TourSummary[], city: string): { question: string; answer: string }[] {
+export function tourQuestions(all: TourSummary[], city: string): { question: string; answer: string }[] {
+  const tours = all.filter((t) => !isEvent(t));
   const free = tours.filter((t) => t.ficha.entrada.startsWith("Gratuit"));
   const rain = tours.filter((t) => t.ficha.se_chover.startsWith("Sim"));
   const trails = tours.filter((t) => t.tipo === "trilha");

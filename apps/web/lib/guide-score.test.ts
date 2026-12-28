@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Property } from "@qe/domain";
-import { rankingGroups, formatGuideScore, guidePartLabel, guidePartText, guidePosition, guideWeights } from "./guide-score";
+import { rankingGroups, formatGuideScore, guidePartLabel, guidePartText, guidePosition, guideWeights, rankingTitle } from "./guide-score";
 
 describe("textos da nota do guia", () => {
   it("posição a partir da escala de 5 a 10", () => {
@@ -23,6 +23,11 @@ describe("textos da nota do guia", () => {
     const r = rankingGroups(ps);
     expect(r.map((g) => g.group)).toEqual(["inns"]);
     expect(r[0]!.properties.map((p) => p.guideScore!.position)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+  });
+  it("título diz pousadas só quando há ranking de pousadas", () => {
+    expect(rankingTitle([{ group: "homes" }, { group: "inns" }], "X")).toBe("Melhores pousadas em X: ranking pela nota do guia");
+    expect(rankingTitle([{ group: "homes" }], "X")).toBe("Melhores casas e chalés em X: ranking pela nota do guia");
+    expect(rankingTitle([{ group: "all" }], "X")).toBe("Melhores hospedagens em X: ranking pela nota do guia");
   });
   it("pesos do maior para o menor", () => {
     expect(guideWeights({ weights: { platform: 25, google: 20, reviews: 20, amenities: 15, value: 15, price: 5 } }).map((w) => w.weight)).toEqual([25, 20, 20, 15, 15, 5]);

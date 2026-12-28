@@ -801,10 +801,10 @@ export const comparisonFrontmatter = z
   });
 
 /** Tipos de passeio, na ordem em que aparecem em /o-que-fazer. */
-export const TOUR_KINDS = ["caminhada", "igreja", "museu", "monumento", "trem", "praia", "natureza", "bate_volta", "motorizado", "trilha"] as const;
+export const TOUR_KINDS = ["caminhada", "igreja", "museu", "monumento", "trem", "praia", "natureza", "bate_volta", "motorizado", "evento", "trilha"] as const;
 export type TourKind = (typeof TOUR_KINDS)[number];
 
-/** Passeio (`passeios/*.mdx`). Trilha é um passeio com dados de segurança obrigatórios. */
+/** Passeio (`passeios/*.mdx`). Trilha é um passeio com dados de segurança obrigatórios; evento, com as datas da edição. */
 export const tourFrontmatter = z
   .object({
     ...baseFrontmatter,
@@ -845,6 +845,12 @@ export const tourFrontmatter = z
       })
       .strict()
       .optional(),
+    /** Edição do evento: primeiro e último dia. Vira `Event` no schema.org. */
+    evento: z
+      .object({ de: isoDate, ate: isoDate, site: z.url().optional(), organizador: z.string().min(3).max(80).optional() })
+      .strict()
+      .refine((e) => e.de <= e.ate, { path: ["ate"], message: "termina antes de começar" })
+      .optional(),
     foto: cityPhoto.optional(),
     dados: facts.default([]),
     mesmo_que: sameAs.default([]),
@@ -852,7 +858,8 @@ export const tourFrontmatter = z
     fontes: sources.min(2, "um passeio precisa de ao menos 2 fontes"),
   })
   .strict()
-  .refine((t) => (t.tipo === "trilha") === (t.trilha !== undefined), { path: ["trilha"], message: "obrigatório quando tipo = trilha, e só nele" });
+  .refine((t) => (t.tipo === "trilha") === (t.trilha !== undefined), { path: ["trilha"], message: "obrigatório quando tipo = trilha, e só nele" })
+  .refine((t) => (t.tipo === "evento") === (t.evento !== undefined), { path: ["evento"], message: "obrigatório quando tipo = evento, e só nele" });
 
 /** Meios de transporte de `como-chegar.mdx`. */
 export const TRANSPORT_MODES = ["carro", "onibus", "taxi", "transfer", "aviao", "trem", "barco"] as const;

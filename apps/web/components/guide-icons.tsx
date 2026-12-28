@@ -2,6 +2,7 @@ import {
   Accessibility,
   Bath,
   Building2,
+  CalendarDays,
   Church,
   Coffee,
   Droplets,
@@ -51,6 +52,7 @@ const TOUR_ICONS: Record<TourKind, LucideIcon> = {
   natureza: Trees,
   bate_volta: Route,
   motorizado: Car,
+  evento: CalendarDays,
   trilha: Mountain,
 };
 

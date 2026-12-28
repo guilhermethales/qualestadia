@@ -137,6 +137,14 @@ export function staysParams<K extends string>(params: ({ site: string } & Record
   return params.length > 0 ? params : [{ site: "portal", [key]: "_" } as { site: string } & Record<K, string>];
 }
 
+/** A região numa frase, com a preposição ("no Centro Histórico de X"): o `na_frase` do `geografia.yaml`. */
+export async function getRegionPhrase(dest: string, region: string): Promise<string | undefined> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadDestinationGeography(dest)?.regions.find((r) => r.slug === region)?.phrase;
+}
+
 /** Fotos depois da capa, para os cartões das listas (`lib/cards.ts`). */
 export async function getCardPhotos(dest: string): Promise<CardPhotos> {
   "use cache";
