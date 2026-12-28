@@ -1,7 +1,7 @@
 # Teste comparativo dos escritores (rodada 1)
 
 **Resultado:** o Claude Haiku 5.5 escreve e o GPT-6 Luna confere, como está no `config.yaml`
-(`claude-haiku-5.5-avaliador-luna.yaml` aqui). Motivos e números no ADR-0015, "Modelos".
+(`claude-haiku-5.5-avaliador-luna.yaml` aqui). Motivos e números no ADR-0035, "Modelos".
 
 Uma configuração por escritor, no formato do `config.yaml`. O avaliador é o mesmo em todas (Claude
 Sonnet 5.5), para comparar só quem escreve. Estes arquivos não entram no hash do guia: só o

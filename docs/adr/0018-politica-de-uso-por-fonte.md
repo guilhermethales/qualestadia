@@ -1,6 +1,6 @@
 # ADR-0018 — Política de uso por fonte
 
-- **Status:** Aceita
+- **Status:** Aceita; regra sobre trechos de anúncios substituída em parte pelo [ADR-0035](0035-descricao-por-ia.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

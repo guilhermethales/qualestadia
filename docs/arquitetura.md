@@ -200,6 +200,7 @@ qualestadia/
 │  ├─ domain/                 tipos e regras puras: precedência (precedence.ts), elegibilidade, validade, portões
 │  ├─ sources/                contrato (contract.ts), política por fonte (policies.ts) e adaptadores
 │  ├─ ingest/                 importador: lote → import_run, bruto, external_ref, afirmações, casamento, resolução
+│  ├─ describe/               describe.property: escrita e conferência da descrição da ficha (ADR-0035)
 │  ├─ media/                  media.ingest: fotos dos anúncios → R2 e media_asset (ADR-0009)
 │  ├─ publish/                publish.destination: tabelas internas → portões → pub.*; redirects, desfazer, revalidação
 │  ├─ ops/                    alertas (ops_alert), envio pelo Telegram e checagens do sweeper (ADR-0024)
@@ -272,7 +273,7 @@ erDiagram
 | Lugares variáveis | `place_observation`, `place_seasonality` |
 | Proveniência | `source`, `external_ref`, `property_merge` (histórico de junções, ADR-0029), `raw.record` (schema separado, com TTL), `claim`, `evidence`, `proposal` |
 | Publicação | `publication` (versões por destino), `pending_revalidation`, tabelas `pub.*` com `publication_id`, `collection_def` (critérios sincronizados do MDX), `pub.redirect` |
-| Dados dos anúncios | `listing_rating` (nota atual por anúncio), `price_quote` (amostras de preço, ADR-0027), `property_description` (descrição gerada, ADR-0015) |
+| Dados dos anúncios | `listing_rating` (nota atual por anúncio), `price_quote` (amostras de preço, ADR-0027), `property_description` (descrição gerada, ADR-0035) |
 | Operação | `import_run`, `job_event`, `outbound_click`, views `ops_*` |
 | Adiado | `availability_snapshot` |
 
@@ -843,7 +844,8 @@ export const precedence = {
 // Regras: fonte de nível maior substitui e registra; mesmo nível em desacordo, ou automática
 // contradizendo curadoria dentro do prazo de reverificação → proposta, valor publicado mantido.
 // 'sugerir' (IA) nunca publica; só gera proposta. coleta_* de OTA publica quartos, comodidades e notas (ADR-0017).
-// Exceção: a descrição escrita por IA publica depois da conferência automática, e só sem `resumo` da curadoria (ADR-0015).
+// Exceção: a descrição por IA só entra com aprovação automática, publicação ligada no destino
+// e sem `resumo` da curadoria (ADR-0015, ADR-0035).
 // Notas e amostras de preço não passam por precedência: cada fonte é exibida à parte (ADR-0017, ADR-0027).
 ```
 
@@ -1015,7 +1017,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
 | `price.collect` | Agendado por fonte e destino (Booking e Airbnb); na subida, se ainda não coletou no dia | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
-| `describe.property` | Importação promovida, `ota.verify` com mudança ou medição nova (o job calcula pelo hash: entradas, guia, exemplos, config e modelos); diário às 06:00 | Por evento + diário | Fila `describe`, uma hospedagem de cada vez por job até `concorrencia` do `config.yaml`; limite de taxa do OpenRouter | Reprovou na conferência 3 vezes: sem descrição, `job_event` de erro e alerta; falha do provedor mantém a descrição anterior; chave recusada ou crédito esgotado param a rodada e o job falha |
+| `describe.property` (ADR-0035) | Só com a coleta ligada. Importação promovida, `ota.verify` com mudança ou medição nova (o job calcula pelo hash: entradas, guia, exemplos, config e modelos); diário às 06:00 | Por evento + diário | Fila `describe`, uma hospedagem de cada vez por job até `concorrencia` do `config.yaml`; limite de taxa do OpenRouter | Reprovou na conferência 3 vezes: sem descrição, `job_event` de erro e alerta; falha do provedor mantém a descrição anterior; chave recusada ou crédito esgotado param a rodada e o job falha |
 
 **Filas e encadeamento no worker** (`apps/backend`):
 - **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure`, `describe` (descrição por IA), `publish` e `ops` (envio dos alertas, que não espera atrás de uma coleta). Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
@@ -1114,7 +1116,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 - **Trecho que se explica sozinho**: resposta direta no topo, título de seção com o nome do lugar, `id` em cada título do texto e fonte ao lado do dado (`dados` e `perguntas[].fonte`). Texto inteiro no HTML, sem depender de JavaScript.
 - **Título, resumo, canonical e cartão de compartilhamento**: sempre por `pageMetadata` (`apps/web/lib/metadata.ts`).
 - **Sem `llms.txt`**: o Google informa que não usa, e não há prova de ganho em outros buscadores com IA.
-- **Conteúdo próprio**: a descrição da ficha é escrita por IA no guia de escrita do projeto, a partir dos anúncios e dos fatos aceitos, e conferida antes de publicar (ADR-0015). "Nossa opinião" no artigo. Nada copiado de OTAs: a conferência barra 8 palavras seguidas iguais a um anúncio.
+- **Conteúdo próprio** (ADR-0035). O resumo da equipe tem prioridade. Na falta dele, a ficha pode abrir com uma descrição por IA a partir dos anúncios e dos dados do guia. A conferência automática barra trechos copiados de 8 palavras seguidas, com exceções para nomes e enumerações. A ficha cita os anúncios como fonte e “Como medimos” identifica as plataformas Booking e Airbnb. A meta description usa a abertura do texto e o JSON-LD leva os parágrafos completos.
 
 **Listas que convertem** (catálogo, região, landing, seleção, "perto de"):
 
@@ -1271,7 +1273,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 ### 5.10 Ambientes, CI e responsabilidades
 
-- **Ambientes**: Railway `staging` (worker na `main`) e `production` (worker na branch `production`, em us-east4), cada um com Postgres e Redis próprios. Na Vercel, um projeto só: o ambiente Production segue a branch `production`; o Preview (a `main`, nos domínios `*.staging.qualestadia.com.br`, e cada PR) é o staging. A `production` só avança por fast-forward até um commit da `main` já testado no staging, pela Action de promoção. A coleta (Booking, Airbnb, Cadastur, Overture, fotos e medições) roda só na produção; o staging recebe uma cópia semanal do banco da produção. Até a produção existir, o deploy de produção da Vercel (a `main`, em `qualestadia.vercel.app`) é o staging (ADR-0025; passo a passo em `docs/runbooks/producao.md`). Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate` (comando de pré-deploy `apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL`); migração que falha cancela o deploy.
+- **Ambientes**: Railway `staging` (worker na `main`) e `production` (worker na branch `production`, em us-east4), cada um com Postgres e Redis próprios. Na Vercel, um projeto só: o ambiente Production segue a branch `production`; o Preview (a `main`, nos domínios `*.staging.qualestadia.com.br`, e cada PR) é o staging. A `production` só avança por fast-forward até um commit da `main` já testado no staging, pela Action de promoção. Só o worker de produção roda a coleta (Booking, Airbnb, Cadastur, Overture, fotos e medições) e escreve as descrições por IA. Com `QE_COLLECT=off`, o staging recebe as descrições pela cópia semanal do banco de produção (ADR-0025 e ADR-0035, passo a passo em `docs/runbooks/producao.md`). Dados fictícios ficam num banco de teste próprio da CI, nunca no staging nem na produção. As migrações rodam no deploy do backend, antes do worker subir, com o usuário `qe_migrate` (comando de pré-deploy `apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL`); migração que falha cancela o deploy.
 - **Usuários do banco** (ADR-0005): `qe_web` lê só `pub.*` e insere cliques; `qe_worker` escreve e publica; `qe_migrate` altera o schema; `qe_readonly` serve ao diagnóstico e ao validador. O `qe_migrate` é o dono do banco e não é superusuário. A migração cria `qe_web`, `qe_worker` e `qe_readonly` como papéis sem login, com as permissões.
 - **Provisionamento do banco**, uma vez por ambiente, antes da primeira migração:
   1. Um superusuário (no Railway, o `postgres`) roda `packages/db/scripts/provision.sql`. O script instala o PostGIS, que só superusuário instala, e cria o `qe_migrate` como dono do banco, com permissão de criar papéis.
@@ -1311,7 +1313,7 @@ O caminho inverso (subdiretório → domínio) segue os mesmos passos.
 
 - **`AGENTS.md` raiz**: mapa do repo, comandos `pnpm qe …`, regras invioláveis:
   - fato sem evidência não entra;
-  - não copiar texto de OTA;
+  - trechos literais de anúncios só nos exemplos e no guia de escrita, nunca no site (ADR-0035);
   - não citar hospedagem demo.
 
   Cada pasta tem seu `AGENTS.md`:
@@ -1514,7 +1516,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
     Falta: curadoria no worker (o sync roda numa Action desde o passo 8); claims aceitos sem resolução no sweeper (com a curadoria); encerramento pelos dois sinais; `main.api.ts` com health e Bull Board; Sentry; `ops_*` e resumo no Telegram.
 11. Domínio, parecer ODbL, `purge:demo`, lançamento.
 
-**Dados da ficha: comodidades, notas, descrição e preço** (antes do lançamento; ADR-0015, ADR-0017, ADR-0027). Antes destas frentes, a ficha só tinha as comodidades de 4 atributos e nenhuma nota, descrição ou preço.
+**Dados da ficha: comodidades, notas, descrição e preço** (antes do lançamento; ADR-0015, ADR-0017, ADR-0027, ADR-0035). Antes destas frentes, a ficha só tinha as comodidades de 4 atributos e nenhuma nota, descrição ou preço.
 
 - **Frente 0 · decisões e contrato** (primeiro, num PR só): os ADRs acima e o contrato. Vem antes porque as outras frentes mexem no tipo `Property` e na numeração das migrações. Feito:
   - formato publicado (`Property` em `@qe/domain` e o schema zod): `description` (gerada; nunca junto com `summary`), `ratings[]` e `priceQuotes[]`, cada nota e cotação presa a um link publicado do mesmo canal (`priceQuotes[]` e a validade de 48 h mudam na frente E para amostras com validade de 14 dias, ADR-0027);
@@ -1537,18 +1539,18 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
   - a nota vai em `fields.rating` e fica fora do `contentHash` (muda a cada avaliação); o texto da descrição vai só no bruto (`raw.description`) e no cache da coleta;
   - o importador grava `listing_rating` só com página lida: leitura mais recente vale, leitura antiga (cache da descoberta) ou parcial não muda nada, página lida sem nota apaga a anterior. O portão de campo esvaziado acompanha a nota (`filled_rating`): nota sumindo de todas as páginas é layout novo e retém o lote;
   - no site: bloco "Notas dos hóspedes" na ficha (uma caixa por anúncio, com as notas por tema e "Lida no Booking em …") e linha de notas no cartão (só anúncios da hospedagem inteira, com a data da leitura mais antiga). O demo de Tiradentes tem notas fictícias em quatro hospedagens, uma com 3 avaliações (não aparece).
-- **Frente D · descrição por IA**:
-  1. guia de escrita (`data/ia/descricao/guia.md`) e 3 a 5 exemplos (`data/ia/descricao/exemplos/`), feitos pela equipe; pode começar antes do código. O guia tem um rascunho para a equipe ajustar; o formato dos exemplos está em `exemplos/README.md`;
+- **Frente D · descrição por IA** ([ADR-0035](adr/0035-descricao-por-ia.md))
+  1. Guia de escrita e três exemplos concluídos em `data/ia/descricao/`. O formato dos exemplos está em `exemplos/README.md`.
   2. `describe.property` (`packages/describe`): uma passada de escrita fiel aos anúncios (texto e lista de comodidades), saída estruturada com a origem de cada afirmação, conferência fixa por código e avaliador por IA pelo "Antes de entregar" do guia, versão por hash. Feito:
      - só hospedagens com o texto de pelo menos um anúncio (só a lista de comodidades não basta); entradas da mesma montagem da publicação (`assembleDestination`): fatos com o rótulo do catálogo, quartos, serviços, tempo a pé medido até os lugares de referência (o principal marcado) e, de cada anúncio com link `ok`, o texto da última leitura no bruto dentro da validade e a lista de comodidades;
-     - modelos por `data/ia/descricao/config.yaml`, pelo OpenRouter (`OPENROUTER_API_KEY`): uma chave para vários modelos, só fornecedores que não guardam os dados, saída `json_schema` ou `json_object` para modelos sem saída estruturada; a Maritaca, que não está no OpenRouter, pela API dela (`provedor: maritaca`, `MARITACA_API_KEY`), com o custo pelo `preco_por_milhao` da configuração. Escolhidos no teste comparativo: Claude Haiku 5.5 escreve, GPT-6 Luna confere (ADR-0015);
+     - modelos por `data/ia/descricao/config.yaml`, pelo OpenRouter (`OPENROUTER_API_KEY`): uma chave para vários modelos, só fornecedores que não guardam os dados, saída `json_schema` ou `json_object` para modelos sem saída estruturada; a Maritaca, que não está no OpenRouter, pela API dela (`provedor: maritaca`, `MARITACA_API_KEY`), com o custo pelo `preco_por_milhao` da configuração. Escolhidos no teste comparativo: Claude Haiku 5.5 escreve, GPT-6 Luna confere (ADR-0035);
      - conferência fixa: algarismo, preço, nota, plataforma, contato, distância, tempo que não bate com a medição, "perto" sem medição de até dez minutos, região diferente da dos fatos, animais sem o fato `aceita_pets`, fato `no` contradito, cópia de oito palavras do texto de um anúncio (enumeração de itens e nomes de itens da lista não contam), origem que não está nas entradas. O nome da hospedagem e os nomes de lugar ficam fora das checagens de algarismo, palavras proibidas e cópia;
      - sinais em `review`: atributo do catálogo citado sem valor nas entradas ("a confirmar" na ficha), para decidir se o texto do anúncio vira fato;
      - `pnpm qe describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out amostra.md]` e `pnpm qe describe:compare` (teste comparativo às cegas, sem gravar);
      - trava por destino: `destino.yaml › descricao.publicar` (padrão `false`) até a calibração;
      - ponto de contato com o robô de PR da curadoria: o sync da curadoria também deve pedir o `describe.property` (fato novo muda as entradas);
-  3. calibração: amostra de 20 sem publicar, ajuste do guia até a amostra ficar boa;
-  4. publicação e exibição na ficha.
+  3. Calibração concluída na rodada 26 (`PROMPT_VERSION` 17), com duas amostras de 20 hospedagens de Tiradentes e leitura às cegas. Depois da abertura, a equipe lê uma amostra das fichas no ar por mês.
+  4. Publicação e exibição implementadas. A ficha mostra os parágrafos aprovados abaixo dos destaques, com a origem nos anúncios e link para `/como-medimos#descricao`. Antes de ligar `descricao.publicar` em Tiradentes, falta conferir a amostra no staging, sem gravar.
 - **Frente E · preço** (a maior; formato do ADR-0027 revisto em 22/12/2026 depois do teste da busca com datas):
   1. E1 · Airbnb: busca do mapa com datas em rodízio (1 fim de semana e 2 dias de semana por dia, próximos 60 dias), ocupações de `destino.yaml › precos.ocupacoes` (padrão: 2 adultos), amostras em `price_quote` com validade de 14 dias, `price.collect` e `price.expire` no worker, `pnpm qe prices <destino> [--dry-run]`, contrato da frente 0 trocado para amostras, faixa calculada na leitura e nível de preço na publicação, bloco de preço na ficha e no cartão, sem `Offer`; conferência das taxas comparando a busca com o anúncio aberto;
   2. E2 · Booking: busca da cidade com datas num Chrome com janela (Xvfb no worker), rolada até o fim; mesmas regras do Airbnb, taxas lidas do cartão, amostra por anúncio (o cartão não traz as categorias de quarto). Se a busca voltar a ser bloqueada, o Booking fica sem preço até a Demand API ou o afiliado.

@@ -74,10 +74,10 @@ export function StayOverview({ property: p, region, anchor, config, attributes }
 }) {
   const items = highlightsOf(p, { anchor, config, attributes });
   return (
-    <section aria-label="Resumo" className="space-y-4">
+    <section aria-label="Resumo" className="@container space-y-4">
       <p className="text-lg font-medium text-ink">{overviewLine(p, region)}</p>
       {items.length > 0 && (
-        <ul className="grid gap-4 border-y border-line py-5 sm:grid-cols-3">
+        <ul className="grid gap-4 border-y border-line py-5 @xl:grid-cols-3">
           {items.map(({ key, icon: Icon, label, detail }) => (
             <li key={key} className="flex items-start gap-3">
               <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">

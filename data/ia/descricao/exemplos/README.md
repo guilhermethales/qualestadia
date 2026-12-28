@@ -25,6 +25,8 @@ Em todos, a primeira frase se entende sozinha e abre pelo que a hospedagem é (o
 
 Na rodada 23, de volta a estes exemplos e com as correções dos fatos, a leitura às cegas preferiu os textos dela aos da 22 por 25 a 12, com 2 empates (22 a 12 sem a Ramalhete, a Tapera e o Terraço, que estão nesta pasta e na amostra de referência), e publicaria 28 dos 39 contra 21. O que sobrou de erro foi sobretudo ligar dois itens que a lista dá separados ("a sala de TV tem lareira e sofá-cama").
 
+Na rodada 26, a conferência aprovou 15 de 20 textos da amostra de referência e 18 de 20 da inédita. Na leitura às cegas, a equipe encontrou erros em 2 dos 33 aprovados e publicaria 3 dos reprovados. A calibração ficou congelada nessa rodada (`PROMPT_VERSION` 17, [ADR-0035](../../../../docs/adr/0035-descricao-por-ia.md)).
+
 **Nome do arquivo:** `<destino>-<hospedagem>.md`, por exemplo `tiradentes-pousada-do-largo.md`. Pode ser hospedagem real: as entradas são as do momento em que o exemplo foi escrito.
 
 **Formato:** copie o modelo abaixo. As entradas podem ser resumidas, mas mantenha as frases do anúncio e os itens da lista que a descrição aproveitou ou deixou de fora de propósito.
