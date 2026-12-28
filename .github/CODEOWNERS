@@ -1,6 +1,1 @@
-# Preencha com os usuários reais do GitHub quando o repositório existir.
-# /apps/            @<usuario-guilherme>
-# /packages/        @<usuario-guilherme>
-# /content/         @<usuario-gabriel>
-# /data/            @<usuario-gabriel> @<usuario-guilherme>
-# /docs/adr/        @<usuario-guilherme> @<usuario-gabriel>
+# Sem donos por pasta: a revisão é por PR, com a CI obrigatória na `main` (ruleset do GitHub).
