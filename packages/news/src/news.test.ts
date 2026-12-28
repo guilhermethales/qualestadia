@@ -22,7 +22,7 @@ const draft = (over: Partial<Draft> = {}): Draft => ({
   titulo: "Feira de artesanato de Tiradentes será em abril",
   descricao: "A feira ocupa o Largo das Forras de 12 a 14 de abril de 2030, com entrada livre.",
   lide: "Tiradentes recebe a feira de artesanato entre 12 e 14 de abril de 2030, no Largo das Forras, com entrada livre.",
-  secoes: [{ titulo: "", paragrafos: [body(32)] }],
+  secoes: [{ titulo: "", paragrafos: [body(64)] }],
   fontes: [1, 2],
   fatos: [
     { afirmacao: "datas", fonte: 1, trecho: "de 12 a 14 de abril de 2030" },
@@ -96,9 +96,9 @@ describe("regras fixas", () => {
     ["corpo curto", { secoes: [{ titulo: "", paragrafos: ["Curto."] }] }, /corpo com 1 palavras/],
   ] as [string, Partial<Draft>, RegExp][])("reprova: %s", (_, over, why) => expect(problems(over)).toMatch(why));
   it("frase copiada reprova; sequência só de datas e palavras de ligação, não", () => {
-    expect(problems({ secoes: [{ titulo: "", paragrafos: [body(32), COPY] }] })).toMatch(/trecho copiado/);
+    expect(problems({ secoes: [{ titulo: "", paragrafos: [body(64), COPY] }] })).toMatch(/trecho copiado/);
     const dates = "de 12 a 14 de abril de 2030 e de 12 a 14 de abril de 2030 com entrada";
-    expect(problems({ secoes: [{ titulo: "", paragrafos: [body(32), dates] }] }, [page("a.com.br", dates), PAGES[1]!])).toBe("");
+    expect(problems({ secoes: [{ titulo: "", paragrafos: [body(64), dates] }] }, [page("a.com.br", dates), PAGES[1]!])).toBe("");
   });
 });
 
