@@ -14,14 +14,14 @@ import { PropertyMap } from "@/components/property-map";
 import { selectionComponents } from "@/components/selection-mdx";
 import { StayPicksSection, StayRow } from "@/components/stays";
 import { TourCards, TourSheetList, TrailFacts } from "@/components/tour";
-import { getBundle, getGuideHome, getTour, getToursIndex, listNearby, listProperties, publishedGuides } from "@/lib/data";
-import { mapPoints } from "@/lib/guide-overview";
+import { getBundle, getGuideHome, getTour, getMentionedStays, getNearbyPreview, getToursIndex, publishedGuides } from "@/lib/data";
 import { NEAR_MIN } from "@/lib/listing";
 import { cityEntity, freeAccess } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
+import { eventEntity } from "@/lib/season";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 import { STAY_CARDS } from "@/lib/stays";
-import { TOUR_KIND_LABEL } from "@/lib/tours";
+import { isEvent, nextEvents, TOUR_KIND_LABEL } from "@/lib/tours";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
 export const ensureStatic = "navigation";
@@ -44,7 +44,7 @@ export async function generateMetadata(props: PageProps<"/[site]/o-que-fazer/[sl
 export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[slug]">) {
   const site = requireGuide(await siteParam());
   const { slug } = await props.params;
-  const [t, bundle, tours, published, home] = await Promise.all([getTour(site.destination, slug), getBundle(site.destination), getToursIndex(site.destination), listProperties(site.destination), getGuideHome(site.destination)]);
+  const [t, bundle, tours, home] = await Promise.all([getTour(site.destination, slug), getBundle(site.destination), getToursIndex(site.destination), getGuideHome(site.destination)]);
   if (!t) notFound();
   const { config, places } = bundle;
   const fm = t.frontmatter;
@@ -53,11 +53,12 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
   // Caminhada só é medida até âncora: passeio fora delas sugere hospedagem pelo ponto de partida.
   const anchorSlug = spot?.isAnchor ? spot.slug : (fm.ponto_de_partida ?? mainAnchor(config));
   const anchor = places.find((p) => p.slug === anchorSlug && p.isAnchor);
-  const near = anchor ? await listNearby(site.destination, anchor.slug) : [];
+  const [near, published] = await Promise.all([anchor ? getNearbyPreview(site.destination, anchor.slug, STAY_CARDS) : { count: 0, items: [], points: [] }, getMentionedStays(site.destination, t.body)]);
   // A âncora só entra com hospedagem perto dela; sozinha, seria um ponto que não é o passeio.
-  const mapPlaces = [...new Set([near.length > 0 ? anchor : undefined, spot, ...fm.pontos_no_mapa.map((s) => places.find((p) => p.slug === s))])].filter((p) => p !== undefined);
+  const mapPlaces = [...new Set([near.count > 0 ? anchor : undefined, spot, ...fm.pontos_no_mapa.map((s) => places.find((p) => p.slug === s))])].filter((p) => p !== undefined);
   const questions = toQuestions(fm.perguntas);
-  const others = tours.filter((x) => x.slug !== slug).slice(0, 3);
+  // Evento sugere os próximos do calendário; o resto, só o que existe em qualquer data.
+  const others = isEvent(fm) ? nextEvents(tours, slug) : tours.filter((x) => x.slug !== slug && !isEvent(x)).slice(0, 3);
   const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });
 
   return (
@@ -73,18 +74,18 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
 
       <Section id="ficha" title={`${fm.nome}: tempo, horário e entrada`}><TourSheetList sheet={fm.ficha} /></Section>
       {fm.trilha && <Section id="trilha" title={`${fm.nome}: distância e dificuldade`}><TrailFacts trail={fm.trilha} /></Section>}
-      {anchor && near.length > 0 && (
+      {anchor && near.count > 0 && (
         <Section
           id="onde-ficar"
           title={`Onde ficar perto ${deLugar(anchor)}`}
           intro={anchor === spot ? `Hospedagens a até ${NEAR_MIN} minutos a pé do passeio, medidos pelo trajeto na rua.` : `Hospedagens a até ${NEAR_MIN} minutos a pé ${deLugar(anchor)}, um bom ponto de partida para este passeio.`}
         >
-          <StayRow properties={near.slice(0, STAY_CARDS)} bundle={bundle} anchor={anchor} pageType="collection" />
-          {near.length > STAY_CARDS && <p><Link href={`/perto-de/${anchor.slug}`} className="underline">Ver as {near.length} hospedagens perto {deLugar(anchor)}</Link></p>}
+          <StayRow properties={near.items} bundle={bundle} anchor={anchor} pageType="collection" />
+          {near.count > STAY_CARDS && <p><Link href={`/perto-de/${anchor.slug}`} className="underline">Ver as {near.count} hospedagens perto {deLugar(anchor)}</Link></p>}
         </Section>
       )}
 
-      {near.length === 0 && <StayPicksSection dest={site.destination} />}
+      {near.count === 0 && <StayPicksSection dest={site.destination} />}
 
       {fm.dados.length > 0 && <Section id="dados" title={`${fm.nome} em dados`}><FactSheet caption={`${fm.nome} em dados`} items={fm.dados} /></Section>}
       {t.body.trim() && <Mdx source={t.body} components={{ Hospedagem }} />}
@@ -92,11 +93,11 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
 
       {mapPlaces.length > 0 && (
         <Section id="mapa" title={`${fm.nome} no mapa`}>
-          <PropertyMap points={mapPoints(near, anchor?.slug)} anchors={mapPlaces.map((p) => ({ name: p.name, kind: p.kind, lat: p.lat, lng: p.lng }))} label={`Mapa: ${fm.nome}`} />
+          <PropertyMap points={near.points} anchors={mapPlaces.map((p) => ({ name: p.name, kind: p.kind, lat: p.lat, lng: p.lng }))} label={`Mapa: ${fm.nome}`} />
         </Section>
       )}
 
-      {others.length > 0 && <Section id="outros" title={`Outros passeios em ${config.name}`}><TourCards items={others} /></Section>}
+      {others.length > 0 && <Section id="outros" title={`Outros ${isEvent(fm) ? "eventos" : "passeios"} em ${config.name}`}><TourCards items={others} /></Section>}
       <SourceList items={fm.fontes} checked={fm.ficha.conferido_em} />
       <RelatedPages bundle={bundle} dest={site.destination} path={path} />
 
@@ -105,7 +106,13 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
           "@context": "https://schema.org",
           "@graph": articleGraph(site, path, {
             title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions,
-            about: {
+            about: fm.evento ? {
+              ...eventEntity({ name: fm.nome, from: fm.evento.de, to: fm.evento.ate, description: fm.description, sameAs: fm.evento.site }, config.name),
+              url: absoluteUrl(site, path),
+              ...(fm.evento.organizador ? { organizer: { "@type": "Organization", name: fm.evento.organizador, ...(fm.evento.site ? { url: fm.evento.site } : {}) } } : {}),
+              ...(fm.foto ? { image: absoluteUrl(site, fm.foto.arquivo) } : {}),
+              ...(freeAccess(fm.ficha.entrada) === undefined ? {} : { isAccessibleForFree: freeAccess(fm.ficha.entrada) }),
+            } : {
               "@type": "TouristAttraction",
               name: fm.nome,
               description: fm.description,

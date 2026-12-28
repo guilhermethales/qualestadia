@@ -16,6 +16,7 @@ import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, ThumbsUp
 import { amenitySummaryOf, keyAmenities } from "@/lib/amenities";
 import { AmenityList } from "./amenities";
 import { OutboundLink } from "./analytics";
+import { StayDatesToggle } from "./stay-dates";
 
 const reviewCount = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "avaliação" : "avaliações"}`;
 
@@ -29,7 +30,22 @@ function outboundLinks(property: Property) {
   return general.length > 0 ? { primary: general, secondary: perRoom } : { primary: perRoom, secondary: [] };
 }
 
-/** Nota e preço logo abaixo do nome, com fonte e data: o que decide se vale continuar na ficha. */
+/**
+ * Canais que recebem as datas da busca na saída (Booking e Airbnb), para o texto do seletor de datas:
+ * "Booking", "Airbnb" ou "Booking e o Airbnb". Sem nenhum, a ficha não mostra o seletor.
+ */
+export function staySources(property: Property): string | undefined {
+  const { primary, secondary } = outboundLinks(property);
+  const names = [...new Set([...primary, ...secondary].map((l) => l.channel))]
+    .filter((c): c is "booking" | "airbnb" => c === "booking" || c === "airbnb")
+    .map((c) => SOURCE_NAME[c]);
+  return names.length ? names.join(" e o ") : undefined;
+}
+
+/**
+ * Nota e preço logo abaixo do nome, com a fonte: o que decide se vale continuar na ficha. A data da
+ * leitura e a da coleta ficam nas seções de notas e de preço da mesma página (ADR-0041).
+ */
 export function StaySummary({ property }: { property: Property }) {
   const ratings = cardRatings(property);
   const price = cardPrice(property);
@@ -42,27 +58,28 @@ export function StaySummary({ property }: { property: Property }) {
           <a href="#nota-do-guia" className="text-muted underline">Nota do guia</a> <span className="text-lg font-semibold text-ink">{formatGuideScore(guideScore.score)}</span>
           <span className="text-muted">/10</span>
           <span className="block text-xs text-muted">{guideScore.position}º de {guideScore.ranked} no ranking de {GROUP_TEXT[guideScore.group]}</span>
+          <span className="block text-xs text-muted">É a posição na cidade, não a nota dos hóspedes.</span>
         </p>
       )}
       {ratings?.items.map((r) => (
         <p key={r.key}>
           <span className="text-muted">{r.label}</span> <span className="text-lg font-semibold text-ink">{r.score}</span>
           <span className="text-muted">/{r.scale}</span>
-          <span className="block text-xs text-muted">{r.reviews} · nota lida até {formatDate(ratings.readDay)}</span>
+          <span className="block text-xs text-muted">{r.reviews}</span>
         </p>
       ))}
       {google && (
         <p>
           <span className="text-muted">Google Maps</span> <span className="text-lg font-semibold text-ink">{formatScore({ score: google.score, scale: 5 })}</span>
           <span className="text-muted">/5</span>
-          <span className="block text-xs text-muted">{reviewCount(google.reviewCount)} · nota lida em {formatDate(google.observedAt)}</span>
+          <span className="block text-xs text-muted">{reviewCount(google.reviewCount)}</span>
         </p>
       )}
       {price && (
         <p className="col-span-2">
           <span className="text-muted">Fim de semana a partir de</span> <span className="text-lg font-semibold text-ink">{price.from}</span>
           <span className="text-muted">/noite no {price.source}</span>
-          <span className="block text-xs text-muted">{price.occupancy} · coletado até {formatDay(price.collectedDay)}</span>
+          <span className="block text-xs text-muted">{price.occupancy}</span>
         </p>
       )}
     </div>
@@ -79,8 +96,10 @@ export function BookingBar({ property, pageType }: { property: Property; pageTyp
   const source = CHANNEL_LABEL[link.channel].replace(/^Ver no /, "");
   const price = cardPrice(property);
   const shown = price?.source === source && !link.roomType ? price : undefined;
+  const sources = staySources(property);
   return (
-    <div className="sticky bottom-0 z-20 -mx-5 flex items-center gap-4 border-t border-line bg-paper px-5 py-3 lg:hidden">
+    <div className="sticky bottom-0 z-20 -mx-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-paper px-5 py-3 lg:hidden">
+      {sources && <StayDatesToggle />}
       {shown && (
         <p className="min-w-0 flex-1 text-xs text-muted">
           Fim de semana desde <span className="block text-base font-semibold text-ink">{shown.from}<span className="text-xs font-normal text-muted">/noite</span></span>
@@ -136,7 +155,6 @@ export function ChannelButtons({ property, pageType }: { property: Property; pag
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted">Preço e disponibilidade são consultados no Booking ou no Airbnb.</p>
     </div>
   );
 }
@@ -359,10 +377,12 @@ function FactItem({ fact }: { fact: FactRow }) {
  * filtros), o que tem primeiro e o que falta confirmar no fim; embaixo, a lista dos anúncios somada
  * (ADR-0017), que não é fato conferido.
  */
-export function FacilitiesSection({ property, facts }: { property: Property; facts: FactRow[] }) {
+export function FacilitiesSection({ property, facts, shown = [] }: { property: Property; facts: FactRow[]; shown?: string[] }) {
   const summary = amenitySummaryOf(property);
   if (!facts.length && !summary) return null;
-  const main = summary ? keyAmenities(summary) : [];
+  // O que já está nos destaques do topo ou nos fatos confirmados logo acima não se repete em "Principais".
+  const above = [...shown, ...facts.filter((f) => f.state === "yes").map((f) => f.label)];
+  const main = summary ? keyAmenities(summary, above) : [];
   const sorted = [...facts].sort((a, b) => FACT_ORDER[a.state] - FACT_ORDER[b.state]);
   return (
     <section className="space-y-3">
@@ -401,59 +421,81 @@ export function FacilitiesSection({ property, facts }: { property: Property; fac
   );
 }
 
+/** "03 a 08/01", "28/12 a 03/01" ou "22/12", de dois dias dd/mm. */
+function dayRange(from: string, to: string): string {
+  if (from === to) return from;
+  const [d1, m1] = from.split("/");
+  const [d2, m2] = to.split("/");
+  return m1 === m2 ? `${d1} a ${d2}/${m2}` : `${from} a ${to}`;
+}
+
+/** Faixas na ordem de exibição: primeiro a da hospedagem inteira com fim de semana (a do topo do card). */
+function orderedRanges(property: Property) {
+  const all = rangesOf(property);
+  const first = all.find(({ range, room }) => !room && range.weekend) ?? all.find(({ range }) => range.weekend ?? range.weekday);
+  return first ? [first, ...all.filter((x) => x !== first)] : [];
+}
+
 /**
- * Bloco de preço da ficha, em "Onde reservar" (ADR-0027): um por anúncio e ocupação, com as faixas
- * de fim de semana e de dia de semana, o nível, as datas, a coleta e as taxas. Nunca junta Booking e Airbnb.
+ * Preço de "Onde reservar" (ADR-0027): uma faixa por anúncio e ocupação, a primeira em destaque, nunca
+ * juntando Booking e Airbnb. Fim de semana no topo quando houver; dia de semana numa linha embaixo; o
+ * nível como etiqueta. A fonte e a coleta ficam na nota do card (`PriceNotes`).
  */
-export function PriceSection({ property, destinationName, pageType }: { property: Property; destinationName: string; pageType: PageType }) {
-  const rs = rangesOf(property);
+export function PriceSummary({ property, destinationName }: { property: Property; destinationName: string }) {
+  const rs = orderedRanges(property);
   if (!rs.length) return null;
   return (
-    <div className="space-y-3 border-t border-line pt-4">
-      {rs.map(({ range: r, roomName }) => {
+    <div className="space-y-3">
+      {rs.map(({ range: r, roomName }, i) => {
+        const band = r.weekend ?? r.weekday!;
         const level = levelOf(property, r);
-        const source = SOURCE_NAME[r.channel];
-        const from = collectedDay(r.collected.from);
-        const to = collectedDay(r.collected.to);
+        const what = `${r.weekend ? "Fim de semana" : "Dia de semana"} no ${SOURCE_NAME[r.channel]}${roomName ? `, quarto ${roomName}` : ""} · ${occupancyLabel(r)}`;
         return (
-          <section key={`${r.linkId}|${r.adults}|${r.children}`} className="space-y-2 text-sm">
-            <h3 className="font-semibold text-ink">
-              Preço por noite no {source}
-              {roomName && `, quarto ${roomName}`}, {occupancyLabel(r)}
-            </h3>
-            <dl className="space-y-1">
-              {r.weekend && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Fim de semana (sex–dom)</dt>
-                  <dd className="font-medium text-ink">{bandText(r.weekend)}</dd>
-                </div>
-              )}
-              {r.weekday && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Dia de semana</dt>
-                  <dd className="font-medium text-ink">{bandText(r.weekday)}</dd>
-                </div>
-              )}
-              {level && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Em {destinationName}</dt>
-                  <dd className="font-medium text-ink">{LEVEL_TEXT[level]}</dd>
-                </div>
-              )}
-            </dl>
-            <p className="text-xs text-muted">
-              {plural(r.samples, "estadia", "estadias")} de 2 noites, de {formatDay(r.stays.from)} a {formatDay(r.stays.to)}, coletadas{" "}
-              {from === to ? `em ${to}` : `de ${from} a ${to}`}. {TAXES_TEXT[r.taxesIncluded]}.
+          <div key={`${r.linkId}|${r.adults}|${r.children}`} className={i > 0 ? "border-t border-line pt-3" : ""}>
+            <p>
+              <span className={i === 0 ? "text-2xl font-semibold text-ink" : "text-lg font-semibold text-ink"}>{bandText(band)}</span>
+              <span className="text-muted"> /noite</span>
             </p>
-            <OutboundLink
-              href={`/ir/${r.linkId}?p=${pageType}&pos=price`}
-              className="block rounded-lg border border-line bg-paper px-4 py-2 text-center font-medium text-ink"
-            >
-              Ver preço para as suas datas
-            </OutboundLink>
-          </section>
+            <p className="text-sm text-muted">{what}</p>
+            {r.weekend && r.weekday && (
+              <p className="text-sm text-muted">
+                Dia de semana: <span className="font-medium text-ink">{bandText(r.weekday)}</span>
+              </p>
+            )}
+            {level && (
+              <p className="mt-1.5 inline-block rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-ink">
+                {LEVEL_TEXT[level]} em {destinationName}
+              </p>
+            )}
+          </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Nota do fim do card: de onde vem cada faixa (estadias e dias da coleta, taxas) e onde se confere o preço
+ * final. Com mais de uma faixa, cada linha leva a plataforma.
+ */
+export function PriceNotes({ property, sources }: { property: Property; sources?: string }) {
+  const rs = orderedRanges(property);
+  const many = rs.length > 1;
+  return (
+    <div className="space-y-1 text-xs text-muted">
+      {rs.map(({ range: r, roomName }) => {
+        const collected = dayRange(collectedDay(r.collected.from), collectedDay(r.collected.to));
+        const prefix = many ? `${SOURCE_NAME[r.channel]}${roomName ? `, quarto ${roomName}` : ""}, ${occupancyLabel(r)}: ` : "";
+        return (
+          <p key={`${r.linkId}|${r.adults}|${r.children}`}>
+            {prefix}
+            {many ? "de " : "De "}
+            {plural(r.samples, "estadia", "estadias")} de 2 noites ({dayRange(formatDay(r.stays.from), formatDay(r.stays.to))}), coletadas{" "}
+            {collected.includes(" a ") ? `de ${collected}` : `em ${collected}`}. {TAXES_TEXT[r.taxesIncluded]}.
+          </p>
+        );
+      })}
+      <p>Preço final, taxas e vagas para as suas datas no {sources ?? "Booking ou no Airbnb"}.</p>
     </div>
   );
 }

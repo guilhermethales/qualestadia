@@ -63,7 +63,7 @@ export function ItineraryTable({ items, city }: { items: ItineraryCard[]; city: 
       caption={`Roteiros em ${city}, por número de dias`}
       minWidth="640px"
       columns={["Tempo", "O que cabe", "Para quem"]}
-      rows={items.map((i) => ({ key: i.slug, head: <Link href={`/roteiros/${i.slug}`} className="underline">{daysLabel(i.dias)}</Link>, cells: [i.cabe, i.para_quem] }))}
+      rows={items.map((i) => ({ key: i.slug, head: <Link href={`/o-que-fazer/roteiros/${i.slug}`} className="underline">{daysLabel(i.dias)}</Link>, cells: [i.cabe, i.para_quem] }))}
     />
   );
 }
@@ -80,7 +80,7 @@ export function ItineraryCards({ items }: { items: ItineraryCard[] }) {
           )}
           <div className="flex flex-1 flex-col gap-2 p-4">
             <h3 className="font-serif text-xl leading-snug font-semibold">
-              <Link href={`/roteiros/${i.slug}`} className="after:absolute after:inset-0 hover:underline">Roteiro de {daysLabel(i.dias)}</Link>
+              <Link href={`/o-que-fazer/roteiros/${i.slug}`} className="after:absolute after:inset-0 hover:underline">Roteiro de {daysLabel(i.dias)}</Link>
             </h3>
             <p className="text-sm text-muted">{i.cabe}</p>
             {i.foto && <p className="relative z-10 mt-auto text-xs text-muted"><PhotoCredit photo={i.foto} /></p>}

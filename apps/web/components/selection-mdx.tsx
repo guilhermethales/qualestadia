@@ -33,7 +33,8 @@ export function SelectionCards({ items }: { items: { slug: string; title: string
 
 export function selectionComponents(opts: {
   properties: Property[];
-  published: Property[];
+  /** Hospedagens que o texto pode citar com `<Hospedagem>`. */
+  published: Pick<Property, "slug" | "name">[];
   bundle: Pick<Bundle, "regions" | "config">;
   criteria?: Criterion;
   /** Âncora exibida nos cartões; padrão: a primeira do critério. */

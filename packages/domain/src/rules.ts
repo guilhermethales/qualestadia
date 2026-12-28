@@ -1,6 +1,6 @@
 import type { DestinationConfig } from "./destination";
 import { isPriceSampleCurrent, priceRanges } from "./prices";
-import type { AttributeValue, BookingChannel, BookingLink, GoogleReviews, ListingAmenities, ListingRating, Property } from "./types";
+import type { AttributeValue, BookingChannel, BookingLink, GoogleReviews, HouseRules, ListingAmenities, ListingRating, ListingRules, Property } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Portão de publicação por hospedagem (ADR-0019)                      */
@@ -188,10 +188,23 @@ export function isListingAmenitiesShown(list: ListingAmenities, asOf: Date): boo
   return list.groups.some((g) => g.items.length > 0) && isVerificationCurrent(list.observedAt, asOf);
 }
 
+/** Campos de regra da casa (sem o link, o canal e a data). */
+const HOUSE_RULE_KEYS: (keyof HouseRules)[] = ["checkIn", "checkOut", "children", "cribs", "extraBeds", "pets", "parties", "smoking", "checkInMinAge", "quietHours"];
+
+/** O anúncio informa ao menos uma regra da casa. */
+export function hasHouseRules(rules: HouseRules | null | undefined): boolean {
+  return !!rules && HOUSE_RULE_KEYS.some((k) => rules[k] !== undefined);
+}
+
+/** Regras da casa exibíveis: ao menos uma regra e a leitura do anúncio dentro da validade dos links. */
+export function isListingRulesShown(rules: ListingRules, asOf: Date): boolean {
+  return hasHouseRules(rules) && isVerificationCurrent(rules.observedAt, asOf);
+}
+
 /**
  * Aplica as validades do que vem dos anúncios, na data `asOf`:
  * - links `ok` fora da janela de validade viram `expired`;
- * - notas, listas de comodidades e amostras de preço só ficam se o link delas continua `ok` e se elas
+ * - notas, listas de comodidades, regras da casa e amostras de preço só ficam se o link delas continua `ok` e se elas
  *   mesmas estão na validade;
  * - os dados do Google só ficam dentro da validade deles;
  * - o nível de preço só fica se o anúncio ainda tem faixa de fim de semana na ocupação dele.
@@ -206,9 +219,11 @@ export function withCurrentListingData(property: Property, asOf: Date): Property
   const live = new Set(links.filter((l) => l.status === "ok").map((l) => l.id));
   const ratings = property.ratings?.filter((r) => live.has(r.linkId) && isRatingShown(r, asOf));
   const amenityLists = property.listingAmenities?.filter((a) => live.has(a.linkId) && isListingAmenitiesShown(a, asOf));
+  const ruleLists = property.listingRules?.filter((r) => live.has(r.linkId) && isListingRulesShown(r, asOf));
   const samples = property.priceSamples?.filter((s) => live.has(s.linkId) && isPriceSampleCurrent(s, asOf));
   const ratingsStale = ratings !== undefined && ratings.length !== property.ratings!.length;
   const amenitiesStale = amenityLists !== undefined && amenityLists.length !== property.listingAmenities!.length;
+  const rulesStale = ruleLists !== undefined && ruleLists.length !== property.listingRules!.length;
   const samplesStale = samples !== undefined && samples.length !== property.priceSamples!.length;
   let levels = property.priceLevels;
   if (levels && (samplesStale || linksStale)) {
@@ -217,7 +232,7 @@ export function withCurrentListingData(property: Property, asOf: Date): Property
   }
   const levelsStale = levels !== property.priceLevels && levels!.length !== property.priceLevels!.length;
   const googleStale = property.google !== undefined && !isGoogleShown(property.google, asOf);
-  if (!linksStale && !ratingsStale && !amenitiesStale && !samplesStale && !levelsStale && !googleStale) return property;
+  if (!linksStale && !ratingsStale && !amenitiesStale && !rulesStale && !samplesStale && !levelsStale && !googleStale) return property;
   const out: Property = { ...property, links };
   if (googleStale) delete out.google;
   if (ratingsStale) {
@@ -227,6 +242,10 @@ export function withCurrentListingData(property: Property, asOf: Date): Property
   if (amenitiesStale) {
     if (amenityLists!.length) out.listingAmenities = amenityLists;
     else delete out.listingAmenities;
+  }
+  if (rulesStale) {
+    if (ruleLists!.length) out.listingRules = ruleLists;
+    else delete out.listingRules;
   }
   if (samplesStale) {
     if (samples!.length) out.priceSamples = samples;

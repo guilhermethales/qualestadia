@@ -1,0 +1,25 @@
+---
+# Copie para content/<site>/noticias/<slug>.mdx → URL /noticias/<slug>
+# Notícia com data marcada (ADR-0038). As do dia o worker escreve sozinho e guarda no banco.
+title: O fato e a cidade, com a informação que decide a viagem
+description: Resumo da notícia para a busca, com 30 a 170 caracteres.
+# Dia em que os fatos foram conferidos nas fontes.
+updated: 2026-12-28
+# O site só mostra a partir deste dia. Dia sim, dia não: nunca em dois dias seguidos.
+publicar_em: 2026-12-30
+# O fato em uma ou duas frases, de 80 a 500 caracteres: o que, quando e onde.
+resposta: O que aconteceu ou vai acontecer, em que data completa e em que lugar da cidade, em uma ou duas frases.
+# foto: mesmo formato de templates/home.mdx › fotos.
+# Duas ou mais, de sites diferentes.
+fontes:
+  - titulo: Nome do veículo ou do órgão, assunto
+    url: https://example.com/pagina
+  - titulo: Segunda fonte, assunto
+    url: https://example.org/pagina
+---
+
+Texto próprio, com datas completas. Sem preço, sem propaganda e sem "hoje" ou "amanhã".
+
+## O que muda para quem vai
+
+O efeito na viagem, só com o que está nas fontes.

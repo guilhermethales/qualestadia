@@ -22,6 +22,7 @@ import {
   JOBS,
   LEGACY_QUEUES,
   MEASURE_REFRESH_CRON,
+  NEWS_CRON,
   NOTIFY_EVERY_MS,
   NOTIFY_SCHEDULER_ID,
   PRICE_CRON,
@@ -39,6 +40,8 @@ import {
   measureJob,
   measureRefreshSchedulerId,
   measureSchedulerId,
+  newsCatchUpId,
+  newsSchedulerId,
   mediaDedupId,
   mediaJob,
   mediaSchedulerId,
@@ -62,6 +65,7 @@ import {
   FollowUpService,
   MeasureService,
   MediaService,
+  NewsService,
   NotifyService,
   OtaDiscoverService,
   OtaVerifyService,
@@ -152,6 +156,8 @@ describe("filas", () => {
       publishDailySchedulerId("tiradentes"),
       mediaDedupId("tiradentes"),
       measureDedupId("tiradentes"),
+      newsSchedulerId("tiradentes"),
+      newsCatchUpId("tiradentes"),
     ];
     for (const id of ids) expect(id).not.toContain(":");
     expect(new Set(ids).size).toBe(ids.length);
@@ -255,6 +261,16 @@ describe("plano de agendamentos", () => {
     expect(ids(schedulePlan(["tiradentes"], { ...features, collect: false }), QUEUES.reviews)).toEqual([]);
   });
 
+  it("notícia do dia só nos destinos que a ligam, e nunca sem coleta", () => {
+    const features = { media: false, measure: false, news: ["tiradentes"] };
+    const plan = schedulePlan(["tiradentes", "milagres"], features);
+    expect(plan.schedulers[QUEUES.news]).toEqual([
+      expect.objectContaining({ id: newsSchedulerId("tiradentes"), repeat: { pattern: NEWS_CRON, tz: TIMEZONE }, template: expect.objectContaining({ name: JOBS.newsDaily, data: { destination: "tiradentes" } }) }),
+    ]);
+    expect(plan.catchUps[QUEUES.news]).toEqual([expect.objectContaining({ data: { destination: "tiradentes", catchUp: true } })]);
+    expect(ids(schedulePlan(["tiradentes"], { ...features, collect: false }), QUEUES.news)).toEqual([]);
+  });
+
   it("sem coleta (QE_COLLECT=off): só a publicação de conferência, a revalidação e os alertas", () => {
     const plan = schedulePlan(["tiradentes"], { media: true, measure: true, collect: false });
     for (const q of [QUEUES.sourceBooking, QUEUES.sourceAirbnb, QUEUES.datasets, QUEUES.measure]) {
@@ -353,6 +369,9 @@ describe("jobs do worker em banco efêmero", () => {
     },
     reviews: () => {
       throw new Error("reviews not expected");
+    },
+    news: () => {
+      throw new Error("news not expected");
     },
     notifier: () => ({ channel: "fake", send: async () => {} }),
     heartbeat: async () => ({ ok: true }),
@@ -660,6 +679,25 @@ describe("jobs do worker em banco efêmero", () => {
     });
   });
 
+  describe("news.daily", () => {
+    // 9 de março de 2030: nenhum arquivo com data marcada.
+    const now = new Date("2030-03-09T10:20:00Z");
+    const keyed: WorkerConfig = { ...base, llmKeys: { openrouter: "k" } };
+    const service = (config: WorkerConfig, ops: FakeQueue, over: Partial<WorkerDeps> = {}) => new NewsService(database(), config, deps(over), new AlertService(database(), asQueue(ops)));
+
+    it("sem a chave recusa; na subida, antes do horário, não publica", async () => {
+      await expect(service(base, fakeQueue()).run({ destination: "tiradentes" }, now)).rejects.toThrow(/OPENROUTER_API_KEY/);
+      expect(await service(keyed, fakeQueue()).run({ destination: "tiradentes", catchUp: true }, new Date("2030-03-09T09:00:00Z"))).toEqual({ status: "too_early" });
+    });
+
+    it("sem página nova: não há notícia nem alerta", async () => {
+      const ops = fakeQueue();
+      const reader = { search: async () => [], read: async () => null };
+      expect(await service(keyed, ops, { news: () => ({ reader, llm: {} as never }) }).run({ destination: "tiradentes" }, now)).toMatchObject({ status: "nothing" });
+      expect(ops.added).toEqual([]);
+    });
+  });
+
   describe("media.ingest", () => {
     it("anúncio lido sem foto nova não pede publicação e espera os 7 dias", async () => {
       reset();
@@ -697,10 +735,11 @@ describe("jobs do worker em banco efêmero", () => {
         measure: fakeQueue([measureSchedulerId("tiradentes")]),
         describe: fakeQueue(),
         reviews: fakeQueue(),
+        news: fakeQueue(),
         publish: fakeQueue([publishDailySchedulerId("cidade-que-saiu")]),
         ops: fakeQueue(),
       };
-      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.publish), asQueue(q.ops));
+      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.news), asQueue(q.publish), asQueue(q.ops));
       await service.onApplicationBootstrap();
       for (const x of Object.values(q)) expect(x.concurrency).toBe(1);
       expect(q.booking.upserts.map((u) => u.id)).toEqual([
@@ -727,6 +766,7 @@ describe("jobs do worker em banco efêmero", () => {
         measure: fakeQueue([measureSchedulerId("tiradentes")]),
         describe: fakeQueue([describeSchedulerId("tiradentes")]),
         reviews: fakeQueue(),
+        news: fakeQueue(),
         publish: fakeQueue(),
         ops: fakeQueue(),
       };
@@ -739,6 +779,7 @@ describe("jobs do worker em banco efêmero", () => {
         asQueue(q.measure),
         asQueue(q.describe),
         asQueue(q.reviews),
+        asQueue(q.news),
         asQueue(q.publish),
         asQueue(q.ops),
       );
@@ -797,11 +838,12 @@ describe("jobs do worker em banco efêmero", () => {
       measure: fakeQueue(),
       describe: fakeQueue(),
       reviews: fakeQueue(),
+      news: fakeQueue(),
       publish: fakeQueue(),
       ops: fakeQueue(),
     });
     const schedulesOf = (q: ReturnType<typeof opsQueues>, config = base) =>
-      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.publish), asQueue(q.ops));
+      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.news), asQueue(q.publish), asQueue(q.ops));
     const sweeperOf = (q: ReturnType<typeof opsQueues>, over: { config?: WorkerConfig; deps?: Partial<WorkerDeps>; schedules?: SchedulesService } = {}) => {
       const config = over.config ?? base;
       return new SweeperService(database(), config, deps(over.deps), over.schedules ?? schedulesOf(q, config), followUps(config), new AlertService(database(), asQueue(q.ops)));

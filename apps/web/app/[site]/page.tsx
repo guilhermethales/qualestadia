@@ -19,6 +19,7 @@ import { formatDate, plural, staysSoonText } from "@/lib/format";
 import { cityEntity, imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireSite } from "@/lib/site";
+import { isEvent } from "@/lib/tours";
 
 const PORTAL_TITLE = "guias de onde ficar no Brasil";
 const PORTAL_INTRO = "Guias locais de hospedagem com dados verificáveis: caminhada medida pelo trajeto, estrutura confirmada e links diretos para reservar.";
@@ -223,7 +224,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
         </div>
       </Section>}
 
-      {open.comparisons && (
+      {open.comparisons && comparisons.some((c) => c.indexable) && (
         <Section id="comparacoes" title={`Em dúvida sobre onde ficar em ${config.name}?`} intro="As dúvidas mais comuns, com os dois lados comparados.">
           <ComparisonCards items={comparisons.filter((c) => c.indexable).slice(0, 4)} />
           <p><Link href="/comparacoes" className="underline">Ver todas as comparações em {config.name}</Link></p>
@@ -240,16 +241,16 @@ async function GuideHome({ site }: { site: GuideSite }) {
 
       {open.tours && (
         <Section id="o-que-fazer" title={`O que fazer em ${config.name}`}>
-          <TourCards items={tours.slice(0, 3)} />
+          <TourCards items={tours.filter((t) => !isEvent(t)).slice(0, 3)} />
           <p><Link href="/o-que-fazer" className="underline">Ver todos os passeios em {config.name}</Link></p>
         </Section>
       )}
 
-      {open.itineraries && itineraryHub && (
+      {open.roteiros && itineraryHub && (
         <Section id="roteiros" title={`Quantos dias ficar em ${config.name}`}>
           <p className="max-w-3xl">{itineraryHub.frontmatter.resposta}</p>
           <ItineraryCards items={itineraries} />
-          <p><Link href="/roteiros" className="underline">Comparar os roteiros em {config.name}</Link></p>
+          <p><Link href="/o-que-fazer/roteiros" className="underline">Comparar os roteiros em {config.name}</Link></p>
         </Section>
       )}
 
@@ -306,7 +307,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
                 ...cityEntity(site, config.name, fm?.mesmo_que, anchor),
                 // Bate-volta fica em outra cidade.
                 ...(tours.length > 0
-                  ? { includesAttraction: tours.filter((t) => t.tipo !== "bate_volta").map((t) => ({ "@type": "TouristAttraction", name: t.nome, url: absoluteUrl(site, `/o-que-fazer/${t.slug}`), ...(t.mesmo_que.length > 0 ? { sameAs: t.mesmo_que } : {}) })) }
+                  ? { includesAttraction: tours.filter((t) => t.tipo !== "bate_volta" && !isEvent(t)).map((t) => ({ "@type": "TouristAttraction", name: t.nome, url: absoluteUrl(site, `/o-que-fazer/${t.slug}`), ...(t.mesmo_que.length > 0 ? { sameAs: t.mesmo_que } : {}) })) }
                   : {}),
               },
             },

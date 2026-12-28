@@ -1,6 +1,6 @@
 /** Ids que as páginas já usam nas próprias seções: um título do texto não pode repetir. */
 const RESERVED = new Set([
-  "ano", "aviao", "comparacoes", "comparar", "como-chegar", "dados", "distancias", "duracoes", "em-breve", "em-dados", "encontre", "eventos", "ficha", "fontes", "guia", "hospedagens", "lado-a-lado", "mapa",
+  "ano", "aviao", "calendario", "comparacoes", "comparar", "como-chegar", "dados", "distancias", "duracoes", "em-breve", "em-dados", "encontre", "eventos", "ficha", "fontes", "guia", "hospedagens", "lado-a-lado", "mapa",
   "melhor-para", "melhores", "mes-a-mes", "numeros", "o-que-fazer", "onde-ficar", "origens", "outros", "para-quem", "passeios", "perguntas", "qual-escolher", "quando-ir",
   "regioes", "respostas", "roteiro", "roteiros", "trecho-final", "trilha", "trilhas",
 ]);

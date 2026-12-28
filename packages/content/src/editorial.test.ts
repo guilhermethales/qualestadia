@@ -20,6 +20,14 @@ describe("comparações e passeios", () => {
     expect(tourFrontmatter.safeParse({ ...tour, fontes: tour.fontes.slice(0, 1) }).success).toBe(false);
   });
 
+  it("evento pede as datas da edição, na ordem, e só evento as leva", () => {
+    const ok = (x: object) => tourFrontmatter.safeParse({ ...tour, trilha: undefined, ...x }).success;
+    expect(ok({ tipo: "evento", evento: { de: "2027-08-20", ate: "2027-08-29" } })).toBe(true);
+    expect(ok({ tipo: "evento" })).toBe(false);
+    expect(ok({ tipo: "evento", evento: { de: "2027-08-29", ate: "2027-08-20" } })).toBe(false);
+    expect(ok({ tipo: "museu", evento: { de: "2027-08-20", ate: "2027-08-29" } })).toBe(false);
+  });
+
   it("dado e pergunta: a fonte do dado é obrigatória, a da pergunta não; sameAs só com URL", () => {
     const ok = (x: object) => tourFrontmatter.safeParse({ ...tour, ...x }).success;
     const fonte = { titulo: "Fonte oficial", url: "https://example.com" };

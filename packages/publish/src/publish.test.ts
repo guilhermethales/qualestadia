@@ -231,8 +231,8 @@ describe("publishDestination", () => {
     expect(await current()).toBe(live);
   });
 
-  it("fotos: ordem da precedência, sem a mesma foto de outra fonte e no máximo 15", async () => {
-    await addPhotos("hotel-serra-azul", 14, { from: 3 });
+  it("fotos: ordem da precedência, sem a mesma foto de outra fonte e no máximo 30", async () => {
+    await addPhotos("hotel-serra-azul", 29, { from: 3 });
     const serra = await prop("hotel-serra-azul");
     const site = await sourceId("site_oficial");
     const airbnb = await sourceId("airbnb_coleta");
@@ -247,7 +247,7 @@ describe("publishDestination", () => {
     expect(r.counts.diff).toMatchObject({ added: [], removed: [], addedTotal: 0, removedTotal: 0, changed: 1, unchanged: 2 });
     const d = await docs();
     const media = d.get("hotel-serra-azul")!.media;
-    expect(media).toHaveLength(15);
+    expect(media).toHaveLength(30);
     expect(media[0]).toMatchObject({ src: `${MEDIA}/tiradentes/hotel-serra-azul/site.jpg`, credit: "Hotel Serra Azul", license: "owner_granted" });
     expect(media.some((m) => m.src.endsWith("airbnb.jpg"))).toBe(false);
     expect(d.get("hotel-serra-azul")!.updatedAt).toBe("2026-12-22");
@@ -466,9 +466,8 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
       { propertyId: (await prop(CURATED)).id, ...generated },
     ]);
 
-    // Destino sem `descricao.publicar` (o padrão): a descrição aprovada fica fora do site.
-    expect(config.description).toEqual({ publish: false });
-    await run({ now: at(28, 11) });
+    // Destino com `descricao.publicar: false` (o padrão do modelo): a descrição aprovada fica fora do site.
+    await run({ now: at(28, 11), config: { ...config, description: { publish: false } } });
     expect((await docs()).get("pousada-do-largo-2")!.description).toBeUndefined();
 
     const calibrated = { ...config, description: { publish: true } };
@@ -535,6 +534,36 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
     await db.update(schema.listingAmenities).set({ observedAt: at(10) }).where(eq(schema.listingAmenities.externalRefId, ref));
     await run({ now: at(29, 15), force: true });
     expect((await docs()).get("pousada-do-largo-2")!.listingAmenities).toBeUndefined();
+  });
+
+  it("regras da casa e atributo numérico: publicados com o link, com a validade da lista; releitura igual não muda a ficha (ADR-0039)", async () => {
+    const p = await prop("pousada-do-largo-2");
+    const [link] = await db
+      .select({ id: schema.bookingLink.id, externalRefId: schema.bookingLink.externalRefId })
+      .from(schema.bookingLink)
+      .where(and(eq(schema.bookingLink.propertyId, p.id), eq(schema.bookingLink.status, "ok")));
+    const ref = link!.externalRefId!;
+    const houseRules = { checkIn: { from: "14:00", until: "18:00" }, checkOut: { from: "08:00", until: "10:00" }, pets: { policy: "not_allowed" as const }, checkInMinAge: 0 };
+    await db.update(schema.listingAmenities).set({ houseRules, observedAt: at(28) }).where(eq(schema.listingAmenities.externalRefId, ref));
+    // Número do anúncio ("3 quartos"): o resolvido sai como número na ficha.
+    const [piscina] = await db
+      .select({ claimId: schema.attributeValue.claimId })
+      .from(schema.attributeValue)
+      .innerJoin(schema.attributeDefinition, eq(schema.attributeDefinition.id, schema.attributeValue.attributeId))
+      .where(and(eq(schema.attributeValue.propertyId, p.id), eq(schema.attributeDefinition.key, "piscina")));
+    const [quartos] = await db.select({ id: schema.attributeDefinition.id }).from(schema.attributeDefinition).where(eq(schema.attributeDefinition.key, "quartos"));
+    await db.insert(schema.attributeValue).values({ attributeId: quartos!.id, propertyId: p.id, state: "yes", valueNum: "3", claimId: piscina!.claimId, updatedAt: at(28) });
+    await run({ now: at(28, 16), force: true });
+    const doc = (await docs()).get("pousada-do-largo-2")!;
+    expect(doc.listingRules).toEqual([{ linkId: link!.id, channel: "booking", ...houseRules, observedAt: "2026-12-28" }]);
+    expect(doc.attributes.quartos).toMatchObject({ state: "yes", value: 3 });
+
+    await db.update(schema.listingAmenities).set({ observedAt: at(29) }).where(eq(schema.listingAmenities.externalRefId, ref));
+    expect((await run({ now: at(29, 16), force: true })).counts.diff.changed).toBe(0);
+
+    await db.update(schema.listingAmenities).set({ observedAt: at(10) }).where(eq(schema.listingAmenities.externalRefId, ref));
+    await run({ now: at(29, 17), force: true });
+    expect((await docs()).get("pousada-do-largo-2")!.listingRules).toBeUndefined();
   });
 
   it("Google Maps: nota com qualquer resumo, texto só do aprovado, validade de 35 dias; nova leitura igual não muda a ficha (ADR-0033)", async () => {

@@ -7,7 +7,7 @@ import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { getOpenSections, getRanking, getStaysBundle, latest } from "@/lib/data";
 import { formatDate, kindLabel } from "@/lib/format";
-import { formatGuideScore, GROUP_TEXT, GROUP_TITLE, guideWeights } from "@/lib/guide-score";
+import { formatGuideScore, GROUP_TEXT, GROUP_TITLE, guideWeights, rankingTitle } from "@/lib/guide-score";
 import { cardPrice, formatScore, ratingsOf } from "@/lib/listing-facts";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
@@ -17,10 +17,10 @@ export const ensureStatic = "navigation";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
-  const [{ config }, open] = await Promise.all([getStaysBundle(site.destination), getOpenSections(site.destination)]);
+  const [{ config }, open, groups] = await Promise.all([getStaysBundle(site.destination), getOpenSections(site.destination), getRanking(site.destination)]);
   return pageMetadata(site, {
-    title: `Ranking das hospedagens de ${config.name}`,
-    description: `Hospedagens de ${config.name} da maior para a menor nota do guia, que junta notas de hóspedes, comodidades e preço.`,
+    title: rankingTitle(groups, config.name),
+    description: `Pousadas, hotéis, casas e chalés de ${config.name}, da maior para a menor nota do guia, que junta notas de hóspedes, comodidades e preço.`,
     path: "/ranking",
     indexable: open.ranking,
   });
@@ -34,7 +34,7 @@ export default async function Ranking() {
   const { config } = bundle;
   if (!groups.length || !config.guideScore) notFound();
   const regions = new Map(bundle.regions.map((r) => [r.slug, r.name]));
-  const title = `Ranking das hospedagens de ${config.name}`;
+  const title = rankingTitle(groups, config.name);
   const updated = latest(...groups.flatMap((g) => g.properties.map((p) => p.updatedAt)));
   return (
     <div className="space-y-12">

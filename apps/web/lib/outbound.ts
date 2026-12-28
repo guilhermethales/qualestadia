@@ -1,8 +1,13 @@
 import { PAGE_TYPES, type BookingLink, type PageType, type Property } from "@qe/domain";
+import { channelStayParams, type Stay } from "./stay";
 
-/** Monta a URL final da saída: UTM em sites oficiais que aceitam (quando o canal for habilitado). */
-export function buildTargetUrl(link: BookingLink, property: Property, siteHost: string): string {
+/**
+ * Monta a URL final da saída: as datas e os adultos escolhidos na ficha, no formato de busca do canal, e
+ * UTM em sites oficiais que aceitam (quando o canal for habilitado).
+ */
+export function buildTargetUrl(link: BookingLink, property: Property, siteHost: string, stay?: Stay): string {
   const url = new URL(link.url);
+  if (stay) for (const [k, v] of Object.entries(channelStayParams(link.channel, stay))) url.searchParams.set(k, v);
   if (link.utm) {
     url.searchParams.set("utm_source", siteHost);
     url.searchParams.set("utm_medium", "referral");

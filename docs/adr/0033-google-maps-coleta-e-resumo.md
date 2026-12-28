@@ -1,6 +1,6 @@
 # ADR-0033 — Google Maps: nota, contagem e resumo dos comentários por IA
 
-- **Status:** Aceita
+- **Status:** Aceita — o resumo do topo da ficha mostra a nota sem a data, pelo [ADR-0041](0041-resumo-da-ficha-sem-datas.md)
 - **Data:** 2026-12-24
 - **Substitui em parte:** [ADR-0016](0016-fontes-de-hospedagens.md) (o Google deixa de ser só reserva para conflito de localização), [ADR-0015](0015-precedencia-e-ia.md) (a IA passa a escrever também o resumo dos comentários) e [ADR-0017](0017-booking-airbnb-coleta.md) (a ficha ganha uma terceira nota, ao lado das outras duas)
 

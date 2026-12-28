@@ -85,6 +85,26 @@ describe("ficha: comodidades dos anúncios", () => {
     ]);
   });
 
+  it("banheiro privativo e compartilhado no mesmo anúncio viram uma linha só, sem afirmar nenhum dos dois", () => {
+    // Casa da Praça 43: o Booking lista os dois no grupo "Banheiro".
+    const p = prop({
+      links: [link("b", "booking")],
+      listingAmenities: [list("b", "booking", { name: "Banheiro", items: ["Papel higiênico", "Banheiro privativo", "Chuveiro", "Banheiro compartilhado"] })],
+    });
+    const banheiro = amenitySummaryOf(p)!.categories.find((c) => c.key === "banheiro")!;
+    expect(banheiro.items.map((i) => i.text)).toEqual(["Papel higiênico", "Banheiro privativo ou compartilhado, conforme a unidade", "Chuveiro"]);
+    // Cada um num quarto diferente não é contradição: cada item fica com o seu quarto.
+    const rooms = prop({
+      rooms: [{ slug: "verde", name: "Suíte verde" }, { slug: "sol", name: "Suíte sol" }] as Property["rooms"],
+      links: [link("v", "airbnb", "verde"), link("s", "airbnb", "sol")],
+      listingAmenities: [list("v", "airbnb", { items: ["Banheiro privativo"] }), list("s", "airbnb", { items: ["Banheiro compartilhado"] })],
+    });
+    expect(amenitySummaryOf(rooms)!.categories.find((c) => c.key === "banheiro")!.items).toEqual([
+      { text: "Banheiro compartilhado", note: "só no quarto Suíte sol", where: "quarto Suíte sol" },
+      { text: "Banheiro privativo", note: "só no quarto Suíte verde", where: "quarto Suíte verde" },
+    ]);
+  });
+
   it("sem lista publicada, nada", () => {
     expect(amenitySummaryOf(prop({}))).toBeUndefined();
     expect(amenitySummaryOf(prop({ links: [link("a", "airbnb")], listingAmenities: [list("a", "airbnb", { items: [] })] }))).toBeUndefined();
@@ -96,6 +116,14 @@ describe("keyAmenities", () => {
   it("não conta vista da piscina nem item de um quarto só", () => {
     const keys = keyAmenities(summary([{ text: "Vista da piscina" }, { text: "Ar-condicionado", note: "só no quarto Suíte" }, { text: "Wi-Fi" }])).map((k) => k.key);
     expect(keys).toEqual(["wifi"]);
+  });
+  it("não repete o que os destaques do topo e os fatos da seção já mostram", () => {
+    const s = summary([{ text: "Wi-Fi" }, { text: "Estacionamento gratuito" }, { text: "Café da manhã" }, { text: "Ar-condicionado" }]);
+    expect(keyAmenities(s).map((k) => k.key)).toEqual(["wifi", "estacionamento", "cafe", "ar"]);
+    // Destaques: "Vaga privativa perto da hospedagem · Estacionamento" e o filtro "Café da manhã incluso";
+    // fato confirmado logo acima: "Ar-condicionado em pelo menos parte dos quartos".
+    const above = ["Vaga privativa perto da hospedagem", "Estacionamento", "Café da manhã incluso", "Ar-condicionado em pelo menos parte dos quartos"];
+    expect(keyAmenities(s, above).map((k) => k.key)).toEqual(["wifi"]);
   });
   it("conta a piscina e ignora os termos negativos", () => {
     const keys = keyAmenities(summary([{ text: "Piscina ao ar livre" }, { text: "Sem estacionamento" }])).map((k) => k.key);
