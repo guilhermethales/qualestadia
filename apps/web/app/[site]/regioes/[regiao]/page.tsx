@@ -4,7 +4,7 @@ import { site as siteParam } from "next/root-params";
 import { defaultSort, mainAnchor } from "@qe/domain";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getRegionsIndex, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
+import { getRegionPhrase, getRegionsIndex, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -20,14 +20,17 @@ export async function generateStaticParams() {
   return staysParams(all.flat(), "regiao");
 }
 
+/** "Pousadas e casas no Centro Histórico de X", como se busca. Sem `na_frase`, só o nome da região. */
+const regionTitle = (region: string, city: string, phrase?: string) => (phrase ? `Pousadas e casas ${phrase}` : `Onde ficar: ${region}, ${city}`);
+
 export async function generateMetadata(props: PageProps<"/[site]/regioes/[regiao]">): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { regiao } = await props.params;
-  const [b, index] = await Promise.all([getStaysBundle(site.destination), getRegionsIndex(site.destination)]);
+  const [b, index, phrase] = await Promise.all([getStaysBundle(site.destination), getRegionsIndex(site.destination), getRegionPhrase(site.destination, regiao)]);
   const r = b.regions.find((x) => x.slug === regiao);
   if (!r) return {};
   return pageMetadata(site, {
-    title: `Onde ficar: ${r.name}, ${b.config.name}`,
+    title: regionTitle(r.name, b.config.name, phrase),
     description: r.description ?? `Hospedagens na região ${r.name} em ${b.config.name}.`,
     path: `/regioes/${regiao}`,
     // Portão por lista (§4.7): menos de 3 reserváveis → fora do índice e do sitemap.
@@ -44,11 +47,12 @@ export default async function RegionPage(props: PageProps<"/[site]/regioes/[regi
   const anchorSlug = mainAnchor(b.config);
   const anchor = b.places.find((p) => p.slug === anchorSlug);
   const sort = defaultSort(b.config, b.regions);
-  const [properties, all] = await Promise.all([
+  const [properties, all, phrase] = await Promise.all([
     listProperties(site.destination, { region: regiao }, sort),
     listProperties(site.destination),
+    getRegionPhrase(site.destination, regiao),
   ]);
-  const title = `Onde ficar: ${r.name}, ${b.config.name}`;
+  const title = regionTitle(r.name, b.config.name, phrase);
   const subject = `na região ${r.name}`;
   return (
     <div className="space-y-12">

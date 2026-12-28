@@ -8,6 +8,8 @@ import type { PublicationReason } from "@qe/db/schema";
 import { collectPrices, importBatch, pricesCollectedToday, reprocessDestination, staleDestinations, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
 import { createDescriber, describeDestination, usageLine, type DescribeReport, type Describer } from "@qe/describe";
 import { createLlmClient, type LlmClient, type ProviderKeys } from "@qe/llm";
+import { loadNewsGuide, publishDailyNews, revalidateNews, webNewsReader, type DailyNewsReport, type NewsReader } from "@qe/news";
+import { getGuideByDestination, siteOrigin } from "@qe/sites";
 import { dataForSeoReader, loadReviewGuide, refreshReviews, type GoogleReader, type RefreshReviewsReport } from "@qe/reviews";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
 import { ingestMedia, r2Store, type MediaIngestInput, type MediaStore } from "@qe/media";
@@ -43,6 +45,8 @@ import {
   MEASURE_CRON,
   MEASURE_REFRESH_CRON,
   MEDIA_CRON,
+  NEWS_CRON,
+  NEWS_HOUR,
   NOTIFY_EVERY_MS,
   NOTIFY_SCHEDULER_ID,
   PRICE_CRON,
@@ -75,6 +79,8 @@ import {
   priceSchedulerId,
   publishDailySchedulerId,
   publishJob,
+  newsCatchUpId,
+  newsSchedulerId,
   reviewsCatchUpId,
   reviewsSchedulerId,
   stuckQueueAlert,
@@ -84,6 +90,7 @@ import {
   type DatasetJobData,
   type DatasetSource,
   type DescribeJobData,
+  type NewsJobData,
   type DestinationJobData,
   type MeasureJobData,
   type PublishJobData,
@@ -105,6 +112,7 @@ type Log = (line: string) => void;
  * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
  * - `media`: leitores de fotos e o R2; `router`: o ORS; `describer`: o OpenRouter ou a Maritaca (descrição por IA).
  * - `reviews`: Google Maps (DataForSEO) e a IA do resumo.
+ * - `news`: busca e leitura das páginas e a IA da notícia do dia.
  * - `notifier`: canal dos alertas (Telegram; sem ele, o log).
  * - `heartbeat`: sinal de vida ao vigia externo (Healthchecks.io); nunca lança.
  */
@@ -117,6 +125,7 @@ export interface WorkerDeps {
   router(apiKey: string, log: Log): Router;
   describer(keys: ProviderKeys, guide: DescriptionGuide, log: Log): Describer;
   reviews(config: NonNullable<WorkerConfig["reviews"]>, log: Log): { google: GoogleReader; llm: LlmClient };
+  news(config: WorkerConfig, log: Log): { reader: NewsReader; llm: LlmClient };
   notifier(config: WorkerConfig, log: Log): Notifier;
   heartbeat(url: string, status: "ok" | "fail", body: string): Promise<{ ok: boolean; error?: string }>;
 }
@@ -151,6 +160,7 @@ export const realDeps: WorkerDeps = {
   router: (apiKey, log) => orsRouter({ apiKey, log }),
   describer: (keys, guide, log) => createDescriber({ keys, guide, log }),
   reviews: (config, log) => ({ google: dataForSeoReader({ login: config.login, password: config.password, log }), llm: createLlmClient({ keys: config.llmKeys, log }) }),
+  news: (config, log) => ({ reader: webNewsReader(), llm: createLlmClient({ keys: config.llmKeys, log }) }),
   notifier: (config, log) => (config.telegram ? telegramNotifier(config.telegram) : logNotifier(log)),
   heartbeat: (url, status, body) => pingHealthcheck(url, status, body),
 };
@@ -601,6 +611,45 @@ export class ReviewsService {
   }
 }
 
+/**
+ * `news.daily` (ADR-0038): a notícia do dia. Avisa o site em toda rodada, mesmo sem notícia nova: é o que
+ * põe no ar a notícia com data marcada para hoje. Notícia escrita vira aviso no Telegram, com o link e o
+ * comando que a tira do ar, porque ninguém a lê antes.
+ */
+@Injectable()
+export class NewsService {
+  private readonly logger = new Logger("news.daily");
+
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(DEPS) private readonly deps: WorkerDeps,
+    @Inject(AlertService) private readonly alerts: AlertService,
+  ) {}
+
+  async run({ destination, catchUp }: NewsJobData, now = new Date()): Promise<DailyNewsReport | { status: "too_early" }> {
+    if (!this.config.llmKeys.openrouter) throw new Error("news.daily without OPENROUTER_API_KEY");
+    const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE, hour: "2-digit", hourCycle: "h23" }).format(now));
+    if (catchUp && hour <= NEWS_HOUR) return { status: "too_early" };
+    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
+    const r = await publishDailyNews(this.database.db, { config: loadDestinationConfig(destination), guide: loadNewsGuide(), ...this.deps.news(this.config, log), now, log });
+    this.logger.log(`${destination}: ${r.status}${r.story ? ` "${r.story.title}"` : ""}; ${r.found} páginas novas, ${r.read} lidas; US$ ${r.costUsd.toFixed(4)}${r.reasons.length ? `; ${r.reasons.join("; ").slice(0, 600)}` : ""}`);
+    if (r.status === "published" && r.story) {
+      const site = getGuideByDestination(destination);
+      const origin = site && siteOrigin(site, this.config.env);
+      await this.alerts.raise({
+        key: alertKey("news_published", destination, r.day),
+        level: "warn",
+        title: `Notícia publicada: ${r.story.title}`,
+        body: `${origin ?? ""}/noticias/${r.story.slug} · Para tirar do ar: pnpm qe news:withdraw ${destination} ${r.story.slug}`,
+        destination,
+      });
+    }
+    if (this.config.revalidate) await revalidateNews(destination, this.config.revalidate);
+    return r;
+  }
+}
+
 /** Publicação do destino e revalidação do site (as mesmas funções da CLI). */
 @Injectable()
 export class PublishService {
@@ -663,7 +712,7 @@ export interface SchedulePlan {
  * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
-export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean; reviews?: string[]; collect?: boolean }): SchedulePlan {
+export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean; reviews?: string[]; news?: string[]; collect?: boolean }): SchedulePlan {
   const plan: SchedulePlan = { schedulers: {}, catchUps: {} };
   for (const q of Object.values(QUEUES)) {
     plan.schedulers[q] = [];
@@ -730,6 +779,11 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       plan.schedulers[QUEUES.reviews]!.push({ id: reviewsSchedulerId(destination), repeat: cron(REVIEWS_CRON), template: { name: JOBS.reviewsRefresh, data, opts: COLLECT_JOB_OPTS } });
       plan.catchUps[QUEUES.reviews]!.push({ name: JOBS.reviewsRefresh, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: reviewsCatchUpId(destination) } } });
     }
+    if (features.news?.includes(destination)) {
+      const data: NewsJobData = { destination };
+      plan.schedulers[QUEUES.news]!.push({ id: newsSchedulerId(destination), repeat: cron(NEWS_CRON), template: { name: JOBS.newsDaily, data, opts: FOLLOW_UP_JOB_OPTS } });
+      plan.catchUps[QUEUES.news]!.push({ name: JOBS.newsDaily, data: { ...data, catchUp: true } satisfies NewsJobData, opts: { ...FOLLOW_UP_JOB_OPTS, deduplication: { id: newsCatchUpId(destination) } } });
+    }
   }
   plan.schedulers[QUEUES.publish]!.push({ id: REVALIDATE_SCHEDULER_ID, repeat: { every: REVALIDATE_EVERY_MS }, template: { name: JOBS.publishRevalidate, data: {} } });
   // Alertas: a cada minuto e na subida (o que ficou pendente com o worker fora).
@@ -772,6 +826,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.measure) measure: Queue,
     @InjectQueue(QUEUES.describe) describe: Queue,
     @InjectQueue(QUEUES.reviews) reviews: Queue,
+    @InjectQueue(QUEUES.news) news: Queue,
     @InjectQueue(QUEUES.publish) publish: Queue,
     @InjectQueue(QUEUES.ops) ops: Queue,
   ) {
@@ -782,6 +837,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       [QUEUES.measure]: measure,
       [QUEUES.describe]: describe,
       [QUEUES.reviews]: reviews,
+      [QUEUES.news]: news,
       [QUEUES.publish]: publish,
       [QUEUES.ops]: ops,
     };
@@ -797,7 +853,8 @@ export class SchedulesService implements OnApplicationBootstrap {
   async apply({ boot }: { boot: boolean }): Promise<ScheduleReport> {
     const destinations = await this.destinations();
     const reviews = this.config.reviews ? destinations.filter((d) => loadDestinationConfig(d).googleReviews) : [];
-    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config), reviews, collect: this.config.collect });
+    const news = this.config.llmKeys.openrouter ? destinations.filter((d) => loadDestinationConfig(d).news) : [];
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config), reviews, news, collect: this.config.collect });
     const report: ScheduleReport = { destinations, missing: {}, removed: {} };
     for (const [name, queue] of Object.entries(this.queues)) {
       await queue.setGlobalConcurrency(1);
@@ -824,11 +881,12 @@ export class SchedulesService implements OnApplicationBootstrap {
     const { destinations } = await this.apply({ boot: true });
     this.ready = true;
     const off = [
-      !this.config.collect && "coleta das fontes, fotos, medição, Google Maps e descrição por IA (QE_COLLECT=off)",
+      !this.config.collect && "coleta das fontes, fotos, medição, Google Maps, descrição por IA e notícias (QE_COLLECT=off)",
       this.config.collect && !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
       this.config.collect && !this.config.r2 && "fotos (sem as variáveis R2_*)",
       this.config.collect && !this.config.reviews && "Google Maps (sem DATAFORSEO_* e OPENROUTER_API_KEY)",
       this.config.collect && !hasDescribeKey(this.config) && "descrição por IA (sem OPENROUTER_API_KEY nem MARITACA_API_KEY)",
+      this.config.collect && !this.config.llmKeys.openrouter && "notícias do dia (sem OPENROUTER_API_KEY)",
       !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",
       !this.config.healthcheckUrl && "vigia externo (sem HEALTHCHECK_PING_URL)",
     ].filter(Boolean);

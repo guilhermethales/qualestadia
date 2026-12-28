@@ -16,6 +16,7 @@ import {
   guideScoreFileSchema,
   itineraryFrontmatter,
   itineraryHubFrontmatter,
+  newsFrontmatter,
   parseCriteria,
   parseSort,
   portalDestinationFrontmatter,
@@ -357,6 +358,13 @@ export function loadArticle(site: string, slug: string) {
 
 export function listArticles(site: string) {
   return listMdx(contentDir(site, "guia")).map((f) => readMdx(f, articleFrontmatter));
+}
+
+/** Notícias com data marcada, da mais nova para a mais antiga, inclusive as que ainda não saíram. */
+export function listNews(site: string) {
+  return listMdx(contentDir(site, "noticias"))
+    .map((f) => readMdx(f, newsFrontmatter))
+    .sort((a, b) => b.frontmatter.publicar_em.localeCompare(a.frontmatter.publicar_em));
 }
 
 export function loadGuideHome(site: string) {

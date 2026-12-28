@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadDemoCatalog } from "@qe/content";
 import type { Place, Property } from "@qe/domain";
-import { bestOfEach, comparisonLabel, groupedPoints, profileDuel, sideBySide } from "./comparison";
+import { bestOfEach, comparisonLabel, comparisonsDescription, groupedPoints, profileDuel, sideBySide } from "./comparison";
 import { tourQuestions } from "./tours";
 
 const base = loadDemoCatalog("tiradentes").properties[0]!;
@@ -68,5 +68,13 @@ describe("perguntas de passeio", () => {
     const t = (nome: string, entrada: string, se_chover: string, tipo: "museu" | "trilha" = "museu") => ({ nome, tipo, ficha: { entrada, se_chover, duracao: "1 hora" } });
     const qs = tourQuestions([t("Museu", "Paga", "Sim."), t("Praça", "Gratuita", "Não."), t("Morro", "Gratuita", "Não.", "trilha")], "Cidade");
     expect(qs.map((q) => q.answer)).toEqual(["Museu e Praça.", "Sem ingresso: Praça e Morro.", "Boas opções para dia de chuva: Museu.", "Morro. Confirme a situação do acesso antes de ir."]);
+  });
+});
+
+describe("página de comparações", () => {
+  it("a descrição alterna cidade e bairro, pula o que não é escolha e cabe no resultado de busca", () => {
+    const text = comparisonsDescription(["Centro ou Arredores", "Piscinas naturais", "Gramado ou Canela", "Pousada ou Casa", "Um nome muito comprido de lugar ou Outro nome muito comprido de lugar"], "Gramado");
+    expect(text).toBe("Gramado ou Canela? Centro ou Arredores? Pousada ou Casa? Veja os prós de cada lado e para quem cada um serve.");
+    expect(text.length).toBeLessThanOrEqual(160);
   });
 });

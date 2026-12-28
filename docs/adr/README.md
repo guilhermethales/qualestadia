@@ -39,3 +39,4 @@
 | [0035](0035-ga4-com-consentimento.md) | Google Analytics 4, só com consentimento | Aceita |
 | [0036](0036-descricao-por-ia.md) | Descrição da hospedagem por IA, com conferência automática | Aceita |
 | [0037](0037-build-de-producao-no-actions.md) | Build de produção no GitHub Actions e prévias só quando o site muda | Aceita |
+| [0038](0038-noticias-do-dia.md) | Notícia do dia, escrita por IA e publicada sem aprovação | Aceita |

@@ -19,9 +19,10 @@ import { mapPoints } from "@/lib/guide-overview";
 import { NEAR_MIN } from "@/lib/listing";
 import { cityEntity, freeAccess } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
+import { eventEntity } from "@/lib/season";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 import { STAY_CARDS } from "@/lib/stays";
-import { TOUR_KIND_LABEL } from "@/lib/tours";
+import { isEvent, nextEvents, TOUR_KIND_LABEL } from "@/lib/tours";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
 export const ensureStatic = "navigation";
@@ -57,7 +58,8 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
   // A âncora só entra com hospedagem perto dela; sozinha, seria um ponto que não é o passeio.
   const mapPlaces = [...new Set([near.length > 0 ? anchor : undefined, spot, ...fm.pontos_no_mapa.map((s) => places.find((p) => p.slug === s))])].filter((p) => p !== undefined);
   const questions = toQuestions(fm.perguntas);
-  const others = tours.filter((x) => x.slug !== slug).slice(0, 3);
+  // Evento sugere os próximos do calendário; o resto, só o que existe em qualquer data.
+  const others = isEvent(fm) ? nextEvents(tours, slug) : tours.filter((x) => x.slug !== slug && !isEvent(x)).slice(0, 3);
   const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });
 
   return (
@@ -96,7 +98,7 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
         </Section>
       )}
 
-      {others.length > 0 && <Section id="outros" title={`Outros passeios em ${config.name}`}><TourCards items={others} /></Section>}
+      {others.length > 0 && <Section id="outros" title={`Outros ${isEvent(fm) ? "eventos" : "passeios"} em ${config.name}`}><TourCards items={others} /></Section>}
       <SourceList items={fm.fontes} checked={fm.ficha.conferido_em} />
       <RelatedPages bundle={bundle} dest={site.destination} path={path} />
 
@@ -105,7 +107,13 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
           "@context": "https://schema.org",
           "@graph": articleGraph(site, path, {
             title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions,
-            about: {
+            about: fm.evento ? {
+              ...eventEntity({ name: fm.nome, from: fm.evento.de, to: fm.evento.ate, description: fm.description, sameAs: fm.evento.site }, config.name),
+              url: absoluteUrl(site, path),
+              ...(fm.evento.organizador ? { organizer: { "@type": "Organization", name: fm.evento.organizador, ...(fm.evento.site ? { url: fm.evento.site } : {}) } } : {}),
+              ...(fm.foto ? { image: absoluteUrl(site, fm.foto.arquivo) } : {}),
+              ...(freeAccess(fm.ficha.entrada) === undefined ? {} : { isAccessibleForFree: freeAccess(fm.ficha.entrada) }),
+            } : {
               "@type": "TouristAttraction",
               name: fm.nome,
               description: fm.description,
