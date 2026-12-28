@@ -10,6 +10,10 @@ jobs:
     env:
       QE_ENV: development
       CATALOG_SOURCE: json
+      # Cache remoto do Turborepo (o da Vercel, ADR-0037): typecheck, testes e build de pacote que não
+      # mudou saem do cache. Sem o secret (PR de fork), tudo roda.
+      TURBO_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

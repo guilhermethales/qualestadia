@@ -1,6 +1,6 @@
 # ADR-0025 — CI por tipo de PR, CODEOWNERS e ambientes
 
-- **Status:** Aceita
+- **Status:** Aceita; build do site de produção substituído pelo [ADR-0037](0037-build-de-producao-no-actions.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

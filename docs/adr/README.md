@@ -26,7 +26,7 @@
 | [0022](0022-clique-de-saida.md) | Clique de saída registrado no servidor | Aceita |
 | [0023](0023-analytics-posthog.md) | Analytics no PostHog | Aceita |
 | [0024](0024-observabilidade.md) | Observabilidade sem painel próprio | Aceita |
-| [0025](0025-ci-codeowners-ambientes.md) | CI por tipo de PR, CODEOWNERS e ambientes | Aceita |
+| [0025](0025-ci-codeowners-ambientes.md) | CI por tipo de PR, CODEOWNERS e ambientes | Aceita; build de produção substituído pelo [0037](0037-build-de-producao-no-actions.md) |
 | [0026](0026-dados-ficticios-json.md) | Dados fictícios em JSON atrás do CatalogReader | Aceita |
 | [0027](0027-preco.md) | Preço: faixa por noite a partir de datas coletadas, sempre com fonte e período | Aceita |
 | [0028](0028-saida-so-booking-e-airbnb.md) | Saída para reserva: só Booking e Airbnb no lançamento | Aceita |
@@ -37,3 +37,4 @@
 | [0033](0033-google-maps-coleta-e-resumo.md) | Google Maps: nota, contagem e resumo dos comentários por IA | Aceita |
 | [0034](0034-nota-do-guia.md) | Nota do guia, com régua por cidade | Aceita |
 | [0035](0035-ga4-com-consentimento.md) | Google Analytics 4, só com consentimento | Aceita |
+| [0037](0037-build-de-producao-no-actions.md) | Build de produção no GitHub Actions e prévias só quando o site muda | Aceita |
