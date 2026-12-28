@@ -201,6 +201,7 @@ qualestadia/
 │  ├─ sources/                contrato (contract.ts), política por fonte (policies.ts) e adaptadores
 │  ├─ ingest/                 importador: lote → import_run, bruto, external_ref, afirmações, casamento, resolução
 │  ├─ describe/               describe.property: escrita e conferência da descrição da ficha (ADR-0036)
+│  ├─ news/                   news.daily: notícia do dia, escrita e conferida contra as páginas (ADR-0038)
 │  ├─ media/                  media.ingest: fotos dos anúncios → R2 e media_asset (ADR-0009)
 │  ├─ publish/                publish.destination: tabelas internas → portões → pub.*; redirects, desfazer, revalidação
 │  ├─ ops/                    alertas (ops_alert), envio pelo Telegram e checagens do sweeper (ADR-0024)
@@ -1001,6 +1002,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `measure.straight_line` | Coordenada nova ou alterada | Por evento | — | Retry |
 | `measure.route` | Importação promovida ou `ota.verify` com mudança (o job calcula os pares: novo, coordenada > 25 m, âncora nova); diário às 05:30; varredura no dia 1 às 03:00 | Por evento + diário + mensal | Fila `measure`; limite ORS (40/min) | Mantém a medição anterior se as coordenadas são as mesmas; rota absurda vai para `job_event`; cota esgotada para a rodada, e o resto fica para o próximo disparo |
 | `reviews.refresh` | Agendado por destino com `avaliacoes_google`; na subida, se há hospedagem vencida | Diário, 07:00 BRT; cada lugar é relido a cada 15 dias; publica o destino depois | Fila `reviews` | Google Maps pela DataForSEO e resumo por IA, com teto de US$ 1 por cidade e rodada (ADR-0033) |
+| `news.daily` (ADR-0038) | Só com a coleta ligada, nos destinos com `noticias.buscas`; na subida, se já passou do horário | Diário, 07:20 BRT, notícia dia sim, dia não (no dia de folga, só avisa o site) | Fila `news`, um job por vez; dia único por destino no banco | Sem fato novo ou reprovada 3 vezes: dia sem notícia; todas as buscas falharam: nova tentativa e alerta |
 | `measure.rule` | Lugar entra ou sai de uma regra; coordenada; rotas | Por evento + mensal | Por regra×destino | Idem |
 | `links.check_official` | Agendado (só quando o site oficial for habilitado — ADR-0028) | Semanal (só sites oficiais) | 1 por domínio | 3 falhas seguidas → proposta "link quebrado" |
 | `ota.discover` | Busca por cidade no Booking e no Airbnb: conferida todo dia às 02:00 e na subida, coleta quando a última descoberta da fonte no destino tem 6 dias ou mais. (Depois: candidata nova; hospedagem sem link) | Semanal (cidade), no mesmo dia da semana | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; tenta na próxima rodada |
@@ -1020,7 +1022,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `describe.property` (ADR-0036) | Só com a coleta ligada, e só para as hospedagens publicadas. Importação promovida, `ota.verify` com mudança, medição nova ou publicação com hospedagens novas (o job calcula pelo hash: entradas, guia, exemplos, config e modelos); diário às 06:00 | Por evento + diário | Fila `describe`, uma hospedagem de cada vez por job até `concorrencia` do `config.yaml`; limite de taxa do OpenRouter | Reprovou na conferência 3 vezes: sem descrição, `job_event` de erro e alerta; falha do provedor mantém a descrição anterior; chave recusada ou crédito esgotado param a rodada e o job falha |
 
 **Filas e encadeamento no worker** (`apps/backend`):
-- **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure`, `describe` (descrição por IA), `publish` e `ops` (envio dos alertas, que não espera atrás de uma coleta). Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
+- **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure`, `describe` (descrição por IA), `news` (notícia do dia), `publish` e `ops` (envio dos alertas, que não espera atrás de uma coleta). Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
 - **Por evento** quer dizer "olhar o destino de novo":
   - importação promovida pede `measure.route`, `media.ingest`, `describe.property` e `publish.destination` do destino;
   - `ota.verify` com mudança pede medição, descrição e publicação;

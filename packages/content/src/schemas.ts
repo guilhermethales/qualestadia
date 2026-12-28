@@ -425,6 +425,8 @@ export const destinationFileSchema = z
     descricao: z.object({ publicar: z.boolean().default(false) }).strict().default({ publicar: false }),
     /** Google Maps (ADR-0033): sem a chave, desligado. `limite`: no máximo n hospedagens (piloto). */
     avaliacoes_google: z.object({ limite: z.number().int().positive().optional() }).strict().optional(),
+    /** Notícias do dia (ADR-0038): sem a chave, desligadas. `buscas`: o que procurar todo dia. */
+    noticias: z.object({ buscas: z.array(z.string().min(3).max(100)).min(1).max(8) }).strict().optional(),
     /** Nota do guia (ADR-0034): sem a chave, desligada. `avaliacoes`: só as procuradas no Google Maps. */
     nota_do_guia: z.object({ alcance: z.enum(["avaliacoes", "todas"]).default("avaliacoes") }).strict().optional(),
   })
@@ -521,6 +523,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
     prices: { occupancies: raw.precos.ocupacoes.map((o) => ({ adults: o.adultos, children: o.criancas })) },
     description: { publish: raw.descricao.publicar },
     ...(raw.avaliacoes_google ? { googleReviews: raw.avaliacoes_google.limite ? { limit: raw.avaliacoes_google.limite } : {} } : {}),
+    ...(raw.noticias ? { news: { queries: raw.noticias.buscas } } : {}),
     publishMinimum: {
       photos: raw.publicacao_minima.fotos,
       channels: raw.publicacao_minima.canais,
@@ -743,6 +746,22 @@ export const articleFrontmatter = z
   })
   .strict()
   .refine((a) => !(a.levantamento && a.resposta), { path: ["resposta"], message: "com levantamento, a resposta sai dos dados: apague o campo" });
+
+/**
+ * Notícia com data marcada (`noticias/*.mdx`, ADR-0038): o site só a mostra a partir de `publicar_em`.
+ * As notícias do dia, escritas pelo worker, ficam no banco. Modelo em `templates/noticia.mdx`.
+ */
+export const newsFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    title: z.string().min(20).max(110),
+    publicar_em: isoDate.length(10),
+    /** O fato em uma ou duas frases: o que, quando e onde. */
+    resposta: z.string().min(80).max(500),
+    foto: cityPhoto.optional(),
+    fontes: sources.min(2, "uma notícia precisa de ao menos 2 fontes"),
+  })
+  .strict();
 
 /**
  * Home do guia. Só `headline` e `intro` são obrigatórios: cada bloco opcional ausente some da página
@@ -1056,4 +1075,4 @@ export const portalDestinationFrontmatter = z
   })
   .strict();
 
-export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "roteiros" | "como-chegar" | "quando-ir";
+export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "roteiros" | "como-chegar" | "quando-ir" | "noticias";

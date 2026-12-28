@@ -85,6 +85,7 @@ import { indexNowCommand } from "./indexnow";
 import { warmCommand } from "./warm";
 import { measureCommand } from "./measure";
 import { reviewsCommand, reviewsMatchCommand } from "./reviews";
+import { newsCommand, newsWithdrawCommand } from "./news";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
 import { proposalsRenderCommand } from "./proposals";
 import { geoRegionsCommand } from "./geo";
@@ -110,6 +111,7 @@ import {
   toCurationRecord,
   demoCatalogPath,
   listArticles,
+  listNews,
   MIN_SURVEY,
   listComparisons,
   listTours,
@@ -135,6 +137,7 @@ import {
   readGuideHome,
   loadPortalDestination,
   articleFrontmatter,
+  newsFrontmatter,
   destinationFileSchema,
   parseCriteria,
   parseSort,
@@ -425,6 +428,25 @@ function validateArticles(slug: string, places: Set<string>, published: Property
   }
 }
 
+/** Notícias com data marcada: uma por dia, porque o worker não escreve outra no mesmo dia. */
+function validateNews(slug: string) {
+  const days = new Map<string, string>();
+  for (const n of attempt(`content/${slug}/noticias`, () => listNews(slug)) ?? []) {
+    const w = `content/${slug}/noticias/${n.slug}.mdx`;
+    const { foto, publicar_em, updated, fontes } = n.frontmatter;
+    checkPhoto(w, foto);
+    if (days.has(publicar_em)) err(w, `publicar_em ${publicar_em} já é o dia de ${days.get(publicar_em)}.mdx`);
+    days.set(publicar_em, n.slug);
+    if (new Set(fontes.map((f) => new URL(f.url).hostname)).size < 2) err(w, "as fontes precisam ser de 2 sites diferentes");
+    const before = new Date(Date.parse(publicar_em) - 86_400_000).toISOString().slice(0, 10);
+    const after = new Date(Date.parse(publicar_em) + 86_400_000).toISOString().slice(0, 10);
+    const near = days.get(before) ?? days.get(after);
+    if (near) err(w, `publicar_em ${publicar_em} fica colado em ${near}.mdx: as notícias saem dia sim, dia não`);
+    const wait = (Date.parse(publicar_em) - Date.parse(updated)) / 86_400_000;
+    if (wait > 21) warn(w, `sai ${wait} dias depois da última conferência: confira os fatos de novo antes`);
+  }
+}
+
 /** Bloco "onde ficar" das páginas de conteúdo: filtros e minutos do destino, com resultados suficientes. */
 function validateStaysBlocks(slug: string, config: DestinationConfig, published: Property[]) {
   const dir = `content/${slug}`;
@@ -509,6 +531,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
   validateGuideHome(slug, { places, regions, attrs, rules }, published);
   attempt(`content/${slug}/destino.mdx`, () => loadPortalDestination(slug));
   validateArticles(slug, places, published);
+  validateNews(slug);
   const selections = attempt(`content/${slug}/selecoes`, () => listSelections(slug)) ?? [];
   for (const s of selections) {
     const w = `content/${slug}/selecoes/${s.slug}.mdx`;
@@ -617,6 +640,7 @@ function validateTemplates() {
   attempt("templates/roteiro.mdx", () => readMdx(path.join(dir, "roteiro.mdx"), itineraryFrontmatter));
   attempt("templates/quando-ir.mdx", () => readMdx(path.join(dir, "quando-ir.mdx"), seasonFrontmatter));
   attempt("templates/home.mdx", () => readGuideHome(path.join(dir, "home.mdx")));
+  attempt("templates/noticia.mdx", () => readMdx(path.join(dir, "noticia.mdx"), newsFrontmatter));
   attempt("templates/artigo.mdx", () => readMdx(path.join(dir, "artigo.mdx"), articleFrontmatter));
 }
 
@@ -909,6 +933,8 @@ else if (cmd === "describe") await describeCommand(args);
 else if (cmd === "describe:compare") await describeCompareCommand(args);
 else if (cmd === "reviews") await reviewsCommand(args);
 else if (cmd === "reviews:match") await reviewsMatchCommand(args);
+else if (cmd === "news") await newsCommand(args);
+else if (cmd === "news:withdraw") await newsWithdrawCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
 else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
@@ -922,7 +948,7 @@ else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
 else if (cmd === "proposals:render") await proposalsRenderCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | news <destino> [--dry-run] | news:withdraw <destino> <slug> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
   );
   process.exit(cmd ? 1 : 0);
 }

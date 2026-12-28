@@ -54,6 +54,16 @@ avaliacoes_google: {}
 # Nota do guia (ADR-0034): em toda hospedagem com dados suficientes; o ranking precisa da cidade inteira.
 nota_do_guia: { alcance: todas }
 
+# Notícias do dia (ADR-0038): buscas feitas toda manhã. O nome da cidade também é feriado, escola e pessoa.
+noticias:
+  buscas:
+    - '"Tiradentes" "Minas Gerais" turismo'
+    - '"Tiradentes MG"'
+    - '"Mostra de Cinema de Tiradentes"'
+    - '"Prefeitura de Tiradentes" MG'
+    - '"Maria Fumaça" Tiradentes "São João del-Rei"'
+    - 'Carnaval Tiradentes MG'
+
 publicacao_minima:
   fotos: 3
   canais: 1

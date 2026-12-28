@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findBundle, getOpenSections, getStaysBundle, guidesWithStays, publishedGuides } from "./data";
 import { sitemapEntries } from "./sitemap";
 
-const reader = vi.hoisted(() => ({ destination: vi.fn(), listProperties: vi.fn(async () => []) }));
+const reader = vi.hoisted(() => ({ destination: vi.fn(), listProperties: vi.fn(async () => []), news: vi.fn(async () => []) }));
 const hasCityContent = vi.hoisted(() => vi.fn((dest: string) => dest !== ""));
 vi.mock("next/cache", () => ({ cacheLife: () => {}, cacheTag: () => {} }));
 vi.mock("next/navigation", () => ({

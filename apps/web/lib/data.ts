@@ -7,6 +7,7 @@ import {
   listArticles,
   listComparisons,
   listItineraries,
+  listNews,
   listSelections,
   listTours,
   loadArrival,
@@ -46,6 +47,7 @@ import {
 
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
+import { brasiliaDay, mergeNews, type NewsItem } from "./news";
 import { rankingGroups, type RankingGroup } from "./guide-score";
 import { priceBenchmarks } from "./price-comparison";
 import { walkSurvey } from "./survey";
@@ -434,13 +436,26 @@ async function hasRanking(dest: string): Promise<boolean> {
   return rankingGroups(await getCatalogReader().listProperties(dest)).length > 0;
 }
 
+/**
+ * Notícias no ar, da mais nova para a mais antiga: as do dia (banco) e as com data marcada que já
+ * chegaram. A data vale na hora em que o cache é refeito: o `news.daily` do worker revalida
+ * `news:<destino>` toda manhã (ADR-0038).
+ */
+export async function getNews(dest: string): Promise<NewsItem[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `news:${dest}`);
+  return mergeNews(listNews(dest), await getCatalogReader().news(dest), brasiliaDay(new Date()));
+}
+
 /** Seções do menu, mais as páginas de /o-que-fazer. */
 export type OpenSection = NonNullable<NavItem["section"]> | TourSection;
 
 /** Seções opcionais do menu (`sites/index.ts › guideNav`) e de /o-que-fazer que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
 export async function getOpenSections(dest: string): Promise<Record<OpenSection, boolean>> {
-  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
+  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries, news] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest), getNews(dest)]);
   return {
+    news: news.length >= MIN_SECTION_PAGES,
     roteiros: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
     eventos: cityEvents(tours, season?.frontmatter.eventos ?? []).length >= MIN_SECTION_PAGES,
     passeios: tours.filter(isAttraction).length >= MIN_SECTION_PAGES,

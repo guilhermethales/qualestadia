@@ -11,6 +11,7 @@ import {
   getItinerariesIndex,
   getItineraryHub,
   getLanding,
+  getNews,
   getPortalDestination,
   getRegionsIndex,
   getOpenSections,
@@ -20,24 +21,27 @@ import {
   listProperties,
   publishedGuides,
 } from "./data";
+import { brasiliaDay, isRecentNews } from "./news";
 import { absoluteUrl } from "./site";
 import { isAttraction, isEvent, isTrail } from "./tours";
 
 /**
  * Sitemaps por host (§5.2): `sitemap.xml` (rota `sitemap-index.xml`, reescrita pelo proxy) é o índice e aponta para `sitemap-paginas.xml`,
- * `sitemap-hospedagens.xml` e `sitemap-selecoes.xml` (o portal só tem páginas).
+ * `sitemap-hospedagens.xml`, `sitemap-selecoes.xml` e `sitemap-noticias.xml` (o portal só tem páginas).
  *
  * Só entram páginas indexáveis que passaram nos portões (ADR-0019/0020): fichas reserváveis agora,
  * facetas, seleções, regiões e pontos-âncora com o mínimo de resultados. `lastmod` = última mudança
  * publicada que afeta o conteúdo visível (data da ficha; nas listas, a mais recente das fichas
  * listadas e, nas seleções e artigos, a do texto).
  */
-export const SITEMAP_KINDS = ["paginas", "hospedagens", "selecoes"] as const;
+export const SITEMAP_KINDS = ["paginas", "hospedagens", "selecoes", "noticias"] as const;
 export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 
 export interface SitemapEntry {
   path: string;
   lastmod?: string;
+  /** Notícia dos últimos 2 dias: leva as marcas do sitemap do Google Notícias. */
+  news?: { title: string; date: string };
 }
 
 export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promise<SitemapEntry[]> {
@@ -57,6 +61,11 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
   const bundle = await findBundle(dest);
   if (!bundle) return []; // guia fora do ar
 
+  if (kind === "noticias") {
+    cacheTag(`news:${dest}`);
+    const today = brasiliaDay(new Date());
+    return (await getNews(dest)).map((n) => ({ path: `/noticias/${n.slug}`, lastmod: n.updated, ...(isRecentNews(n.date, today) ? { news: { title: n.title, date: n.date } } : {}) }));
+  }
   if (kind === "hospedagens") {
     const props = await listProperties(dest);
     return props.map((p) => ({ path: `/hospedagem/${p.slug}`, lastmod: p.updatedAt }));
@@ -65,7 +74,7 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     const selections = await getSelectionsIndex(dest);
     return selections.filter((s) => s.indexable).map((s) => ({ path: `/selecoes/${s.slug}`, lastmod: s.lastmod }));
   }
-  const [props, selections, articles, regions, anchors, landings, tours, comparisons, open, arrival, season, home, itineraries, itineraryHub] = await Promise.all([
+  const [props, selections, articles, regions, anchors, landings, tours, comparisons, open, arrival, season, home, itineraries, itineraryHub, news] = await Promise.all([
     listProperties(dest),
     getSelectionsIndex(dest),
     getArticles(dest),
@@ -80,6 +89,7 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     getGuideHome(dest),
     getItinerariesIndex(dest),
     getItineraryHub(dest),
+    getNews(dest),
   ]);
   const catalog = latest(...props.map((p) => p.updatedAt));
   return [
@@ -105,6 +115,7 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     ...(open.trilhas ? [{ path: "/o-que-fazer/trilhas", lastmod: latest(...tours.filter(isTrail).map((t) => t.updated)) }] : []),
     ...(open.roteiros ? [{ path: "/o-que-fazer/roteiros", lastmod: latest(itineraryHub?.frontmatter.updated, ...itineraries.map((i) => i.updated)) }] : []),
     ...itineraries.map((i) => ({ path: `/o-que-fazer/roteiros/${i.slug}`, lastmod: i.updated })),
+    ...(open.news ? [{ path: "/noticias", lastmod: latest(...news.map((n) => n.updated)) }] : []),
     ...(open.comparisons ? [{ path: "/comparacoes", lastmod: latest(...comparisons.map((c) => c.lastmod)) }] : []),
     ...comparisons.map((c) => ({ path: `/comparacoes/${c.slug}`, lastmod: c.lastmod })),
     ...articles.map((a) => ({ path: `/guia/${a.slug}`, lastmod: a.lastmod })),
@@ -122,8 +133,11 @@ const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").
 const xmlResponse = (body: string) => new Response(body, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
 
 export function urlsetResponse(site: Site, entries: SitemapEntry[]): Response {
-  const urls = entries.map((p) => `  <url><loc>${xmlEscape(absoluteUrl(site, p.path))}</loc>${p.lastmod ? `<lastmod>${p.lastmod}</lastmod>` : ""}</url>`);
-  return xmlResponse(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`);
+  const newsTags = (n: NonNullable<SitemapEntry["news"]>) =>
+    `<news:news><news:publication><news:name>${xmlEscape(site.name)}</news:name><news:language>pt</news:language></news:publication><news:publication_date>${n.date}</news:publication_date><news:title>${xmlEscape(n.title)}</news:title></news:news>`;
+  const urls = entries.map((p) => `  <url><loc>${xmlEscape(absoluteUrl(site, p.path))}</loc>${p.lastmod ? `<lastmod>${p.lastmod}</lastmod>` : ""}${p.news ? newsTags(p.news) : ""}</url>`);
+  const newsNs = entries.some((p) => p.news) ? ` xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"` : "";
+  return xmlResponse(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${newsNs}>\n${urls.join("\n")}\n</urlset>\n`);
 }
 
 export function indexResponse(site: Site, items: { kind: SitemapKind; lastmod?: string }[]): Response {

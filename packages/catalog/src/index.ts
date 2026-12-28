@@ -6,6 +6,7 @@ import {
   type BookingLink,
   type Criterion,
   type DestinationConfig,
+  type NewsStory,
   type Place,
   type Property,
   type Region,
@@ -48,6 +49,8 @@ export interface CatalogReader {
   routing(dest: string): Promise<CatalogRouting>;
   /** Ficha encerrada da versão no ar, com as reserváveis mais perto. */
   closedProperty(dest: string, slug: string): Promise<ClosedProperty | null>;
+  /** Notícias do dia no ar, da mais nova para a mais antiga (ADR-0038). */
+  news(dest: string): Promise<NewsStory[]>;
 }
 
 export class JsonCatalogReader implements CatalogReader {
@@ -96,6 +99,10 @@ export class JsonCatalogReader implements CatalogReader {
 
   async closedProperty(): Promise<ClosedProperty | null> {
     return null;
+  }
+
+  async news(): Promise<NewsStory[]> {
+    return [];
   }
 }
 

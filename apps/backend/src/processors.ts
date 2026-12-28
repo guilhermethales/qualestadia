@@ -12,6 +12,7 @@ import {
   type DescribeJobData,
   type DestinationJobData,
   type MeasureJobData,
+  type NewsJobData,
   type PublishJobData,
   type SourceJobData,
 } from "./queues";
@@ -22,6 +23,7 @@ import {
   DescribeService,
   MeasureService,
   MediaService,
+  NewsService,
   NotifyService,
   OtaDiscoverService,
   OtaVerifyService,
@@ -195,6 +197,23 @@ export class ReviewsProcessor extends AlertingProcessor {
   async process(job: Job) {
     if (job.name !== JOBS.reviewsRefresh) throw unknownJob(QUEUES.reviews, job);
     return this.reviews.run(job.data as DestinationJobData, { retry: isRetry(job) });
+  }
+}
+
+@Processor(QUEUES.news, { concurrency: 1 })
+export class NewsProcessor extends AlertingProcessor {
+  protected readonly queue = QUEUES.news;
+
+  constructor(
+    @Inject(NewsService) private readonly news: NewsService,
+    @Inject(AlertService) alerts: AlertService,
+  ) {
+    super(alerts);
+  }
+
+  async process(job: Job) {
+    if (job.name !== JOBS.newsDaily) throw unknownJob(QUEUES.news, job);
+    return this.news.run(job.data as NewsJobData);
   }
 }
 

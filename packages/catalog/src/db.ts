@@ -1,13 +1,13 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { loadAttributeDefinitions, loadDestinationConfig } from "@qe/content";
 import { schema, type AnyDatabase } from "@qe/db";
-import { applyCriteria, catalogAsOf, isBookable, withCurrentListingData, type Criterion, type Property, type SortSpec } from "@qe/domain";
+import { applyCriteria, catalogAsOf, isBookable, withCurrentListingData, type Criterion, type NewsStory, type Property, type SortSpec } from "@qe/domain";
 import { isProductionEnv } from "./env";
 import type { CatalogReader, DestinationBundle } from "./index";
 import { nearbyOf, type CatalogRouting, type ClosedProperty } from "./routing";
 
-const { destination, pubBookingLink, pubClosedProperty, pubProperty, pubRedirect } = schema;
+const { destination, pubBookingLink, pubClosedProperty, pubNews, pubProperty, pubRedirect } = schema;
 // `destination` e `pub.destination` têm o mesmo nome de tabela: sem alias, o join fica ambíguo.
 const pubDestination = alias(schema.pubDestination, "pub_destination");
 
@@ -38,6 +38,9 @@ export interface DbCatalogReaderOptions {
 export class DemoInProductionError extends Error {
   override name = "DemoInProductionError";
 }
+
+/** Postgres 42P01, direto ou embrulhado pelo Drizzle. */
+const undefinedTable = (e: unknown): boolean => e instanceof Error && ((e as { code?: string }).code === "42P01" || undefinedTable(e.cause));
 
 export class DbCatalogReader implements CatalogReader {
   readonly source = "db" as const;
@@ -142,6 +145,18 @@ export class DbCatalogReader implements CatalogReader {
       this.db.select({ slug: pubClosedProperty.slug }).from(pubClosedProperty).where(eq(pubClosedProperty.publicationId, cur.publicationId)),
     ]);
     return { redirects: Object.fromEntries(redirects.map((r) => [r.from, r.to])), closed: closed.map((c) => c.slug).sort() };
+  }
+
+  /** Independe da versão no ar: notícia não é versionada com as hospedagens. */
+  async news(dest: string): Promise<NewsStory[]> {
+    try {
+      const rows = await this.db.select({ data: pubNews.data }).from(pubNews).where(and(eq(pubNews.destination, dest), isNull(pubNews.withdrawnAt))).orderBy(desc(pubNews.day));
+      return rows.map((r) => r.data);
+    } catch (e) {
+      // O build da promoção (e o do PR) lê o banco antes de o worker aplicar a migração que cria a tabela.
+      if (undefinedTable(e)) return [];
+      throw e;
+    }
   }
 
   async closedProperty(dest: string, slug: string): Promise<ClosedProperty | null> {
