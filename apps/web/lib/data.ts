@@ -36,6 +36,7 @@ import {
   effectiveMeasurement,
   isBookable,
   mainAnchor,
+  neighborMunicipality,
   tokenToCriterion,
   type AttributeDefinition,
   type Criterion,
@@ -389,7 +390,11 @@ export async function getComparison(dest: string, slug: string) {
   const b = await findBundle(dest);
   if (!doc || !b) return null;
   const all = await getCatalogReader().listProperties(dest);
-  const sides = doc.sides.map((s) => ({ ...s, properties: s.criteria && applyCriteria(all, s.criteria, sideSort(s.criteria) ?? defaultSort(b.config, b.regions)) }));
+  const sides = doc.sides.map((s) => ({
+    ...s,
+    neighbor: !!s.criteria && criteriaReferences(s.criteria).regions.some((r) => neighborMunicipality(b.config, r)),
+    properties: s.criteria && applyCriteria(cityStays(all, b.config, s.criteria), s.criteria, sideSort(s.criteria) ?? defaultSort(b.config, b.regions)),
+  }));
   return { slug: doc.slug, frontmatter: doc.frontmatter, body: doc.body, sides, indexable: enoughOnEachSide(sides, doc.frontmatter.min_results) };
 }
 
@@ -407,9 +412,9 @@ export async function getComparisonsIndex(dest: string) {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
-  const all = await getCatalogReader().listProperties(dest);
+  const [all, b] = await Promise.all([getCatalogReader().listProperties(dest), findBundle(dest)]);
   return listComparisons(dest).map((c) => {
-    const sides = c.sides.map((s) => ({ name: s.name, criteria: s.criteria, properties: s.criteria && applyCriteria(all, s.criteria) }));
+    const sides = c.sides.map((s) => ({ name: s.name, criteria: s.criteria, properties: s.criteria && applyCriteria(b ? cityStays(all, b.config, s.criteria) : all, s.criteria) }));
     return {
       slug: c.slug,
       title: c.frontmatter.title,
