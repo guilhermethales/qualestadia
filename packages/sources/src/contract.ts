@@ -1,4 +1,4 @@
-import type { PropertyKind } from "@qe/domain";
+import type { HouseRules, PropertyKind } from "@qe/domain";
 import type { MeterSummary } from "./http";
 
 /**
@@ -64,8 +64,11 @@ export interface NormalizedFields {
    * inteira, vira `no` pelo mesmo mapa (ADR-0017); o Booking nunca informa.
    */
   amenitiesNotOffered?: string[];
-  /** Estacionamento lido da plataforma. `none` não vira "não": a coleta não afirma ausência (ADR-0017). */
-  parking?: "on_site" | "street_or_nearby" | "none";
+  /**
+   * Estacionamento lido da plataforma. `private_nearby`: vaga da hospedagem fora dela ("privativo
+   * disponível em localização próxima", Booking). `none` não vira "não": a coleta não afirma ausência (ADR-0017).
+   */
+  parking?: "on_site" | "private_nearby" | "street_or_nearby" | "none";
   photoCount?: number;
   /** Anúncio do Booking ou do Airbnb. */
   listing?: {
@@ -75,8 +78,22 @@ export interface NormalizedFields {
     roomListing?: boolean;
     hostId?: string;
     title?: string;
+    /** Hóspedes, no máximo. Em anúncio de quarto, a do quarto; na unidade inteira, a da hospedagem. */
     capacity?: number;
+    /** A página diz que a acomodação inteira é do hóspede (Booking: "A acomodação inteira para você"; Airbnb: espaço inteiro). */
+    wholeUnit?: boolean;
+    /** Tamanho da unidade inteira, como a página informa (ADR-0039). */
+    bedrooms?: number;
+    bathrooms?: number;
+    areaM2?: number;
+    /**
+     * Categorias da tabela de quartos (Booking), na ordem da página: nome, hóspedes e camas, uma
+     * entrada por quarto da unidade ("Quarto 1: 2 camas de solteiro") ou as opções de cama da categoria.
+     */
+    units?: { name: string; capacity?: number; beds: string[] }[];
   };
+  /** Regras da casa (Booking), em campos (ADR-0039). Ausente = a página não mostrou o bloco. */
+  houseRules?: HouseRules;
   /** Anúncios para os quais o registro aponta, como `fonte:id` (site oficial → anúncio). */
   linksTo?: string[];
   /** Situação na fonte (Cadastur: cadastro e atividade). */

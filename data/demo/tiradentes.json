@@ -372,6 +372,22 @@
           "observedAt": "2026-12-10"
         }
       ],
+      "listingRules": [
+        {
+          "linkId": "fa0941be-6fd3-56d7-ae22-65033354103e",
+          "channel": "booking",
+          "checkIn": { "from": "14:00", "until": "22:00" },
+          "checkOut": { "until": "12:00" },
+          "children": { "welcome": "older_than", "olderThan": 6 },
+          "cribs": "unavailable",
+          "extraBeds": "on_request",
+          "pets": { "policy": "not_allowed" },
+          "parties": "not_allowed",
+          "smoking": "not_allowed",
+          "checkInMinAge": 18,
+          "observedAt": "2026-12-10"
+        }
+      ],
       "media": [
         {
           "src": "/demo/casarao.svg",

@@ -2,9 +2,9 @@ import { and, desc, eq, inArray, isNull, lte, ne, notInArray, notLike, or, sql }
 import type { AmenityMap } from "@qe/content";
 import { randomUUID } from "node:crypto";
 import { ensureDestination, inWaves, RESOLVER_REVISION, resolveProperty, schema, type AnyDatabase } from "@qe/db";
-import { siteDomain, slugify, type PropertyKind } from "@qe/domain";
+import { hasHouseRules, siteDomain, slugify, type PropertyKind } from "@qe/domain";
 import { POLICIES, VERIFY_REVISION_PREFIX, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
-import { recordFacts, recordSignals, listingRoomSlug } from "./facts";
+import { bookingUnitOf, recordFacts, recordSignals, listingRoomSlug } from "./facts";
 import { BATCH_GATE_LIMITS, batchCounts, batchGateFailures } from "./gates";
 import { matchDestination } from "./merge";
 
@@ -318,6 +318,17 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
     roomId = room!.id;
     await tx.update(er).set({ roomTypeId: roomId }).where(eq(er.id, ref!.id));
   }
+  // Unidade inteira do Booking: a categoria da unidade, com as camas de cada quarto (ADR-0039). O
+  // anúncio continua sendo da hospedagem (sem `room_type_id`): link, preço e fotos não são de quarto.
+  const unit = bookingUnitOf(batch.source, rec);
+  if (unit && !roomId) {
+    const [room] = await tx
+      .insert(schema.roomType)
+      .values({ propertyId, slug: unit.slug, name: unit.name, updatedAt: now })
+      .onConflictDoUpdate({ target: [schema.roomType.propertyId, schema.roomType.slug], set: { updatedAt: now } })
+      .returning({ id: schema.roomType.id });
+    roomId = room!.id;
+  }
   if (await writeClaims(ctx, rec, ref!.id, propertyId, roomId)) ctx.touched.add(propertyId);
   await writeRating(ctx, rec, ref!.id);
   await writeListingAmenities(ctx, rec, ref!.id);
@@ -362,9 +373,10 @@ async function writeRating(ctx: Ctx, rec: ExternalRecord, refId: string) {
 }
 
 /**
- * Lista de comodidades do anúncio, nos grupos da página (ADR-0017), para a ficha. Mesmas regras da
- * nota: só página lida diz algo; sem comodidades, apaga a anterior; leitura mais antiga que a gravada
- * não muda nada. Os atributos saem das mesmas comodidades pelo mapa, em `writeClaims`.
+ * Lista de comodidades do anúncio, nos grupos da página (ADR-0017), e regras da casa (Booking,
+ * ADR-0039), para a ficha. Mesmas regras da nota: só página lida diz algo; sem comodidades nem
+ * regras, apaga a anterior; leitura mais antiga que a gravada não muda nada. Os atributos saem das
+ * mesmas comodidades pelo mapa, e o "não" dos pets sai das regras, em `writeClaims`.
  */
 async function writeListingAmenities(ctx: Ctx, rec: ExternalRecord, refId: string) {
   const { tx, batch, now } = ctx;
@@ -376,7 +388,8 @@ async function writeListingAmenities(ctx: Ctx, rec: ExternalRecord, refId: strin
   const groups = (f.amenityGroups?.length ? f.amenityGroups : f.amenities?.length ? [{ items: f.amenities }] : [])
     .map((g) => ({ ...(g.name ? { name: g.name } : {}), items: g.items.filter((i) => i.trim()) }))
     .filter((g) => g.items.length);
-  if (!groups.length) {
+  const houseRules = hasHouseRules(f.houseRules) ? f.houseRules! : null;
+  if (!groups.length && !houseRules) {
     const removed = await tx
       .delete(la)
       .where(and(eq(la.externalRefId, refId), lte(la.observedAt, observedAt)))
@@ -384,13 +397,14 @@ async function writeListingAmenities(ctx: Ctx, rec: ExternalRecord, refId: strin
     if (removed.length) ctx.bump("amenity_lists_removed");
     return;
   }
-  const row = { groups, observedAt, runId: ctx.runId, updatedAt: now };
+  const row = { groups, houseRules, observedAt, runId: ctx.runId, updatedAt: now };
   const written = await tx
     .insert(la)
     .values({ externalRefId: refId, ...row })
     .onConflictDoUpdate({ target: la.externalRefId, set: row, setWhere: lte(la.observedAt, observedAt) })
     .returning({ id: la.externalRefId });
   if (written.length) ctx.bump("amenity_lists_written");
+  if (written.length && houseRules) ctx.bump("house_rules_written");
 }
 
 /** Domínio do site → hospedagem ativa do destino que o cita (a primeira criada). */

@@ -1,5 +1,6 @@
 import { amenityAttributes, notOfferedAttributes, type AmenityMap } from "@qe/content";
 import type { ExternalRefSignals } from "@qe/db/schema";
+import { bookingUnitSlug } from "@qe/domain";
 import type { AdapterKey, ExternalRecord } from "@qe/sources";
 
 /**
@@ -17,6 +18,26 @@ export interface Fact {
 
 /** Slug do quarto criado para um anúncio por quarto do Airbnb (ADR-0029: link do quarto, nunca ficha). */
 export const listingRoomSlug = (externalId: string) => `airbnb-${externalId}`;
+
+
+/**
+ * Unidade inteira do Booking com a tabela de quartos de uma linha só: a categoria criada para ela.
+ * Pousada e hotel (várias categorias, sem "a acomodação inteira para você") não criam quarto.
+ */
+export function bookingUnitOf(source: AdapterKey, r: ExternalRecord): { slug: string; name: string; capacity?: number; beds: string[] } | undefined {
+  const l = r.fields.listing;
+  if (source !== "booking_coleta" || !l?.wholeUnit || l.units?.length !== 1) return undefined;
+  const u = l.units[0]!;
+  return { slug: bookingUnitSlug(r.externalId), name: u.name, ...(u.capacity ? { capacity: u.capacity } : {}), beds: u.beds };
+}
+
+/** Tamanho da unidade inteira → atributos numéricos (`data/atributos.yaml`). */
+const SIZE_ATTRIBUTES = [
+  ["hospedes_max", "capacity"],
+  ["quartos", "bedrooms"],
+  ["banheiros", "bathrooms"],
+  ["area_m2", "areaM2"],
+] as const;
 
 export function recordSignals(r: ExternalRecord): ExternalRefSignals {
   const f = r.fields;
@@ -54,11 +75,21 @@ export function recordFacts(source: AdapterKey, r: ExternalRecord, amenities: Am
     const listed = amenityAttributes(amenities, f.amenities ?? []);
     for (const [key, value] of listed) add(`attr:${key}`, value === undefined ? { state: "yes" } : { state: "yes", value });
     // "Não oferecido" do Airbnb → no, só em anúncio da hospedagem inteira: o quarto anunciado sem
-    // ar-condicionado não diz nada da pousada toda. O Booking nunca afirma "não".
+    // ar-condicionado não diz nada da pousada toda. O Booking não tem essa lista (o "não" dele vem só das regras da casa, abaixo).
     if (source === "airbnb_coleta" && !f.listing?.roomListing)
       for (const key of notOfferedAttributes(amenities, f.amenitiesNotOffered ?? [])) if (!listed.has(key)) add(`attr:${key}`, { state: "no" });
-    if (f.parking === "on_site" || f.parking === "street_or_nearby")
+    if (f.parking === "on_site" || f.parking === "private_nearby" || f.parking === "street_or_nearby")
       add("attr:estacionamento", { state: "yes", value: amenities.parking[f.parking] });
+    // Regras da casa do Booking: "Pets não permitidos" é um "não" escrito (ADR-0039); a comodidade
+    // listada vence se o anúncio se contradiz.
+    const pets = f.houseRules?.pets?.policy;
+    if (pets && !listed.has("aceita_pets")) add("attr:aceita_pets", { state: pets === "not_allowed" ? "no" : "yes" });
+    // Tamanho e capacidade só da unidade inteira: o anúncio de um quarto não diz nada da hospedagem toda.
+    if (f.listing?.wholeUnit && !f.listing.roomListing)
+      for (const [key, field] of SIZE_ATTRIBUTES) {
+        const n = f.listing[field];
+        if (typeof n === "number" && Number.isFinite(n) && n > 0) add(`attr:${key}`, { state: "yes", value: n });
+      }
 
     const verifiedAt = r.partial ? undefined : f.listing?.verifiedAt;
     const channel = source === "booking_coleta" ? "booking" : "airbnb";
@@ -68,6 +99,10 @@ export function recordFacts(source: AdapterKey, r: ExternalRecord, amenities: Am
     }
     if (f.listing?.roomListing)
       add("room", { name: f.listing.title || f.name || `Anúncio ${r.externalId}`, capacityAdults: f.listing.capacity }, "room");
+    // Unidade inteira do Booking: as camas de cada quarto na categoria da unidade.
+    const unit = bookingUnitOf(source, r);
+    if (unit)
+      add("room", { name: unit.name, ...(unit.capacity ? { capacityAdults: unit.capacity } : {}), ...(unit.beds.length ? { beds: unit.beds.join("; ") } : {}) }, "room");
   }
   return out;
 }

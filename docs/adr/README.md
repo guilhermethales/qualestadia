@@ -10,7 +10,7 @@
 | [0006](0006-backend-nest-api-worker.md) | Backend de escrita em NestJS com duas entradas | Aceita |
 | [0007](0007-redis-bullmq.md) | Fila em Redis com BullMQ | Aceita |
 | [0008](0008-postgres-postgis-drizzle.md) | Postgres + PostGIS no Railway, com Drizzle | Aceita |
-| [0009](0009-midia-r2-next-image.md) | Mídia no R2 com next/image | Aceita; entrega substituída pelo [0031](0031-fotos-do-r2-sem-otimizador.md) |
+| [0009](0009-midia-r2-next-image.md) | Mídia no R2 com next/image | Aceita; entrega substituída pelo [0031](0031-fotos-do-r2-sem-otimizador.md); teto de fotos substituído pelo [0039](0039-dados-do-anuncio.md) |
 | [0010](0010-editorial-em-mdx.md) | Conteúdo editorial em MDX no repositório | Aceita |
 | [0011](0011-curadoria-yaml-robo-pr.md) | Fatos curados em YAML e robô de PR | Aceita |
 | [0012](0012-modelo-de-atributos.md) | Modelo de atributos em três camadas | Aceita |
@@ -18,7 +18,7 @@
 | [0014](0014-lugares-caracteristicas-condicoes.md) | Lugares: características, sazonalidade e observações | Aceita |
 | [0015](0015-precedencia-e-ia.md) | Precedência por grupo de campo; a IA só sugere, exceto a descrição conferida; coleta de OTA publica comodidades | Aceita; tipo da hospedagem substituído pelo [0032](0032-tipo-da-hospedagem.md); descrição por IA substituída em parte pelo [0036](0036-descricao-por-ia.md) |
 | [0016](0016-fontes-de-hospedagens.md) | Fontes de hospedagens: Booking, Airbnb, Cadastur, Overture e site oficial; Google de reserva | Aceita (ODbL pendente de parecer) |
-| [0017](0017-booking-airbnb-coleta.md) | Booking e Airbnb: coleta para achar anúncio, verificar link e publicar quartos, comodidades e notas | Aceita |
+| [0017](0017-booking-airbnb-coleta.md) | Booking e Airbnb: coleta para achar anúncio, verificar link e publicar quartos, comodidades e notas | Aceita; "não" do Booking e dados publicados do anúncio substituídos em parte pelo [0039](0039-dados-do-anuncio.md) |
 | [0018](0018-politica-de-uso-por-fonte.md) | Política de uso por fonte; coleta ligada para Booking e Airbnb | Aceita; regra sobre trechos de anúncios substituída em parte pelo [0036](0036-descricao-por-ia.md) |
 | [0019](0019-portoes-de-publicacao.md) | Três portões de publicação | Aceita |
 | [0020](0020-urls-e-indexacao.md) | Padrão de URLs e indexação de filtros | Aceita |
@@ -39,3 +39,4 @@
 | [0035](0035-ga4-com-consentimento.md) | Google Analytics 4, só com consentimento | Aceita |
 | [0036](0036-descricao-por-ia.md) | Descrição da hospedagem por IA, com conferência automática | Aceita |
 | [0037](0037-build-de-producao-no-actions.md) | Build de produção no GitHub Actions e prévias só quando o site muda | Aceita |
+| [0039](0039-dados-do-anuncio.md) | Dados do anúncio: vaga perto, tamanho da unidade, regras da casa e até 30 fotos | Aceita |

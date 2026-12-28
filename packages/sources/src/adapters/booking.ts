@@ -1,7 +1,7 @@
 import { chromium, type Browser, type Page } from "playwright";
 import { stripAccents } from "@qe/domain";
 import { destinationArea, inArea } from "../area";
-import type { PropertyKind } from "@qe/domain";
+import type { HouseRules, PropertyKind } from "@qe/domain";
 import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
 import type {
   AmenityGroup,
@@ -57,6 +57,19 @@ export interface HotelDetail {
   rating?: ListingRatingRead;
   /** Texto "Sobre esta acomodação", só como entrada da descrição por IA (ADR-0017, ADR-0036). */
   description?: string;
+  /** Linhas do bloco "Destaques da acomodação" (unidade inteira, tamanho). Ausente: leitura anterior a esta extração. */
+  highlights?: string[];
+  /** Linhas da tabela de quartos, uma por categoria (sem datas, a tabela não traz preço). */
+  roomRows?: BookingRoomRow[];
+  /** Linhas do bloco "Regras da casa". */
+  houseRules?: string[];
+}
+
+/** Uma linha da tabela de quartos: o nome, o texto da primeira coluna (camas) e a ocupação ("6 adultos"). */
+export interface BookingRoomRow {
+  name: string;
+  text: string;
+  occupancy?: string;
 }
 
 /**
@@ -159,6 +172,9 @@ export function parkingFrom(text: string | undefined): NormalizedFields["parking
   if (!text) return undefined;
   const t = text.toLowerCase();
   if (/sem estacionamento|não há estacionamento|não disponível/.test(t)) return "none";
+  // "privativo disponível em localização próxima": a vaga é da hospedagem, fora dela. Testar antes
+  // de "localização próxima", que sozinho é vaga na rua ou pública.
+  if (/privativ/.test(t) && /localização próxima|nas proximidades/.test(t)) return "private_nearby";
   // "público disponível no local" é vaga pública na porta, não da hospedagem: testar antes de "no local".
   if (/público|localização próxima|nas proximidades|na rua/.test(t)) return "street_or_nearby";
   if (/no local|na acomoda|no próprio/.test(t)) return "on_site";
@@ -308,8 +324,176 @@ export function bookingDescription(html: string): string | undefined {
   return text || undefined;
 }
 
+/** Tamanho da unidade inteira, dos destaques da página. */
+export interface BookingUnitSize {
+  /** "A acomodação inteira para você": casa, chalé ou apartamento só do hóspede. */
+  wholeUnit: boolean;
+  bedrooms?: number;
+  beds?: number;
+  bathrooms?: number;
+  areaM2?: number;
+}
+
+/** Cada pedaço da linha de tamanho: "3 quartos", "4 camas", "Cama" (sem número), "1 banheiro", "134 m²". */
+const SIZE_PART = /^(?:(\d+) (quartos?|camas?|banheiros?)|(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))? m²|camas?|quartos?|banheiros?|estúdio)$/i;
+
+/**
+ * Destaques da página → unidade inteira e tamanho. A linha "3 quartos, 4 camas, 4 banheiros, 134 m²"
+ * só aparece na unidade inteira; cada pedaço sem número ("Cama") não informa a quantidade.
+ */
+export function bookingUnitSize(lines: string[] | undefined): BookingUnitSize | undefined {
+  if (!lines?.length) return undefined;
+  const out: BookingUnitSize = { wholeUnit: lines.some((l) => /^a acomodação inteira para você$/i.test(l.trim())) };
+  for (const line of lines) {
+    const parts = line.split(/,\s*/).map((p) => p.trim());
+    if (parts.length < 2 || !parts.every((p) => SIZE_PART.test(p))) continue;
+    for (const p of parts) {
+      const m = SIZE_PART.exec(p)!;
+      if (m[3]) out.areaM2 = Number(`${m[3].replace(/\./g, "")}${m[4] ? `.${m[4]}` : ""}`);
+      if (!m[1]) continue;
+      const n = Number(m[1]);
+      if (/^quarto/i.test(m[2]!)) out.bedrooms = n;
+      else if (/^cama/i.test(m[2]!)) out.beds = n;
+      else out.bathrooms = n;
+    }
+    break;
+  }
+  return out;
+}
+
+const BED = /\b(camas?|sofás?-camas?|beliches?|futons?|colchões|colchão)\b/i;
+
+/**
+ * Tabela de quartos → categorias: nome, hóspedes e camas. Na unidade com mais de um quarto, uma
+ * entrada por quarto ("Quarto 1: 2 camas de solteiro"); na categoria de um quarto, as camas com o "e"
+ * ou o "ou" da página ("1 cama de casal ou 2 camas de solteiro").
+ */
+export function bookingUnits(rows: BookingRoomRow[] | undefined): NonNullable<NonNullable<NormalizedFields["listing"]>["units"]> {
+  return (rows ?? [])
+    .map((r) => {
+      const beds: string[] = [];
+      let current: { label?: string; parts: string[] } | undefined;
+      const close = () => {
+        if (current?.parts.length) beds.push(`${current.label ? `${current.label}: ` : ""}${current.parts.join(" ").replace(/ (e|ou)$/, "")}`);
+        current = undefined;
+      };
+      for (const raw of r.text.split("\n")) {
+        const line = raw.trim();
+        if (!line || line === r.name.trim()) continue;
+        const label = /^(.{2,40}):$/.exec(line)?.[1];
+        if (label) {
+          close();
+          current = { label, parts: [] };
+        } else if (/^(e|ou)$/i.test(line) && current?.parts.length) current.parts.push(line.toLowerCase());
+        else if (BED.test(line)) {
+          current ??= { parts: [] };
+          const last = current.parts.at(-1);
+          if (last && last !== "e" && last !== "ou") current.parts.push("e");
+          current.parts.push(line);
+        }
+      }
+      close();
+      const occ = r.occupancy?.match(/^(\d+) adultos?(?:,? (?:e )?(\d+) crianças?)?/i);
+      const capacity = occ ? Number(occ[1]) + Number(occ[2] ?? 0) : undefined;
+      return { name: r.name.trim(), ...(capacity ? { capacity } : {}), beds };
+    })
+    .filter((u) => u.name);
+}
+
+const hhmm = (t: string) => t.padStart(5, "0");
+
+/** "Das 14:00 às 18:00", "A partir de 14:00", "Até 12:00" → janela de horário. */
+function timeWindow(line: string | undefined): { from?: string; until?: string } | undefined {
+  if (!line) return undefined;
+  const between = /^das (\d{1,2}:\d{2}) às (\d{1,2}:\d{2})/i.exec(line);
+  if (between) return { from: hhmm(between[1]!), until: hhmm(between[2]!) };
+  const from = /^a partir d[ae]s? (\d{1,2}:\d{2})/i.exec(line);
+  if (from) return { from: hhmm(from[1]!) };
+  const until = /^até (?:as |às )?(\d{1,2}:\d{2})/i.exec(line);
+  if (until) return { until: hhmm(until[1]!) };
+  return undefined;
+}
+
+/**
+ * Bloco "Regras da casa" (pt-BR) → regras em campos (ADR-0039). Só o que a página diz com todas as
+ * letras; o resto fica ausente ("a confirmar"), nunca "não". Textos de 12/2026 (Tiradentes): "Das 14:00
+ * às 18:00", "Crianças de qualquer idade são bem-vindas.", "Berços e camas extras não estão disponíveis
+ * nesta acomodação.", "Pets não permitidos.", "Festas/eventos não são permitidos".
+ */
+export function bookingHouseRules(lines: string[] | undefined): HouseRules | undefined {
+  if (!lines?.length) return undefined;
+  const ls = lines.map((l) => l.trim()).filter(Boolean);
+  const after = (title: string) => {
+    const i = ls.findIndex((l) => l.toLowerCase() === title);
+    return i >= 0 ? ls[i + 1] : undefined;
+  };
+  const has = (re: RegExp) => ls.some((l) => re.test(l));
+  const out: HouseRules = {};
+  const checkIn = timeWindow(after("entrada"));
+  if (checkIn) out.checkIn = checkIn;
+  const checkOut = timeWindow(after("saída"));
+  if (checkOut) out.checkOut = checkOut;
+
+  const olderThan = ls.map((l) => /crianças maiores de (\d+) anos? são bem-vindas/i.exec(l)?.[1]).find(Boolean);
+  const charged = ls.map((l) => /crianças a partir de (\d+) anos? (?:serão|são) cobradas como adultos/i.exec(l)?.[1]).find(Boolean);
+  const welcome = has(/crianças de qualquer idade são bem-vindas/i)
+    ? "all"
+    : olderThan
+      ? "older_than"
+      : has(/(não (são permitidas|aceita|permite) crianças|crianças não são (permitidas|aceitas))/i)
+        ? "none"
+        : undefined;
+  if (welcome) out.children = { welcome, ...(olderThan && welcome === "older_than" ? { olderThan: Number(olderThan) } : {}), ...(charged ? { chargedAsAdultsFrom: Number(charged) } : {}) };
+
+  if (has(/berços e camas extras não estão disponíveis/i)) {
+    out.cribs = "unavailable";
+    out.extraBeds = "unavailable";
+  }
+  if (has(/não há berços disponíveis/i)) out.cribs = "unavailable";
+  if (has(/não há camas extras disponíveis/i)) out.extraBeds = "unavailable";
+  if (has(/^berço mediante pedido/i)) out.cribs = "on_request";
+  if (has(/^camas? extras? mediante pedido/i)) out.extraBeds = "on_request";
+
+  if (has(/não há exigência de idade para o check-in/i)) out.checkInMinAge = 0;
+  const minAge = ls.map((l) => /idade mínima para (?:fazer )?(?:o )?check-in é (?:de )?(\d+) anos/i.exec(l)?.[1]).find(Boolean);
+  if (minAge) out.checkInMinAge = Number(minAge);
+
+  if (has(/festas\/eventos não são permitid/i)) out.parties = "not_allowed";
+  else if (has(/festas\/eventos são permitid/i)) out.parties = "allowed";
+
+  const petsLine = ls.find((l) => /pets (não )?(são )?permitidos|não são permitidos pets|animais de estimação não são permitidos/i.test(l));
+  if (petsLine) {
+    const policy = /pets não (são )?permitidos|não são permitidos pets|animais de estimação não são permitidos/i.test(petsLine)
+      ? "not_allowed"
+      : /mediante pedido/i.test(petsLine)
+        ? "on_request"
+        : "allowed";
+    const fee = policy === "not_allowed" ? undefined : /sem custos adicionais/i.test(petsLine) ? "free" : /custos adicionais/i.test(petsLine) ? "may_apply" : undefined;
+    out.pets = { policy, ...(fee ? { fee } : {}) };
+  }
+
+  if (has(/não é permitido fumar/i)) out.smoking = "not_allowed";
+  else if (has(/^é permitido fumar/i)) out.smoking = "allowed";
+
+  const quiet = ls.map((l) => /silêncio entre (\d{1,2}:\d{2}) e (\d{1,2}:\d{2})/i.exec(l)).find(Boolean);
+  if (quiet) out.quietHours = { from: hhmm(quiet[1]!), until: hhmm(quiet[2]!) };
+
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** Bloco "Comodidades" da página do hotel. */
 const FACILITIES = '[data-testid="property-facilities-block-container"]';
+/** Destaques ("A acomodação inteira para você", "3 quartos, 4 camas…") e regras da casa. */
+const HIGHLIGHTS = '[data-testid="PropertyHighlightList-wrapper"]';
+const HOUSE_RULES = '[data-testid="HouseRules-wrapper"]';
+/** Tabela de quartos (sem datas, só nome, camas e ocupação). */
+const ROOM_ROWS = ".roomstable tbody tr, #hprt-table tbody tr";
+
+/** Linhas não vazias do texto de um bloco; bloco ausente = nenhuma linha. */
+async function blockLines(page: Page, selector: string): Promise<string[]> {
+  const text = (await page.locator(selector).first().innerText({ timeout: 2000 }).catch(() => "")) ?? "";
+  return text.split("\n").map((l) => l.trim()).filter(Boolean);
+}
 
 /** A página do hotel não existe mais (404/410): resultado sobre o anúncio, não falha da coleta. */
 class HotelGone extends Error {}
@@ -336,6 +520,9 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
     if (await filled.waitFor({ state: "attached", timeout: 4000 }).then(() => true, () => false)) break;
     await page.mouse.wheel(0, 600);
   }
+  // As regras da casa ficam depois das comodidades e também só são montadas na tela.
+  await page.locator(HOUSE_RULES).first().scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+  await page.locator(HOUSE_RULES).filter({ hasText: /\S/ }).first().waitFor({ state: "attached", timeout: 3000 }).catch(() => {});
   if (/\/city\/br\//.test(page.url())) throw new Error("redirected to the city page (blocked)");
   // Redirecionado para outro hotel: os dados não são deste anúncio (o leitor de fotos confere igual).
   const landed = bookingSlugOf(page.url());
@@ -356,6 +543,29 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
       .textContent({ timeout: 2000 })
       .catch(() => null)
   )?.trim();
+  // Um texto por linha, nó a nó: com a tabela fora da tela, o `innerText` cola "Quarto 1:" na cama
+  // e "solteiro" no "e" seguinte.
+  const roomRows = await page
+    .locator(ROOM_ROWS)
+    .evaluateAll((trs) =>
+      trs.map((tr) => {
+        const th = tr.querySelector("th");
+        const lines: string[] = [];
+        if (th) {
+          const walker = document.createTreeWalker(th, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            const t = n.textContent?.trim();
+            if (t) lines.push(t);
+          }
+        }
+        return {
+          name: tr.querySelector('[data-testid="rt-name-link"]')?.textContent?.trim() ?? "",
+          text: lines.join("\n"),
+          occupancy: tr.querySelector('[role="img"][aria-label]')?.getAttribute("aria-label") ?? undefined,
+        };
+      }),
+    )
+    .catch(() => [] as BookingRoomRow[]);
   const detail: HotelDetail = {
     fetchedAt: isoDay(),
     name,
@@ -370,6 +580,9 @@ async function hotelDetail(page: Page, slug: string, meter: Meter): Promise<Hote
     facilities: [...new Set(facilitiesText.split("\n").map((s) => s.trim()).filter((s) => s.length > 2 && s.length < 80))],
     rating: bookingRating(html),
     description: bookingDescription(html),
+    highlights: await blockLines(page, HIGHLIGHTS),
+    roomRows: roomRows.filter((r) => r.name),
+    houseRules: await blockLines(page, HOUSE_RULES),
   };
   const missing = missingHotelData(detail);
   if (missing.length) throw new Error(`hotel data missing (blocked or page changed): ${missing.join(", ")}`);
@@ -396,6 +609,11 @@ export function missingHotelData(d: Pick<HotelDetail, "hotelId" | "lat" | "lng" 
  */
 export function bookingRecord(slug: string, detail: HotelDetail | undefined, extra: { landings: string[]; inArea: boolean | null }, asOf: Date): ExternalRecord {
   const d = detail;
+  const size = bookingUnitSize(d?.highlights);
+  const units = bookingUnits(d?.roomRows);
+  // A unidade inteira tem uma linha só na tabela: a capacidade dela é a da hospedagem.
+  const unit = size?.wholeUnit && units.length === 1 ? units[0] : undefined;
+  const houseRules = bookingHouseRules(d?.houseRules);
   const fields: NormalizedFields = d
     ? {
         name: d.name,
@@ -407,7 +625,16 @@ export function bookingRecord(slug: string, detail: HotelDetail | undefined, ext
         ...amenityFields(bookingAmenityGroups(d.facilities)),
         parking: parkingFrom(d.parkingText),
         photoCount: d.photoCount,
-        listing: { verifiedAt: d.fetchedAt },
+        listing: {
+          verifiedAt: d.fetchedAt,
+          ...(size?.wholeUnit ? { wholeUnit: true } : {}),
+          ...(size?.wholeUnit && size.bedrooms !== undefined ? { bedrooms: size.bedrooms } : {}),
+          ...(size?.wholeUnit && size.bathrooms !== undefined ? { bathrooms: size.bathrooms } : {}),
+          ...(size?.wholeUnit && size.areaM2 !== undefined ? { areaM2: size.areaM2 } : {}),
+          ...(unit?.capacity ? { capacity: unit.capacity } : {}),
+          ...(units.length ? { units } : {}),
+        },
+        ...(houseRules ? { houseRules } : {}),
         rating: d.rating,
       }
     : {};

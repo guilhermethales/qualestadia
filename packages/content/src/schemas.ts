@@ -95,6 +95,36 @@ const listingAmenities = z
   })
   .strict();
 
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "horário HH:MM");
+const timeWindow = z.object({ from: clock.optional(), until: clock.optional() }).strict();
+const availability = z.enum(["available", "on_request", "unavailable"]);
+
+/** Regras da casa do anúncio (ADR-0039): campos, nunca o texto do anúncio. */
+const listingRules = z
+  .object({
+    linkId: z.uuid(),
+    channel: listingChannel,
+    checkIn: timeWindow.optional(),
+    checkOut: timeWindow.optional(),
+    children: z
+      .object({
+        welcome: z.enum(["all", "older_than", "none"]),
+        olderThan: z.number().int().nonnegative().optional(),
+        chargedAsAdultsFrom: z.number().int().nonnegative().optional(),
+      })
+      .strict()
+      .optional(),
+    cribs: availability.optional(),
+    extraBeds: availability.optional(),
+    pets: z.object({ policy: z.enum(["allowed", "on_request", "not_allowed"]), fee: z.enum(["free", "may_apply"]).optional() }).strict().optional(),
+    parties: z.enum(["allowed", "not_allowed"]).optional(),
+    smoking: z.enum(["allowed", "not_allowed"]).optional(),
+    checkInMinAge: z.number().int().nonnegative().optional(),
+    quietHours: z.object({ from: clock, until: clock }).strict().optional(),
+    observedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "dia da leitura (AAAA-MM-DD)"),
+  })
+  .strict();
+
 const stayDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "data AAAA-MM-DD");
 
 const priceSample = z
@@ -206,6 +236,7 @@ export const propertySchema = z
     media: z.array(media),
     ratings: z.array(rating).min(1).optional(),
     listingAmenities: z.array(listingAmenities).min(1).optional(),
+    listingRules: z.array(listingRules).min(1).optional(),
     priceSamples: z.array(priceSample).min(1).optional(),
     priceLevels: z.array(priceLevel).min(1).optional(),
     google: google.optional(),
@@ -216,8 +247,8 @@ export const propertySchema = z
   .strict()
   .refine((p) => !(p.summary && p.description), "summary da curadoria e descrição gerada juntas: a curadoria vence")
   .refine(
-    (p) => [...(p.ratings ?? []), ...(p.listingAmenities ?? []), ...(p.priceSamples ?? [])].every((x) => p.links.some((l) => l.id === x.linkId && l.channel === x.channel)),
-    { message: "nota, lista de comodidades ou amostra de preço de um anúncio sem link publicado do mesmo canal" },
+    (p) => [...(p.ratings ?? []), ...(p.listingAmenities ?? []), ...(p.listingRules ?? []), ...(p.priceSamples ?? [])].every((x) => p.links.some((l) => l.id === x.linkId && l.channel === x.channel)),
+    { message: "nota, lista de comodidades, regras da casa ou amostra de preço de um anúncio sem link publicado do mesmo canal" },
   )
   .refine((p) => (p.priceLevels ?? []).every((x) => p.links.some((l) => l.id === x.linkId)), {
     message: "nível de preço de um anúncio sem link publicado",

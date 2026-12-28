@@ -8,6 +8,7 @@ import {
   isNearDuplicate,
   isPriceSampleCurrent,
   isListingAmenitiesShown,
+  isListingRulesShown,
   isRatingShown,
   MAX_PHOTOS_PER_PROPERTY,
   PRECEDENCE,
@@ -18,6 +19,7 @@ import {
   type GoogleReviews,
   type ListingAmenities,
   type ListingRating,
+  type ListingRules,
   type MediaAsset,
   type Measurement,
   type Place,
@@ -44,8 +46,8 @@ type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
  * - medições de `measurement_effective` (manual > rota; coordenada que mudou > 25 m não vale);
  * - links verificados (`ok`) de canal habilitado e com URL do domínio do canal (ADR-0028);
  * - fotos aprovadas na ordem da precedência de mídia, sem a mesma foto recomprimida vinda de outra
- *   fonte (dHash) e com no máximo 15 (ADR-0009: o que a junção deixou para a publicação);
- * - nota e amostras de preço válidas de cada anúncio com link publicado, e o nível de preço calculado
+ *   fonte (dHash) e com no máximo 30 (ADR-0009, ADR-0039: o que a junção deixou para a publicação);
+ * - nota, comodidades, regras da casa e amostras de preço válidas de cada anúncio com link publicado, e o nível de preço calculado
  *   com o destino inteiro (ADR-0017, ADR-0027);
  * - nota, contagem e resumo aprovado do Google Maps, dentro da validade (ADR-0033), e a nota do guia, com a
  *   régua do destino inteiro (ADR-0034);
@@ -293,7 +295,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       .innerJoin(bl, eq(bl.externalRefId, lr.externalRefId))
       .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
     tx
-      .select({ externalRefId: la.externalRefId, groups: la.groups, observedAt: la.observedAt })
+      .select({ externalRefId: la.externalRefId, groups: la.groups, houseRules: la.houseRules, observedAt: la.observedAt })
       .from(la)
       .innerJoin(bl, eq(bl.externalRefId, la.externalRefId))
       .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
@@ -497,6 +499,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     const outLinks: BookingLink[] = [];
     const outRatings: ListingRating[] = [];
     const outAmenities: ListingAmenities[] = [];
+    const outRules: ListingRules[] = [];
     const outSamples: PriceSample[] = [];
     for (const l of (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id))) {
       if (!ENABLED_CHANNELS.has(l.channel) || !l.verifiedAt) continue;
@@ -531,6 +534,11 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       if (a) {
         const list: ListingAmenities = { linkId: l.id, channel, groups: a.groups, observedAt: day(a.observedAt) };
         if (isListingAmenitiesShown(list, now)) outAmenities.push(list);
+        // Regras da casa (ADR-0039): da mesma leitura, com a mesma validade.
+        if (a.houseRules) {
+          const rules: ListingRules = { linkId: l.id, channel, ...a.houseRules, observedAt: day(a.observedAt) };
+          if (isListingRulesShown(rules, now)) outRules.push(rules);
+        }
       }
 
       // Amostras de preço válidas do anúncio (ADR-0027); quarto que a fonte deixou de listar fica fora.
@@ -571,6 +579,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     );
     outRatings.sort((a, b) => a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId));
     outAmenities.sort((a, b) => a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId));
+    outRules.sort((a, b) => a.channel.localeCompare(b.channel) || a.linkId.localeCompare(b.linkId));
 
     const outMedia: MediaAsset[] = [];
     const seenHashes = new Set<string>();
@@ -657,6 +666,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     }
     if (outRatings.length) doc.ratings = outRatings;
     if (outAmenities.length) doc.listingAmenities = outAmenities;
+    if (outRules.length) doc.listingRules = outRules;
     if (priceSamples.length) doc.priceSamples = priceSamples;
     const google = config.googleReviews ? googleByProperty.get(x.id) : undefined;
     if (google) doc.google = google.doc;

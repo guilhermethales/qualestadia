@@ -30,6 +30,7 @@ import {
   isPriceSampleCurrent,
   isRatingShown,
   isListingAmenitiesShown,
+  isListingRulesShown,
   nightlyPrice,
   pickPriceStays,
   priceLevels,
@@ -41,6 +42,7 @@ import {
   stayToday,
   type BookingLink,
   type ListingAmenities,
+  type ListingRules,
   type ListingRating,
   type PriceSample,
   type Measurement,
@@ -350,6 +352,24 @@ describe("validade de notas e amostras de preço (ADR-0017, ADR-0027)", () => {
     expect(withCurrentListingData(p, asOf)).toBe(p);
     expect(withCurrentListingData(mk({ ...p, links: [{ ...link, verifiedAt: "2026-11-01" }] }), asOf).listingAmenities).toBeUndefined();
     expect(withCurrentListingData(mk({ ...p, listingAmenities: [list({ observedAt: "2026-12-01" })] }), asOf).listingAmenities).toBeUndefined();
+  });
+
+  it("regras da casa do anúncio: mesmas validades da lista de comodidades; sem regra nenhuma não aparece", () => {
+    const rules = (extra: Partial<ListingRules> = {}): ListingRules => ({
+      linkId: "lnk_b",
+      channel: "airbnb",
+      checkIn: { from: "14:00", until: "18:00" },
+      pets: { policy: "not_allowed" },
+      observedAt: "2026-12-17",
+      ...extra,
+    });
+    expect(isListingRulesShown(rules(), asOf)).toBe(true);
+    expect(isListingRulesShown(rules({ observedAt: "2026-12-03" }), asOf)).toBe(false);
+    expect(isListingRulesShown({ linkId: "lnk_b", channel: "airbnb", observedAt: "2026-12-17" }, asOf)).toBe(false);
+    const p = mk({ links: [link], listingRules: [rules()] });
+    expect(withCurrentListingData(p, asOf)).toBe(p);
+    expect(withCurrentListingData(mk({ ...p, links: [{ ...link, verifiedAt: "2026-11-01" }] }), asOf).listingRules).toBeUndefined();
+    expect(withCurrentListingData(mk({ ...p, listingRules: [rules({ observedAt: "2026-12-01" })] }), asOf).listingRules).toBeUndefined();
   });
 });
 
