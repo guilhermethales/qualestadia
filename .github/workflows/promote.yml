@@ -13,7 +13,8 @@
 # ficha uma vez (`pnpm qe warm`), para o primeiro visitante não esperar a geração.
 #
 # Secrets: CURATION_BOT_TOKEN (o mesmo token do robô de curadoria: contents e workflows: write; com o
-# GITHUB_TOKEN, o push na `production` não dispararia o curation-sync da produção) e VERCEL_TOKEN.
+# GITHUB_TOKEN, o push na `production` não dispararia o curation-sync da produção), VERCEL_TOKEN e
+# PROD_WEB_DATABASE_URL (`qe_web`: o build lê a versão publicada; o pull da Vercel não traz valores sensíveis).
 # Variáveis: VERCEL_ORG_ID e VERCEL_PROJECT_ID.
 name: Promover para produção
 on:
@@ -103,10 +104,16 @@ jobs:
           restore-keys: next-production-
       - name: build de produção
         if: steps.check.outputs.sha != ''
+        env:
+          PROD_WEB_DATABASE_URL: ${{ secrets.PROD_WEB_DATABASE_URL }}
         run: |
           pnpm install --frozen-lockfile
           pnpm dlx "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
-          pnpm dlx "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+          # Variáveis sensíveis não saem no pull (vêm como "[SENSITIVE]"). O build só precisa do banco
+          # (secret PROD_WEB_DATABASE_URL, `qe_web`); as outras, como o REVALIDATE_SECRET, são lidas em
+          # tempo de execução, e lá a Vercel injeta os valores reais.
+          sed -i '/\[SENSITIVE\]/d' .vercel/.env.production.local
+          DATABASE_URL="$PROD_WEB_DATABASE_URL" pnpm dlx "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
 
       - name: avançar a production
         if: steps.check.outputs.sha != ''
