@@ -1,14 +1,43 @@
-# content/ — conteúdo editorial (MDX)
+# content/: conteúdo editorial (MDX)
 
-- Uma pasta por site: `content/<site>/` com `home.mdx`, `destino.mdx` (visão do destino no portal), `selecoes/*.mdx`, `comparacoes/*.mdx`, `passeios/*.mdx`, `como-chegar.mdx` e `guia/*.mdx`.
-- Frontmatter validado por zod (`packages/content/src/schemas.ts`). `description` entre 30 e 170 caracteres.
-- `home.mdx`: copie `templates/home.mdx`. Resposta curta, fotos, destaques, textos das regiões e perguntas são opcionais; números, gráficos e mapa saem dos dados.
-- Componentes disponíveis: `<Resposta />` (resposta curta à pergunta da seleção, montada a partir dos dados), `<ListaSelecao />`, `<Hospedagem slug="…" />`.
-- `comparacoes/*.mdx`: copie `templates/comparacao.mdx`. As linhas escritas falam da cidade (relevo, barulho, transporte), nunca do que uma hospedagem tem.
-- `passeios/*.mdx`: copie `templates/passeio.mdx`. Não escreva valor de ingresso: diga se é pago e aponte o site oficial. Fontes que discordam: diga que discordam. O `pnpm validate` avisa quando a conferência passa de 180 dias.
-- `como-chegar.mdx`: um por cidade, copie `templates/como-chegar.mdx`. Sem valor de passagem ou pedágio. Horário só com a fonte; se ela for revenda ou antiga, diga que muda. Aeroporto, trecho final e onde ficar são opcionais.
-- `noticias/*.mdx`: copie `templates/noticia.mdx`. Notícia com data marcada (`publicar_em`), dia sim, dia não, com duas fontes de sites diferentes. Sem preço. Fato que pode mudar até o dia: não marque, deixe para a notícia do dia (ADR-0038).
-- Trilha só entra bem pesquisada, com a situação do acesso no topo.
-- Fatos sobre hospedagens vêm dos dados, nunca do texto. Se precisar de um fato que não existe, cadastre o atributo/medição primeiro.
-- Seleção com menos que `min_results` vira `noindex` e sai do sitemap — o `pnpm validate` avisa.
-- Não cite hospedagem fictícia (`isDemo`) em conteúdo que vá para produção; a validação em modo produção barra.
+Uma pasta por site. Todo arquivo nasce de um modelo de `templates/`, com o frontmatter validado por zod (`packages/content/src/schemas.ts`). Rode `pnpm validate` no fim: ele confere atributos, lugares, mínimos, datas vencidas e durações que faltam.
+
+## Regras de texto
+
+- **Fato sobre hospedagem vem dos dados, nunca do texto.** Use `<Resposta />` (resposta curta montada dos dados), `<ListaSelecao />` e `<Hospedagem slug="…" />`. Faltou um fato, cadastre o atributo ou a medição primeiro.
+- **Sem valores:** nada de preço de diária, ingresso, passagem ou pedágio. Diga se é pago e aponte o site oficial. Exceção: a tendência das diárias em `quando-ir.mdx` (baixas, médias ou altas), com fonte.
+- **Nunca escreva nota, colocação ou contagem de hospedagens:** mudam a cada publicação.
+- **Fontes que discordam:** diga que discordam. Horário só com a fonte; se ela for revenda ou antiga, diga que muda.
+- **Uma pergunta, uma página.** "Onde ficar em <cidade>" é da home. O artigo responde a uma dúvida mais específica e leva o link para a home.
+- **Visita ou vivência** só com o que o autor confirmou: conhecer a cidade não prova que ele fez um passeio.
+- `description` entre 30 e 170 caracteres. Não cite hospedagem fictícia (`isDemo`).
+
+## Tipos de página
+
+| Página | Modelo → destino | Regras próprias |
+|---|---|---|
+| Home | `home.mdx` → `home.mdx` | Blocos opcionais; números, gráficos e mapa saem dos dados. Perguntas de "O que fazer" escritas à mão ficam em `perguntas_passeios`; as básicas saem das fichas |
+| Visão no portal | sem modelo → `destino.mdx` | Copie de um destino existente |
+| Seleção | `selecao.mdx` → `selecoes/<slug>.mdx` | Critérios no formato de `parseCriteria`. Abaixo de `min_results`, vira `noindex` e sai do sitemap |
+| Comparação | `comparacao.mdx` → `comparacoes/<slug>.mdx` | Dois lados, com os critérios das seleções. Lado sem `criterios` = fora do guia. De 3 a 6 opções: `assunto` e nenhum `criterios`. As linhas escritas falam da cidade, nunca do que uma hospedagem tem. Toda comparação é tratada como opinião |
+| Passeio ou trilha | `passeio.mdx` → `passeios/<slug>.mdx` | Duas fontes e o dia da conferência (aviso depois de 180 dias). Trilha só bem pesquisada: distância, dificuldade e situação do acesso no topo, com fonte |
+| Evento | `passeio.mdx` com `tipo: evento` | Datas da edição em `evento` (`de`, `ate`). Sai da lista de passeios e ganha seção em `/o-que-fazer` |
+| Como chegar | `como-chegar.mdx` → `como-chegar.mdx` | Um por cidade. Aeroporto, trecho final e onde ficar são opcionais |
+| Quando ir | `quando-ir.mdx` → `quando-ir.mdx` | Um por cidade. Clima só da normal do INMET, com estação e distância; movimento e diárias são leitura do guia, com fontes. Evento com data certa leva `de` e `ate` |
+| Roteiros | `roteiros.mdx` → `roteiros.mdx`; `roteiro.mdx` → `roteiros/<n>-dias.mdx` | Toda cidade: 1, 2, 3 e 5 dias (`1-dia`, `2-dias`…). Cada um é um plano próprio, com deslocamento medido, um plano B por dia e três fontes |
+| Artigo | `artigo.mdx` → `guia/<slug>.mdx` | Um por pergunta real, com a pergunta no título. Blocos opcionais somem se faltarem. Com `secao`, aparece também naquela página de "O que fazer" |
+| Artigo de opinião | `artigo.mdx` com `opiniao: true` | Veredito em `resposta`. Aparece em "Comparações", com aviso e cartão do autor |
+| Notícia com data marcada | `noticia.mdx` → `noticias/<slug>.mdx` | ADR-0038. `publicar_em` nunca em dois dias seguidos, só fato confirmado em dois sites. Fato que pode mudar até o dia fica para a notícia do dia, que o worker escreve sozinho; ele não escreve outra nesse dia, na véspera nem no dia seguinte |
+
+A página, o item do menu, o bloco da home e o sitemap aparecem sozinhos quando o arquivo existe. `/o-que-fazer` leva a `/eventos`, `/passeios`, `/trilhas` e `/roteiros`, iguais em todas as cidades; cada uma só existe com 3 itens ou mais, e a de roteiros pede também o `roteiros.mdx`.
+
+## Blocos comuns
+
+- **Hospedagens:** artigo, roteiro, "Quando ir", "Como chegar" e "O que fazer" mostram sozinhos até 4, as mais perto da âncora principal. Para seguir o assunto da página, use `hospedagens` (`titulo`, `motivo`, `filtros` com os slugs de `destino.yaml`, `ate_min`). A ordem é sempre a do guia.
+- **Mapa:** `lugar` e `pontos_no_mapa` apontam para `geografia.yaml › lugares`. Coordenada só do OSM ou de outra fonte conferível, nunca de cabeça.
+- **Dados com fonte** (home e passeio): `dados` vira a tabela "X em dados", um fato por linha com a sua fonte. `fonte` em uma pergunta mostra o link abaixo da resposta. `mesmo_que` leva o Wikidata ou a Wikipédia do mesmo lugar: confira se é ele mesmo.
+- **Levantamento da caminhada:** `levantamento: { lugar: <slug> }` num artigo calcula quantas hospedagens ficam a pé dali. Não escreva os números. Com menos de 20 medidas, a página não é publicada.
+
+## Cidade só com conteúdo
+
+O guia entra no ar com `home.mdx`, `destino.mdx` e 3 passeios ou o `como-chegar.mdx`, com o aviso "Hospedagens em breve". As páginas de hospedagem só existem depois da primeira publicação: no texto, não prometa o que o guia ainda não lista.

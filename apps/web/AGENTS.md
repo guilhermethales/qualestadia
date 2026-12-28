@@ -1,3 +1,12 @@
+# apps/web: portal e guias (Next.js)
+
+- **O web só lê a versão publicada** (ADR-0005), por `@qe/catalog`. `@qe/catalog/diagnostics` é proibido (o lint barra).
+- **Página nova de hospedagem** usa `getStaysBundle` e `guidesWithStays`; **de conteúdo**, `getBundle` e `publishedGuides`. Assim, a cidade só com conteúdo não ganha página vazia: as de hospedagem respondem 404 e somem do menu e dos sitemaps até a primeira publicação.
+- **Página nova de conteúdo** mostra hospedagens com `<StayPicksSection />` (`components/stays.tsx`).
+- **Metadados:** use `pageMetadata` (`lib/metadata.ts`) e as entidades de `lib/entities.ts`. Nunca escreva `robots: undefined`: isso apaga o `noindex` do staging.
+- **Preço, nota e tempo a pé** só pelos componentes que já existem, com fonte e data.
+- **Build:** a quantidade de workers em `next.config.ts` foi ajustada ao limite de memória e de IPC da Vercel. Leia o comentário de lá antes de mudar.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

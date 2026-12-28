@@ -1,7 +1,33 @@
-# data/ — fatos e configuração
+# data/: fatos e configuração
 
-- `atributos.yaml`: catálogo global de atributos. Chave em snake_case, nunca renomeie uma chave publicada (crie outra e migre).
-- `destinos/<slug>/destino.yaml`: municípios (UF + nome, como no Cadastur), âncoras, filtros, filtros de tempo, landings, regras de "mais próximo", mínimo para publicar.
-- `demo/<slug>.json`: catálogo **fictício** no formato publicado (o mesmo das views `pub.*` da F1). Todo registro com `isDemo: true`. Links para `example.com`, fotos ilustrativas com `license: demo`. Lugares reais (OSM) podem ser usados; hospedagens reais, não.
-- Estados: `yes | no | unknown | not_applicable`. Ausente = `unknown`. `value` só quando `state: yes`.
-- Medições: `straight_line` serve só para triagem; o site mostra tempo apenas de `route_osm` ou `manual`.
+Rode `pnpm validate` depois de mudar qualquer arquivo daqui.
+
+- **Estados:** `yes | no | unknown | not_applicable`. Ausente = `unknown`. `value` só quando `state: yes`.
+- **Medições:** `straight_line` serve só para triagem; o site mostra tempo apenas de `route_osm` ou `manual`.
+
+## Atributos e filtros
+
+- **Atributo novo:** entrada em `atributos.yaml` (chave snake_case, escopo, tipo). Código só muda com um **tipo** novo de valor. Nunca renomeie uma chave publicada: crie outra e migre.
+- **Filtro novo num destino:** o atributo já existe em `atributos.yaml`; acrescente em `destinos/<slug>/destino.yaml › filtros`.
+- **Comodidade de anúncio → atributo:** `fontes/comodidades.yaml` (expressão regular → atributo). Listada vira `yes`; ausente não vira nada; "não oferecido" do Airbnb vira `no`, só em anúncio da hospedagem inteira (o Booking nunca diz "não"). Para escolher o que mapear: `pnpm qe amenities:survey <destino>`.
+
+## Destinos
+
+- **Destino novo:** use a skill `novo-destino`.
+- **`destinos/<slug>/destino.yaml`:** municípios (UF + nome, como no Cadastur), âncoras, filtros, páginas de filtro (`landings`), mínimos e o que liga por destino:
+  - `precos.ocupacoes` (ADR-0027; padrão: 2 adultos);
+  - `avaliacoes_google` (ADR-0033; `limite` = piloto);
+  - `nota_do_guia` (ADR-0034; `alcance: avaliacoes` ou `todas`);
+  - `descricao.publicar` (ADR-0036; só depois de ler a amostra do destino);
+  - `noticias.buscas` (ADR-0038).
+- **`destinos/<slug>/geografia.yaml`:** cada região lista bairros do OSM; o contorno é gerado. Mudou bairro ou raio: `pnpm qe geo:regions <slug>` e suba o `regioes.geojson` junto. `na_frase` diz como a região entra numa frase ("na zona rural de Tiradentes") e é exigida quando o destino publica descrições.
+
+## IA e nota
+
+- **`ia/`:** guia e modelos de cada uso (descrição, avaliações, notícias). Mudar o guia, os exemplos ou a configuração da descrição faz o worker reescrever todas, com custo: leia `.agents/skills/operar-dados/references/descricao-ia.md` antes.
+- **`nota.yaml`:** pesos e comodidades da nota do guia, iguais para toda cidade. A régua sai dos dados de cada uma, na publicação, e a nota só ordena `/ranking`.
+
+## Hospedagens
+
+- **Real:** `curadoria/`, com evidência. Leia `curadoria/AGENTS.md`.
+- **Fictícia:** `demo/<slug>.json`, no formato publicado (modelo em `templates/hospedagem.yaml`). Todo registro com `isDemo: true`, links para `example.com` e fotos com `license: demo`. Lugar real (OSM) pode; hospedagem real, não. Ids são uuid v5 de `property:<destino>/<slug>` e `link:<destino>/<slug>/<canal>[/<quarto>]` (`demoUuid` em `tools/cli`).

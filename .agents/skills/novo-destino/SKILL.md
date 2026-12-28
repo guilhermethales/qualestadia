@@ -14,7 +14,7 @@ Leia antes `data/AGENTS.md`, `content/AGENTS.md` e `sites/AGENTS.md`. Use Tirade
 1. **Destino:** copie `templates/destino.yaml` para `data/destinos/<slug>/destino.yaml`. Municípios como no Cadastur (UF + nome). Filtro só com atributo que existe em `data/atributos.yaml`.
 2. **Geografia:** copie `templates/geografia.yaml` para `data/destinos/<slug>/geografia.yaml`. Coordenada só do OSM ou de outra fonte conferível, nunca de cabeça. Cada região lista bairros do OSM.
 3. **Contornos:** `pnpm qe geo:regions <slug>` gera o `regioes.geojson` (consulta o OSM). Não edite o arquivo gerado.
-4. **Site:** registre em `sites/index.ts`, com `hosts.production: []` enquanto não houver domínio, `staging` e `dev`. Confira se o registro entrou na lista de sites do fim do arquivo.
+4. **Site:** registre em `sites/index.ts`, com `hosts.production: []` enquanto não houver domínio, `staging` e `dev`. Acrescente o registro também à lista `sites`.
 5. **Conteúdo mínimo:** `home.mdx`, `destino.mdx` e 3 passeios ou o `como-chegar.mdx` em `content/<slug>/`, a partir dos modelos. O guia abre sozinho com o aviso "Hospedagens em breve". Não prometa hospedagens que ele ainda não lista.
 6. **Confira:** `pnpm validate`, `pnpm --filter web build` e `pnpm dev` em `http://<host-dev>:3000`.
 7. Acrescente o endereço local à lista do `README.md`.
