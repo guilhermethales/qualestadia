@@ -29,7 +29,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
 - Região da produção: Railway us-east4 (Virgínia) e funções da Vercel em `iad1` (Washington), a região dos EUA mais perto do Brasil; o Railway não tem região na América do Sul. Banco e funções ficam lado a lado (`arquitetura.md §2.3`). A região das funções vale para o projeto inteiro, então o staging (banco em us-west2) fica um pouco mais lento; aceito.
 - Domínios de Paraty e Gramado ficam sem nada até cada cidade abrir: fora do projeto da Vercel, sem registro de DNS e sem redirecionamento.
 - A produção podia ficar fechada até a abertura: com `SITE_PASSWORD` no escopo Production, o site pede senha e manda `noindex` em tudo, como o staging, já nos domínios finais. Ela abriu no mesmo dia, 2026-12-23, logo depois da primeira publicação: os programas de parceiros (Booking, Airbnb) precisam ver o site, e o Search Console permite pedir um novo rastreio depois de cada correção. Os testes da seção 9 rodam com o site aberto.
-- Backups automáticos do Postgres e o projeto do PostHog da produção ficam para depois (seções 4 e 5).
+- Backups automáticos do Postgres ficam para depois (seção 4).
 
 ## 2. Repositório (PRs)
 
@@ -95,7 +95,7 @@ Feito em 2026-12-23. O ambiente `production` já existia no projeto (criado junt
 - [x] openrouteservice: a mesma chave do staging. Com `QE_COLLECT=off` o staging não mede mais, e a cota fica para a produção. Se apertar, chave própria.
 - [x] Telegram: o mesmo bot e o mesmo grupo do staging; cada mensagem começa com `[produção]` ou `[staging]`. Conferido com `QE_ENV=production pnpm qe ops:alert-test`.
 - [x] Healthchecks.io: monitor `worker production` (período de 15 min, 15 min de folga). Sem ping até o worker subir: o primeiro ping tira o monitor do estado "novo" e ele passa a avisar.
-- [ ] PostHog: projeto da produção (adiado). Conferir se o `distinct_id` segue o visitante do portal para o guia (ADR-0001).
+- [ ] PostHog: projeto, proxy e DNS prontos; faltam a conferência na produção e o painel (`docs/runbooks/analytics.md`). Conferir se o `distinct_id` segue o visitante do portal para o guia (ADR-0001).
 - [x] Secrets do GitHub: `PROD_WORKER_URL` e `PROD_READONLY_URL` (seção 2). Conferido rodando o `curation-pr.yml` à mão: leu a produção (`QE_ENV=production`), sem propostas. Com eles, o sync da produção, o robô de junções lendo da produção e o `validate-production` passam a valer. O Postgres da produção é alcançado pelo proxy TCP público do Railway.
 
 ## 6. Vercel
@@ -114,7 +114,7 @@ Um projeto só (`qualestadia`). Até 2026-12-23 o ambiente Production dele fazia
 - [x] `QE_ENV=production` e `CATALOG_SOURCE=db` (o build recusa qualquer outra combinação na produção).
 - [x] `DATABASE_URL` com o `qe_web`, pelo proxy TCP público do Railway, com TLS.
 - [x] `R2_MEDIA_PUBLIC_URL` da produção antes do primeiro build (o `next.config.ts` lê no build para liberar as imagens).
-- [x] `REVALIDATE_SECRET` igual ao do worker. Pendente: `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` e `POSTHOG_API_KEY` da produção (quando o projeto do PostHog existir).
+- [x] `REVALIDATE_SECRET` igual ao do worker. `NEXT_PUBLIC_POSTHOG_KEY` e `NEXT_PUBLIC_POSTHOG_HOST`, não sensíveis (`docs/runbooks/analytics.md`).
 - [x] `SITE_PASSWORD` própria da produção (`PROD_SITE_PASSWORD`) enquanto a produção estava fechada; apagada na abertura (seção 10). Com ela, senha e `noindex` em tudo; sem ela, o proxy tira os dois.
 - [x] Funções em `iad1`, ao lado do banco (Project Settings → Functions → Region).
 

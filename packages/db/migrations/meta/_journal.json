@@ -134,6 +134,13 @@
       "when": 1798482395423,
       "tag": "0018_listing_house_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798489035256,
+      "tag": "0019_outbound_valid",
+      "breakpoints": true
     }
   ]
 }

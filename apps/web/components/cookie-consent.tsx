@@ -67,7 +67,8 @@ export function CookieConsent({ tagId }: { tagId?: string }) {
       className="fixed inset-x-3 bottom-20 z-40 rounded-xl border border-line bg-paper p-4 text-sm text-ink shadow-lg md:right-auto md:bottom-4 md:left-4 md:max-w-sm"
     >
       <p>
-        Podemos usar cookies do Google Analytics para contar visitas e melhorar o guia? Sem o seu aceite, nada é enviado ao Google.{" "}
+        Podemos usar cookies do Google Analytics e reconhecer este navegador na próxima visita, para melhorar o guia? Sem o seu
+        aceite, nada é enviado ao Google e contamos a visita sem gravar nada no seu aparelho para isso.{" "}
         <Link href="/sobre#cookies" className="underline">
           Saiba mais
         </Link>

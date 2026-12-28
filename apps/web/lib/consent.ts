@@ -1,5 +1,5 @@
 /**
- * Consentimento de cookies de medição (ADR-0035). A escolha fica no localStorage de cada domínio;
+ * Consentimento de medição: cookies do Google (ADR-0035) e id guardado do PostHog (ADR-0042). A escolha fica no localStorage de cada domínio;
  * com o armazenamento bloqueado, vale só até a página recarregar.
  */
 export type Consent = "granted" | "denied";

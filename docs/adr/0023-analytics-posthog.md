@@ -1,6 +1,6 @@
 # ADR-0023 — Analytics no PostHog
 
-- **Status:** Aceita
+- **Status:** Aceita — forma de envio detalhada e substituída em parte pelo [ADR-0042](0042-posthog-em-producao.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

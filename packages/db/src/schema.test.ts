@@ -387,3 +387,36 @@ describe("publicação e papéis (ADR-0005)", () => {
     expect(left).toEqual([]);
   });
 });
+
+describe("ops_outbound_valid: saídas humanas válidas (§5.5)", () => {
+  it("fora robô, fictício e repetição do mesmo visitante no mesmo link em até 30 minutos", async () => {
+    const { dest, prop } = await fixture();
+    const linkA = crypto.randomUUID();
+    const linkB = crypto.randomUUID();
+    const at = (time: string) => new Date(`2026-12-28T${time}:00Z`);
+    const base = { bookingLinkId: linkA, propertyId: prop.id, destinationId: dest.id, channel: "booking", pageType: "property", uaHash: "ua", isBot: false, isDemo: false } as const;
+    const clicks = {
+      first: { ...base, distinctId: "a", createdAt: at("12:00") },
+      repeated: { ...base, distinctId: "a", createdAt: at("12:20") },
+      later: { ...base, distinctId: "a", createdAt: at("13:00") },
+      otherLink: { ...base, bookingLinkId: linkB, distinctId: "a", createdAt: at("12:01") },
+      otherVisitor: { ...base, distinctId: "b", createdAt: at("12:02") },
+      noId: { ...base, distinctId: null, createdAt: at("12:03") },
+      noIdRepeated: { ...base, distinctId: null, createdAt: at("12:04") },
+      noIdOtherBrowser: { ...base, distinctId: null, uaHash: "ua-2", createdAt: at("12:05") },
+      bot: { ...base, distinctId: "c", isBot: true, createdAt: at("12:06") },
+      demo: { ...base, distinctId: "d", isDemo: true, createdAt: at("12:07") },
+    };
+    const ids = Object.fromEntries(Object.keys(clicks).map((name) => [name, crypto.randomUUID()]));
+    await db.insert(s.outboundClick).values(Object.entries(clicks).map(([name, c]) => ({ ...c, clickId: ids[name]! })));
+
+    await client.exec("SET ROLE qe_readonly");
+    try {
+      const { rows } = await client.query<{ click_id: string }>("SELECT click_id FROM ops_outbound_valid WHERE destination_id = $1", [dest.id]);
+      const valid = Object.keys(ids).filter((name) => rows.some((r) => r.click_id === ids[name]));
+      expect(valid).toEqual(["first", "later", "otherLink", "otherVisitor", "noId", "noIdOtherBrowser"]);
+    } finally {
+      await client.exec("RESET ROLE");
+    }
+  });
+});
