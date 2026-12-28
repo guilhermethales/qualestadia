@@ -3,7 +3,7 @@ import type { MeterSummary } from "@qe/sources";
 export type SourceKey = "booking" | "airbnb" | "cadastur" | "overture" | "site";
 
 /** Estacionamento como o portão de Tiradentes precisa (atributo obrigatório). */
-export type Parking = "on_site" | "street_or_nearby" | "none" | "unknown";
+export type Parking = "on_site" | "private_nearby" | "street_or_nearby" | "none" | "unknown";
 
 /**
  * Registro de uma fonte no formato do relatório do piloto. Vem do lote do adaptador

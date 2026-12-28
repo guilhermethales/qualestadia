@@ -294,6 +294,16 @@ function noteFor(holders: Listing[], all: Listing[]): Pick<AmenityItem, "note" |
   return { note: `em ${holders.length} dos ${all.length} ${all.every((l) => l.room) ? "quartos" : "anúncios"}`, where };
 }
 
+/**
+ * Pares que se contradizem na mesma hospedagem (o Booking lista os dois quando as unidades diferem):
+ * viram uma linha só, sem afirmar nenhum dos dois para a hospedagem toda.
+ */
+const CONFLICTS: { a: string; b: string; text: string }[] = [
+  { a: "banheiro privativo", b: "banheiro compartilhado", text: "Banheiro privativo ou compartilhado, conforme a unidade" },
+  { a: "cozinha privativa", b: "cozinha compartilhada", text: "Cozinha privativa ou compartilhada, conforme a unidade" },
+  { a: "entrada privativa", b: "entrada compartilhada", text: "Entrada privativa ou compartilhada, conforme a unidade" },
+];
+
 /** A lista da ficha: todos os anúncios juntos, sem repetir item, nos grupos do guia. */
 export function amenitySummaryOf(property: Property): AmenitySummary | undefined {
   const listings = listingsOf(property).filter((l) => l.list.groups.some((g) => g.items.length));
@@ -308,6 +318,19 @@ export function amenitySummaryOf(property: Property): AmenitySummary | undefined
         if (hit) hit.holders.add(l);
         else seen.set(key, { text: displayText(raw), category: amenityCategory(raw, g.name), holders: new Set([l]) });
       }
+  // Contradição de verdade: o mesmo anúncio lista os dois, ou os dois valem para a hospedagem (anúncio
+  // que não é de quarto). Cada um num quarto diferente não se contradiz: fica cada um com o seu quarto.
+  for (const c of CONFLICTS) {
+    const a = seen.get(c.a);
+    const b = seen.get(c.b);
+    if (!a || !b) continue;
+    const together = [...a.holders].some((l) => b.holders.has(l));
+    const wide = (x: typeof a) => [...x.holders].some((l) => !l.room);
+    if (!together && !(wide(a) && wide(b))) continue;
+    // No lugar do primeiro, para a linha ficar onde o anúncio a pôs.
+    seen.set(c.a, { text: c.text, category: a.category, holders: new Set([...a.holders, ...b.holders]) });
+    seen.delete(c.b);
+  }
   const categories = CATEGORIES.map((c) => ({
     key: c.key,
     label: c.label,
@@ -334,10 +357,13 @@ const KEY_AMENITIES: { key: string; label: string; re: RegExp }[] = [
  * Linha "Principais" da ficha: as comodidades-chave que valem para a hospedagem toda. Ausente não vira
  * "não" (regra 2): só aparece o que está listado. Não contam termos negativos ("sem", "não"), "vista da
  * piscina" nem item que só um quarto lista (`note`): esse fica na lista completa, com o quarto.
+ * `shown`: textos que a ficha já mostra acima (destaques do `StayOverview` e fatos confirmados da
+ * seção); o que já está lá não se repete.
  */
-export function keyAmenities(summary: AmenitySummary): { key: string; label: string }[] {
+export function keyAmenities(summary: AmenitySummary, shown: string[] = []): { key: string; label: string }[] {
   const texts = summary.categories
     .flatMap((c) => c.items.filter((i) => !i.note).map((i) => normalizeAmenity(i.text)))
     .filter((t) => !/^(sem|nao)\b/.test(t));
-  return KEY_AMENITIES.filter((k) => texts.some((t) => k.re.test(t))).map(({ key, label }) => ({ key, label }));
+  const above = shown.map(normalizeAmenity);
+  return KEY_AMENITIES.filter((k) => texts.some((t) => k.re.test(t)) && !above.some((t) => k.re.test(t))).map(({ key, label }) => ({ key, label }));
 }

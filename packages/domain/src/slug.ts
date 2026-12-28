@@ -23,6 +23,13 @@ export function slugMatchesName(slug: string, name: string): boolean {
   return slug === base || new RegExp(`^${base}-\\d+$`).test(slug);
 }
 
+/**
+ * Categoria da unidade inteira de um anúncio do Booking (casa, chalé), com as camas de cada quarto
+ * (ADR-0039): `booking-<id do anúncio>`. Não tem link próprio: o link do anúncio é o da hospedagem.
+ */
+export const bookingUnitSlug = (externalId: string) => `booking-${externalId}`;
+export const isBookingUnitSlug = (slug: string) => slug.startsWith("booking-");
+
 /** Primeiro slug livre a partir do nome: `base`, `base-2`, `base-3`… */
 export function uniqueSlug(name: string, taken: ReadonlySet<string>): string {
   const base = slugify(name);

@@ -10,7 +10,7 @@ describe("mapa de comodidades (data/fontes/comodidades.yaml)", () => {
     const m = loadAmenityMap();
     expect([...amenityAttributes(m, ["Piscina climatizada", "Vista do jardim"]).keys()].sort()).toEqual(["piscina", "piscina_aquecida"]);
     expect(amenityAttributes(m, ["Toalhas de praia / piscina"]).size).toBe(0);
-    const accent = toAmenityMap({ comodidades: [{ atributo: "jardim", texto: "^jardím$" }], estacionamento: { no_local: "na_propriedade", na_rua_ou_proximo: "rua_ou_proximidades" } });
+    const accent = toAmenityMap({ comodidades: [{ atributo: "jardim", texto: "^jardím$" }], estacionamento: { no_local: "na_propriedade", privativo_proximo: "privativo_proximo", na_rua_ou_proximo: "rua_ou_proximidades" } });
     expect(amenityAttributes(accent, ["JARDIM"]).has("jardim")).toBe(true);
   });
   // Textos reais do cache de Tiradentes (Booking e Airbnb), com o que deve e o que não deve casar.
@@ -35,7 +35,7 @@ describe("mapa de comodidades (data/fontes/comodidades.yaml)", () => {
         { atributo: "ar_condicionado", texto: "^ar-condicionado" },
         { atributo: "estacionamento", texto: "^estacionamento", valor: "na_propriedade" },
       ],
-      estacionamento: { no_local: "na_propriedade", na_rua_ou_proximo: "rua_ou_proximidades" },
+      estacionamento: { no_local: "na_propriedade", privativo_proximo: "privativo_proximo", na_rua_ou_proximo: "rua_ou_proximidades" },
     });
     expect(notOfferedAttributes(m, ["Ar-condicionado", "Estacionamento gratuito no local", "Secadora"])).toEqual(["ar_condicionado"]);
     expect(notOfferedAttributes(loadAmenityMap(), ["Ar-condicionado", "Cozinha", "Wi-Fi", "Secadora"]).sort()).toEqual(["ar_condicionado", "cozinha"]);
@@ -46,7 +46,7 @@ describe("mapa de comodidades (data/fontes/comodidades.yaml)", () => {
         { atributo: "banheira_hidromassagem", texto: "hidro" },
         { atributo: "nao_existe", texto: "x" },
       ],
-      estacionamento: { no_local: "na_propriedade", na_rua_ou_proximo: "valet" },
+      estacionamento: { no_local: "na_propriedade", privativo_proximo: "privativo_proximo", na_rua_ou_proximo: "valet" },
     });
     const p = checkAmenityMap(bad, loadAttributeDefinitions());
     expect(p).toHaveLength(3);

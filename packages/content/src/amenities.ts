@@ -4,7 +4,7 @@ import type { AttributeDefinition } from "@qe/domain";
 /**
  * Mapa de comodidades das plataformas para atributos (`data/fontes/comodidades.yaml`, ADR-0017).
  * Comodidade listada → `yes`; ausente → nada. "Não" só pela lista do que o anúncio diz não oferecer
- * (Airbnb, anúncio da hospedagem inteira).
+ * (Airbnb, anúncio da hospedagem inteira) e pelas regras da casa do Booking (pets, ADR-0039).
  */
 export const amenityMapFileSchema = z
   .object({
@@ -24,7 +24,7 @@ export const amenityMapFileSchema = z
         })
         .strict(),
     ),
-    estacionamento: z.object({ no_local: z.string(), na_rua_ou_proximo: z.string() }).strict(),
+    estacionamento: z.object({ no_local: z.string(), privativo_proximo: z.string(), na_rua_ou_proximo: z.string() }).strict(),
   })
   .strict();
 
@@ -38,14 +38,14 @@ const unaccent = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "
 
 export interface AmenityMap {
   rules: { attribute: string; pattern: RegExp; value?: string }[];
-  parking: { on_site: string; street_or_nearby: string };
+  parking: { on_site: string; private_nearby: string; street_or_nearby: string };
 }
 
 export function toAmenityMap(file: AmenityMapFile): AmenityMap {
   return {
     // Sem acento dos dois lados: "Piscina climatizada" e "piscina climatizada" casam igual.
     rules: file.comodidades.map((c) => ({ attribute: c.atributo, pattern: new RegExp(unaccent(c.texto), "i"), value: c.valor })),
-    parking: { on_site: file.estacionamento.no_local, street_or_nearby: file.estacionamento.na_rua_ou_proximo },
+    parking: { on_site: file.estacionamento.no_local, private_nearby: file.estacionamento.privativo_proximo, street_or_nearby: file.estacionamento.na_rua_ou_proximo },
   };
 }
 
@@ -83,6 +83,7 @@ export function checkAmenityMap(map: AmenityMap, defs: AttributeDefinition[]): s
   };
   map.rules.forEach((r, i) => checkValue(`comodidades[${i}]`, r.attribute, r.value));
   checkValue("estacionamento.no_local", "estacionamento", map.parking.on_site);
+  checkValue("estacionamento.privativo_proximo", "estacionamento", map.parking.private_nearby);
   checkValue("estacionamento.na_rua_ou_proximo", "estacionamento", map.parking.street_or_nearby);
   return problems;
 }
