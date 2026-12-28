@@ -1,6 +1,6 @@
 # ADR-0027 — Preço: faixa por noite a partir de datas coletadas, sempre com fonte e período
 
-- **Status:** Aceita (substitui a versão "Preço: decisão adiada" e a de cotação por data fixa)
+- **Status:** Aceita (substitui a versão "Preço: decisão adiada" e a de cotação por data fixa) — o resumo do topo da ficha mostra o preço sem a data, pelo [ADR-0041](0041-resumo-da-ficha-sem-datas.md)
 - **Data:** 2026-12-22
 
 ## Contexto

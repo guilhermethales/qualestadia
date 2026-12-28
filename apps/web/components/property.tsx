@@ -42,7 +42,10 @@ export function staySources(property: Property): string | undefined {
   return names.length ? names.join(" e o ") : undefined;
 }
 
-/** Nota e preço logo abaixo do nome, com fonte e data: o que decide se vale continuar na ficha. */
+/**
+ * Nota e preço logo abaixo do nome, com a fonte: o que decide se vale continuar na ficha. A data da
+ * leitura e a da coleta ficam nas seções de notas e de preço da mesma página (ADR-0041).
+ */
 export function StaySummary({ property }: { property: Property }) {
   const ratings = cardRatings(property);
   const price = cardPrice(property);
@@ -55,27 +58,28 @@ export function StaySummary({ property }: { property: Property }) {
           <a href="#nota-do-guia" className="text-muted underline">Nota do guia</a> <span className="text-lg font-semibold text-ink">{formatGuideScore(guideScore.score)}</span>
           <span className="text-muted">/10</span>
           <span className="block text-xs text-muted">{guideScore.position}º de {guideScore.ranked} no ranking de {GROUP_TEXT[guideScore.group]}</span>
+          <span className="block text-xs text-muted">É a posição na cidade, não a nota dos hóspedes.</span>
         </p>
       )}
       {ratings?.items.map((r) => (
         <p key={r.key}>
           <span className="text-muted">{r.label}</span> <span className="text-lg font-semibold text-ink">{r.score}</span>
           <span className="text-muted">/{r.scale}</span>
-          <span className="block text-xs text-muted">{r.reviews} · nota lida até {formatDate(ratings.readDay)}</span>
+          <span className="block text-xs text-muted">{r.reviews}</span>
         </p>
       ))}
       {google && (
         <p>
           <span className="text-muted">Google Maps</span> <span className="text-lg font-semibold text-ink">{formatScore({ score: google.score, scale: 5 })}</span>
           <span className="text-muted">/5</span>
-          <span className="block text-xs text-muted">{reviewCount(google.reviewCount)} · nota lida em {formatDate(google.observedAt)}</span>
+          <span className="block text-xs text-muted">{reviewCount(google.reviewCount)}</span>
         </p>
       )}
       {price && (
         <p className="col-span-2">
           <span className="text-muted">Fim de semana a partir de</span> <span className="text-lg font-semibold text-ink">{price.from}</span>
           <span className="text-muted">/noite no {price.source}</span>
-          <span className="block text-xs text-muted">{price.occupancy} · coletado até {formatDay(price.collectedDay)}</span>
+          <span className="block text-xs text-muted">{price.occupancy}</span>
         </p>
       )}
     </div>
