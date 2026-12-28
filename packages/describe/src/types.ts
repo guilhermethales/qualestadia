@@ -1,7 +1,7 @@
 import type { ListingChannel, TriState } from "@qe/domain";
 
 /**
- * Entradas de uma hospedagem para a descrição (ADR-0015, "De onde vem cada informação" no guia): os
+ * Entradas de uma hospedagem para a descrição (ADR-0036, "De onde vem cada informação" no guia): os
  * fatos como a ficha publica, as medições a pé e, de cada anúncio ligado, o texto e a lista de
  * comodidades. Nota, preço e datas de leitura ficam fora.
  */

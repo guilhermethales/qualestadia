@@ -11,7 +11,7 @@ import { sha256 } from "./text";
 import type { DescribeInput, Draft, Finding, JudgeAnswer, JudgeScore, Usage } from "./types";
 
 /**
- * `describe.property` (ADR-0015, docs/arquitetura.md §6.3): a descrição de cada hospedagem do destino,
+ * `describe.property` (ADR-0036, docs/arquitetura.md §6.3): a descrição de cada hospedagem do destino,
  * escrita pelo guia (`data/ia/descricao/guia.md`) a partir dos anúncios e dos fatos, e conferida
  * antes de ir para `property_description`.
  *

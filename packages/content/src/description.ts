@@ -7,7 +7,7 @@ import { repoRoot } from "./loaders";
 import { ContentError } from "./schemas";
 
 /**
- * Guia da descrição por IA (ADR-0015): `data/ia/descricao/` (guia, exemplos e `config.yaml`) e o
+ * Guia da descrição por IA (ADR-0036): `data/ia/descricao/` (guia, exemplos e `config.yaml`) e o
  * complemento do destino em `data/destinos/<slug>/descricao.md`. O guia é a fonte única das regras do
  * texto; o código lê dele também a lista de palavras proibidas. As passadas de modelo seguem o
  * `modelPassSchema` do `@qe/llm`, como todo uso de IA.

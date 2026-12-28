@@ -12,7 +12,7 @@ import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
  *   entre páginas vale para todo o tráfego da fonte, e o Booking e o Airbnb não esperam um pelo outro.
  * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
  * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
- * - `describe`: descrição das hospedagens por IA (ADR-0015), pelo OpenRouter.
+ * - `describe`: descrição das hospedagens por IA (ADR-0036), pelo OpenRouter ou pela Maritaca.
  * - `reviews`: Google Maps e o resumo por IA (ADR-0033); espera a fila da DataForSEO, por isso separada.
  * - `publish`: publicação do destino (junta as mudanças de uma janela) e revalidação do site.
  * - `ops`: operação (ADR-0024): envio dos alertas e o `sweeper.reconcile`. Separada para não esperar
@@ -129,7 +129,7 @@ export const MEASURE_CRON = "30 5 * * *";
 export const MEASURE_REFRESH_CRON = "0 3 1 * *";
 
 /**
- * Descrições (ADR-0015), todo dia depois das medições e antes da publicação de conferência: escreve
+ * Descrições (ADR-0036), todo dia depois das medições e antes da publicação de conferência: escreve
  * só o que mudou (guia, entradas ou modelos). Também roda depois de cada mudança no destino.
  */
 export const DESCRIBE_CRON = "0 6 * * *";

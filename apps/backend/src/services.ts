@@ -256,7 +256,7 @@ export class FollowUpService {
   }
 
   /**
-   * Descrições do destino (ADR-0015), só com a coleta ligada e a chave de um provedor de modelo. Com
+   * Descrições do destino (ADR-0036), só com a coleta ligada e a chave de um provedor de modelo. Com
    * `QE_COLLECT=off` (staging), as descrições chegam pela cópia do banco da produção.
    */
   async describe(destination: string) {
@@ -526,7 +526,7 @@ export class MeasureService {
 }
 
 /**
- * `describe.property` (ADR-0015): descrição das hospedagens por IA, só o que mudou (guia, entradas ou
+ * `describe.property` (ADR-0036): descrição das hospedagens por IA, só o que mudou (guia, entradas ou
  * modelos). Descrição nova pede publicação; o site só a mostra com `descricao.publicar` no destino.
  * Rodada que parou (chave recusada, crédito esgotado, todas falharam) falha o job: tenta de novo e,
  * esgotadas as tentativas, vira alerta. Descrição reprovada vira `job_event` de erro (alerta do sweeper).

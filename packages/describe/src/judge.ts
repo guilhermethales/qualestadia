@@ -2,7 +2,7 @@ import { normalize } from "./text";
 import type { Finding, JudgeAnswer } from "./types";
 
 /**
- * Triagem dos "não" do avaliador (ADR-0015): um "não" de 1 a 4 reprova só quando se sustenta no texto
+ * Triagem dos "não" do avaliador (ADR-0036): um "não" de 1 a 4 reprova só quando se sustenta no texto
  * conferido. O guia pede que o avaliador cite o trecho que viola a regra; o código confere a citação.
  *
  * - **Itens 1 a 3:** o motivo cita entre aspas palavras do texto. Se nenhuma citação está no texto (o

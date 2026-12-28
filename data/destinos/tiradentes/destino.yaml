@@ -48,5 +48,5 @@ publicacao_minima:
   canais: 1
   atributos_obrigatorios: [estacionamento]
 
-# Descrição por IA (ADR-0015): desligada até a calibração do destino.
+# Descrição por IA (ADR-0036): desligada até a calibração do destino.
 descricao: { publicar: false }

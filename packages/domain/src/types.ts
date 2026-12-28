@@ -239,7 +239,7 @@ export interface PriceLevel {
 
 /**
  * Descrição da ficha escrita por IA no guia de escrita do projeto e aprovada na conferência
- * automática (ADR-0015). Só é publicada quando a hospedagem não tem `summary` da curadoria.
+ * automática (ADR-0036). Só é publicada quando a hospedagem não tem `summary` da curadoria.
  */
 export interface GeneratedDescription {
   /**
@@ -335,7 +335,7 @@ export interface Property {
   locationPrecision: LocationPrecision;
   /** Texto editorial da curadoria (`resumo` no YAML). Quando existe, vence a descrição gerada. */
   summary?: string;
-  /** Descrição escrita por IA e conferida (ADR-0015); ausente quando há `summary` ou quando reprovou. */
+  /** Descrição escrita por IA e conferida (ADR-0036); ausente quando há `summary` ou quando reprovou. */
   description?: GeneratedDescription;
   editorialNote?: string;
   highlights: { label: string; detail?: string }[];

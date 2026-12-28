@@ -172,7 +172,7 @@ export const propertySchema = z
     locationPrecision: z.enum(["entrance", "rooftop", "listing", "approx", "unknown"]),
     /** Texto editorial da curadoria; quando existe, vence a descrição gerada. */
     summary: z.string().min(1).optional(),
-    /** Descrição escrita por IA e conferida (ADR-0015). */
+    /** Descrição escrita por IA e conferida (ADR-0036). */
     description: z.object({ text: z.string().min(1), generatedAt: isoDate }).strict().optional(),
     editorialNote: z.string().optional(),
     highlights: z.array(z.object({ label: z.string(), detail: z.string().optional() }).strict()),
@@ -308,7 +308,7 @@ export const attributesFileSchema = z.object({
         evidencia_obrigatoria: z.boolean().default(true),
         reverificar_meses: z.number().int().positive().default(12),
         /**
-         * Para a descrição por IA (ADR-0015), quando o rótulo não serve de frase: o nome curto e o que
+         * Para a descrição por IA (ADR-0036), quando o rótulo não serve de frase: o nome curto e o que
          * `sim` e `nao` querem dizer. Exigido em atributo sim/não com rótulo de alcance incerto
          * ("pelo menos", "parte dos", " ou "), que a IA nega ou copia errado. `um_quarto`: o mesmo
          * `sim`/`nao` para a hospedagem de um quarto só, no singular ("O quarto não tem."), para o
@@ -419,7 +419,7 @@ export const destinationFileSchema = z
       .strict()
       .default({ ocupacoes: [{ adultos: 2, criancas: 0 }] }),
     /**
-     * Descrição por IA (ADR-0015): `publicar: true` leva ao site as descrições aprovadas. Desligada até
+     * Descrição por IA (ADR-0036): `publicar: true` leva ao site as descrições aprovadas. Desligada até
      * a calibração do destino (amostra lida antes de abrir).
      */
     descricao: z.object({ publicar: z.boolean().default(false) }).strict().default({ publicar: false }),

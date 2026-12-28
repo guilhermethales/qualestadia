@@ -3,7 +3,7 @@ import type { DescribeInput, Draft, Fact, Finding } from "./types";
 import { findPhrase, maskPhrases, ngrams, normalize, numberEndingAt, onlyInEnumerations, paragraphs, sentences, tokens, wordCount } from "./text";
 
 /**
- * Conferência fixa da descrição (ADR-0015): o que o "Antes de entregar" do guia permite conferir por
+ * Conferência fixa da descrição (ADR-0036): o que o "Antes de entregar" do guia permite conferir por
  * código, com o mesmo efeito do guia.
  *
  * - Itens 1 a 4 reprovam: origem que não está nas entradas (ou nenhuma afirmação com origem),

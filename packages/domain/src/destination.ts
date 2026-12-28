@@ -75,7 +75,7 @@ export interface DestinationConfig {
    */
   prices: { occupancies: { adults: number; children: number }[] };
   /**
-   * Descrição por IA (ADR-0015): só vai ao site com `publish`, ligado depois da calibração do destino.
+   * Descrição por IA (ADR-0036): só vai ao site com `publish`, ligado depois da calibração do destino.
    * Ausente = desligada.
    */
   description?: { publish: boolean };

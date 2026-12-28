@@ -31,7 +31,7 @@
  *                                    exata até as âncoras do destino (ADR-0013); exige ORS_API_KEY
  *   pnpm qe describe <destino> [--limit n] [--slug s …] [--all] [--dry-run] [--plan] [--out amostra.md]
  *                                    descrição das hospedagens por IA pelo guia data/ia/descricao/
- *                                    (ADR-0015); exige OPENROUTER_API_KEY (MARITACA_API_KEY se a
+ *                                    (ADR-0036); exige OPENROUTER_API_KEY (MARITACA_API_KEY se a
  *                                    configuração usa a Maritaca); --dry-run não grava
  *   pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--seed n] --out <pasta>  (ou --referencia r.yaml)
  *                                    teste comparativo dos modelos, às cegas, sem gravar

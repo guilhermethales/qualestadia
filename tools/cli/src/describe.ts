@@ -47,7 +47,7 @@ function printReport(destination: string, r: DescribeReport, mode: string) {
 
 /**
  * `pnpm qe describe <destino> [--limit n] [--slug s …] [--all] [--dry-run] [--plan] [--out amostra.md]`:
- * descrição das hospedagens por IA (ADR-0015), pelo guia `data/ia/descricao/`. Escreve as que não têm
+ * descrição das hospedagens por IA (ADR-0036), pelo guia `data/ia/descricao/`. Escreve as que não têm
  * descrição em dia (guia, entradas ou modelos mudaram); `--all` escreve todas de novo. `--dry-run`
  * chama a IA e não grava; `--plan` só conta, sem chamar a IA. `--out` grava a amostra em markdown
  * (entradas, texto, origens, conferência, custo). Exige DATABASE_URL (qe_worker) e a chave de cada
@@ -89,7 +89,7 @@ export async function describeCommand(args: string[]) {
 
 /**
  * `pnpm qe describe:compare <destino> --configs a.yaml,b.yaml,… [--limit 20] [--slugs s1,s2] [--seed n] [--referencia r.yaml] --out <pasta>`:
- * teste comparativo dos modelos (ADR-0015). Sorteia a amostra uma vez (semente gravada) e roda cada
+ * teste comparativo dos modelos (ADR-0036). Sorteia a amostra uma vez (semente gravada) e roda cada
  * configuração (mesmo formato do `data/ia/descricao/config.yaml`) nas mesmas hospedagens, sempre sem
  * gravar no banco. `--referencia` usa a amostra de referência (`data/ia/descricao/comparacao/referencia.yaml`):
  * as mesmas hospedagens e semente, e o que cada texto precisa acertar ao lado das entradas na leitura.

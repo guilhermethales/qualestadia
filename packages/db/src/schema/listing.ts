@@ -167,7 +167,7 @@ export const reviewSummary = pgTable(
 );
 
 /**
- * Última descrição escrita por IA para a hospedagem (ADR-0015, `describe.property`). `approved` passou
+ * Última descrição escrita por IA para a hospedagem (ADR-0036, `describe.property`). `approved` passou
  * na conferência automática e vai ao ar se a hospedagem não tiver `summary` da curadoria; `rejected`
  * reprovou depois das novas tentativas e deixa a hospedagem sem descrição até as entradas mudarem.
  * Os hashes decidem quando gerar de novo: guia ou exemplos mudaram (`guide_hash`), ou as entradas da

@@ -14,7 +14,7 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` e `R2_MEDIA_BUCKET` (com a
  *   `R2_MEDIA_PUBLIC_URL`): envio de fotos (`media.ingest`). Sem elas, o job não é agendado.
  * - `ORS_API_KEY`: rotas a pé (`measure.route`). Sem ela, o job não é agendado.
- * - `OPENROUTER_API_KEY` e `MARITACA_API_KEY`: descrição por IA (`describe.property`, ADR-0015), pelo
+ * - `OPENROUTER_API_KEY` e `MARITACA_API_KEY`: descrição por IA (`describe.property`, ADR-0036), pelo
  *   provedor de cada passada em `data/ia/descricao/config.yaml`. Sem nenhuma, o job não é agendado.
  * - `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` e `OPENROUTER_API_KEY`: Google Maps e o resumo por IA
  *   (`reviews.refresh`, ADR-0033). Sem as três, o job não é agendado.

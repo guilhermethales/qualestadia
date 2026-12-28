@@ -426,7 +426,7 @@ describe("sendPendingRevalidations", () => {
   });
 });
 
-describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () => {
+describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0036)", () => {
   it("nota, amostras de preço e descrição gerada: só do anúncio publicado, dentro da validade; a curadoria vence a descrição", async () => {
     const p = await prop("pousada-do-largo-2");
     const [link] = await db

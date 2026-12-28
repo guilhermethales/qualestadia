@@ -15,7 +15,7 @@ Fontes `coleta_*` (scraping próprio ou API de terceiros) estão **ligadas** par
 - amostras de preço (datas, ocupação, total e taxas lidos na busca com datas) ficam sem prazo, como histórico de preços (ADR-0027); o bruto da busca de preço não é gravado;
 - fila própria com limite de taxa;
 - `purge-source` disponível;
-- sem publicação de textos copiados: o texto de descrição do anúncio fica só no bruto e entra apenas como fonte da descrição escrita por IA (ADR-0015);
+- sem publicação de textos copiados: o texto de descrição do anúncio fica só no bruto e entra apenas como fonte da descrição escrita por IA (ADR-0036);
 - `publicar_midia` permitido, com origem registrada por foto (ADR-0009).
 
 Ligar uma fonte nova ou um uso novo é feito editando a política da fonte e registrando a decisão no ADR da fonte.

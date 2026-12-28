@@ -5,7 +5,7 @@ import { singleRoom } from "./rooms";
 import type { DescribeInput, Fact } from "./types";
 
 /**
- * Prompts da escrita e do avaliador (ADR-0015). As regras do texto estão no guia; aqui só o papel,
+ * Prompts da escrita e do avaliador (ADR-0036). As regras do texto estão no guia; aqui só o papel,
  * o formato da resposta e as entradas. Mudou um prompt: suba `PROMPT_VERSION` (entra no hash do guia
  * e todas as descrições são refeitas).
  */

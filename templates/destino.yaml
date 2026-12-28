@@ -28,6 +28,6 @@ publicacao_minima:
   canais: 1
   atributos_obrigatorios: [estacionamento]
 
-# Descrição por IA (ADR-0015): desligada até a calibração. Leia uma amostra
+# Descrição por IA (ADR-0036): desligada até a calibração. Leia uma amostra
 # (pnpm qe describe <destino> --dry-run --out amostra.md), ajuste o guia e só então ligue.
 descricao: { publicar: false }

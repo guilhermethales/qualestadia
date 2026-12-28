@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "describe.property (ADR-0015): descri\u00e7\u00e3o da hospedagem por IA, fiel aos an\u00fancios, conferida pelo guia de escrita \u2192 property_description",
+  "description": "describe.property (ADR-0036): descri\u00e7\u00e3o da hospedagem por IA, fiel aos an\u00fancios, conferida pelo guia de escrita \u2192 property_description",
   "exports": {
     ".": "./src/index.ts"
   },

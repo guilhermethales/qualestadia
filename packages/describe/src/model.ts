@@ -6,7 +6,7 @@ import type { DescribeInput, Draft, JudgeVerdict, Usage } from "./types";
 export { addUsage, FormatError, PROVIDER_KEY_ENV, ProviderError, ProviderStoppedError, zeroUsage, type Provider, type ProviderKeys } from "@qe/llm";
 
 /**
- * Escritor e avaliador da descrição (ADR-0015). A interface deixa os testes usarem um falso; a
+ * Escritor e avaliador da descrição (ADR-0036). A interface deixa os testes usarem um falso; a
  * implementação real chama os modelos pelo `@qe/llm` (OpenRouter ou Maritaca, pelo `provedor` de cada
  * passada).
  */
