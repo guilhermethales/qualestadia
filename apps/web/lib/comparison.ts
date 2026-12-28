@@ -20,6 +20,23 @@ export interface CompareRow {
 /** Nome da comparação em títulos e links: o conjunto, se houver, ou "A ou B". */
 export const comparisonLabel = (names: string[], subject: string | undefined, link: "e" | "ou" = "ou"): string => subject ?? names.join(` ${link} `);
 
+/** Título de /comparacoes: serve para dúvida de cidade, de região, de hospedagem e de passeio. */
+export const comparisonsTitle = (n: number, city: string) => `Em dúvida sobre ${city}? ${n} comparações para decidir a viagem`;
+
+const DESCRIPTION_MAX = 160;
+
+/** Resumo de /comparacoes: as dúvidas pelo nome, quantas couberem, alternando as da cidade com outra e as de dentro dela. */
+export function comparisonsDescription(labels: string[], city: string): string {
+  const duels = labels.filter((l) => l.includes(" ou "));
+  const outside = duels.filter((l) => l.includes(city));
+  const inside = duels.filter((l) => !l.includes(city));
+  const mixed = duels.flatMap((_, i) => [outside[i], inside[i]].filter((l) => l !== undefined));
+  const end = "Veja os prós de cada lado e para quem cada um serve.";
+  let out = "";
+  for (const l of mixed) if (`${out}${l}? ${end}`.length <= DESCRIPTION_MAX) out += `${l}? `;
+  return out + end;
+}
+
 const OUTSIDE = "Fora do guia";
 const NONE_CONFIRMED = "Nenhuma confirmada ainda";
 const BEST = 4;

@@ -22,7 +22,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { eventEntity } from "@/lib/season";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 import { STAY_CARDS } from "@/lib/stays";
-import { isEvent, TOUR_KIND_LABEL } from "@/lib/tours";
+import { isEvent, nextEvents, TOUR_KIND_LABEL } from "@/lib/tours";
 
 /** Página inteira no HTML: sem isto, buscador e IA recebem só o "Carregando…" dentro do <main>. */
 export const ensureStatic = "navigation";
@@ -58,8 +58,8 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
   // A âncora só entra com hospedagem perto dela; sozinha, seria um ponto que não é o passeio.
   const mapPlaces = [...new Set([near.length > 0 ? anchor : undefined, spot, ...fm.pontos_no_mapa.map((s) => places.find((p) => p.slug === s))])].filter((p) => p !== undefined);
   const questions = toQuestions(fm.perguntas);
-  // Evento sugere os outros eventos; o resto, só o que existe em qualquer data.
-  const others = tours.filter((x) => x.slug !== slug && isEvent(x) === isEvent(fm)).slice(0, 3);
+  // Evento sugere os próximos do calendário; o resto, só o que existe em qualquer data.
+  const others = isEvent(fm) ? nextEvents(tours, slug) : tours.filter((x) => x.slug !== slug && !isEvent(x)).slice(0, 3);
   const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });
 
   return (

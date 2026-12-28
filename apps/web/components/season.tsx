@@ -176,7 +176,7 @@ export function EventTable({ items, city }: { items: CityEvent[]; city: string }
       caption={`Feriados e eventos que mudam o movimento em ${city}`}
       columns={["Evento", "Quando", "O que muda"]}
       minWidth="36rem"
-      rows={items.map((e) => ({ key: `${e.nome} ${e.quando}`, head: e.slug ? <Link href={`/o-que-fazer/${e.slug}`} className="underline">{e.nome}</Link> : e.url ? <a href={e.url} className="underline">{e.nome}</a> : e.nome, cells: [e.quando, e.efeito] }))}
+      rows={items.map((e) => ({ key: `${e.nome} ${e.quando}`, head: e.page ? <Link href={e.page} className="underline">{e.nome}</Link> : e.url ? <a href={e.url} className="underline">{e.nome}</a> : e.nome, cells: [e.quando, e.efeito] }))}
     />
   );
 }

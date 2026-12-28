@@ -9,7 +9,7 @@ import {
 } from "@qe/domain";
 import { descriptionParagraphs } from "@/lib/description";
 import { formatDate, formatDay, plural } from "@/lib/format";
-import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { SOURCE_NAME, cardPrice, cardRatings, formatScore, ratingsOf } from "@/lib/listing-facts";
 import Link from "next/link";
 import { GROUP_TEXT, RANKING_MIN, formatGuideScore, guidePartLabel, guidePartText, guidePosition } from "@/lib/guide-score";
 import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, ThumbsUp, TriangleAlert, Waves, Wifi, X, type LucideIcon } from "lucide-react";
@@ -398,62 +398,5 @@ export function FacilitiesSection({ property, facts }: { property: Property; fac
         )}
       </div>
     </section>
-  );
-}
-
-/**
- * Bloco de preço da ficha, em "Onde reservar" (ADR-0027): um por anúncio e ocupação, com as faixas
- * de fim de semana e de dia de semana, o nível, as datas, a coleta e as taxas. Nunca junta Booking e Airbnb.
- */
-export function PriceSection({ property, destinationName, pageType }: { property: Property; destinationName: string; pageType: PageType }) {
-  const rs = rangesOf(property);
-  if (!rs.length) return null;
-  return (
-    <div className="space-y-3 border-t border-line pt-4">
-      {rs.map(({ range: r, roomName }) => {
-        const level = levelOf(property, r);
-        const source = SOURCE_NAME[r.channel];
-        const from = collectedDay(r.collected.from);
-        const to = collectedDay(r.collected.to);
-        return (
-          <section key={`${r.linkId}|${r.adults}|${r.children}`} className="space-y-2 text-sm">
-            <h3 className="font-semibold text-ink">
-              Preço por noite no {source}
-              {roomName && `, quarto ${roomName}`}, {occupancyLabel(r)}
-            </h3>
-            <dl className="space-y-1">
-              {r.weekend && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Fim de semana (sex–dom)</dt>
-                  <dd className="font-medium text-ink">{bandText(r.weekend)}</dd>
-                </div>
-              )}
-              {r.weekday && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Dia de semana</dt>
-                  <dd className="font-medium text-ink">{bandText(r.weekday)}</dd>
-                </div>
-              )}
-              {level && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Em {destinationName}</dt>
-                  <dd className="font-medium text-ink">{LEVEL_TEXT[level]}</dd>
-                </div>
-              )}
-            </dl>
-            <p className="text-xs text-muted">
-              {plural(r.samples, "estadia", "estadias")} de 2 noites, de {formatDay(r.stays.from)} a {formatDay(r.stays.to)}, coletadas{" "}
-              {from === to ? `em ${to}` : `de ${from} a ${to}`}. {TAXES_TEXT[r.taxesIncluded]}.
-            </p>
-            <OutboundLink
-              href={`/ir/${r.linkId}?p=${pageType}&pos=price`}
-              className="block rounded-lg border border-line bg-paper px-4 py-2 text-center font-medium text-ink"
-            >
-              Ver preço para as suas datas
-            </OutboundLink>
-          </section>
-        );
-      })}
-    </div>
   );
 }

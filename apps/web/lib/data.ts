@@ -47,6 +47,7 @@ import {
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
 import { rankingGroups, type RankingGroup } from "./guide-score";
+import { priceBenchmarks } from "./price-comparison";
 import { walkSurvey } from "./survey";
 import { cityEvents, isAttraction, isTrail } from "./tours";
 import { extraCardPhotos, nearby } from "./listing";
@@ -193,6 +194,14 @@ async function getSimilarIndex(dest: string): Promise<Record<string, SimilarStay
   cacheTag(`destination:${dest}`);
   const b = await findBundle(dest);
   return b ? readSimilarIndex(dest, b) : {};
+}
+
+/** Preços do destino por fonte, ocupação e tipo de dia: a régua dos gráficos de preço da ficha. */
+export async function getPriceBenchmarks(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return priceBenchmarks(await getCatalogReader().listProperties(dest));
 }
 
 /** Parecidas com uma hospedagem, para o fim da ficha. */

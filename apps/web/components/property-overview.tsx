@@ -115,6 +115,7 @@ export function PriceHeadline({ property }: { property: Property }) {
         {r.weekend ? "Fim de semana" : "Dia de semana"} no {SOURCE_NAME[r.channel]}
         {roomName && `, quarto ${roomName}`}, {occupancyLabel(r)} · {band.samples} {band.samples === 1 ? "data" : "datas"}, coleta de {collectedDay(r.collected.from)} a {collectedDay(r.collected.to)}
       </p>
+      <a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a>
     </div>
   );
 }

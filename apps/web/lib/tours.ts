@@ -40,19 +40,41 @@ export interface CityEvent {
   quando: string;
   efeito: string;
   url?: string;
-  /** Página do evento no guia, se existe. */
-  slug?: string;
+  /** Endereço da página do evento no guia, se existe. */
+  page?: string;
 }
 
-/** Calendário da cidade: os eventos de `quando-ir.mdx`, com a página de quem tem uma (mesmas datas), e os que só têm página. */
+/** Calendário da cidade: os eventos de `quando-ir.mdx`, com a página de quem tem uma (`pagina` ou as mesmas datas), e os que só têm página. */
 export function cityEvents(tours: { slug: string; nome: string; tipo: TourKind; description: string; ficha: { horario: string }; evento?: { de: string; ate: string } }[], calendar: Season["eventos"]): CityEvent[] {
   const pages = tours.filter(isEvent);
-  const pageOf = (e: Season["eventos"][number]) => pages.find((t) => t.evento && t.evento.de === e.de && t.evento.ate === e.ate);
-  const linked = new Set(calendar.map((e) => pageOf(e)?.slug));
+  const path = (slug: string) => `/o-que-fazer/${slug}`;
+  const pageOf = (e: Season["eventos"][number]) => {
+    if (e.pagina) return e.pagina;
+    const same = pages.find((t) => t.evento && t.evento.de === e.de && t.evento.ate === e.ate);
+    return same && path(same.slug);
+  };
+  const linked = new Set(calendar.map(pageOf));
   return [
-    ...calendar.map((e) => ({ nome: e.nome, quando: e.quando, efeito: e.efeito, url: e.url, slug: pageOf(e)?.slug })),
-    ...pages.filter((t) => !linked.has(t.slug)).map((t) => ({ nome: t.nome, quando: t.ficha.horario, efeito: t.description, slug: t.slug })),
+    ...calendar.map((e) => ({ nome: e.nome, quando: e.quando, efeito: e.efeito, url: e.url, page: pageOf(e) })),
+    ...pages.filter((t) => !linked.has(path(t.slug))).map((t) => ({ nome: t.nome, quando: t.ficha.horario, efeito: t.description, page: path(t.slug) })),
   ];
+}
+
+const MONTH_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/** Datas de um evento em poucas letras: "22 a 30 jan", "31 dez a 3 jan". */
+export function eventDates({ de, ate }: { de: string; ate: string }): string {
+  const day = (iso: string) => Number(iso.slice(8, 10));
+  const month = (iso: string) => MONTH_SHORT[Number(iso.slice(5, 7)) - 1];
+  if (de === ate) return `${day(de)} ${month(de)}`;
+  return de.slice(0, 7) === ate.slice(0, 7) ? `${day(de)} a ${day(ate)} ${month(ate)}` : `${day(de)} ${month(de)} a ${day(ate)} ${month(ate)}`;
+}
+
+/** Os próximos eventos depois de um, por data de início; no fim da lista, volta ao começo. */
+export function nextEvents<T extends { slug: string; tipo: TourKind; evento?: { de: string } }>(tours: T[], slug: string, limit = 3): T[] {
+  const events = tours.filter((t) => t.evento).sort((a, b) => a.evento!.de.localeCompare(b.evento!.de));
+  const at = events.findIndex((t) => t.slug === slug);
+  return [...events.slice(at + 1), ...events.slice(0, Math.max(at, 0))].slice(0, limit);
 }
 
 interface TrailSummary {
@@ -91,7 +113,7 @@ export function trailQuestions(trails: TrailSummary[], city: string): { question
 }
 
 /** Uma pergunta por evento com página própria. */
-export const eventQuestions = (events: CityEvent[]) => events.filter((e) => e.slug).map((e) => ({ question: `Quando é ${e.nome}?`, answer: `${e.nome}: ${e.quando}. ${e.efeito}` }));
+export const eventQuestions = (events: CityEvent[]) => events.filter((e) => e.page).map((e) => ({ question: `Quando é ${e.nome}?`, answer: `${e.nome}: ${e.quando}. ${e.efeito}` }));
 
 /** Perguntas que as fichas respondem sozinhas. Os prefixos de `entrada` e `se_chover` são validados no schema. */
 export function tourQuestions(all: TourSummary[], city: string): { question: string; answer: string }[] {

@@ -1033,6 +1033,8 @@ export const seasonFrontmatter = z
             ate: isoDate.optional(),
             efeito: z.string().min(10).max(220),
             url: z.url().optional(),
+            /** Página do guia sobre o evento. Dispensável se um passeio `tipo: evento` tem o mesmo `de` e `ate`. */
+            pagina: z.string().regex(/^\/[a-z0-9/-]+$/, "comece com / e use o endereço da página no guia").optional(),
           })
           .strict(),
       )

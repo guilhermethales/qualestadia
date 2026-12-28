@@ -21,11 +21,12 @@ import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceSection, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary } from "@/components/property";
+import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary } from "@/components/property";
+import { PriceSection } from "@/components/price-section";
 import { PriceHeadline, StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
 import { StayRow } from "@/components/stays";
-import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
+import { type Bundle, getPriceBenchmarks, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { descriptionParagraphs, metaDescription } from "@/lib/description";
 import { coverPhoto } from "@/lib/guide-overview";
 import { formatDate, kindLabel, plural } from "@/lib/format";
@@ -79,7 +80,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getStaysBundle(site.destination)]);
   if (!p) notFound();
   const defs = new Map(bundle.attributes.map((a) => [a.key, a]));
-  const similar = await getSimilarStays(site.destination, slug);
+  const [similar, benchmarks] = await Promise.all([getSimilarStays(site.destination, slug), getPriceBenchmarks(site.destination)]);
   const mainPlace = bundle.places.find((pl) => pl.slug === mainAnchor(bundle.config));
   const region = bundle.regions.find((r) => r.slug === p.region);
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
@@ -123,6 +124,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
       <div className="grid grid-cols-1 gap-8 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-8">
           <StayOverview property={p} region={region} anchor={mainPlace} config={bundle.config} attributes={bundle.attributes} />
+          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} regionName={region?.name} pageType="property" />}
           <PropertyDescription property={p} />
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
@@ -233,7 +235,6 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
               <div className="space-y-4">
                 <PriceHeadline property={p} />
                 <ChannelButtons property={p} pageType="property" />
-                <PriceSection property={p} destinationName={bundle.config.name} pageType="property" />
               </div>
             ) : (
               <p className="text-sm text-muted">Reserva indisponível no momento.</p>
