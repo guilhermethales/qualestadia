@@ -426,7 +426,7 @@ describe("sendPendingRevalidations", () => {
   });
 });
 
-describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () => {
+describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0036)", () => {
   it("nota, amostras de preço e descrição gerada: só do anúncio publicado, dentro da validade; a curadoria vence a descrição", async () => {
     const p = await prop("pousada-do-largo-2");
     const [link] = await db
@@ -466,7 +466,13 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
       { propertyId: (await prop(CURATED)).id, ...generated },
     ]);
 
-    const r = await run({ now: at(28, 12) });
+    // Destino sem `descricao.publicar` (o padrão): a descrição aprovada fica fora do site.
+    expect(config.description).toEqual({ publish: false });
+    await run({ now: at(28, 11) });
+    expect((await docs()).get("pousada-do-largo-2")!.description).toBeUndefined();
+
+    const calibrated = { ...config, description: { publish: true } };
+    const r = await run({ now: at(28, 12), config: calibrated });
     expect(r.status).toBe("published");
     const d = await docs();
     const doc = d.get("pousada-do-largo-2")!;
@@ -497,7 +503,7 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027)", () 
     // Menos de 5 avaliações: a nota sai; descrição reprovada: a hospedagem fica sem descrição.
     await db.update(schema.listingRating).set({ reviewCount: 4 }).where(eq(schema.listingRating.externalRefId, ref));
     await db.update(schema.propertyDescription).set({ status: "rejected", text: null }).where(eq(schema.propertyDescription.propertyId, p.id));
-    await run({ now: at(28, 13) });
+    await run({ now: at(28, 13), config: calibrated });
     const after = (await docs()).get("pousada-do-largo-2")!;
     expect(after.ratings).toBeUndefined();
     expect(after.description).toBeUndefined();

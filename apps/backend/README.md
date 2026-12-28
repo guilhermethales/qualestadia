@@ -13,6 +13,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `source-booking`, `source-airbnb` | `price.collect` | Todo dia às 06:00 e na subida, uma vez por dia | 3 buscas com datas em rodízio por ocupação do destino (ADR-0027, `collectPrices` de `@qe/ingest`): grava as amostras de preço dos anúncios vinculados; as vencidas saem do site e ficam no banco como histórico. Em Tiradentes, cada busca leva ~1,5 min no Booking (uma página, rolada até o fim, num Chrome com janela sobre um Xvfb que o worker sobe) e ~4 min e 95 páginas no Airbnb. Nenhum preço lido é erro (vira alerta depois das tentativas) |
 | `datasets` | `import.discover` | Todo dia às 01:00 e na subida | Confere a revisão publicada do Cadastur e do Overture e só baixa e importa revisão nova |
 | `measure` | `measure.route` | Depois de uma importação ou `ota.verify` com mudança, todo dia às 05:30 e na subida; varredura completa no dia 1 às 03:00 | Rotas a pé que faltam (`measureDestination` de `@qe/measure`). Só com `ORS_API_KEY` |
+| `describe` | `describe.property` | Depois de uma importação, de um `ota.verify` com mudança, de uma medição nova ou de uma publicação com hospedagens novas, todo dia às 06:00 e na subida | Descrição das hospedagens publicadas por IA (rascunho espera entrar no ar) (ADR-0036, `describeDestination` de `@qe/describe`), pelo guia `data/ia/descricao/` e os modelos do `config.yaml`, via OpenRouter (ou a API da Maritaca, com `provedor: maritaca`). Só escreve o que mudou (guia, entradas ou modelos). Reprovada 3 vezes vira `job_event` de erro (alerta); todas falhando, o job falha. Só com a coleta ligada (`QE_COLLECT`) e com `OPENROUTER_API_KEY` ou `MARITACA_API_KEY`; o site só mostra o texto com `descricao.publicar` no destino |
 | `reviews` | `reviews.refresh` | Todo dia às 07:00 e na subida | Nota, contagem e comentários do Google Maps de quem foi lida há 15 dias ou mais, e o resumo por IA (`refreshReviews` de `@qe/reviews`, ADR-0033). Só nos destinos com `avaliacoes_google` e com `DATAFORSEO_*` e `OPENROUTER_API_KEY` |
 | `publish` | `publish.destination` | 15 min depois da primeira mudança e todo dia às 06:30 (conferência) | Publica o destino (`publishDestination`) e revalida o site. Sem mudança, não cria versão |
 | `publish` | `publish.revalidate` | A cada 10 min | Reenvia ao site as revalidações pendentes |
@@ -21,17 +22,18 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 
 - **Uma fila por fonte**, com tudo que abre páginas dela: na do Booking ficam descoberta, `ota.verify`, preços e fotos (todos usam o Chrome; os preços, com janela). Cada fila processa um job por vez, com concorrência global 1 (`setGlobalConcurrency`). Por isso a pausa entre as páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair. O Booking e o Airbnb não esperam um pelo outro.
 - **Encadeamento por evento:**
-  - importação promovida pede medição, fotos e publicação do destino;
-  - `ota.verify` com mudança pede medição e publicação (a releitura pode mover o pino);
-  - medição, foto ou amostra de preço nova pede publicação.
+  - importação promovida pede medição, fotos, descrição e publicação do destino;
+  - `ota.verify` com mudança pede medição, descrição e publicação (a releitura pode mover o pino ou trazer outro texto do anúncio);
+  - medição nova pede descrição e publicação;
+  - foto, amostra de preço ou descrição nova pede publicação.
 
-  Cada job olha o destino inteiro e calcula, a partir do banco, o que falta. Pedidos seguidos caem no mesmo job, com 2 min de janela para medição e fotos e 15 min para a publicação.
+  Cada job olha o destino inteiro e calcula, a partir do banco, o que falta. Pedidos seguidos caem no mesmo job, com 2 min de janela para medição, fotos e descrição e 15 min para a publicação.
 - **Recuperação pela idade, não pela subida:** o worker sobe de novo a cada merge na `main`, e a rodada de recuperação só faz o que está vencido.
   - A descoberta (cerca de 30 a 45 min por fonte) só coleta quando a última tem 6 dias ou mais. Assim ela fica semanal, no mesmo dia da semana, e uma semana perdida é recuperada no dia seguinte.
   - O Cadastur e o Overture só baixam revisão que o destino ainda não tem.
   - Os preços só são coletados uma vez por dia (dia de Brasília).
 - Cada link é relido uma vez por semana. Se a leitura falhar, o worker tenta de novo nos dias seguintes, bem antes dos 14 dias de validade (ADR-0017).
-- **Agendamentos:** recriados a cada subida para os destinos que têm configuração em `data/destinos/` e já existem no banco. Agendamento fora do plano é removido (destino que saiu, medição sem `ORS_API_KEY`, fotos sem R2). As filas antigas `ota-verify-*` são esvaziadas na subida.
+- **Agendamentos:** recriados a cada subida para os destinos que têm configuração em `data/destinos/` e já existem no banco. Agendamento fora do plano é removido (destino que saiu, medição sem `ORS_API_KEY`, descrição sem `OPENROUTER_API_KEY`, fotos sem R2). As filas antigas `ota-verify-*` são esvaziadas na subida.
 - **Alertas (ADR-0024):** job que esgota as tentativas (ou falha com erro que não admite nova tentativa) vira alerta. O alerta é gravado em `ops_alert` antes do envio; se o Telegram falhar, vai no envio seguinte. O mesmo problema (fila, job, fonte e destino) soma ocorrências e só é reavisado depois de 24 h. A tentativa que ainda vai ser repetida fica só no log. As falhas da própria fila `ops` não viram alerta (seria um laço); ficam no log.
 - **Pedido perdido:** todo job grava no banco antes de pedir o passo seguinte. Se o pedido se perder (Redis fora do ar, worker caiu), a nova tentativa do job pede de novo mesmo sem mudança nova. O pedido de publicação também fica no banco (`destination.publish_requested_at`): se nenhuma publicação o atender em 25 min, o sweeper pede de novo. A publicação das 06:30 continua como conferência.
 - **Sweeper (`sweeper.reconcile`, ADR-0024):** disparado por um relógio do próprio processo, não por um agendamento do Redis, porque é ele quem recria os agendamentos se o Redis perder os dados. A cada 15 min:
@@ -52,6 +54,8 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `R2_MEDIA_PUBLIC_URL` | quando há fotos | Endereço público das fotos, usado na publicação |
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_MEDIA_BUCKET` | não | Envio de fotos (`media.ingest`), junto com a `R2_MEDIA_PUBLIC_URL`. Vão todas juntas; sem elas, o job não é agendado |
 | `ORS_API_KEY` | não | Rotas a pé (`measure.route`). Sem ela, o job não é agendado |
+| `OPENROUTER_API_KEY` | não | Descrição por IA (`describe.property`). Sem ela e sem a da Maritaca, o job não é agendado. Na conta do OpenRouter: limite de gasto na chave e fornecedores que não guardam os dados |
+| `MARITACA_API_KEY` | não | Descrição por IA quando uma passada do `config.yaml` usa `provedor: maritaca`. Falta a chave de um provedor usado: o job falha e alerta |
 | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD`, `OPENROUTER_API_KEY` | não | Google Maps e o resumo por IA (`reviews.refresh`). Sem as três, o job não é agendado |
 | `REVALIDATE_URL`, `REVALIDATE_SECRET` | não | Revalidação do site. Sem elas, a revalidação fica pendente no banco e o teto de 24 h do ISR leva a versão ao ar |
 | `QE_SOURCE_CACHE_ROOT` | não | Cache das fontes (padrão `.cache/sources` na raiz do repositório). No Railway, um volume |
@@ -59,7 +63,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | não | Alertas no grupo do Telegram (bot `@qualestadia_ops_bot`). Vão juntas; sem elas, os alertas ficam no banco e no log. Para conferir: `pnpm qe ops:alert-test` |
 | `QE_ENV` | com o Telegram | `production`, `staging` ou `development`: abre cada mensagem, para um alerta do staging nunca parecer da produção |
 | `HEALTHCHECK_PING_URL` | não | Vigia externo: monitor do Healthchecks.io do ambiente (período de 15 min, 15 min de folga). Sem ela, nada sai. A URL é credencial |
-| `QE_COLLECT` | não | `on` (padrão) ou `off`. Com `off`, o worker não agenda descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições nem Google Maps, remove na subida os agendamentos deles e não avisa links envelhecendo; ficam a publicação, a revalidação, os alertas e o sweeper. É o staging depois da produção, que recebe a cópia semanal do banco da produção (ADR-0025) |
+| `QE_COLLECT` | não | `on` (padrão) ou `off`. Com `off`, o worker não agenda descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições, Google Maps nem descrições por IA, remove na subida os agendamentos deles e não avisa links envelhecendo; ficam a publicação, a revalidação, os alertas e o sweeper. É o staging depois da produção, que recebe a cópia semanal do banco da produção (ADR-0025) |
 | `MIGRATE_DATABASE_URL` | só no pré-deploy | Postgres com o usuário `qe_migrate`, para `pnpm --filter @qe/backend migrate` |
 
 ## Local

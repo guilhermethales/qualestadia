@@ -8,18 +8,22 @@ regioes:
   - slug: centro-historico
     nome: Centro Histórico
     tipo: centro_historico
+    na_frase: no Centro Histórico de Tiradentes
     bairros_osm: [Centro Histórico, Centro, Prainha, Cascalho, Condomínio Quinta Imperial]
   - slug: canjica-e-parque-das-abelhas
     nome: Canjica e Parque das Abelhas
     tipo: bairro
+    na_frase: na região da Canjica e do Parque das Abelhas, em Tiradentes
     bairros_osm: [Canjica, Parque das Abelhas, Parque das Abelhas II]
   - slug: santissima-trindade-e-pacu
     nome: Santíssima Trindade e Pacu
     tipo: bairro
+    na_frase: na região da Santíssima Trindade e do Pacu, em Tiradentes
     bairros_osm: [Santíssima Trindade, Pacu, Mococa]
   - slug: cuiaba
     nome: Cuiabá
     tipo: bairro
+    na_frase: no bairro do Cuiabá, em Tiradentes
     bairros_osm:
       - Cuiabá de Cima
       - Cuiabá de Baixo
@@ -30,6 +34,7 @@ regioes:
   - slug: estacao-varzea-e-bandeirantes
     nome: Estação, Várzea e Bandeirantes
     tipo: bairro
+    na_frase: na região da Estação, da Várzea e dos Bandeirantes, em Tiradentes
     bairros_osm:
       - Estação
       - Várzea de Baixo
@@ -41,6 +46,7 @@ regioes:
   - slug: arredores
     nome: Arredores e zona rural
     tipo: arredores
+    na_frase: na zona rural de Tiradentes
     resto: true
 
 lugares:

@@ -9,6 +9,7 @@ import {
   isFinalFailure,
   jobFailedAlert,
   type DatasetJobData,
+  type DescribeJobData,
   type DestinationJobData,
   type MeasureJobData,
   type PublishJobData,
@@ -18,6 +19,7 @@ import {
   AlertService,
   CONFIG,
   DatasetImportService,
+  DescribeService,
   MeasureService,
   MediaService,
   NotifyService,
@@ -159,6 +161,23 @@ export class MeasureProcessor extends AlertingProcessor {
   async process(job: Job) {
     if (job.name !== JOBS.measureRoute) throw unknownJob(QUEUES.measure, job);
     return this.measure.run(job.data as MeasureJobData, { retry: isRetry(job) });
+  }
+}
+
+@Processor(QUEUES.describe, { concurrency: 1 })
+export class DescribeProcessor extends AlertingProcessor {
+  protected readonly queue = QUEUES.describe;
+
+  constructor(
+    @Inject(DescribeService) private readonly describe: DescribeService,
+    @Inject(AlertService) alerts: AlertService,
+  ) {
+    super(alerts);
+  }
+
+  async process(job: Job) {
+    if (job.name !== JOBS.describeProperty) throw unknownJob(QUEUES.describe, job);
+    return this.describe.run(job.data as DescribeJobData, { retry: isRetry(job) });
   }
 }
 

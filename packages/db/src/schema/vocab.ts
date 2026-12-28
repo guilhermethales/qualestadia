@@ -39,4 +39,15 @@ export type ProposalKind =
  * conferência do worker; `demo` = carga dos dados fictícios (só banco local e testes). Desfazer não
  * cria publicação: só volta o ponteiro (`publish:undo`).
  */
-export type PublicationReason = "coleta" | "curadoria" | "links" | "fotos" | "medicoes" | "precos" | "avaliacoes" | "manual" | "rotina" | "demo";
+export type PublicationReason =
+  | "coleta"
+  | "curadoria"
+  | "links"
+  | "fotos"
+  | "medicoes"
+  | "precos"
+  | "avaliacoes"
+  | "descricoes"
+  | "manual"
+  | "rotina"
+  | "demo";

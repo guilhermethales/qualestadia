@@ -1,0 +1,19 @@
+# Maritaca S5 Nano, pela API da Maritaca (não está no OpenRouter; MARITACA_API_KEY).
+# Saída estruturada pela Responses API (text.format); a resposta não fica guardada (store: false).
+# A Maritaca não informa o custo: R$ 0,10 (entrada) e R$ 0,60 (saída) por milhão de tokens
+# (https://docs.maritaca.ai/pt/precos, dez/2026), em dólares a R$ 5,50.
+# Sem raciocinio, a Maritaca usa o esforço máximo; o raciocínio conta no max_tokens.
+escrita:
+  provedor: maritaca
+  modelo: S5-nano
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 8000
+  preco_por_milhao: { entrada: 0.018, saida: 0.109 }
+avaliacao:
+  modelo: anthropic/claude-sonnet-5.5
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 4000
+tentativas: 3
+concorrencia: 3

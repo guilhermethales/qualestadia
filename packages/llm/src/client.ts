@@ -24,11 +24,25 @@ export interface Usage {
   completionTokens: number;
   /** Em dólares: o que o OpenRouter informa ou, sem isso, o `preco_por_milhao` da passada. */
   costUsd: number;
+  /** Do `promptTokens`, quantos vieram do cache do prefixo (quando o provedor informa). */
+  cachedTokens?: number;
+  /** Do `completionTokens`, quantos foram de raciocínio (quando o provedor informa). */
+  reasoningTokens?: number;
 }
 
 export const zeroUsage = (): Usage => ({ promptTokens: 0, completionTokens: 0, costUsd: 0 });
-export const addUsage = (a: Usage, b: Usage | undefined): Usage =>
-  b ? { promptTokens: a.promptTokens + b.promptTokens, completionTokens: a.completionTokens + b.completionTokens, costUsd: a.costUsd + b.costUsd } : a;
+
+const sumOptional = (a: number | undefined, b: number | undefined) => (a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0));
+
+export function addUsage(a: Usage, b: Usage | undefined): Usage {
+  if (!b) return a;
+  const out: Usage = { promptTokens: a.promptTokens + b.promptTokens, completionTokens: a.completionTokens + b.completionTokens, costUsd: a.costUsd + b.costUsd };
+  const cached = sumOptional(a.cachedTokens, b.cachedTokens);
+  const reasoning = sumOptional(a.reasoningTokens, b.reasoningTokens);
+  if (cached !== undefined) out.cachedTokens = cached;
+  if (reasoning !== undefined) out.reasoningTokens = reasoning;
+  return out;
+}
 
 /** Resposta fora do formato pedido (JSON inválido, campo faltando, texto cortado). */
 export class FormatError extends Error {
@@ -99,7 +113,13 @@ interface Reply {
 
 interface ChatBody {
   choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[];
-  usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    cost?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+    completion_tokens_details?: { reasoning_tokens?: number };
+  };
   error?: { message?: string; code?: number | string };
 }
 
@@ -107,17 +127,20 @@ interface ResponsesBody {
   status?: string;
   incomplete_details?: { reason?: string } | null;
   output?: { type?: string; content?: { type?: string; text?: string; refusal?: string }[] }[];
-  usage?: { input_tokens?: number; output_tokens?: number };
+  usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number }; output_tokens_details?: { reasoning_tokens?: number } };
   error?: { message?: string; code?: string } | null;
   // Erro de validação (HTTP 4xx) pode vir em outro formato.
   detail?: unknown;
 }
 
 /** Custo pelo preço da passada, para o provedor que não informa o custo (Maritaca). */
-function priced(pass: ModelPass, promptTokens: number, completionTokens: number, reported?: number): Usage {
+function priced(pass: ModelPass, promptTokens: number, completionTokens: number, reported?: number, detail: { cached?: number; reasoning?: number } = {}): Usage {
   const p = pass.preco_por_milhao;
   const costUsd = reported ?? (p ? (promptTokens * p.entrada + completionTokens * p.saida) / 1e6 : 0);
-  return { promptTokens, completionTokens, costUsd };
+  const usage: Usage = { promptTokens, completionTokens, costUsd };
+  if (detail.cached !== undefined) usage.cachedTokens = detail.cached;
+  if (detail.reasoning !== undefined) usage.reasoningTokens = detail.reasoning;
+  return usage;
 }
 
 /** Tira cercas de código (```json) que alguns modelos põem mesmo pedindo só JSON. */
@@ -155,7 +178,11 @@ const openRouter: Adapter = {
   },
   read(raw, pass) {
     const parsed = raw as ChatBody | undefined;
-    const usage = priced(pass, parsed?.usage?.prompt_tokens ?? 0, parsed?.usage?.completion_tokens ?? 0, parsed?.usage?.cost);
+    const u = parsed?.usage;
+    const usage = priced(pass, u?.prompt_tokens ?? 0, u?.completion_tokens ?? 0, u?.cost, {
+      cached: u?.prompt_tokens_details?.cached_tokens,
+      reasoning: u?.completion_tokens_details?.reasoning_tokens,
+    });
     // Erro de um fornecedor depois de começar a responder vem com HTTP 200 e `error` no corpo.
     if (parsed?.error) return { usage, error: parsed.error.message ?? "error" };
     const choice = parsed?.choices?.[0];
@@ -191,7 +218,11 @@ const maritaca: Adapter = {
   },
   read(raw, pass) {
     const parsed = raw as ResponsesBody | undefined;
-    const usage = priced(pass, parsed?.usage?.input_tokens ?? 0, parsed?.usage?.output_tokens ?? 0);
+    const u = parsed?.usage;
+    const usage = priced(pass, u?.input_tokens ?? 0, u?.output_tokens ?? 0, undefined, {
+      cached: u?.input_tokens_details?.cached_tokens,
+      reasoning: u?.output_tokens_details?.reasoning_tokens,
+    });
     if (parsed?.status === "failed" || parsed?.error) return { usage, error: parsed?.error?.message ?? parsed?.error?.code ?? "response failed" };
     const parts = (parsed?.output ?? []).filter((o) => o.type === "message").flatMap((o) => o.content ?? []);
     const refusal = parts.find((c) => c.type === "refusal")?.refusal;

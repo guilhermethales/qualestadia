@@ -4,6 +4,7 @@ import { site as siteParam } from "next/root-params";
 import { catalogSource } from "@qe/catalog";
 import { sites } from "@qe/sites";
 import { AnalyticsInit } from "@/components/analytics";
+import { CookieConsent } from "@/components/cookie-consent";
 import { DemoBanner, SiteFooter, SiteHeader } from "@/components/layout";
 import { findBundle } from "@/lib/data";
 import { qeEnv } from "@/lib/env";
@@ -25,6 +26,13 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: origin ? new URL(origin) : undefined,
     title: { default: site.name, template: `%s · ${site.name}` },
     description: site.tagline,
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+        { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
+      ],
+      apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
+    },
     robots: qeEnv() === "production" ? undefined : { index: false, follow: false },
   };
 }
@@ -55,6 +63,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/[site]">) {
         <SiteHeader site={site} live={bundle !== null} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8">{children}</main>
         <SiteFooter site={site} usesOsm={site.kind === "guide"} />
+        {site.googleTagId && <CookieConsent tagId={qeEnv() === "production" ? site.googleTagId : undefined} />}
       </body>
     </html>
   );

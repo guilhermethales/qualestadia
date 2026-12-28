@@ -7,6 +7,7 @@ import {
   type PageType,
   type Property,
 } from "@qe/domain";
+import { descriptionParagraphs } from "@/lib/description";
 import { formatDate, formatDay, plural } from "@/lib/format";
 import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
 import Link from "next/link";
@@ -69,7 +70,7 @@ export function StaySummary({ property }: { property: Property }) {
 }
 
 /**
- * Celular: o botão de reserva acompanha a rolagem e para no fim da ficha. É o mesmo canal do botão
+ * Sem coluna lateral, o botão de reserva acompanha a rolagem e para no fim da ficha. É o mesmo canal do botão
  * principal; o preço só aparece se for desse canal.
  */
 export function BookingBar({ property, pageType }: { property: Property; pageType: PageType }) {
@@ -79,7 +80,7 @@ export function BookingBar({ property, pageType }: { property: Property; pageTyp
   const price = cardPrice(property);
   const shown = price?.source === source && !link.roomType ? price : undefined;
   return (
-    <div className="sticky bottom-0 z-20 -mx-5 flex items-center gap-4 border-t border-line bg-paper px-5 py-3 md:hidden">
+    <div className="sticky bottom-0 z-20 -mx-5 flex items-center gap-4 border-t border-line bg-paper px-5 py-3 lg:hidden">
       {shown && (
         <p className="min-w-0 flex-1 text-xs text-muted">
           Fim de semana desde <span className="block text-base font-semibold text-ink">{shown.from}<span className="text-xs font-normal text-muted">/noite</span></span>
@@ -213,6 +214,26 @@ function ThemeList({ title, themes, icon: Icon }: { title: string; themes: strin
         ))}
       </ul>
     </div>
+  );
+}
+
+export function PropertyDescription({ property }: { property: Pick<Property, "summary" | "description"> }) {
+  const { summary, description } = property;
+  if (summary) return <p className="text-lg">{summary}</p>;
+  if (!description) return null;
+  const paragraphs = descriptionParagraphs(description.text);
+  if (!paragraphs.length) return null;
+
+  return (
+    <section aria-label="Descrição da hospedagem" className="max-w-[40rem] space-y-4 text-lg leading-relaxed text-pretty">
+      {paragraphs.map((paragraph, i) => <p key={i}>{paragraph}</p>)}
+      <p className="text-xs leading-relaxed text-balance text-muted">
+        Descrição baseada nos anúncios da hospedagem.{" "}
+        <Link href="/como-medimos#descricao" className="scroll-mb-28 py-1.5 font-semibold whitespace-nowrap text-accent underline underline-offset-2 focus-visible:outline-offset-2">
+          Como fazemos<span className="sr-only"> a descrição da hospedagem</span>
+        </Link>
+      </p>
+    </section>
   );
 }
 

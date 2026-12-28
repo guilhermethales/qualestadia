@@ -1,8 +1,9 @@
 import Image from "next/image";
 import { skipOptimizer } from "@/lib/images";
-import type { GuideSite } from "@qe/sites";
+import Link from "next/link";
+import { EDITOR, type GuideSite } from "@qe/sites";
 import { formatDate } from "@/lib/format";
-import { imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
+import { imageEntity, personEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { absoluteUrl } from "@/lib/site";
 import { PhotoCredit, type CityPhoto } from "./guide-home";
 
@@ -22,13 +23,22 @@ export function LeadPhoto({ photo }: { photo: CityPhoto }) {
   );
 }
 
+/** Quem assina e quando o texto foi revisado, em toda página escrita. */
+export function Byline({ updated }: { updated: string }) {
+  return (
+    <p className="text-sm text-muted">
+      Por <Link href={`/sobre#${EDITOR.slug}`} className="underline">{EDITOR.name}</Link>. Texto revisado em <time dateTime={updated}>{formatDate(updated)}</time>.
+    </p>
+  );
+}
+
 /** Resposta direta no topo: o trecho que a busca e as IAs citam. */
 export function Answer({ text, updated, children }: { text: string; updated: string; children?: React.ReactNode }) {
   return (
     <div className="max-w-3xl space-y-3 text-lg">
       <p>{text}</p>
       {children}
-      <p className="text-sm text-muted">Texto revisado em <time dateTime={updated}>{formatDate(updated)}</time>.</p>
+      <Byline updated={updated} />
     </div>
   );
 }
@@ -103,7 +113,7 @@ export function articleGraph(site: GuideSite, path: string, a: { title: string; 
       about: a.about,
       citation: a.sources.map((s) => s.url),
       isPartOf: { "@id": websiteEntity(site)["@id"] },
-      author: { "@id": publisher["@id"] },
+      author: personEntity(EDITOR),
       publisher: { "@id": publisher["@id"] },
     },
     ...faqGraph(a.questions),

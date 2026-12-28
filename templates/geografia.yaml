@@ -16,10 +16,12 @@ regioes:
   - slug: centro
     nome: Centro
     tipo: centro_historico          # centro_historico | bairro | arredores | praia | municipio
+    na_frase: no Centro de <cidade>  # como entra numa frase; exigido quando o destino publica descrições
     bairros_osm: [Centro]
   - slug: arredores
     nome: Arredores
     tipo: arredores
+    na_frase: nos arredores de <cidade>
     resto: true
 
 # Lugares e pontos-âncora. Âncoras também entram em destino.yaml › ancoras.

@@ -1,6 +1,7 @@
-import { guides } from "@qe/sites";
+import { EDITOR, guides, team } from "@qe/sites";
 import { describe, expect, it } from "vitest";
-import { cityEntity, freeAccess, imageEntity, publisherEntity } from "./entities";
+import { articleGraph } from "@/components/editorial";
+import { cityEntity, freeAccess, imageEntity, personEntity, publisherEntity, publisherWithTeam } from "./entities";
 import { headingIds } from "./headings";
 import { pageMetadata } from "./metadata";
 import { eventGraph } from "./season";
@@ -23,6 +24,13 @@ describe("dados para buscadores e IAs", () => {
   it("organização com o mesmo @id em todos os guias; cidade só ganha sameAs quando há", () => {
     expect(new Set(guides.map((g) => publisherEntity(g)["@id"])).size).toBe(1);
     expect(cityEntity(site, "X")).not.toHaveProperty("sameAs");
+  });
+
+  it("artigo é assinado por uma pessoa com perfil público, a mesma do Sobre em todos os guias", () => {
+    const article = (g: typeof site) => articleGraph(g, "/x", { title: "T", description: "D", updated: "2026-12-28", sources: [], questions: [], about: {} })[2];
+    for (const g of guides) expect(article(g)).toMatchObject({ author: { "@type": "Person", name: EDITOR.name, sameAs: [EDITOR.linkedin] } });
+    expect(new Set(team.map((p) => personEntity(p)["@id"])).size).toBe(team.length);
+    expect(publisherWithTeam(site).member).toContainEqual(personEntity(EDITOR));
   });
 
   it("entrada em parte paga não vira gratuita nem paga", () => {

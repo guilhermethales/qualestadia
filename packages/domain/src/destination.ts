@@ -74,6 +74,11 @@ export interface DestinationConfig {
    * de preço. Padrão: 2 adultos.
    */
   prices: { occupancies: { adults: number; children: number }[] };
+  /**
+   * Descrição por IA (ADR-0036): só vai ao site com `publish`, ligado depois da calibração do destino.
+   * Ausente = desligada.
+   */
+  description?: { publish: boolean };
   /** Notas e comentários do Google Maps (ADR-0033); ausente = desligado. `limit`: no máximo n hospedagens. */
   googleReviews?: { limit?: number };
   /** Nota do guia (ADR-0034); ausente = desligada. */

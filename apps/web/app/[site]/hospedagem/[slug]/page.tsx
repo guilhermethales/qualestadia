@@ -21,11 +21,12 @@ import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceSection, RatingsSection, ReviewSummarySection, StaySummary } from "@/components/property";
+import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceSection, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary } from "@/components/property";
 import { PriceHeadline, StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
 import { StayRow } from "@/components/stays";
 import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
+import { descriptionParagraphs, metaDescription } from "@/lib/description";
 import { coverPhoto } from "@/lib/guide-overview";
 import { formatDate, kindLabel, plural } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
@@ -36,10 +37,16 @@ export const ensureStatic = "navigation";
 /** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
 export const instant = false;
 
+/**
+ * Ficha é ISR sob demanda (arquitetura §5.4): o build gera só uma por guia, porque o `ensureStatic`
+ * exige ao menos um parâmetro. As outras saem inteiras no primeiro acesso (o Next espera a página
+ * estática ficar pronta) e ficam em cache até a próxima revalidação. Gerar as centenas de fichas no
+ * build dobrava o tempo do deploy.
+ */
 export async function generateStaticParams() {
   const reader = getCatalogReader();
   const perGuide = await Promise.all(
-    (await guidesWithStays()).map(async (g) => (await reader.listProperties(g.destination)).map((p) => ({ site: g.slug, slug: p.slug }))),
+    (await guidesWithStays()).map(async (g) => (await reader.listProperties(g.destination)).slice(0, 1).map((p) => ({ site: g.slug, slug: p.slug }))),
   );
   return staysParams(perGuide.flat(), "slug");
 }
@@ -50,7 +57,12 @@ export async function generateMetadata(props: PageProps<"/[site]/hospedagem/[slu
   const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getStaysBundle(site.destination)]);
   if (!p) return {};
   // Sem link válido agora: a ficha fica no ar, mas fora do índice até o link voltar (ADR-0020).
-  return pageMetadata(site, { title: p.name, description: (p.summary ?? fallbackDescription(p, bundle)).slice(0, 160), path: `/hospedagem/${slug}`, indexable: isBookable(p) });
+  return pageMetadata(site, {
+    title: p.name,
+    description: metaDescription(p.summary ?? p.description?.text ?? fallbackDescription(p, bundle)),
+    path: `/hospedagem/${slug}`,
+    indexable: isBookable(p),
+  });
 }
 
 function valueLabel(def: AttributeDefinition | undefined, v: AttributeValue): string {
@@ -108,10 +120,10 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
         {credits.length > 0 && <p className="text-xs text-muted">{credits.join(" · ")}</p>}
       </div>
 
-      <div className="grid gap-8 md:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-8 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-8">
           <StayOverview property={p} region={region} anchor={mainPlace} config={bundle.config} attributes={bundle.attributes} />
-          {p.summary && <p className="text-lg">{p.summary}</p>}
+          <PropertyDescription property={p} />
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
               <h2 className="font-semibold">Nossa opinião</h2>
@@ -214,7 +226,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
           )}
         </div>
 
-        <aside className="space-y-4 md:sticky md:top-6 md:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           <div className="rounded-xl border border-line bg-paper p-4">
             <h2 className="mb-3 font-semibold">Onde reservar</h2>
             {isBookable(p) ? (
@@ -244,7 +256,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   );
 }
 
-/** Descrição da ficha sem texto editorial: só o que os dados dizem (tipo, região e destino). */
+/** Metadados da ficha sem resumo nem descrição: tipo, região e destino. */
 function fallbackDescription(p: Property, bundle: Bundle): string {
   const region = bundle.regions.find((r) => r.slug === p.region);
   const where = region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
@@ -258,12 +270,13 @@ function fallbackDescription(p: Property, bundle: Bundle): string {
 function lodgingJsonLd(p: Property, bundle: Bundle, abs: (path: string) => string, defs: Map<string, AttributeDefinition>) {
   const towns = bundle.config.municipalities;
   const ufs = [...new Set(towns.map((m) => m.uf))];
+  const description = p.summary ?? (p.description && descriptionParagraphs(p.description.text).join(" "));
   return {
     "@context": "https://schema.org",
     "@type": "LodgingBusiness",
     name: p.name,
     url: abs(`/hospedagem/${p.slug}`),
-    ...(p.summary ? { description: p.summary } : {}),
+    ...(description ? { description } : {}),
     address: {
       "@type": "PostalAddress",
       // Destino com mais de um município: a hospedagem não guarda o seu, então fica só a UF.

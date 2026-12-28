@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { site as siteParam } from "next/root-params";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
-import { getBundle } from "@/lib/data";
+import { getBundle, listProperties } from "@/lib/data";
 import { guideWeights } from "@/lib/guide-score";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
@@ -13,7 +13,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HowWeMeasure() {
   const site = requireGuide(await siteParam());
-  const { config } = await getBundle(site.destination);
+  const { config, isDemo } = await getBundle(site.destination);
+  // A demonstração pode ter uma ficha com descrição antes de o destino abrir a publicação.
+  const showDescriptions = config.description?.publish || (isDemo && (await listProperties(site.destination)).some((p) => p.description));
   const s = config.slope;
   return (
     <div className="space-y-6">
@@ -42,6 +44,12 @@ export default async function HowWeMeasure() {
           não sabemos, dizemos “não informado”, nunca “não”. “Só no quarto Luxo” só aparece quando confirmamos todas as
           outras categorias.
         </p>
+        {showDescriptions && (
+          <>
+            <h2 id="descricao" className="scroll-mt-6">Descrição das hospedagens</h2>
+            <p>As descrições se baseiam nos anúncios das hospedagens no Booking e no Airbnb.</p>
+          </>
+        )}
         <h2>Passeios, comparações e como chegar</h2>
         <p>
           São textos de pesquisa, não relatos de visita. Cada passeio e cada rota sai de pelo menos duas fontes, com
@@ -67,8 +75,8 @@ export default async function HowWeMeasure() {
               que estão no Booking e as pousadas do Airbnb com nome próprio; nem todas têm página no Maps.
             </p>
             <p>
-              O resumo dos comentários do Google Maps é escrito por inteligência artificial. Ela lê até 100 comentários
-              recentes, e um ponto só entra quando pelo menos 3 pessoas falam dele. Uma conferência automática recusa resumo
+              O resumo considera até 100 comentários recentes do Google Maps. Um ponto só entra quando
+              pelo menos 3 pessoas falam dele. Uma conferência automática recusa resumo
               com preço, distância, nota ou trecho copiado. Com poucos comentários, não há resumo.
             </p>
           </>

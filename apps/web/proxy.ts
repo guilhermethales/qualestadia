@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCatalogReader, type CatalogRouting } from "@qe/catalog";
 import { getSite, INDEXNOW_KEY, resolveQeEnv, siteForHost, type QeEnv } from "@qe/sites";
+import { FAVICON_FILES } from "@/lib/favicon";
 
 /**
  * Host → site (ADR-0004). Reescreve /x para /[site]/x.
@@ -77,7 +78,11 @@ function routingFor(destination: string): Promise<CatalogRouting | null> {
  * Endereço público → rota interna. `sitemap.xml` não pode ser o nome da pasta da rota: o Next trata
  * `app/[site]/sitemap.xml` como a convenção de metadados e a publica sem o site (`/-/sitemap.xml`).
  */
-const INTERNAL_PATHS: Record<string, string> = { "/sitemap.xml": "/sitemap-index.xml" };
+const INTERNAL_PATHS: Record<string, string> = {
+  "/sitemap.xml": "/sitemap-index.xml",
+  // Ícones por site (cor do tema), nos endereços que navegadores e buscadores procuram sozinhos.
+  ...Object.fromEntries(FAVICON_FILES.map((file) => [`/${file}`, `/favicon/${file}`])),
+};
 
 const PROPERTY_PATH = /^\/hospedagem\/([a-z0-9-]+)\/?$/;
 
@@ -137,5 +142,5 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   // Fora: assets internos, otimizador de imagem e arquivos estáticos do public/.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|demo/|fotos/).*)"],
+  matcher: ["/((?!_next/static|_next/image|demo/|fotos/).*)"],
 };
