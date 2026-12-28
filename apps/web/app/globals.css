@@ -35,6 +35,9 @@ body {
 /* Gaveta de filtros do celular sem JavaScript: o link "Todos os filtros" leva a #todos-os-filtros. */
 dialog#todos-os-filtros:target { display: block; z-index: 50; }
 
+/* Visualizador de fotos aberto: a ficha atrás não rola com a roda do mouse nem com o dedo. */
+html:has(dialog.qe-viewer[open]) { overflow: hidden; }
+
 /* Texto editorial (MDX). Em camada e com :where() para que utilitários do Tailwind e .not-prose sempre vençam. */
 @layer components {
   .qe-prose { line-height: 1.7; color: var(--qe-ink); }

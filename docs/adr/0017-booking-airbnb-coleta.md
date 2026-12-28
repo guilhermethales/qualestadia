@@ -1,6 +1,6 @@
 # ADR-0017 — Booking e Airbnb: coleta automatizada para achar anúncio, verificar link e publicar quartos, comodidades e notas
 
-- **Status:** Aceita — ordem dos botões alterada pelo [ADR-0028](0028-saida-so-booking-e-airbnb.md); "não" do Booking (regras da casa) e dados publicados do anúncio (tamanho, camas por quarto, regras) substituídos em parte pelo [ADR-0039](0039-dados-do-anuncio.md)
+- **Status:** Aceita — ordem dos botões alterada pelo [ADR-0028](0028-saida-so-booking-e-airbnb.md); "não" do Booking (regras da casa) e dados publicados do anúncio (tamanho, camas por quarto, regras) substituídos em parte pelo [ADR-0039](0039-dados-do-anuncio.md); nota sem data no resumo do topo da ficha pelo [ADR-0041](0041-resumo-da-ficha-sem-datas.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

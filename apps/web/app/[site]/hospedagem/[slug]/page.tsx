@@ -27,6 +27,7 @@ import { StayDates } from "@/components/stay-dates";
 import { HouseRulesSection } from "@/components/house-rules";
 import { highlightsOf, StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
+import { ShareButton } from "@/components/share";
 import { StayRow } from "@/components/stays";
 import { type Bundle, getPriceBenchmarks, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { descriptionParagraphs, metaDescription } from "@/lib/description";
@@ -114,7 +115,10 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             { label: p.name },
           ]}
         />
-        <h1 className="font-serif text-4xl font-semibold">{p.name}</h1>
+        <div className="flex items-start justify-between gap-4">
+          <h1 className="font-serif text-4xl font-semibold">{p.name}</h1>
+          <ShareButton title={p.name.trim()} propertyId={p.id} slug={p.slug} />
+        </div>
         <p className="text-muted">
           {region?.name} · {bundle.config.name}
           {!hasExactLocation(p) && " · localização aproximada"}
@@ -124,13 +128,39 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
       </div>
 
       <div className="space-y-2">
-        <PhotoGallery photos={photos.map((m) => ({ src: m.src, alt: m.alt }))} name={p.name} />
+        <PhotoGallery photos={photos.map((m) => ({ src: m.src, alt: m.alt, ...(m.credit ? { credit: m.credit } : {}) }))} name={p.name} />
         {credits.length > 0 && <p className="text-xs text-muted">{credits.join(" · ")}</p>}
       </div>
 
+      {/*
+        Uma grade só, na ordem de leitura do celular: resumo, "Onde reservar" e o resto da ficha. No
+        computador, o card vai para a coluna da direita e acompanha a rolagem. Um card só na página: as
+        datas e os botões de saída não se repetem.
+      */}
       <div className="grid grid-cols-1 gap-8 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-8">
+        <div className="lg:col-start-1 lg:row-start-1">
           <StayOverview property={p} region={region} anchor={mainPlace} config={bundle.config} attributes={bundle.attributes} />
+        </div>
+
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+          <div className="rounded-xl border border-line bg-paper p-4">
+            <h2 className="mb-3 font-semibold">Onde reservar</h2>
+            {isBookable(p) ? (
+              <div className="space-y-4">
+                <PriceSummary property={p} destinationName={bundle.config.name} />
+                {rangesOf(p).length > 0 && <p><a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a></p>}
+                {staySources(p) && <StayDates />}
+                <ChannelButtons property={p} pageType="property" />
+                <PriceNotes property={p} sources={staySources(p)} />
+              </div>
+            ) : (
+              <p className="text-sm text-muted">Reserva indisponível no momento.</p>
+            )}
+          </div>
+          <p className="text-xs text-muted">Atualizado em {formatDate(p.updatedAt)}.</p>
+        </aside>
+
+        <div className="space-y-8 lg:col-start-1 lg:row-start-2">
           {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} regionName={region?.name} pageType="property" />}
           <PropertyDescription property={p} />
           {p.editorialNote && (
@@ -242,24 +272,6 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             </section>
           )}
         </div>
-
-        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-          <div className="rounded-xl border border-line bg-paper p-4">
-            <h2 className="mb-3 font-semibold">Onde reservar</h2>
-            {isBookable(p) ? (
-              <div className="space-y-4">
-                <PriceSummary property={p} destinationName={bundle.config.name} />
-                {rangesOf(p).length > 0 && <p><a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a></p>}
-                {staySources(p) && <StayDates />}
-                <ChannelButtons property={p} pageType="property" />
-                <PriceNotes property={p} sources={staySources(p)} />
-              </div>
-            ) : (
-              <p className="text-sm text-muted">Reserva indisponível no momento.</p>
-            )}
-          </div>
-          <p className="text-xs text-muted">Atualizado em {formatDate(p.updatedAt)}.</p>
-        </aside>
       </div>
 
       {similar.length > 0 && (

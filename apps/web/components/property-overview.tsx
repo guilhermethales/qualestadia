@@ -69,11 +69,12 @@ interface Highlight {
 }
 
 /**
- * Até 3 destaques, só do que está nos dados: os da curadoria, o tempo a pé medido até a âncora principal,
+ * Até 3 destaques, só do que está nos dados: o tempo a pé medido até a âncora principal, os da curadoria,
  * o estacionamento e os filtros confirmados. Nada escrito à mão.
  */
 export function highlightsOf(p: Property, ctx: { anchor?: Place; config: DestinationConfig; attributes: AttributeDefinition[] }): Highlight[] {
-  const out: Highlight[] = p.highlights.map((h, i) => ({ key: `h${i}`, icon: Sparkles, label: h.label, ...(h.detail ? { detail: h.detail } : {}) }));
+  // O tempo a pé medido até a âncora principal vem primeiro: é a pergunta do guia.
+  const out: Highlight[] = [];
   const m = ctx.anchor && effectiveMeasurement(p, { place: ctx.anchor.slug }, "walk");
   if (ctx.anchor && m?.durationS !== undefined)
     out.push({
@@ -82,6 +83,7 @@ export function highlightsOf(p: Property, ctx: { anchor?: Place; config: Destina
       label: `${minutes(m.durationS)} min a pé ${ateLugar(ctx.anchor)}`,
       detail: ["Trajeto medido pelas ruas", ...(m.slopeClass ? [SLOPE_LABEL[m.slopeClass]] : [])].join(" · "),
     });
+  out.push(...p.highlights.map((h, i) => ({ key: `h${i}`, icon: Sparkles, label: h.label, ...(h.detail ? { detail: h.detail } : {}) })));
   const parking = p.attributes[PARKING_KEY];
   const def = ctx.attributes.find((d) => d.key === PARKING_KEY);
   const parkingLabel = parking?.state === "yes" ? def?.enumValues?.find((e) => e.value === parking.value)?.label : undefined;

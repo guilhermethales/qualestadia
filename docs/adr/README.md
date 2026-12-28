@@ -41,3 +41,4 @@
 | [0037](0037-build-de-producao-no-actions.md) | Build de produção no GitHub Actions e prévias só quando o site muda | Aceita |
 | [0038](0038-noticias-do-dia.md) | Notícia do dia, escrita por IA e publicada sem aprovação | Aceita |
 | [0039](0039-dados-do-anuncio.md) | Dados do anúncio: vaga perto, tamanho da unidade, regras da casa e até 30 fotos | Aceita |
+| [0041](0041-resumo-da-ficha-sem-datas.md) | Resumo do topo da ficha sem datas | Aceita |
