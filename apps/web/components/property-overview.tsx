@@ -13,7 +13,6 @@ import {
 } from "@qe/domain";
 import { kindLabel } from "@/lib/format";
 import { confirmedFilters } from "@/lib/listing";
-import { SOURCE_NAME, bandText, collectedDay, occupancyLabel, rangesOf } from "@/lib/listing-facts";
 
 /** Atributo de estacionamento dos destinos (enum: vaga na propriedade, rua fácil…). */
 const PARKING_KEY = "estacionamento";
@@ -92,30 +91,5 @@ export function StayOverview({ property: p, region, anchor, config, attributes }
         </ul>
       )}
     </section>
-  );
-}
-
-/**
- * Topo de "Onde reservar": a faixa de fim de semana do primeiro anúncio da hospedagem inteira (ou o
- * primeiro com faixa), com canal, ocupação e coleta (ADR-0027). O detalhe fica embaixo dos botões.
- */
-export function PriceHeadline({ property }: { property: Property }) {
-  const all = rangesOf(property);
-  const pick = all.find(({ range, room }) => !room && range.weekend) ?? all.find(({ range }) => range.weekend ?? range.weekday);
-  if (!pick) return null;
-  const { range: r, roomName } = pick;
-  const band = r.weekend ?? r.weekday!;
-  return (
-    <div>
-      <p>
-        <span className="text-2xl font-semibold text-ink">{bandText(band)}</span>
-        <span className="text-muted"> /noite</span>
-      </p>
-      <p className="text-sm text-muted">
-        {r.weekend ? "Fim de semana" : "Dia de semana"} no {SOURCE_NAME[r.channel]}
-        {roomName && `, quarto ${roomName}`}, {occupancyLabel(r)} · {band.samples} {band.samples === 1 ? "data" : "datas"}, coleta de {collectedDay(r.collected.from)} a {collectedDay(r.collected.to)}
-      </p>
-      <a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a>
-    </div>
   );
 }

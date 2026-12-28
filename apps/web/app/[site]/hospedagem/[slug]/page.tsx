@@ -21,14 +21,16 @@ import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
-import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary } from "@/components/property";
+import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceNotes, PriceSummary, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary, staySources } from "@/components/property";
 import { PriceSection } from "@/components/price-section";
-import { PriceHeadline, StayOverview } from "@/components/property-overview";
+import { StayDates } from "@/components/stay-dates";
+import { StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
 import { StayRow } from "@/components/stays";
 import { type Bundle, getPriceBenchmarks, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { descriptionParagraphs, metaDescription } from "@/lib/description";
 import { coverPhoto } from "@/lib/guide-overview";
+import { rangesOf } from "@/lib/listing-facts";
 import { formatDate, kindLabel, plural } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
@@ -233,8 +235,11 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             <h2 className="mb-3 font-semibold">Onde reservar</h2>
             {isBookable(p) ? (
               <div className="space-y-4">
-                <PriceHeadline property={p} />
+                <PriceSummary property={p} destinationName={bundle.config.name} />
+                {rangesOf(p).length > 0 && <p><a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a></p>}
+                {staySources(p) && <StayDates />}
                 <ChannelButtons property={p} pageType="property" />
+                <PriceNotes property={p} sources={staySources(p)} />
               </div>
             ) : (
               <p className="text-sm text-muted">Reserva indisponível no momento.</p>
