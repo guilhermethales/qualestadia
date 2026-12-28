@@ -60,6 +60,16 @@ export function pageSlugFromReferer(referer: string | null, siteHost: string): s
   }
 }
 
+/** `?d=` do `/ir/`: distinct_id do PostHog. Vem da URL: só entra com tamanho razoável. */
+export function parseDistinctId(d: string | null): string | null {
+  return d && d.length <= 200 ? d : null;
+}
+
+/** `?s=` do `/ir/`: sessão do PostHog, que só aceita UUIDv7. */
+export function parseSessionId(s: string | null): string | null {
+  return s && /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s) ? s : null;
+}
+
 /** Host do `Referer`, sem quebrar com cabeçalho malformado. */
 export function refererHost(referer: string | null): string | null {
   if (!referer) return null;

@@ -24,7 +24,12 @@ function guideLink(guide: GuideSite) {
   return function GuideLink({ href = "", children }: { href?: string; children?: ReactNode }) {
     if (!href.startsWith("/")) return <a href={href}>{children}</a>;
     const url = crossSiteUrl(guide, href);
-    return url ? <a href={url}>{children}</a> : <>{children}</>;
+    if (!url) return <>{children}</>;
+    return (
+      <PortalToGuideLink href={url} destination={guide.destination} position="text">
+        {children}
+      </PortalToGuideLink>
+    );
   };
 }
 

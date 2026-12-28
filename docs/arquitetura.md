@@ -1201,7 +1201,7 @@ Código só muda nos casos da §3.5.
 
 ### 5.5 Analytics
 
-PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destination`, `page_type`, `page_slug`.
+PostHog, com um projeto para todos os sites, só na produção (ADR-0042). Todo evento carrega `site`, `destination`, `page_type`, `page_slug`. Os dois últimos saem do endereço (`apps/web/lib/page-context.ts`), `$pageview` inclusive; página nova precisa de um tipo ali. Como ligar, conferir e montar o painel: `docs/runbooks/analytics.md`.
 
 | Evento | Propriedades principais | Responde |
 |---|---|---|
@@ -1210,19 +1210,21 @@ PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destin
 | `portal_to_guide` | `destination`, `cta_position` | Passagem portal → guia |
 | `filter_applied` | `filters[]`, `result_count`, `zero_results` | Uso de filtros por cidade; filtros que zeram resultados |
 | `collection_viewed` | `collection_slug`, `result_count` | Desempenho das seleções |
-| `property_viewed` | `property_id`, `from_list_type`, `from_list_slug`, `position` | Visualizações por hospedagem e origem |
+| `property_viewed` | `property_id`, `from_list_type`, `from_list_slug` (página anterior no mesmo site) | Visualizações por hospedagem e origem |
 | `outbound_click` (no servidor, em `/ir/`) | `property_id`, `booking_link_id`, `channel` (booking/airbnb; site oficial quando habilitado), `page_type` (`property`, `catalog`, `facet`, `poi`, `collection`, `region`; `unknown` quando o `/ir/` chega sem `?p=` válido), `page_slug` (último segmento do caminho de origem, só do próprio site), `position`, `click_id`, `has_dates`, `nights` e `adults` (só no PostHog) | Cliques de saída por destino, página, hospedagem e parceiro; cartão × ficha |
 | `stay_dates_set` | `nights`, `adults` | Quantas pessoas escolhem datas na ficha antes de sair |
 | `property_shared` | `method` (`native`: painel do sistema; `copy`: copiar o link; `whatsapp`), `property_id` | Quantas pessoas mandam a ficha para alguém, e por onde |
-| `broken_link_reported` | `booking_link_id` | Qualidade dos links |
+| `property_shared` | `property_id`, `method` | Fichas compartilhadas e por onde |
+| `tour_viewed`, `itineraries_viewed`, `itinerary_viewed`, `season_viewed`, `arrival_viewed` | — | Uso do conteúdo da cidade |
+| `broken_link_reported` (não implementado) | `booking_link_id` | Qualidade dos links |
 
 - **IDs**: `property_id`, `booking_link_id` e afins são os IDs internos imutáveis, nunca o slug (ADR-0029).
 - **Do portal para o guia**: o `distinct_id` vai como parâmetro no CTA, para a jornada continuar entre domínios.
-- **LGPD**: modo sem cookies até haver consentimento.
+- **LGPD** (ADR-0042): sem o aceite, nada é gravado no navegador para medir e o id dura até a página recarregar; com ele, o id fica no `localStorage`.
 - **GA4** (ADR-0035): uma tag por domínio (`sites/index.ts › googleTagId`), só em produção e só depois do aceite no aviso de cookies.
 - **Search Console**: uma propriedade por domínio.
 - `outbound_click` também é gravado em `outbound_click` no banco (modo `db`; no modo JSON fica só no log), com `click_id` UUID, hash do user agent e flag de bot. A gravação roda depois do 302 e uma falha vai só para o log. No banco, `position` guarda só a posição numérica do cartão; o link por quarto (`pos=room`) fica `null`, e o PostHog recebe o valor original. É a fonte dos relatórios para pousadas. A tabela não tem chave estrangeira para `booking_link`: o clique continua valendo se o link for apagado ou movido numa junção.
-- **Mesmo id nos dois lados**: o evento no PostHog usa o `click_id` como `uuid`. Reenvio não duplica, e banco × PostHog casam clique a clique.
+- **Mesmo id nos dois lados**: o evento no PostHog usa o `click_id` como `uuid`, com a sessão da visita quando o `/ir/` recebe `?s=`. Reenvio não duplica, e banco × PostHog casam clique a clique.
 
 **Métrica central: saídas humanas válidas por 100 visitas**, por destino, página e canal. Uma saída conta se:
 

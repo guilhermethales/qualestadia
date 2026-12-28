@@ -3,7 +3,7 @@ import { PostHog } from "posthog-node";
 import { getCatalogReader, getClickRecorder } from "@qe/catalog";
 import { isOutboundAllowed, type BookingChannel, type PageType } from "@qe/domain";
 import { requireGuide } from "@/lib/site";
-import { buildTargetUrl, isBot, pageSlugFromReferer, parsePageType, parsePosition, refererHost, sha256 } from "@/lib/outbound";
+import { buildTargetUrl, isBot, pageSlugFromReferer, parseDistinctId, parsePageType, parsePosition, parseSessionId, refererHost, sha256 } from "@/lib/outbound";
 import { stayFromQuery, stayNights } from "@/lib/stay";
 
 /**
@@ -44,7 +44,7 @@ export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) 
     page_slug: pageSlugFromReferer(referer, host),
     // No PostHog fica o valor recebido ("room" inclusive); no banco, só a posição numérica.
     position: rawPosition,
-    distinct_id: url.searchParams.get("d") || null,
+    distinct_id: parseDistinctId(url.searchParams.get("d")),
     referrer_host: refererHost(referer),
     ua_hash: ua ? await sha256(ua) : null,
     is_bot: isBot(ua),
@@ -54,9 +54,11 @@ export async function GET(req: Request, ctx: RouteContext<"/[site]/ir/[link]">) 
     adults: stay?.adults ?? null,
   };
 
+  const sessionId = parseSessionId(url.searchParams.get("s"));
+
   after(async () => {
     console.info(JSON.stringify({ type: "outbound_click", ...event }));
-    await Promise.all([recordInDb(event, parsePosition(rawPosition)), sendToPostHog(event)]);
+    await Promise.all([recordInDb(event, parsePosition(rawPosition)), sendToPostHog(event, sessionId)]);
   });
 
   return new Response(null, {
@@ -111,11 +113,21 @@ async function recordInDb(e: ClickEvent, position: number | null) {
   }
 }
 
-async function sendToPostHog(e: ClickEvent) {
-  const key = process.env.POSTHOG_API_KEY ?? process.env.NEXT_PUBLIC_POSTHOG_KEY;
+/** Endereço do PostHog para o servidor: direto, sem o proxy que atende os navegadores (ADR-0042). */
+const POSTHOG_HOST = "https://us.i.posthog.com";
+
+async function sendToPostHog(e: ClickEvent, sessionId: string | null) {
+  const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
   if (!key || e.is_bot) return;
-  const ph = new PostHog(key, { host: process.env.NEXT_PUBLIC_POSTHOG_HOST, flushAt: 1, flushInterval: 0 });
+  const ph = new PostHog(key, { host: POSTHOG_HOST, flushAt: 1, flushInterval: 0 });
   // O click_id é o próprio id do evento: reenvio não duplica e banco × PostHog casam clique a clique.
-  ph.capture({ uuid: e.click_id, distinctId: e.distinct_id ?? e.click_id, event: "outbound_click", properties: { ...e } });
+  // A sessão liga a saída à origem da visita; sem perfil de pessoa, como os eventos do navegador.
+  ph.capture({
+    uuid: e.click_id,
+    distinctId: e.distinct_id ?? e.click_id,
+    event: "outbound_click",
+    timestamp: new Date(e.ts),
+    properties: { ...e, $process_person_profile: false, ...(sessionId && { $session_id: sessionId }) },
+  });
   await ph.shutdown();
 }
