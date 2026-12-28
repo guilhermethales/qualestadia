@@ -388,8 +388,14 @@ export async function getRanking(dest: string): Promise<RankingGroup[]> {
   return rankingGroups(await getCatalogReader().listProperties(dest));
 }
 
-/** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
+/**
+ * O menu usa só os indicadores de cada seção. Guardar o resultado aqui evita que o Next
+ * inclua o ranking inteiro no cache de cada ficha e estoure o limite de envio do build.
+ */
 export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
   const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
   return {
     itineraries: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
