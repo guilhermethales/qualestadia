@@ -130,6 +130,10 @@ pnpm qe amenities:survey <destino> [--md] [--min n]  # comodidades dos anúncios
 
 **Nada vai direto na `main`.** Toda mudança (código, conteúdo, curadoria, docs) sai de uma branch, passa no `pnpm check` e entra por PR com a CI verde. A `main` é o que o staging roda e a base de tudo o que vai para a produção; commit ou push direto nela, mesmo pequeno, fica sem revisão e pode quebrar o build de todos. A branch `production` (produção da Vercel e do Railway) nunca recebe commit: só a Action de promoção a avança, por fast-forward, até um commit da `main` já testado no staging (ADR-0025, `docs/runbooks/producao.md`).
 
+**Commit e push** só quando o pedido disser isso. Concordar com uma proposta autoriza implementar, não commitar. Trabalho relacionado vai num PR só, sem dividir por camada. Adicione arquivos pelo nome, nunca com `git add -A`.
+
+**Jeito de trabalhar:** prefira automação; trabalho manual só para exceção ou decisão. Documentos não atribuem tarefas a pessoas. Em ajuste iterativo, combine um critério de parada e siga com a melhor versão, em vez de caçar cada caso.
+
 Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.
 
 **Idioma:** código em inglês (identificadores, nomes de arquivos e pastas, tipos, campos de dados internos, mensagens de log e de erro técnico). Português só em documentação (`docs/`, comentários), texto exibido no site e arquivos editados pela curadoria (`content/`, `data/*.yaml`).
