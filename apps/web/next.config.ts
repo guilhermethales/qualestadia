@@ -61,10 +61,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    // A máquina de build da Vercel tem 2 núcleos: o Next usaria 1 worker e devolveria as ~1200 páginas,
-    // cada uma com o cache das leituras do catálogo, numa só mensagem IPC, que passa do limite de string
-    // do Node (RangeError: Invalid string length). Com 2 workers, são 2 lotes de ~metade do tamanho.
-    // 4 workers estouram os 8 GB da máquina no build de produção (SIGKILL).
+    // A máquina de build da Vercel tem 2 núcleos e 8 GB. Cada worker devolve as páginas do seu lote, com
+    // o cache das leituras de cada uma, numa só mensagem IPC, que não pode passar do limite de string do
+    // Node (RangeError: Invalid string length). Por isso nenhuma página comum guarda o catálogo inteiro
+    // (menu, "Onde ficar") e as fichas saem sob demanda. 2 workers usam os 2 núcleos; 4 estouram a memória.
     cpus: 2,
   },
   // Só no `next dev`: abrir pelo IP da rede local ou por túnel do ngrok (teste no celular).

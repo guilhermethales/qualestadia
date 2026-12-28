@@ -1,10 +1,9 @@
 import Link from "next/link";
 import type { StaysBlock } from "@qe/content";
-import { ateLugar, defaultSort, type Place, type Property } from "@qe/domain";
-import { getBundle, listProperties, type Bundle } from "@/lib/data";
+import { ateLugar, type Place, type Property } from "@qe/domain";
+import { getBundle, getStayPicks, type Bundle } from "@/lib/data";
 import { cardData } from "@/lib/listing";
 import { sourcesNote } from "@/lib/listing-facts";
-import { stayPicks } from "@/lib/stays";
 import { Section } from "./guide-home";
 import { ListingCard } from "./listing-explorer";
 import type { ListPageType } from "./property";
@@ -43,7 +42,7 @@ export function StayRow({ properties, bundle, anchor, pageType, note, common }: 
 export async function StayPicksSection({ dest, spec }: { dest: string; spec?: StaysBlock }) {
   const bundle = await getBundle(dest);
   if (!bundle.hasStays) return null;
-  const picks = stayPicks(await listProperties(dest, undefined, defaultSort(bundle.config, bundle.regions)), bundle.config, bundle.places, spec);
+  const picks = await getStayPicks(dest, spec);
   if (!picks) return null;
   return (
     <Section id="hospedagens" title={picks.title} intro={`${picks.intro} Pagamento não muda a ordem.`}>
