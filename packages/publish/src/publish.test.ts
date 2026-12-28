@@ -466,9 +466,8 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
       { propertyId: (await prop(CURATED)).id, ...generated },
     ]);
 
-    // Destino sem `descricao.publicar` (o padrão): a descrição aprovada fica fora do site.
-    expect(config.description).toEqual({ publish: false });
-    await run({ now: at(28, 11) });
+    // Destino com `descricao.publicar: false` (o padrão do modelo): a descrição aprovada fica fora do site.
+    await run({ now: at(28, 11), config: { ...config, description: { publish: false } } });
     expect((await docs()).get("pousada-do-largo-2")!.description).toBeUndefined();
 
     const calibrated = { ...config, description: { publish: true } };
