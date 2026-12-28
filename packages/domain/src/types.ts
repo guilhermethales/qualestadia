@@ -16,10 +16,18 @@ export interface AttributeDefinition {
   valueType: ValueType;
   label: string;
   unit?: "m" | "s" | "pct" | "count";
-  enumValues?: { value: string; label: string }[];
+  /** `writing`: como a opção chega à descrição por IA, quando o rótulo não serve ("No texto: …"). */
+  enumValues?: { value: string; label: string; writing?: string }[];
   /** Fato sem evidência não entra (validado na curadoria; no demo é informativo). */
   evidenceRequired: boolean;
   reverifyMonths: number;
+  /**
+   * Como o atributo chega à descrição por IA, quando o rótulo (feito para o filtro e a ficha) não
+   * serve de frase: nome curto e o que cada valor quer dizer ("Ar-condicionado" · `yes`: "Não se sabe
+   * em quais quartos." · `no`: "Nenhum quarto tem."). `singleRoom`: o mesmo para a hospedagem de um
+   * quarto só, no singular ("O quarto não tem.").
+   */
+  writing?: { name?: string; yes?: string; no?: string; singleRoom?: { yes?: string; no?: string } };
 }
 
 export interface AttributeValue {
@@ -231,10 +239,13 @@ export interface PriceLevel {
 
 /**
  * Descrição da ficha escrita por IA no guia de escrita do projeto e aprovada na conferência
- * automática (ADR-0015). Só é publicada quando a hospedagem não tem `summary` da curadoria.
+ * automática (ADR-0036). Só é publicada quando a hospedagem não tem `summary` da curadoria.
  */
 export interface GeneratedDescription {
-  /** Parágrafos separados por linha em branco. Sem preço, nota, tempo a pé nem comodidade não confirmada. */
+  /**
+   * Parágrafos separados por linha em branco. Sem preço nem nota; tempo a pé só o da medição; o que
+   * entra segue o guia `data/ia/descricao/guia.md`.
+   */
   text: string;
   generatedAt: string;
 }
@@ -324,7 +335,7 @@ export interface Property {
   locationPrecision: LocationPrecision;
   /** Texto editorial da curadoria (`resumo` no YAML). Quando existe, vence a descrição gerada. */
   summary?: string;
-  /** Descrição escrita por IA e conferida (ADR-0015); ausente quando há `summary` ou quando reprovou. */
+  /** Descrição escrita por IA e conferida (ADR-0036); ausente quando há `summary` ou quando reprovou. */
   description?: GeneratedDescription;
   editorialNote?: string;
   highlights: { label: string; detail?: string }[];

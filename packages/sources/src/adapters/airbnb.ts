@@ -188,7 +188,7 @@ export interface ListingDetail {
   capacity?: number;
   /** Nota de 0 a 5 (ausente: anúncio sem nota, ou leitura anterior a esta extração). */
   rating?: ListingRatingRead;
-  /** Texto da descrição do anúncio, só como entrada da descrição por IA (ADR-0015, ADR-0017). */
+  /** Texto da descrição do anúncio, só como entrada da descrição por IA (ADR-0017, ADR-0036). */
   description?: string;
 }
 

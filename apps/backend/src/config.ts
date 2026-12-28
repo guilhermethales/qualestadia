@@ -14,6 +14,8 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` e `R2_MEDIA_BUCKET` (com a
  *   `R2_MEDIA_PUBLIC_URL`): envio de fotos (`media.ingest`). Sem elas, o job não é agendado.
  * - `ORS_API_KEY`: rotas a pé (`measure.route`). Sem ela, o job não é agendado.
+ * - `OPENROUTER_API_KEY` e `MARITACA_API_KEY`: descrição por IA (`describe.property`, ADR-0036), pelo
+ *   provedor de cada passada em `data/ia/descricao/config.yaml`. Sem nenhuma, o job não é agendado.
  * - `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` e `OPENROUTER_API_KEY`: Google Maps e o resumo por IA
  *   (`reviews.refresh`, ADR-0033). Sem as três, o job não é agendado.
  * - `REVALIDATE_URL` e `REVALIDATE_SECRET`: revalidação do site; sem elas, fica pendente no banco
@@ -28,9 +30,9 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `HEALTHCHECK_PING_URL`: vigia externo (Healthchecks.io, ADR-0024). Cada rodada do
  *   `sweeper.reconcile` manda um sinal de vida; sem sinal, o Healthchecks.io avisa. Sem ela, nada sai.
  * - `QE_COLLECT` (`on`, padrão, ou `off`): coleta das fontes (ADR-0025). Com `off`, o worker não agenda
- *   descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições nem Google Maps, e remove na subida os
- *   agendamentos que existiam; ficam a publicação, a revalidação, os alertas e o sweeper. É o staging
- *   depois da produção: os dados chegam pela cópia semanal do banco da produção.
+ *   descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições, Google Maps nem descrições por
+ *   IA, e remove na subida os agendamentos que existiam; ficam a publicação, a revalidação, os alertas e o
+ *   sweeper. É o staging depois da produção: os dados chegam pela cópia semanal do banco da produção.
  */
 export interface WorkerConfig {
   databaseUrl: string;
@@ -40,6 +42,8 @@ export interface WorkerConfig {
   r2?: R2MediaConfig;
   /** Chave do openrouteservice; ausente = `measure.route` desligado. */
   orsApiKey?: string;
+  /** Chaves dos provedores de modelo (OpenRouter, Maritaca); sem nenhuma, `describe.property` fica desligado. */
+  llmKeys: ProviderKeys;
   /** DataForSEO e OpenRouter; ausente = `reviews.refresh` desligado. */
   reviews?: { login: string; password: string; llmKeys: ProviderKeys };
   revalidate?: { endpoint: string; secret: string };
@@ -84,6 +88,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     mediaBaseUrl: env.R2_MEDIA_PUBLIC_URL || undefined,
     r2: r2Given.length ? r2MediaConfigFromEnv(env) : undefined,
     orsApiKey: env.ORS_API_KEY || undefined,
+    llmKeys: providerKeysFromEnv(env),
     reviews: env.DATAFORSEO_LOGIN && env.OPENROUTER_API_KEY ? { login: env.DATAFORSEO_LOGIN, password: env.DATAFORSEO_PASSWORD!, llmKeys: providerKeysFromEnv(env) } : undefined,
     revalidate: env.REVALIDATE_URL ? { endpoint: env.REVALIDATE_URL, secret: env.REVALIDATE_SECRET! } : undefined,
     sourceCacheRoot: env.QE_SOURCE_CACHE_ROOT || path.join(repoRoot(), ".cache/sources"),

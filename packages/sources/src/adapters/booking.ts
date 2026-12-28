@@ -55,7 +55,7 @@ export interface HotelDetail {
   facilities: string[];
   /** Nota de 0 a 10 (ausente: o hotel ainda não tem nota, ou a leitura é anterior a esta extração). */
   rating?: ListingRatingRead;
-  /** Texto "Sobre esta acomodação", só como entrada da descrição por IA (ADR-0015, ADR-0017). */
+  /** Texto "Sobre esta acomodação", só como entrada da descrição por IA (ADR-0017, ADR-0036). */
   description?: string;
 }
 

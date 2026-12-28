@@ -1,0 +1,35 @@
+# Amostra inédita das descrições (rodada 19): 20 hospedagens de Tiradentes fora da amostra de
+# referência e dos exemplos do guia, para medir se o guia ensina a escolher e a conferir em fichas que
+# o escritor nunca viu. A referência (`referencia.yaml`) continua para comparar uma rodada com a outra.
+#
+#   pnpm qe describe:compare tiradentes --referencia data/ia/descricao/comparacao/inedita.yaml --configs … --out …
+#
+# Sorteio com a semente 21, por faixas, entre as candidatas do staging em 24/12/2026 (com texto de
+# anúncio e sem resumo da curadoria): anúncios por quarto (4), um quarto só (3, duas com fato `no`),
+# ressalvas dos anúncios (3), hotel (2), hostel (1), chalé (2), ficha curta, com menos de 200 letras de
+# anúncio (2), Booking com medição (2) e arredores (1). Falta o caso de Booking e Airbnb na mesma
+# hospedagem: no staging, nenhuma tem os dois, porque as junções ainda estão pendentes na curadoria.
+# `acertar` e `dado` entram depois da primeira leitura às cegas.
+destino: tiradentes
+semente: 21
+hospedagens:
+  - slug: apartamento
+  - slug: casa-de-campo-solar-da-capela-elvas-tiradentes
+  - slug: casa-em-tiradentes
+  - slug: casa-em-tiradentes-centro
+  - slug: casa-para-temporada-sobradinho-tiradentes
+  - slug: centro-historico-rua-direita
+  - slug: chales-de-sao-jose-3
+  - slug: flat-104-tiradentes
+  - slug: hospedaria-quintal-de-casa
+  - slug: hostel-tiradentes-2
+  - slug: hotel-pontal-de-tiradentes-3
+  - slug: l1-loft-completo-e-aconchegante-a-600m-do-centro
+  - slug: pousada-casa-de-fadas
+  - slug: pousada-com-cafe-da-manha-e-piscina-em-tiradentes-2
+  - slug: pousada-recanto-de-minas
+  - slug: pouso-nobre-suite-sol-poente-2
+  - slug: pouso-valle-d-oleo
+  - slug: recanto-das-aguas-1
+  - slug: santissimo-resort-3
+  - slug: sitio-para-temporada

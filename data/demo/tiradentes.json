@@ -1811,7 +1811,10 @@
       "lat": -21.104,
       "lng": -44.169,
       "locationPrecision": "entrance",
-      "summary": "Nos arredores, na estrada para Bichinho, com piscina à beira-rio. A 4 minutos de carro do Largo.",
+      "description": {
+        "text": "A Pousada Varanda do Rio tem piscina à beira do rio na estrada para Bichinho, em Tiradentes, a doze minutos a pé do Largo das Forras. O café da manhã está incluído na diária e o estacionamento é gratuito.\n\nNo térreo, o Chalé Rio tem vista para o rio, cama king, lareira a lenha e banheira de hidromassagem. O Apartamento Varanda fica no segundo andar, com acesso por escada, e acomoda até três adultos em uma cama de casal e outra de solteiro.",
+        "generatedAt": "2026-12-10"
+      },
       "highlights": [
         {
           "label": "Piscina à beira-rio",

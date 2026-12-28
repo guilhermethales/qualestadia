@@ -70,7 +70,7 @@ export function SiteFooter({ site, usesOsm }: { site: Site; usesOsm: boolean }) 
           {site.kind === "guide" && <Link href="/como-medimos">Como medimos</Link>}
           {site.kind === "guide" && <Link href="/outros-destinos">Outros destinos</Link>}
           <Link href="/sobre">Sobre</Link>
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          <a href={`mailto:${CONTACT_EMAIL}`} className="wrap-anywhere">{CONTACT_EMAIL}</a>
           {site.googleTagId && <CookiePreferencesButton />}
         </nav>
         {usesOsm && (

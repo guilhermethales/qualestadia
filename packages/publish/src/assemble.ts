@@ -49,7 +49,8 @@ type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
  *   com o destino inteiro (ADR-0017, ADR-0027);
  * - nota, contagem e resumo aprovado do Google Maps, dentro da validade (ADR-0033), e a nota do guia, com a
  *   régua do destino inteiro (ADR-0034);
- * - descrição gerada aprovada, só quando não há `summary` da curadoria (ADR-0015).
+ * - descrição gerada aprovada, só quando não há `summary` da curadoria e o destino tem
+ *   `descricao.publicar` (ADR-0036).
  */
 export interface AssembleInput {
   destinationId: string;
@@ -649,8 +650,8 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       updatedAt: day(now),
     };
     if (x.summary) doc.summary = x.summary;
-    else {
-      // A curadoria vence a descrição gerada (ADR-0015).
+    else if (config.description?.publish) {
+      // A curadoria vence a descrição gerada; a gerada só vai ao ar com o destino calibrado (ADR-0036).
       const d = descriptionByProperty.get(x.id);
       if (d?.text) doc.description = { text: d.text, generatedAt: day(d.generatedAt) };
     }

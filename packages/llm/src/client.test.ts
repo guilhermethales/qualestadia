@@ -1,7 +1,7 @@
 /** Cliente do OpenRouter e da Maritaca com `fetch` falso: formato do pedido, saída estruturada, novas tentativas e recusas. */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { FormatError, ProviderError, ProviderStoppedError, createLlmClient, type JsonRequest } from "./client";
+import { addUsage, FormatError, ProviderError, ProviderStoppedError, createLlmClient, type JsonRequest } from "./client";
 import { missingKeys, modelName, modelPassSchema, providerKeysFromEnv, type ModelPass } from "./config";
 
 const schema = z.object({ resumo: z.string(), pontos: z.array(z.string()) }).strict();
@@ -33,7 +33,7 @@ const ok = (content: unknown) => () =>
   new Response(
     JSON.stringify({
       choices: [{ finish_reason: "stop", message: { content: typeof content === "string" ? content : JSON.stringify(content) } }],
-      usage: { prompt_tokens: 1000, completion_tokens: 200, cost: 0.0042 },
+      usage: { prompt_tokens: 1000, completion_tokens: 200, cost: 0.0042, prompt_tokens_details: { cached_tokens: 800 }, completion_tokens_details: { reasoning_tokens: 50 } },
     }),
     { status: 200 },
   );
@@ -49,7 +49,8 @@ describe("OpenRouter", () => {
     const { c, calls } = client([ok(answer)]);
     const r = await c.json(req({ raciocinio: "low" }));
     expect(r.value).toEqual(answer);
-    expect(r.usage).toEqual({ promptTokens: 1000, completionTokens: 200, costUsd: 0.0042 });
+    // Do cache e de raciocínio, para conferir o gasto de cada passada.
+    expect(r.usage).toEqual({ promptTokens: 1000, completionTokens: 200, costUsd: 0.0042, cachedTokens: 800, reasoningTokens: 50 });
     const call = calls[0]!;
     expect(call.url).toBe("https://openrouter.ai/api/v1/chat/completions");
     // Só a chave: nenhum cabeçalho de identificação do app.
@@ -165,5 +166,13 @@ describe("configuração", () => {
     expect(missingKeys([p, p], {})).toEqual(["OPENROUTER_API_KEY"]);
     expect(modelName(p)).toBe("openai/gpt-6-luna");
     expect(modelName(m)).toBe("maritaca/S5-nano");
+  });
+});
+
+describe("addUsage", () => {
+  it("soma cache e raciocínio só quando algum lado informa", () => {
+    const a = { promptTokens: 10, completionTokens: 2, costUsd: 0.1 };
+    expect(addUsage(a, a)).toEqual({ promptTokens: 20, completionTokens: 4, costUsd: 0.2 });
+    expect(addUsage(a, { ...a, cachedTokens: 8, reasoningTokens: 1 })).toEqual({ promptTokens: 20, completionTokens: 4, costUsd: 0.2, cachedTokens: 8, reasoningTokens: 1 });
   });
 });

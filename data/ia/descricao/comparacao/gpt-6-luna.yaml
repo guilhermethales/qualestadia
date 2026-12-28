@@ -1,0 +1,13 @@
+# GPT-6 Luna pelo OpenRouter. Não aceita temperatura.
+escrita:
+  modelo: openai/gpt-6-luna
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 6000
+avaliacao:
+  modelo: anthropic/claude-sonnet-5.5
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 4000
+tentativas: 3
+concorrencia: 3
