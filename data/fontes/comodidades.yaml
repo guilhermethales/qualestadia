@@ -4,7 +4,8 @@
 # - Comodidade listada no anúncio → `yes` (com o valor, se o atributo for enum).
 # - Comodidade ausente → nada: o atributo continua "a confirmar".
 # - "Não oferecido" do Airbnb (lista à parte no anúncio) → `no`, só em anúncio da hospedagem inteira e
-#   só em atributo sim/não (regra sem `valor`). O Booking nunca afirma "não".
+#   só em atributo sim/não (regra sem `valor`). O Booking só afirma "não" nas regras da casa: "Pets não
+#   permitidos" vira `aceita_pets: no` (ADR-0039), sem passar por este mapa.
 # - `texto` é uma expressão regular aplicada a cada comodidade, sem diferenciar maiúsculas e acentos.
 #   Os títulos de grupo do Booking ("Cozinha", "Estacionamento") já saem na leitura: não casam aqui.
 # - Só atributos da hospedagem ou do entorno: o anúncio não diz em qual quarto está a comodidade.
@@ -30,4 +31,6 @@ comodidades:
 # "Não há estacionamento" não vira "não" (a coleta não afirma ausência): fica "a confirmar".
 estacionamento:
   no_local: na_propriedade
+  # Booking: "privativo disponível em localização próxima": a vaga é da hospedagem, mas fora dela.
+  privativo_proximo: privativo_proximo
   na_rua_ou_proximo: rua_ou_proximidades

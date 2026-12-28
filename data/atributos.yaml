@@ -26,6 +26,10 @@ atributos:
   # a explicação ("não se sabe em quais") para o texto;
   # `um_quarto` dá o mesmo sentido no singular, para a hospedagem de um quarto só.
   - { chave: aceita_pets, escopo: property, tipo: boolean, rotulo: "Aceita pets", reverificar_meses: 6 }
+  - { chave: hospedes_max, escopo: property, tipo: number, rotulo: "Hóspedes, no máximo" }
+  - { chave: quartos, escopo: property, tipo: number, rotulo: "Quartos" }
+  - { chave: banheiros, escopo: property, tipo: number, rotulo: "Banheiros" }
+  - { chave: area_m2, escopo: property, tipo: number, rotulo: "Área (m²)" }
   - chave: lareira
     escopo: property
     tipo: boolean
@@ -71,6 +75,7 @@ atributos:
       - { valor: pago_proximo, rotulo: "Estacionamento pago a até 200 m" }
       # Booking e Airbnb dizem só "na rua" ou "nas proximidades"; a curadoria detalha (rua_facil, pago_proximo…).
       - { valor: rua_ou_proximidades, rotulo: "Na rua ou nas proximidades" }
+      - { valor: privativo_proximo, rotulo: "Vaga privativa perto da hospedagem" }
   - { chave: rua_sem_carros, escopo: location, tipo: boolean, rotulo: "Rua sem carros" }
   - { chave: acesso_so_por_barco, escopo: location, tipo: boolean, rotulo: "Acesso só por barco" }
   - { chave: acesso_praia_isolada, escopo: location, tipo: boolean, rotulo: "Acesso a praia isolada" }

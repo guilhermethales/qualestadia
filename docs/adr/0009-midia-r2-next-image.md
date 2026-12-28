@@ -1,6 +1,6 @@
 # ADR-0009 — Mídia no R2 com next/image
 
-- **Status:** Aceita; entrega substituída pelo [ADR-0031](0031-fotos-do-r2-sem-otimizador.md)
+- **Status:** Aceita; entrega substituída pelo [ADR-0031](0031-fotos-do-r2-sem-otimizador.md); teto de fotos (30) substituído pelo [ADR-0039](0039-dados-do-anuncio.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

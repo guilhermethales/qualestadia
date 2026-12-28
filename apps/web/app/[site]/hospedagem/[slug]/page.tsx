@@ -24,7 +24,8 @@ import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceNotes, PriceSummary, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary, staySources } from "@/components/property";
 import { PriceSection } from "@/components/price-section";
 import { StayDates } from "@/components/stay-dates";
-import { StayOverview } from "@/components/property-overview";
+import { HouseRulesSection } from "@/components/house-rules";
+import { highlightsOf, StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
 import { ShareButton } from "@/components/share";
 import { StayRow } from "@/components/stays";
@@ -74,6 +75,7 @@ function valueLabel(def: AttributeDefinition | undefined, v: AttributeValue): st
   if (v.state === "not_applicable") return "Não se aplica";
   if (v.state === "unknown") return "Não informado";
   if (def?.valueType === "enum") return def.enumValues?.find((e) => e.value === v.value)?.label ?? String(v.value);
+  if (def?.valueType === "number" && typeof v.value === "number") return v.value.toLocaleString("pt-BR");
   return "Sim";
 }
 
@@ -97,7 +99,10 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const credits = [...new Set(p.media.flatMap((m) => m.credit ?? []))];
   const roomAttrKeys = [...new Set(p.rooms.flatMap((r) => Object.keys(r.attributes)))];
   // Fatos exibidos: atributos de propriedade/entorno; "não informado" só para os habilitados no destino.
-  const facts = Object.entries(p.attributes).filter(([k, v]) => v.state !== "unknown" || enabled.has(k));
+  // Números (hóspedes, quartos, banheiros, área) ficam na linha do resumo, não na lista.
+  const facts = Object.entries(p.attributes).filter(([k, v]) => defs.get(k)?.valueType !== "number" && (v.state !== "unknown" || enabled.has(k)));
+  // O que os destaques do topo já mostram não se repete na linha "Principais".
+  const shown = highlightsOf(p, { anchor: mainPlace, config: bundle.config, attributes: bundle.attributes }).flatMap((h) => [h.label, h.detail ?? ""]);
 
   return (
     <article className="space-y-8">
@@ -212,6 +217,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 
           <FacilitiesSection
             property={p}
+            shown={shown}
             facts={facts.map(([k, v]) => ({
               key: k,
               label: defs.get(k)?.label ?? k,
@@ -219,6 +225,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
               ...(v.state === "yes" && defs.get(k)?.valueType === "enum" ? { value: valueLabel(defs.get(k), v) } : {}),
             }))}
           />
+          <HouseRulesSection property={p} />
 
           {p.rooms.length > 0 && <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Quartos</h2>
@@ -230,8 +237,14 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
               {p.rooms.map((r) => (
                 <li key={r.slug} className="rounded-xl border border-line bg-paper p-4">
                   <p className="font-semibold">{r.name}</p>
-                  {(r.capacityAdults || r.beds) && (
-                    <p className="text-sm text-muted">{[r.capacityAdults ? plural(r.capacityAdults, "adulto", "adultos") : undefined, r.beds].filter(Boolean).join(" · ")}</p>
+                  {r.capacityAdults ? <p className="text-sm text-muted">{plural(r.capacityAdults, "adulto", "adultos")}</p> : null}
+                  {/* Camas: um quarto por trecho ("Quarto 1: 2 camas de solteiro; Quarto 2: …"). */}
+                  {r.beds && (
+                    <ul className="mt-1 text-sm text-muted">
+                      {r.beds.split("; ").map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
+                    </ul>
                   )}
                   {r.access && <p className="text-sm text-muted">Acesso: {r.access}</p>}
                   <ul className="mt-2 text-sm">
@@ -307,6 +320,6 @@ function lodgingJsonLd(p: Property, bundle: Bundle, abs: (path: string) => strin
     ...(p.media.length ? { image: p.media.map((m) => (m.src.startsWith("/") ? abs(m.src) : m.src)) } : {}),
     amenityFeature: Object.entries(p.attributes)
       .filter(([, v]) => v.state === "yes" && v.evidence)
-      .map(([k]) => ({ "@type": "LocationFeatureSpecification", name: defs.get(k)?.label ?? k, value: true })),
+      .map(([k, v]) => ({ "@type": "LocationFeatureSpecification", name: defs.get(k)?.label ?? k, value: defs.get(k)?.valueType === "number" && typeof v.value === "number" ? v.value : true })),
   };
 }

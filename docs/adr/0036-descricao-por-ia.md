@@ -1,6 +1,6 @@
 # ADR-0036 — Descrição da hospedagem por IA, com conferência automática
 
-- **Status:** Aceita
+- **Status:** Aceita — os dados do anúncio do [ADR-0039](0039-dados-do-anuncio.md) (tamanho, camas, vaga privativa perto, regras da casa) ficam fora das entradas
 - **Data:** 2026-12-25
 - **Substitui em parte:** [ADR-0015](0015-precedencia-e-ia.md) (entradas, escrita em uma passada, conferência, modelos, trava e exibição da descrição), [ADR-0018](0018-politica-de-uso-por-fonte.md) (trechos literais de anúncios nos exemplos e no guia de escrita no repositório público) e [ADR-0025](0025-ci-codeowners-ambientes.md) (só o worker de produção escreve as descrições).
 

@@ -1,0 +1,1 @@
+ALTER TABLE "listing_amenities" ADD COLUMN "house_rules" jsonb;

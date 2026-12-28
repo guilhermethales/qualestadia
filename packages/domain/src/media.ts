@@ -2,8 +2,8 @@
  * Regras das fotos (ADR-0009), usadas pelo `media.ingest` e pela montagem da versão publicada.
  */
 
-/** Teto de fotos aprovadas por hospedagem, somando as fontes. */
-export const MAX_PHOTOS_PER_PROPERTY = 15;
+/** Teto de fotos aprovadas por hospedagem, somando as fontes (ADR-0039). */
+export const MAX_PHOTOS_PER_PROPERTY = 30;
 
 /** Até quantos bits de diferença duas fotos contam como a mesma (recompressão, outro tamanho). */
 export const NEAR_DUPLICATE_BITS = 4;

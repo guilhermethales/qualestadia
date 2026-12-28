@@ -113,6 +113,7 @@ export interface RoomType {
   name: string;
   /** Ausente quando a fonte não informa (anúncio sem ocupação). */
   capacityAdults?: number;
+  /** Camas, como o anúncio informa. Unidade com mais de um quarto: um quarto por trecho, separados por "; " ("Quarto 1: 2 camas de solteiro; Quarto 2: 1 cama de casal"). */
   beds?: string;
   access?: string;
   attributes: AttributeMap;
@@ -202,6 +203,38 @@ export interface ListingAmenities {
   /** Grupos da página ("Banheiro", "Cozinha"…); grupo sem nome quando a página não separa. */
   groups: { name?: string; items: string[] }[];
   /** Data da leitura do anúncio que trouxe a lista (AAAA-MM-DD). Só para a validade; não é exibida. */
+  observedAt: string;
+}
+
+/**
+ * Regras da casa como a página do anúncio informa (hoje só o Booking), em campos: a ficha escreve o
+ * texto dela, sem copiar o do anúncio (ADR-0017). Campo ausente = o anúncio não informa (nunca "não").
+ * Horários em "HH:MM".
+ */
+export interface HouseRules {
+  checkIn?: { from?: string; until?: string };
+  checkOut?: { from?: string; until?: string };
+  /** `all`: crianças de qualquer idade; `older_than`: maiores de `olderThan` anos; `none`: não aceita crianças. */
+  children?: { welcome: "all" | "older_than" | "none"; olderThan?: number; chargedAsAdultsFrom?: number };
+  cribs?: "available" | "on_request" | "unavailable";
+  extraBeds?: "available" | "on_request" | "unavailable";
+  pets?: { policy: "allowed" | "on_request" | "not_allowed"; fee?: "free" | "may_apply" };
+  parties?: "allowed" | "not_allowed";
+  smoking?: "allowed" | "not_allowed";
+  /** Idade mínima para fazer o check-in; 0 = sem exigência. */
+  checkInMinAge?: number;
+  quietHours?: { from: string; until: string };
+}
+
+/**
+ * Regras da casa de um anúncio publicado (ADR-0039). Como a lista de comodidades: só é publicada com
+ * o link no ar e a leitura do anúncio dentro da validade dos links.
+ */
+export interface ListingRules extends HouseRules {
+  /** Link publicado do anúncio (`BookingLink.id`): as regras saem do site junto com ele. */
+  linkId: string;
+  channel: ListingChannel;
+  /** Data da leitura do anúncio que trouxe as regras (AAAA-MM-DD). */
   observedAt: string;
 }
 
@@ -349,6 +382,8 @@ export interface Property {
   ratings?: ListingRating[];
   /** Comodidades de cada anúncio publicado, como a página mostra (ADR-0017). Ausente = nenhuma lista publicável. */
   listingAmenities?: ListingAmenities[];
+  /** Regras da casa de cada anúncio publicado que as informa (ADR-0039). Ausente = nenhuma publicável. */
+  listingRules?: ListingRules[];
   /** Amostras de preço válidas dos anúncios publicados (ADR-0027). Ausente = sem preço: só o CTA. */
   priceSamples?: PriceSample[];
   /** Nível de preço por anúncio, calculado na publicação com o destino inteiro (ADR-0027). */

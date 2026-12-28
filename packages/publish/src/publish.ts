@@ -116,7 +116,7 @@ const cap = <T>(xs: T[], n = 50) => xs.slice(0, n);
 
 /**
  * Conteúdo visível de uma ficha, para decidir se ela mudou: a data de verificação do link e as datas
- * de leitura das notas (com a do Google) e da lista de comodidades não contam (mudam a cada releitura), nem a nota do guia,
+ * de leitura das notas (com a do Google), da lista de comodidades e das regras da casa não contam (mudam a cada releitura), nem a nota do guia,
  * que muda quando as outras hospedagens da cidade mudam; a hora da
  * coleta de uma cotação conta, porque a ficha a exibe.
  */
@@ -127,6 +127,7 @@ const visible = (p: Property) =>
     links: p.links.map((l) => ({ ...l, verifiedAt: undefined })),
     ratings: p.ratings?.map((r) => ({ ...r, observedAt: undefined })),
     listingAmenities: p.listingAmenities?.map((a) => ({ ...a, observedAt: undefined })),
+    listingRules: p.listingRules?.map((r) => ({ ...r, observedAt: undefined })),
     google: p.google && { ...p.google, observedAt: undefined },
     guideScore: undefined,
   });

@@ -377,10 +377,12 @@ function FactItem({ fact }: { fact: FactRow }) {
  * filtros), o que tem primeiro e o que falta confirmar no fim; embaixo, a lista dos anúncios somada
  * (ADR-0017), que não é fato conferido.
  */
-export function FacilitiesSection({ property, facts }: { property: Property; facts: FactRow[] }) {
+export function FacilitiesSection({ property, facts, shown = [] }: { property: Property; facts: FactRow[]; shown?: string[] }) {
   const summary = amenitySummaryOf(property);
   if (!facts.length && !summary) return null;
-  const main = summary ? keyAmenities(summary) : [];
+  // O que já está nos destaques do topo ou nos fatos confirmados logo acima não se repete em "Principais".
+  const above = [...shown, ...facts.filter((f) => f.state === "yes").map((f) => f.label)];
+  const main = summary ? keyAmenities(summary, above) : [];
   const sorted = [...facts].sort((a, b) => FACT_ORDER[a.state] - FACT_ORDER[b.state]);
   return (
     <section className="space-y-3">
