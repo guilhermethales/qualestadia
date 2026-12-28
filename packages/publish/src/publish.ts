@@ -16,6 +16,7 @@ import {
   DEFAULT_MIN_RESULTS,
   effectiveMeasurement,
   isBookable,
+  slugify,
   slugMatchesName,
   tokenToCriterion,
   uniqueSlug,
@@ -345,30 +346,68 @@ async function liveVersion(tx: Tx, publicationId: number) {
  * Slug segue o nome (ADR-0029). Só hospedagens em rascunho ou publicadas e sem curadoria. O slug
  * novo não repete o de outra hospedagem do destino nem um slug que outra já usou no ar; um slug que
  * esta mesma já usou pode voltar (o nome voltou ao anterior).
+ *
+ * O sufixo de colisão (`pousada-do-beco-2`) dura só enquanto há colisão: quando o slug sem número
+ * fica livre, a hospedagem volta para ele, e o antigo vira 301. O caso comum é a junção: a mesma
+ * pousada entrou por duas fontes, a segunda ganhou `-2` e foi ela que sobreviveu. A absorvida não é
+ * página e libera o slug (fica com `merged-<id>`); o histórico público dela continua levando à
+ * sobrevivente. Absorvida com curadoria mantém o slug, que é o nome do arquivo.
  */
 async function renameSlugs(tx: Tx, destinationId: string, curated: Set<string>): Promise<PublicationCounts["renamed"]> {
   const p = schema.property;
   const [all, history] = await Promise.all([
-    tx.select({ id: p.id, slug: p.slug, name: p.name, status: p.status, isDemo: p.isDemo }).from(p).where(eq(p.destinationId, destinationId)).orderBy(p.id),
+    tx
+      .select({ id: p.id, slug: p.slug, name: p.name, status: p.status, isDemo: p.isDemo, mergedIntoId: p.mergedIntoId })
+      .from(p)
+      .where(eq(p.destinationId, destinationId))
+      .orderBy(p.id),
     tx
       .select({ slug: schema.propertyPublicSlug.slug, propertyId: schema.propertyPublicSlug.propertyId })
       .from(schema.propertyPublicSlug)
       .where(eq(schema.propertyPublicSlug.destinationId, destinationId)),
   ]);
-  const current = new Map(all.map((x) => [x.slug, x.id]));
+  const holder = new Map(all.map((x) => [x.slug, x]));
   const publicOwner = new Map(history.map((h) => [h.slug, h.propertyId]));
+  const mergedInto = new Map(all.flatMap((x) => (x.mergedIntoId ? [[x.id, x.mergedIntoId] as const] : [])));
+  const survivorOf = (id: string) => {
+    const seen = new Set<string>();
+    let cur = id;
+    while (mergedInto.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      cur = mergedInto.get(cur)!;
+    }
+    return cur;
+  };
+  const releasable = (h: (typeof all)[number]) => h.status === "merged" && !curated.has(h.id);
+  /** O slug está livre para `id`: nenhuma outra o usa (absorvida sem curadoria não conta) e, se já foi público, foi desta ou de uma absorvida por ela. */
+  const freeFor = (s: string, id: string) => {
+    const h = holder.get(s);
+    if (h && h.id !== id && !releasable(h)) return false;
+    const owner = publicOwner.get(s);
+    return !owner || survivorOf(owner) === id;
+  };
   const renamed: PublicationCounts["renamed"] = [];
   for (const x of all) {
     if ((x.status !== "draft" && x.status !== "published") || x.isDemo || curated.has(x.id)) continue;
-    if (slugMatchesName(x.slug, x.name)) continue;
-    const taken = {
-      has: (s: string) => (current.has(s) && current.get(s) !== x.id) || (publicOwner.has(s) && publicOwner.get(s) !== x.id),
-    } as ReadonlySet<string>;
-    const next = uniqueSlug(x.name, taken);
-    if (next === x.slug) continue;
+    const base = slugify(x.name);
+    let next: string;
+    if (slugMatchesName(x.slug, x.name)) {
+      // Sem sufixo, ou com sufixo e o slug sem número ainda ocupado: fica como está.
+      if (x.slug === base || !freeFor(base, x.id)) continue;
+      next = base;
+    } else {
+      next = uniqueSlug(x.name, { has: (s: string) => !freeFor(s, x.id) } as ReadonlySet<string>);
+      if (next === x.slug) continue;
+    }
+    const absorbed = holder.get(next);
+    if (absorbed && absorbed.id !== x.id) {
+      const released = `merged-${absorbed.id}`;
+      await tx.update(p).set({ slug: released }).where(eq(p.id, absorbed.id));
+      holder.set(released, { ...absorbed, slug: released });
+    }
     await tx.update(p).set({ slug: next }).where(eq(p.id, x.id));
-    current.delete(x.slug);
-    current.set(next, x.id);
+    holder.delete(x.slug);
+    holder.set(next, { ...x, slug: next });
     renamed.push({ from: x.slug, to: next, public: publicOwner.get(x.slug) === x.id });
   }
   return renamed;

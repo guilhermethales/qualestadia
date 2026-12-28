@@ -661,3 +661,60 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
     expect(mixed[3]!.guideScore).toEqual(all[3]!.guideScore);
   });
 });
+
+describe("slug com sufixo de colisão (ADR-0029)", () => {
+  const ABSORBED = "pousada-do-beco";
+  const SURVIVOR = "pousada-do-beco-2";
+
+  it("a mesma pousada por duas fontes: o `-2` fica enquanto a duplicata é rascunho", async () => {
+    const [dest] = await db.select({ id: schema.destination.id }).from(schema.destination).where(eq(schema.destination.slug, "tiradentes"));
+    // Registro de outra fonte (Cadastur, Overture), sem anúncio, que chegou antes com o nome da pousada.
+    await db.insert(schema.property).values({ destinationId: dest!.id, slug: ABSORBED, name: "Pousada do Beco", kind: "pousada" });
+    const r = await importBatch(db, {
+      batch: {
+        ...batch([
+          booking("pousada-do-largo", "Pousada do Largo", 150),
+          booking("hotel-serra-azul", "Hotel Serra Azul", 350),
+          booking("pousada-ouro-velho", "Pousada Ouro Velho", 550),
+          booking("pousada-do-beco", "Pousada do Beco", 250),
+        ]),
+        revision: "2026-12-30T09:00:00.000Z",
+        collectedAt: "2026-12-30T09:00:00.000Z",
+      },
+      destinationName: "Tiradentes",
+      amenities: loadAmenityMap(),
+      now: at(30, 9),
+    });
+    expect(r.status).toBe("promoted");
+    await addPhotos(SURVIVOR, 3);
+    const pub = await run({ now: at(30, 10) });
+    expect(pub.status).toBe("published");
+    expect(pub.counts.diff.added).toContain(SURVIVOR);
+    expect(pub.counts.renamed.map((x) => x.from)).not.toContain(SURVIVOR);
+    expect((await prop(ABSORBED)).status).toBe("draft");
+  });
+
+  it("depois da junção, a sobrevivente volta ao slug sem número e o `-2` vira 301", async () => {
+    const survivor = await prop(SURVIVOR);
+    const absorbed = await prop(ABSORBED);
+    await db.update(schema.property).set({ status: "merged", mergedIntoId: survivor.id }).where(eq(schema.property.id, absorbed.id));
+    const r = await run({ now: at(30, 11) });
+    expect(r.status).toBe("published");
+    expect(r.counts.renamed).toContainEqual({ from: SURVIVOR, to: ABSORBED, public: true });
+    const [released] = await db.select({ slug: schema.property.slug }).from(schema.property).where(eq(schema.property.id, absorbed.id));
+    expect(released!.slug).toBe(`merged-${absorbed.id}`);
+    expect((await prop(ABSORBED)).id).toBe(survivor.id);
+    expect((await docs()).has(ABSORBED)).toBe(true);
+    expect(await redirects()).toMatchObject({ [`/hospedagem/${SURVIVOR}`]: `/hospedagem/${ABSORBED}` });
+  });
+
+  it("desfazer a junção: a absorvida volta a rascunho e ganha um slug do nome, sem tirar o da sobrevivente", async () => {
+    const survivor = await prop(ABSORBED);
+    const [absorbed] = await db.select().from(schema.property).where(eq(schema.property.mergedIntoId, survivor.id));
+    await db.update(schema.property).set({ status: "draft", mergedIntoId: null }).where(eq(schema.property.id, absorbed!.id));
+    const r = await run({ now: at(30, 12) });
+    // O `-2` já foi público da sobrevivente: a absorvida fica com o próximo número livre.
+    expect(r.counts.renamed).toContainEqual({ from: `merged-${absorbed!.id}`, to: "pousada-do-beco-3", public: false });
+    expect((await prop(ABSORBED)).id).toBe(survivor.id);
+  });
+});
