@@ -8,8 +8,9 @@ import { PortalToGuideLink } from "@/components/analytics";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
 import { Mdx } from "@/components/mdx";
 import { getBundle, getGuideHome, getPortalDestination, getRaioX, publishedGuides } from "@/lib/data";
+import { Byline } from "@/components/editorial";
 import { cityEntity, publisherEntity, websiteEntity } from "@/lib/entities";
-import { formatDate, staysSoonText } from "@/lib/format";
+import { staysSoonText } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, crossSiteUrl, requireSite } from "@/lib/site";
 
@@ -91,7 +92,7 @@ export default async function DestinationOverviewPage(props: PageProps<"/[site]/
       ) : (
         <p className="text-muted">O guia {guide.name} abre em breve.</p>
       )}
-      <p className="text-sm text-muted">Texto revisado em <time dateTime={fm.updated}>{formatDate(fm.updated)}</time>.</p>
+      <Byline updated={fm.updated} />
       <JsonLd
         data={{
           "@context": "https://schema.org",

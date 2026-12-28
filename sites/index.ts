@@ -6,6 +6,36 @@
 /** Contato público, um só para o portal e todos os guias. */
 export const CONTACT_EMAIL = "contato@qualestadia.com.br";
 
+/** Quem faz os guias: aparece no Sobre, na assinatura dos textos e no `schema.org`. */
+export interface TeamMember {
+  slug: string;
+  name: string;
+  role: string;
+  /** O que faz no projeto, em uma frase. Só o que é do Qual Estadia. */
+  bio: string;
+  linkedin: string;
+}
+
+/** Assina os textos de todos os sites. */
+export const EDITOR: TeamMember = {
+  slug: "gabriel-pires-ramos",
+  name: "Gabriel Pires Ramos",
+  role: "Produto e conteúdo",
+  bio: "Define o que cada guia responde e cuida dos textos e das fontes.",
+  linkedin: "https://www.linkedin.com/in/gabriel-pires-ramos/",
+};
+
+export const team: TeamMember[] = [
+  EDITOR,
+  {
+    slug: "guilherme-thales",
+    name: "Guilherme Thales",
+    role: "Tecnologia",
+    bio: "Cuida do site, da coleta dos dados e da medição das caminhadas.",
+    linkedin: "https://www.linkedin.com/in/guilherme-thales-7ba642130/",
+  },
+];
+
 /**
  * Chave do IndexNow, a mesma em todos os sites. Não é segredo: o protocolo exige que fique pública em
  * `/<chave>.txt` de cada domínio (servida pelo `proxy.ts`), para provar quem controla o site.

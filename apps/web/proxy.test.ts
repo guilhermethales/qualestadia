@@ -64,6 +64,16 @@ describe("proxy: fichas da versão no ar", () => {
     expect([res.status, await res.text()]).toEqual([200, INDEXNOW_KEY]);
   });
 
+  it("os ícones vão para a rota do site de cada host", async () => {
+    const proxy = await load();
+    for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png"]) {
+      const guide = await proxy(req(`/${file}`));
+      expect(new URL(guide.headers.get("x-middleware-rewrite")!).pathname).toBe(`/tiradentes/favicon/${file}`);
+      const portal = await proxy(new NextRequest(`http://localhost:3000/${file}`, { headers: { host: "localhost:3000" } }));
+      expect(new URL(portal.headers.get("x-middleware-rewrite")!).pathname).toBe(`/portal/favicon/${file}`);
+    }
+  });
+
   it("/api/revalidate dispensa a senha do staging (tem o próprio segredo); o resto não", async () => {
     vi.stubEnv("SITE_PASSWORD", "segredo");
     const proxy = await load();

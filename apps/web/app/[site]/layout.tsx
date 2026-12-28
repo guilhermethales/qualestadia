@@ -26,6 +26,13 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: origin ? new URL(origin) : undefined,
     title: { default: site.name, template: `%s · ${site.name}` },
     description: site.tagline,
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+        { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
+      ],
+      apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
+    },
     robots: qeEnv() === "production" ? undefined : { index: false, follow: false },
   };
 }

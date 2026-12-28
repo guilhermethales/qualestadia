@@ -1,15 +1,21 @@
-# Promover para produção (ADR-0025, docs/runbooks/producao.md): avança a branch `production` até um
-# commit da `main` que já passou pelo staging. A Vercel (ambiente Production) e o worker de produção
-# no Railway acompanham a `production`; o push dela também dispara o `curation:sync` da produção
-# (curation-sync.yml).
+# Promover para produção (ADR-0025, ADR-0037, docs/runbooks/producao.md): avança a branch
+# `production` até um commit da `main` que já passou pelo staging e põe o site no ar. O worker de
+# produção no Railway acompanha a `production`; o push dela também dispara o `curation:sync` da
+# produção (curation-sync.yml). O site não é mais construído pela Vercel a partir da branch: o build
+# de produção roda aqui (4 núcleos e 16 GB, fora da fila de um build por vez da Vercel) e sobe pronto.
 #
 # Confere antes de avançar:
 # - o commit está na `main`;
-# - a CI do commit terminou verde;
+# - a CI do commit terminou verde, ou a do PR que o gerou, se a árvore for a mesma (merge de um PR em
+#   dia com a `main`): não espera a CI da `main` rodar de novo sobre os mesmos arquivos;
 # - é fast-forward: a `production` atual é ancestral do commit (nunca reescreve a produção).
+# Depois: build de produção; só se ele passar, avança a `production`, publica o build e abre cada
+# ficha uma vez (`pnpm qe warm`), para o primeiro visitante não esperar a geração.
 #
-# Secret: CURATION_BOT_TOKEN (o mesmo token do robô de curadoria: contents e workflows: write). Com o
-# GITHUB_TOKEN, o push na `production` não dispararia o curation-sync da produção.
+# Secrets: CURATION_BOT_TOKEN (o mesmo token do robô de curadoria: contents e workflows: write; com o
+# GITHUB_TOKEN, o push na `production` não dispararia o curation-sync da produção), VERCEL_TOKEN e
+# PROD_WEB_DATABASE_URL (`qe_web`: o build lê a versão publicada; o pull da Vercel não traz valores sensíveis).
+# Variáveis: VERCEL_ORG_ID e VERCEL_PROJECT_ID.
 name: Promover para produção
 on:
   workflow_dispatch:
@@ -32,12 +38,17 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_CLI: vercel@69.10.0
     steps:
       - uses: actions/checkout@v4
         with:
           token: ${{ secrets.CURATION_BOT_TOKEN }}
           fetch-depth: 0
-      - name: conferir e avançar a production
+      - name: conferir o commit
+        id: check
         env:
           INPUT_SHA: ${{ inputs.sha }}
         run: |
@@ -50,19 +61,76 @@ jobs:
 
           ci=$(gh run list --workflow ci.yml --commit "$sha" --event push --json conclusion,status \
             -q '[.[] | select(.status == "completed")][0].conclusion // ""')
-          [ "$ci" = "success" ] || { echo "::error::a CI de $sha na main não terminou verde (${ci:-sem rodada concluída})"; exit 1; }
+          if [ "$ci" != "success" ]; then
+            # Merge de PR: vale a CI do PR quando o merge tem exatamente os mesmos arquivos que ele.
+            head=$(gh api "repos/${{ github.repository }}/commits/$sha/pulls" -q '[.[] | select(.merged_at != null)][0].head.sha // ""')
+            if [ -n "$head" ] && git fetch -q origin "$head" && [ "$(git rev-parse "$sha^{tree}")" = "$(git rev-parse "$head^{tree}")" ]; then
+              ci=$(gh run list --workflow ci.yml --commit "$head" --event pull_request --json conclusion,status \
+                -q '[.[] | select(.status == "completed")][0].conclusion // ""')
+              [ "$ci" = "success" ] && echo "CI do PR ($head), com a mesma árvore de $sha: verde" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          [ "$ci" = "success" ] || { echo "::error::a CI de $sha não terminou verde (${ci:-sem rodada concluída})"; exit 1; }
 
           if git ls-remote --exit-code --heads origin production >/dev/null; then
             git fetch -q origin production
             current=$(git rev-parse origin/production)
-            if [ "$current" = "$sha" ]; then echo "production já está em $sha"; exit 0; fi
+            # Já na `production` (por exemplo, o build anterior falhou): constrói e publica de novo.
+            [ "$current" = "$sha" ] && echo "production já está em $sha" | tee -a "$GITHUB_STEP_SUMMARY"
             git merge-base --is-ancestor "$current" "$sha" || { echo "::error::não é fast-forward: production ($current) não é ancestral de $sha"; exit 1; }
-            echo "production: $current → $sha"
+            [ "$current" = "$sha" ] || echo "production: $current → $sha"
             git log --oneline "$current..$sha" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "production ainda não existe; criada em $sha" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # Build de produção do commit promovido, com as variáveis do ambiente Production da Vercel.
+      - run: git checkout -q "${{ steps.check.outputs.sha }}"
+        if: steps.check.outputs.sha != ''
+      - uses: pnpm/action-setup@v4
+        if: steps.check.outputs.sha != ''
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.sha != ''
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/cache@v4
+        if: steps.check.outputs.sha != ''
+        with:
+          path: apps/web/.next/cache
+          key: next-production-${{ steps.check.outputs.sha }}
+          restore-keys: next-production-
+      - name: build de produção
+        if: steps.check.outputs.sha != ''
+        env:
+          PROD_WEB_DATABASE_URL: ${{ secrets.PROD_WEB_DATABASE_URL }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm dlx "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
+          # Variáveis sensíveis não saem no pull (vêm como "[SENSITIVE]"). O build só precisa do banco
+          # (secret PROD_WEB_DATABASE_URL, `qe_web`); as outras, como o REVALIDATE_SECRET, são lidas em
+          # tempo de execução, e lá a Vercel injeta os valores reais.
+          sed -i '/\[SENSITIVE\]/d' .vercel/.env.production.local
+          DATABASE_URL="$PROD_WEB_DATABASE_URL" pnpm dlx "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+
+      - name: avançar a production
+        if: steps.check.outputs.sha != ''
+        run: |
           # Sem --force: o GitHub recusa o que não for fast-forward, mesmo que a conferência acima falhe.
-          git push origin "$sha:refs/heads/production"
-          echo "Promovido: $sha" >> "$GITHUB_STEP_SUMMARY"
+          git push origin "${{ steps.check.outputs.sha }}:refs/heads/production"
+          echo "Promovido: ${{ steps.check.outputs.sha }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: publicar o build
+        if: steps.check.outputs.sha != ''
+        run: |
+          url=$(pnpm dlx "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "Site: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      # As fichas saem no primeiro acesso e o deploy começa com o cache vazio: abre cada uma uma vez,
+      # para o primeiro visitante (ou o Google) não esperar a página ser gerada. Não falha a promoção.
+      - name: abrir as fichas
+        if: steps.check.outputs.sha != ''
+        continue-on-error: true
+        run: pnpm -s qe warm | tee -a "$GITHUB_STEP_SUMMARY"

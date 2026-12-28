@@ -120,7 +120,9 @@ function processDb(): AnyDatabase {
   if (database) return database;
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("CATALOG_SOURCE=db exige DATABASE_URL (usuário qe_web).");
-  database = createDb(url, { max: 3 }).db;
+  // 20 s para abrir a conexão: no build da Vercel (2 núcleos, 4 workers, proxy público do Railway),
+  // 5 s não bastou uma vez e a página que esperava derrubou o build inteiro.
+  database = createDb(url, { max: 3, connectTimeout: 20 }).db;
   return database;
 }
 
