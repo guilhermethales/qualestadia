@@ -60,6 +60,12 @@ const remotePatterns = mediaBase ? [new URL(`${mediaBase.href}**`)] : [];
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // A máquina de build da Vercel tem 2 núcleos: o Next usaria 1 worker e devolveria as ~1200 páginas,
+    // cada uma com o cache das leituras do catálogo, numa só mensagem IPC, que passa do limite de string
+    // do Node (RangeError: Invalid string length). Com 4 workers, são 4 lotes de ~1/4 do tamanho.
+    cpus: 4,
+  },
   // Só no `next dev`: abrir pelo IP da rede local ou por túnel do ngrok (teste no celular).
   // Sem isso, o Next bloqueia os scripts. Pelo túnel, use SITE_PASSWORD no .env.local.
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app"],

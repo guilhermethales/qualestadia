@@ -1,6 +1,6 @@
 # Guia de escrita: descrição da hospedagem
 
-> É o texto que a IA lê antes de escrever cada descrição e o critério do avaliador que confere o resultado (ADR-0035). Mudou este arquivo ou os exemplos, todas as descrições são escritas de novo. Os exemplos ficam em `exemplos/`. Cada destino pode complementar em `data/destinos/<slug>/descricao.md`, sem afrouxar as regras de fidelidade, de escopo e de cópia.
+> É o texto que a IA lê antes de escrever cada descrição e o critério do avaliador que confere o resultado (ADR-0036). Mudou este arquivo ou os exemplos, todas as descrições são escritas de novo. Os exemplos ficam em `exemplos/`. Cada destino pode complementar em `data/destinos/<slug>/descricao.md`, sem afrouxar as regras de fidelidade, de escopo e de cópia.
 
 ## Para que serve
 

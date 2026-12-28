@@ -1,4 +1,4 @@
-# ADR-0035 — Descrição da hospedagem por IA, com conferência automática
+# ADR-0036 — Descrição da hospedagem por IA, com conferência automática
 
 - **Status:** Aceita
 - **Data:** 2026-12-25

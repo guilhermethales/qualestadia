@@ -1,8 +1,8 @@
-# Modelos da descrição por IA (ADR-0035), pelo OpenRouter (ids de https://openrouter.ai/models) ou
+# Modelos da descrição por IA (ADR-0036), pelo OpenRouter (ids de https://openrouter.ai/models) ou
 # pela API da Maritaca (provedor: maritaca; ver comparacao/maritaca-s5-nano.yaml).
 # Mudou este arquivo, o guia ou os exemplos: todas as descrições são escritas de novo.
 #
-# Escolha do teste comparativo (pnpm qe describe:compare, ADR-0035): o Claude Haiku 5.5 escreve e o
+# Escolha do teste comparativo (pnpm qe describe:compare, ADR-0036): o Claude Haiku 5.5 escreve e o
 # GPT-6 Luna confere. Na leitura às cegas de 20 hospedagens, o Haiku deu o melhor texto em 11 e um texto
 # publicável em 19, à frente do Sonnet 5.5, que errou mais o sentido. Como avaliador, o Luna, de outra
 # família que o escritor, pegou erros de relação e de escopo que o Sonnet deixou passar, por cerca de um

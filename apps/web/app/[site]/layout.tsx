@@ -4,6 +4,7 @@ import { site as siteParam } from "next/root-params";
 import { catalogSource } from "@qe/catalog";
 import { sites } from "@qe/sites";
 import { AnalyticsInit } from "@/components/analytics";
+import { CookieConsent } from "@/components/cookie-consent";
 import { DemoBanner, SiteFooter, SiteHeader } from "@/components/layout";
 import { findBundle } from "@/lib/data";
 import { qeEnv } from "@/lib/env";
@@ -55,6 +56,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/[site]">) {
         <SiteHeader site={site} live={bundle !== null} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8">{children}</main>
         <SiteFooter site={site} usesOsm={site.kind === "guide"} />
+        {site.googleTagId && <CookieConsent tagId={qeEnv() === "production" ? site.googleTagId : undefined} />}
       </body>
     </html>
   );

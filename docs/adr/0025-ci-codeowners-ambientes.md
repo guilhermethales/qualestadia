@@ -1,6 +1,6 @@
 # ADR-0025 — CI por tipo de PR, CODEOWNERS e ambientes
 
-- **Status:** Aceita; regra de coleta por ambiente substituída em parte pelo [ADR-0035](0035-descricao-por-ia.md)
+- **Status:** Aceita; regra de coleta por ambiente substituída em parte pelo [ADR-0036](0036-descricao-por-ia.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 
