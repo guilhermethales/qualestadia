@@ -48,5 +48,5 @@ publicacao_minima:
   canais: 1
   atributos_obrigatorios: [estacionamento]
 
-# Descrição por IA (ADR-0036): desligada até a calibração do destino.
-descricao: { publicar: false }
+# Descrição por IA (ADR-0036): ligada em 2026-12-28, com o guia da rodada 26.
+descricao: { publicar: true }
