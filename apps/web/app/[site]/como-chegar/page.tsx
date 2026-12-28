@@ -11,7 +11,7 @@ import { StayPicksSection } from "@/components/stays";
 import { RelatedPages } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { arrivalQuestions } from "@/lib/arrival";
-import { getArrival, getBundle, getGuideHome, getLanding, listNearby } from "@/lib/data";
+import { getArrival, getBundle, getGuideHome, getLandingsIndex, getNearbyPreview } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { cityEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
@@ -46,12 +46,12 @@ export default async function ArrivalPage() {
       fm.onde_ficar.map(async (o) => {
         const base = { arrival: o.chegada, reason: o.motivo };
         if (o.landing) {
-          const l = await getLanding(dest, o.landing);
-          return l?.indexable ? { ...base, href: `/hospedagens/${o.landing}`, label: l.landing.title, count: l.properties.length } : undefined;
+          const l = (await getLandingsIndex(dest)).find((x) => x.landing.slug === o.landing);
+          return l?.indexable ? { ...base, href: `/hospedagens/${o.landing}`, label: l.landing.title, count: l.count } : undefined;
         }
         const place = places.find((p) => p.slug === o.perto_de && p.isAnchor);
-        const near = place ? await listNearby(dest, place.slug) : [];
-        return place && near.length > 0 ? { ...base, href: `/perto-de/${place.slug}`, label: `Hospedagens perto ${deLugar(place)}`, count: near.length } : undefined;
+        const near = place ? (await getNearbyPreview(dest, place.slug, 0)).count : 0;
+        return place && near > 0 ? { ...base, href: `/perto-de/${place.slug}`, label: `Hospedagens perto ${deLugar(place)}`, count: near } : undefined;
       }),
     )
   ).filter((s) => s !== undefined);
