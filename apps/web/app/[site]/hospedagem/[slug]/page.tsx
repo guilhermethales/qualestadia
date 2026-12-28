@@ -36,10 +36,16 @@ export const ensureStatic = "navigation";
 /** De propósito: a troca de página espera o conteúdo, em vez de mostrar um aviso de carregamento. */
 export const instant = false;
 
+/**
+ * Ficha é ISR sob demanda (arquitetura §5.4): o build gera só uma por guia, porque o `ensureStatic`
+ * exige ao menos um parâmetro. As outras saem inteiras no primeiro acesso (o Next espera a página
+ * estática ficar pronta) e ficam em cache até a próxima revalidação. Gerar as centenas de fichas no
+ * build dobrava o tempo do deploy.
+ */
 export async function generateStaticParams() {
   const reader = getCatalogReader();
   const perGuide = await Promise.all(
-    (await guidesWithStays()).map(async (g) => (await reader.listProperties(g.destination)).map((p) => ({ site: g.slug, slug: p.slug }))),
+    (await guidesWithStays()).map(async (g) => (await reader.listProperties(g.destination)).slice(0, 1).map((p) => ({ site: g.slug, slug: p.slug }))),
   );
   return staysParams(perGuide.flat(), "slug");
 }
