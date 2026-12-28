@@ -1,6 +1,6 @@
 # Qual Estadia — instruções para agentes (e humanos)
 
-Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs/adr/` (decisões). Enquanto nada estiver em produção, uma decisão de ADR pode ser alterada editando o próprio ADR (e `docs/arquitetura.md`, se for o caso). Depois do primeiro deploy em produção, mudar uma decisão exige um ADR novo que substitua o anterior.
+Leia só o que a tarefa pede: use o sumário de `docs/arquitetura.md` e abra a seção do assunto; em `docs/adr/README.md`, ache o ADR. Não leia nenhum dos dois inteiro. A produção está no ar: mudar uma decisão exige um ADR novo que substitua o anterior. Correção, detalhe ou atualização que não muda a decisão pode ser editada no próprio ADR.
 
 ## Mapa do repositório
 
