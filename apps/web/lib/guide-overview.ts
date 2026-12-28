@@ -2,6 +2,7 @@ import {
   applyCriteria,
   filterChoices,
   isAttributeFilter,
+  lodgingType,
   defaultSort,
   effectiveMeasurement,
   hasExactLocation,
@@ -10,9 +11,9 @@ import {
   tokenToCriterion,
   type Criterion,
   type DestinationConfig,
+  type LodgingType,
   type MediaAsset,
   type Property,
-  type PropertyKind,
   type Region,
   type SlopeClass,
 } from "@qe/domain";
@@ -90,17 +91,19 @@ export function walkBands(durations: number[]): Bar[] {
   return bars;
 }
 
-const KIND_PLURAL: Record<PropertyKind, string> = {
+const KIND_PLURAL: Record<LodgingType, string> = {
   pousada: "Pousadas",
   hotel: "Hotéis",
   chale: "Chalés",
   hostel: "Hostels",
   casa: "Casas inteiras",
+  quarto_privativo: "Quartos privativos",
 };
 
+/** Mesma regra do filtro de tipo (`lodgingType`): os números da home e da lista precisam bater. */
 export function kindBars(props: Property[]): Bar[] {
-  return (Object.keys(KIND_PLURAL) as PropertyKind[])
-    .map((k) => ({ label: KIND_PLURAL[k], value: props.filter((p) => p.kind === k).length }))
+  return (Object.keys(KIND_PLURAL) as LodgingType[])
+    .map((k) => ({ label: KIND_PLURAL[k], value: props.filter((p) => lodgingType(p) === k).length }))
     .filter((b) => b.value > 0)
     .sort((a, b) => b.value - a.value);
 }

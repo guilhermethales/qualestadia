@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadDemoCatalog, loadDestinationConfig } from "@qe/content";
 import type { Property } from "@qe/domain";
-import { amenityBars, bestPicks, coverPhoto, defaultPicks, mapPoints, median, regionOverview, walkBands } from "./guide-overview";
+import { amenityBars, bestPicks, coverPhoto, defaultPicks, kindBars, mapPoints, median, regionOverview, walkBands } from "./guide-overview";
 
 const base = loadDemoCatalog("tiradentes").properties[0]!;
 const config = loadDestinationConfig("tiradentes");
@@ -48,6 +48,12 @@ describe("home do guia: números calculados dos dados", () => {
   it("região com menos de 3 medidas não mostra tempo típico", () => {
     const [r] = regionOverview([prop("a", 2), prop("b", undefined)], [{ slug: "centro", name: "Centro", kind: "bairro" }], ANCHOR);
     expect(r?.medianMin).toBeUndefined();
+  });
+
+  it("tipos: casa só com anúncio de quarto conta como quarto privativo, como no filtro da lista", () => {
+    const link = (roomType?: string) => ({ ...base.links[0]!, roomType });
+    const props = [prop("a", 1, { kind: "casa", links: [link()] }), prop("b", 1, { kind: "casa", links: [link("suite")] }), prop("c", 1, { kind: "casa", links: [link(), link("suite")] })];
+    expect(kindBars(props)).toEqual([{ label: "Casas inteiras", value: 2 }, { label: "Quartos privativos", value: 1 }]);
   });
 
   it("atributo sem dado não aparece no gráfico", () => {

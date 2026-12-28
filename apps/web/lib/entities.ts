@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, portal, type GuideSite, type Site } from "@qe/sites";
+import { CONTACT_EMAIL, portal, team, type GuideSite, type Site, type TeamMember } from "@qe/sites";
 import { absoluteUrl, originOf } from "./site";
 
 /** Entidades do schema.org repetidas entre páginas. O mesmo `@id` em todas diz ao robô que é a mesma coisa. */
@@ -18,6 +18,23 @@ export function publisherEntity(site: Site) {
     email: CONTACT_EMAIL,
     publishingPrinciples: absoluteUrl(site, site.kind === "guide" ? "/como-medimos" : "/sobre"),
   };
+}
+
+/** Quem faz os guias. O `@id` é o mesmo em todos os sites; o LinkedIn diz qual pessoa é. */
+export function personEntity(person: TeamMember) {
+  return {
+    "@type": "Person",
+    "@id": `${originOf(portal) ?? ""}/#${person.slug}`,
+    name: person.name,
+    jobTitle: person.role,
+    url: absoluteUrl(portal, `/sobre#${person.slug}`),
+    sameAs: [person.linkedin],
+  };
+}
+
+/** Para a página Sobre: quem publica, com as pessoas. */
+export function publisherWithTeam(site: Site) {
+  return { ...publisherEntity(site), member: team.map(personEntity) };
 }
 
 export function websiteEntity(site: Site) {

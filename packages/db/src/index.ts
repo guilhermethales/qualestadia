@@ -36,9 +36,17 @@ export type Database = ReturnType<typeof createDb>["db"];
  * ida e volta separada e não manda as consultas concorrentes em sequência pela conexão
  * (pipelining). Com o banco a 200 ms (CLI na máquina de quem opera, Action no GitHub), um lote de
  * 250 registros levava 10 minutos.
+ *
+ * `connectTimeout` (segundos, padrão 5): o web pede mais, porque o build gera ~1200 páginas com
+ * 4 workers numa máquina de 2 núcleos, e uma conexão que demora a abrir derruba o build inteiro.
  */
-export function createDb(url: string, opts: { max?: number; prepare?: boolean } = {}) {
-  const raw = postgres(url, { prepare: opts.prepare ?? false, max: opts.max ?? 5, connect_timeout: 5, idle_timeout: 20 });
+export function createDb(url: string, opts: { max?: number; prepare?: boolean; connectTimeout?: number } = {}) {
+  const raw = postgres(url, {
+    prepare: opts.prepare ?? false,
+    max: opts.max ?? 5,
+    connect_timeout: opts.connectTimeout ?? 5,
+    idle_timeout: 20,
+  });
   const client = opts.prepare ? alwaysPrepare(raw) : raw;
   return { db: drizzle(client, { schema }), client };
 }
