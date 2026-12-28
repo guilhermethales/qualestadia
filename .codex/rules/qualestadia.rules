@@ -1,0 +1,8 @@
+# Conferir: codex execpolicy check --pretty --rules .codex/rules/qualestadia.rules -- gh workflow run promote.yml
+prefix_rule(
+    pattern = ["gh", "workflow", "run", "promote.yml"],
+    decision = "prompt",
+    justification = "Promoção para a produção exige confirmação",
+    match = ["gh workflow run promote.yml", "gh workflow run promote.yml -f sha=abc"],
+    not_match = ["gh workflow run indexnow.yml"],
+)

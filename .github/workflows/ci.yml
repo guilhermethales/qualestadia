@@ -32,6 +32,16 @@ jobs:
           pnpm --filter @qe/db db:generate
           git status --porcelain packages/db/migrations
           test -z "$(git status --porcelain packages/db/migrations)"
+      # Duas branches que criam o mesmo número só colidem depois do merge: o checkout do PR já é o merge.
+      - name: número de ADR não se repete
+        run: test -z "$(ls docs/adr | grep -oE '^[0-9]{4}' | sort | uniq -d | tee /dev/stderr)"
+      - name: migração que já está na main não muda
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch -q --depth=1 origin "$GITHUB_BASE_REF"
+          test -z "$(git diff --name-only --no-renames --diff-filter=MD FETCH_HEAD HEAD -- 'packages/db/migrations/*.sql' | tee /dev/stderr)"
+      - name: guarda dos agentes
+        run: node --test tools/agent-hooks/guard.test.mjs
       - run: pnpm validate
       - run: pnpm lint
       - run: pnpm --filter web build

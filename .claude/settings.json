@@ -1,13 +1,26 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(**/.env*.local)",
+      "Skill(vercel-deploy)",
+      "Skill(vercel:deploy)"
+    ],
+    "ask": [
+      "Bash(source *.env.production.local*)",
+      "Bash(. *.env.production.local*)",
+      "Bash(gh workflow run promote.yml*)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/agent-hooks/node-env.sh\""
-          }
-        ]
+        "hooks": [{ "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/tools/agent-hooks/node-env.sh\"" }]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/tools/agent-hooks/guard.mjs\"" }]
       }
     ]
   }
