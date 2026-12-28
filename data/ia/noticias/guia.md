@@ -24,7 +24,7 @@ Não publicar é um bom resultado. Nunca force uma notícia.
 - `titulo`: o fato e a cidade, de 40 a 90 caracteres, sem ponto final.
 - `descricao`: resumo de 80 a 160 caracteres.
 - `lide`: o que, quando e onde, em uma ou duas frases, de 100 a 400 caracteres.
-- `secoes`: de 1 a 3, com 150 a 400 palavras no total. A primeira pode ter `titulo` vazio; as outras têm um título curto. Inclua o que muda para o visitante, só com o que está nas páginas.
+- `secoes`: de 3 a 6, com 450 a 800 palavras no total. Use os detalhes das páginas que ajudam a decidir ou a planejar: datas, regras, quem pode ir, como participar, o que muda na cidade, o que ainda não foi divulgado. Não repita a mesma informação nem encha de frase genérica: se as páginas não dão pelo menos 250 palavras úteis, responda `publicar: false`. A primeira pode ter `titulo` vazio; as outras têm um título curto. Inclua o que muda para o visitante, só com o que está nas páginas.
 - Escreva com as suas palavras. Não copie frases das páginas nem reproduza falas. Isso vale para listas: escolha os itens que importam e mude a ordem.
 - Datas completas no texto ("22 de janeiro de 2027"), nunca "hoje", "amanhã" ou "na próxima semana". Dia da semana só se estiver na página.
 - Não escreva preço, link, telefone, nota de hospedagem, nem tempo ou distância a pé.

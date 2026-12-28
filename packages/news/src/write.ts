@@ -12,10 +12,12 @@ import type { NewsPage } from "./reader";
  * um modelo de outra família lê a notícia contra as páginas. Reprovou 3 vezes: não há notícia no dia.
  */
 const MAX_ATTEMPTS = 3;
-const MIN_WORDS = 120;
-const MAX_WORDS = 550;
+const MIN_WORDS = 250;
+const MAX_WORDS = 1000;
 /** Sequência igual à da fonte que conta como cópia. */
 const COPY_WORDS = 14;
+/** A partir daqui, um único trecho já reprova. */
+const COPY_LONG = 18;
 /** Palavras com conteúdo que a sequência precisa ter: "de 22 a 30 de janeiro de 2027, gratuita e online" é fato, não cópia. */
 const COPY_CONTENT_WORDS = 7;
 const FILLER = new Set("janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro para pela pelo pelas pelos como mais entre sobre partir ate com sem dos das nos nas que uma sao sera serao tem por seu sua".split(" "));
@@ -104,13 +106,18 @@ export function draftProblems(d: Draft, pages: NewsPage[], { today, city }: { to
     for (let i = 0; i + COPY_WORDS <= pw.length; i++) grams.add(pw.slice(i, i + COPY_WORDS).join(" "));
   }
   // Todos os trechos de uma vez, para a correção não descobrir um por tentativa.
+  const copied: string[][] = [];
   for (let i = 0; i + COPY_WORDS <= w.length; i++) {
     const run = w.slice(i, i + COPY_WORDS);
     if (!grams.has(run.join(" "))) continue;
     if (run.filter((x) => x.length > 2 && !/^\d/.test(x) && !FILLER.has(x)).length < COPY_CONTENT_WORDS) continue;
-    out.push(`trecho copiado da fonte; reescreva: "${run.join(" ")}"`);
-    i += COPY_WORDS - 1;
+    let end = i + COPY_WORDS;
+    while (end < w.length && grams.has(w.slice(end - COPY_WORDS + 1, end + 1).join(" "))) end++;
+    copied.push(w.slice(i, end));
+    i = end - 1;
   }
+  // Um trecho curto e isolado costuma ser enumeração (partes de um evento, nomes): só reprova se repetir ou for longo.
+  if (copied.length > 1 || copied.some((c) => c.length >= COPY_LONG)) for (const c of copied) out.push(`trecho copiado da fonte; reescreva: "${c.join(" ")}"`);
   return out;
 }
 
