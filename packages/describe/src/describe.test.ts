@@ -270,7 +270,7 @@ describe("describeDestination", () => {
     expect(calls.write[2]!.feedback!.earlier!.join(" ")).toMatch(/algarismo/);
   });
 
-  it("três reprovações (código, avaliador, formato) → rejected sem texto e job_event de erro", async () => {
+  it("três reprovações (código, avaliador, formato) → rejected sem texto e job_event de registro (o alerta é o resumo do worker)", async () => {
     const { d } = fakeDescriber(
       { "pousada-do-largo": [good("Tem piscina aquecida e nota alta no Booking."), good(), new FormatError("response is not JSON")] },
       () => allYes().map((a) => (a.n === 1 ? { ...a, sim: false, motivo: "inventou a vista" } : a)),
@@ -280,7 +280,7 @@ describe("describeDestination", () => {
     const saved = (await row("pousada-do-largo"))!;
     expect(saved).toMatchObject({ status: "rejected", text: null, attempts: 3 });
     expect((saved.review as { lastDraft: string }).lastDraft).toBe(GOOD);
-    const [ev] = await db.select().from(schema.jobEvent).where(and(eq(schema.jobEvent.job, "describe.property"), eq(schema.jobEvent.level, "error")));
+    const [ev] = await db.select().from(schema.jobEvent).where(and(eq(schema.jobEvent.job, "describe.property"), eq(schema.jobEvent.level, "info")));
     expect(ev!.data).toMatchObject({ destination: "tiradentes", slug: "pousada-do-largo" });
   });
 
