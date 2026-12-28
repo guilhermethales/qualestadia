@@ -42,6 +42,8 @@
  *   pnpm qe indexnow [--state <arquivo>] [--dry-run]
  *                                    avisa ao IndexNow (Bing e outros) as páginas que mudaram nos sites
  *                                    de produção, pelo sitemap no ar; --state guarda o último aviso
+ *   pnpm qe warm [--concurrency n]   abre uma vez cada ficha dos sites de produção, pelo sitemap no ar
+ *                                    (fim da promoção: o deploy começa com o cache vazio)
  *   pnpm qe ops:alert-test [--db]    confere o envio dos alertas ao Telegram (TELEGRAM_BOT_TOKEN e
  *                                    TELEGRAM_CHAT_ID); --db grava um alerta no banco de DATABASE_URL
  *                                    e envia os pendentes, como o worker
@@ -73,6 +75,7 @@ import { importCommand, pricesCommand, promoteCommand, resolveCommand, undoMerge
 import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
 import { indexNowCommand } from "./indexnow";
+import { warmCommand } from "./warm";
 import { measureCommand } from "./measure";
 import { reviewsCommand, reviewsMatchCommand } from "./reviews";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
@@ -900,6 +903,7 @@ else if (cmd === "publish:undo") await publishUndoCommand(args);
 else if (cmd === "publish:list") await publishListCommand(args);
 else if (cmd === "publish:revalidate") await publishRevalidateCommand();
 else if (cmd === "indexnow") await indexNowCommand(args);
+else if (cmd === "warm") await warmCommand(args);
 else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
 else if (cmd === "ops:check") await opsCheckCommand(args);
 else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
