@@ -6,21 +6,31 @@ import { MAX_BYTES, NEAR_DUPLICATE_BITS, hammingDistance, inspectImage } from ".
 import { storageKeyFor, type MediaStore } from "./store";
 
 /**
- * `media.ingest` (ADR-0009, docs/arquitetura.md §5): para cada hospedagem com menos fotos aprovadas
- * que o mínimo de publicação, lê a página de cada anúncio vinculado (Booking antes do Airbnb, pela
- * precedência de mídia), baixa as fotos novas, confere, deduplica, envia ao R2 e grava o
- * `media_asset` com a origem (fonte e URL) e o crédito. Foto que passa é aprovada sem revisão manual.
- * Foto repetida, pequena ou grande demais fica oculta com o motivo e a origem, para não ser baixada
- * de novo.
+ * `media.ingest` (ADR-0009, ADR-0039, docs/arquitetura.md §5): para cada hospedagem com menos fotos
+ * aprovadas que o teto (`MAX_PHOTOS_PER_PROPERTY`), lê a página de cada anúncio vinculado (Booking
+ * antes do Airbnb, pela precedência de mídia), baixa as fotos novas, confere, deduplica, envia ao R2
+ * e grava o `media_asset` com a origem (fonte e URL) e o crédito. Foto que passa é aprovada sem
+ * revisão manual. Foto repetida, pequena ou grande demais fica oculta com o motivo e a origem, para
+ * não ser baixada de novo.
+ *
+ * Primeiro as que estão abaixo do mínimo de publicação (sem elas, a ficha não vai ao ar); depois, até
+ * `topUpLimit` por rodada, as que já têm o mínimo e ainda não têm o teto (as que pararam no teto antigo,
+ * de 15, completam aos poucos).
  *
  * Falha de leitura ou de download não muda nada: a hospedagem volta na próxima rodada. Hospedagem
- * cujo anúncio foi lido e que continua abaixo do mínimo (o anúncio tem poucas fotos) só volta depois
- * de `recheckAfterDays` (`property.media_checked_at`): o worker dispara a rodada a cada mudança no
- * destino, e ela não relê os mesmos anúncios toda vez.
+ * cujo anúncio foi lido e que continua sem o teto (o anúncio tem poucas fotos) só volta depois da
+ * espera (`property.media_checked_at`): 7 dias abaixo do mínimo, 30 com o mínimo. O worker dispara a
+ * rodada a cada mudança no destino, e ela não relê os mesmos anúncios toda vez.
  */
 
 /** Dias até reler os anúncios de quem continua abaixo do mínimo de fotos (§4.9: semanal). */
 export const MEDIA_RECHECK_DAYS = 7;
+
+/** Dias até reler, para completar as fotos, quem já tem o mínimo e ainda não tem o teto (ADR-0039). */
+export const MEDIA_TOP_UP_RECHECK_DAYS = 30;
+
+/** Hospedagens com o mínimo e sem o teto atendidas por rodada, depois das que estão abaixo do mínimo. */
+export const MEDIA_TOP_UP_PER_RUN = 100;
 
 export type MediaSourceKey = "booking_coleta" | "airbnb_coleta";
 const SOURCES: MediaSourceKey[] = ["booking_coleta", "airbnb_coleta"];
@@ -47,6 +57,10 @@ export interface MediaIngestInput {
   limit?: number;
   /** Dias até reler quem já teve anúncio lido e continua abaixo do mínimo (padrão 7; 0 = todos). */
   recheckAfterDays?: number;
+  /** Dias até reler quem já tem o mínimo e ainda não tem o teto (padrão 30; 0 = todos). */
+  topUpRecheckAfterDays?: number;
+  /** Quantas das que já têm o mínimo entram por rodada (padrão `MEDIA_TOP_UP_PER_RUN`). */
+  topUpLimit?: number;
   now?: () => Date;
   /** Lê e baixa, mas não envia nem grava. */
   dryRun?: boolean;
@@ -63,7 +77,7 @@ export interface PropertyMediaResult {
   hidden: Record<string, number>;
   failures: string[];
   after: number;
-  /** Não processada: outra rodada está com ela, foi juntada ou fechada, ou já chegou ao mínimo. */
+  /** Não processada: outra rodada está com ela ou acabou de ler os anúncios dela, foi juntada ou fechada, ou já chegou ao teto. */
   skipped?: "locked" | "inactive" | "done";
 }
 
@@ -72,6 +86,8 @@ export interface MediaIngestReport {
   candidates: number;
   /** Abaixo do mínimo, mas lidas há menos de `recheckAfterDays`: esperam. */
   waiting: number;
+  /** Com o mínimo e sem o teto: na vez (`due`), atendidas nesta rodada (`selected`) e esperando os 30 dias. */
+  topUp: { due: number; selected: number; waiting: number };
   properties: PropertyMediaResult[];
   uploads: number;
   megabytes: number;
@@ -184,9 +200,10 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
   const sourceRows = await db.select({ id: schema.source.id, key: schema.source.key }).from(schema.source).where(inArray(schema.source.key, allowed));
   const sourceId = new Map(sourceRows.map((r) => [r.key as MediaSourceKey, r.id]));
   const usable = allowed.filter((k) => sourceId.has(k));
-  if (!usable.length) return { candidates: 0, waiting: 0, properties: [], uploads: 0, megabytes: 0, meters: [] };
+  if (!usable.length) return { candidates: 0, waiting: 0, topUp: { due: 0, selected: 0, waiting: 0 }, properties: [], uploads: 0, megabytes: 0, meters: [] };
   const now = input.now ?? (() => new Date());
   const recheckMs = (input.recheckAfterDays ?? MEDIA_RECHECK_DAYS) * 86_400_000;
+  const topUpRecheckMs = (input.topUpRecheckAfterDays ?? MEDIA_TOP_UP_RECHECK_DAYS) * 86_400_000;
 
   // Hospedagens do destino com anúncio vinculado, e quantas fotos aprovadas já têm.
   const linked = await db
@@ -207,12 +224,19 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
 
   // Com Booking e Airbnb primeiro; depois só Booking (página da hospedagem); por último só Airbnb.
   const rank = (p: { booking: number; airbnb: number }) => (p.booking > 0 ? 2 : 0) + (p.airbnb > 0 ? 1 : 0);
+  const byPriority = (a: (typeof linked)[number], b: (typeof linked)[number]) => rank(b) - rank(a) || a.approved - b.approved || a.name.localeCompare(b.name, "pt-BR");
+  const isDue = (p: (typeof linked)[number], waitMs: number) => !p.checkedAt || now().getTime() - p.checkedAt.getTime() >= waitMs;
   const below = linked.filter((p) => p.approved < input.minimum);
-  const due = below
-    .filter((p) => !p.checkedAt || now().getTime() - p.checkedAt.getTime() >= recheckMs)
-    .sort((a, b) => rank(b) - rank(a) || a.approved - b.approved || a.name.localeCompare(b.name, "pt-BR"));
-  const batch = input.limit !== undefined ? due.slice(0, input.limit) : due;
-  log(`${below.length} properties below ${input.minimum} approved photos, ${due.length} due; processing ${batch.length}.`);
+  const due = below.filter((p) => isDue(p, recheckMs)).sort(byPriority);
+  // Já publicáveis, sem o teto: depois das que estão abaixo do mínimo, e só algumas por rodada.
+  const topping = linked.filter((p) => p.approved >= input.minimum && p.approved < MAX_PHOTOS_PER_PROPERTY);
+  const topUpDue = topping.filter((p) => isDue(p, topUpRecheckMs)).sort(byPriority);
+  const topUp = topUpDue.slice(0, input.topUpLimit ?? MEDIA_TOP_UP_PER_RUN);
+  const queue = [...due, ...topUp];
+  const batch = input.limit !== undefined ? queue.slice(0, input.limit) : queue;
+  log(
+    `${below.length} properties below ${input.minimum} approved photos, ${due.length} due; ${topping.length} below ${MAX_PHOTOS_PER_PROPERTY}, ${topUpDue.length} due, ${topUp.length} this run; processing ${batch.length}.`,
+  );
 
   const readers = new Map(usable.map((k) => [k, serialized(input.readers[k]!)]));
   const results: PropertyMediaResult[] = [];
@@ -232,7 +256,7 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
           result.skipped = "locked";
           return;
         }
-        const [current] = await tx.select({ status: schema.property.status }).from(schema.property).where(eq(schema.property.id, p.id));
+        const [current] = await tx.select({ status: schema.property.status, checkedAt: schema.property.mediaCheckedAt }).from(schema.property).where(eq(schema.property.id, p.id));
         if (!current || current.status === "merged" || current.status === "closed") {
           result.skipped = "inactive";
           return;
@@ -258,8 +282,8 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
         const approvedRows = existing.filter((e) => e.status === "approved");
         let approved = approvedRows.length;
         result.before = result.after = approved;
-        // Outra rodada completou enquanto esta esperava.
-        if (approved >= input.minimum) {
+        // Outra rodada leu os anúncios desta enquanto esta esperava, ou ela já chegou ao teto.
+        if (approved >= MAX_PHOTOS_PER_PROPERTY || (current.checkedAt?.getTime() ?? null) !== (p.checkedAt?.getTime() ?? null)) {
           result.skipped = "done";
           return;
         }
@@ -382,7 +406,15 @@ export async function ingestMedia(db: AnyDatabase, input: MediaIngestInput): Pro
   meters.push(downloads.summary());
   const order = new Map(batch.map((p, i) => [p.id, i]));
   results.sort((a, b) => order.get(a.propertyId)! - order.get(b.propertyId)!);
-  return { candidates: due.length, waiting: below.length - due.length, properties: results, uploads, megabytes: +(uploadedBytes / 1e6).toFixed(2), meters };
+  return {
+    candidates: due.length,
+    waiting: below.length - due.length,
+    topUp: { due: topUpDue.length, selected: topUp.length, waiting: topping.length - topUpDue.length },
+    properties: results,
+    uploads,
+    megabytes: +(uploadedBytes / 1e6).toFixed(2),
+    meters,
+  };
 }
 
 /** Hospedagens do destino com anúncio vinculado e quantas já têm o mínimo de fotos aprovadas. */

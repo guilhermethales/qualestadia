@@ -1008,7 +1008,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `ota.discover` | Busca por cidade no Booking e no Airbnb: conferida todo dia às 02:00 e na subida, coleta quando a última descoberta da fonte no destino tem 6 dias ou mais. (Depois: candidata nova; hospedagem sem link) | Semanal (cidade), no mesmo dia da semana | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; tenta na próxima rodada |
 | `ota.verify` | Agendado (04:00 Booking, 04:30 Airbnb) e na subida do worker | Diário; cada link é relido quando a última checagem tem 6 dias ou mais (semanal por link, com novas tentativas antes de vencer) | Uma fila por fonte, um job por vez; pausa entre páginas | Falha da coleta não muda nada; 404/410 deixa o link `broken`; anúncios fora do ar demais na mesma rodada viram alerta, não `broken`; sem verificação bem-sucedida há > 14 dias, o link sai do site |
 | `ota.rooms` | Vínculo novo; junto com `ota.verify` | Semanal | Idem | Valores publicados mantidos; nada muda |
-| `media.ingest` | Importação promovida (hospedagem ou anúncio novo; junção zera a espera); diário às 05:00; ativo novo no YAML | Por evento + diário; quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`) | Fila do Booking (abre o Chrome); 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
+| `media.ingest` | Importação promovida (hospedagem ou anúncio novo; junção zera a espera); diário às 05:00; ativo novo no YAML | Por evento + diário; quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`); depois delas, até 100 por rodada que já têm o mínimo e não têm o teto de 30, com 30 dias de espera (ADR-0039) | Fila do Booking (abre o Chrome); 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
 | `places.observation_expiry` | Agendado | Diário | — | Observação vencida some |
 | `publish.destination` | Mudanças pendentes no destino; conferência diária às 06:30 | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
@@ -1514,7 +1514,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
     Feito depois (frente A1): descoberta semanal do Booking e do Airbnb, Cadastur e Overture a cada revisão nova, medições e fotos no worker, com os agendamentos e o encadeamento da §4.9:
     - `external_ref.last_discovered_at`, gravado só pela descoberta: o denominador da cobertura da F2 (§6.4). A migração preenche com o `first_seen_at` dos anúncios já descobertos;
-    - fotos: quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`; junção zera); `pnpm qe media:ingest --all` ignora a espera;
+    - fotos: quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`; junção zera); quem já tem o mínimo e não tem o teto de 30 espera 30 dias, até 100 por rodada (ADR-0039); `pnpm qe media:ingest --all` ignora as esperas;
     - migrações no deploy: comando de pré-deploy do Railway (`apps/backend/src/main.migrate.ts`, com `MIGRATE_DATABASE_URL` do `qe_migrate`).
 
     Feito depois (frente A2, em andamento):

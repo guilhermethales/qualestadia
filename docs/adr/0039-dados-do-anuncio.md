@@ -26,6 +26,8 @@ A ficha da Casa da Praça 43 em Tiradentes, comparada com o anúncio do Booking,
    - **Na ficha:** seção "Regras da casa", com o anúncio e a data da leitura na nota de baixo ("Lido no anúncio do Booking em 20/12/2026"). Sem regras, a seção some. Campo que a página não informa não aparece.
 5. **O "não" escrito nas regras.** "Pets não permitidos" vira `aceita_pets: no`. A comodidade "Pets permitidos" listada no mesmo anúncio vence. Fora disso, o Booking continua sem gerar `no`: comodidade ausente segue "a confirmar".
 6. **Até 30 fotos por hospedagem**, somando as fontes, em vez de 15. O resto das regras de mídia do ADR-0009 continua.
+   - A rodada de fotos (`media.ingest`) atende primeiro quem está abaixo do mínimo de publicação, com a espera de 7 dias entre leituras. Depois, até 100 por rodada, quem já tem o mínimo e ainda não tem 30, com 30 dias entre leituras.
+   - É assim que as hospedagens que pararam no teto antigo, de 15, chegam a 30. A espera longa evita reler toda semana o anúncio que tem poucas fotos.
 7. **Comodidades que se contradizem.** Na lista "Nos anúncios" da ficha, "Banheiro privativo" e "Banheiro compartilhado" no mesmo anúncio viram uma linha só: "Banheiro privativo ou compartilhado, conforme a unidade". O mesmo vale para cozinha e entrada. Em quartos diferentes, cada item continua com o seu quarto.
 
 ## Consequências
@@ -33,6 +35,7 @@ A ficha da Casa da Praça 43 em Tiradentes, comparada com o anúncio do Booking,
 - **Descrição por IA sem mudança.** As entradas da descrição (ADR-0036) mostram a hospedagem como antes destes dados: sem os números do tamanho, sem a categoria da unidade inteira do Booking, com a vaga privativa perto como "na rua ou nas proximidades" (o que a mesma frase do Booking dava) e sem o pets lido só nas regras da casa. Assim, a releitura dos anúncios não refaz nenhuma descrição aprovada (`packages/describe/src/inputs.ts`). A descrição só é refeita quando outro fato, o texto ou a lista de um anúncio mudam, como antes.
   - Consequência: uma descrição pode continuar dizendo "estacionamento na rua ou nas proximidades" enquanto a ficha mostra "Vaga privativa perto da hospedagem".
   - Caso raro: pets lido nas regras do Booking que discorda do Airbnb muda a entrada, porque o Booking vence na precedência.
+- **Fotos aos poucos.** Em Tiradentes, cerca de 630 hospedagens publicadas estavam no teto de 15 (staging, 28/12/2026). Com 100 por rodada, a primeira passada leva alguns dias, depois das que estão abaixo do mínimo, que continuam na frente. São até 15 fotos novas no R2 por hospedagem. Depois disso, cada uma sem o teto relê os anúncios uma vez a cada 30 dias.
 - O portão de campo esvaziado acompanha as regras da casa (`filled_house_rules`): elas sumindo de todas as páginas é layout novo, e o lote fica retido.
 - Um anúncio do Airbnb de espaço inteiro dentro de uma pousada (um chalé, por exemplo) também grava os números na pousada. A ficha não os mostra fora de casa e chalé. Quem usar os atributos em outro lugar precisa considerar o tipo da hospedagem.
 

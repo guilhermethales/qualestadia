@@ -130,7 +130,7 @@ export const PRICE_SOURCES: VerifiableSource[] = ["booking_coleta", "airbnb_cole
 /** Cadastur e Overture: consulta diária da revisão publicada (barata); só baixa revisão nova. */
 export const DATASETS_CRON = "0 1 * * *";
 
-/** Fotos de quem ainda está abaixo do mínimo (cada hospedagem espera 7 dias entre leituras). */
+/** Fotos de quem está abaixo do mínimo (espera 7 dias entre leituras) e de quem ainda não tem o teto (30 dias, até 100 por rodada). */
 export const MEDIA_CRON = "0 5 * * *";
 
 /** Medições pendentes (par novo, coordenada mudou), todo dia; varredura completa no dia 1. */
