@@ -45,7 +45,7 @@ import {
   type SortSpec,
 } from "@qe/domain";
 
-import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
+import { amenityBars, bestPicks, defaultPicks, kindBars, type MapPoint, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
 import { brasiliaDay, mergeNews, type NewsItem } from "./news";
 import { rankingGroups, type RankingGroup } from "./guide-score";
@@ -233,6 +233,48 @@ export async function listNearby(dest: string, place: string): Promise<Property[
   cacheLife("catalog");
   cacheTag(`destination:${dest}`, `poi:${dest}/${place}`);
   return nearby(await getCatalogReader().listProperties(dest, { sort: { walkTime: place } }), place);
+}
+
+/**
+ * Prévia de `listNearby` para as páginas de conteúdo: quantas são, os primeiros cartões e os pontos do
+ * mapa. Cada página guarda no build as entradas de cache que leu; a lista inteira pesava megabytes em cada uma.
+ */
+export async function getNearbyPreview(dest: string, place: string, cards: number): Promise<{ count: number; items: Property[]; points: MapPoint[] }> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `poi:${dest}/${place}`);
+  const near = nearby(await getCatalogReader().listProperties(dest, { sort: { walkTime: place } }), place);
+  return { count: near.length, items: near.slice(0, cards), points: mapPoints(near, place) };
+}
+
+/**
+ * Só o slug e o nome das hospedagens citadas com `<Hospedagem slug="…">` num texto, para os links dele.
+ * Nunca o catálogo inteiro (ver `getNearbyPreview`).
+ */
+export async function getMentionedStays(dest: string, body: string): Promise<{ slug: string; name: string }[]> {
+  const slugs = [...new Set([...body.matchAll(/<Hospedagem\b[^>]*?\bslug="([^"]+)"/g)].map((m) => m[1]!))].sort();
+  return slugs.length > 0 ? readMentionedStays(dest, slugs) : [];
+}
+
+async function readMentionedStays(dest: string, slugs: string[]): Promise<{ slug: string; name: string }[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return (await getCatalogReader().listProperties(dest)).filter((p) => slugs.includes(p.slug)).map((p) => ({ slug: p.slug, name: p.name }));
+}
+
+/** As landings do destino sem as hospedagens: para links, contagens e sitemap. A lista fica em `getLanding`. */
+export async function getLandingsIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b) return [];
+  const all = await getCatalogReader().listProperties(dest);
+  return b.config.landings.map((landing) => {
+    const matched = applyCriteria(all, tokenToCriterion(b.config, landing.filter));
+    return { landing, count: matched.length, indexable: matched.length >= landing.minResults, lastmod: latest(...matched.map((p) => p.updatedAt)) };
+  });
 }
 
 export async function getLanding(dest: string, slug: string) {

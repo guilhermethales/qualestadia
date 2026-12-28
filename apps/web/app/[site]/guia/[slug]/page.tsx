@@ -10,7 +10,7 @@ import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
 import { StayPicksSection } from "@/components/stays";
 import { WalkSurveyReport } from "@/components/survey";
-import { getArticle, getArticles, getBundle, getGuideHome, getOpenSections, getToursIndex, getWalkSurvey, latest, listProperties, publishedGuides } from "@/lib/data";
+import { getArticle, getArticles, getBundle, getGuideHome, getOpenSections, getToursIndex, getWalkSurvey, getMentionedStays, latest, publishedGuides } from "@/lib/data";
 import { cityEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
@@ -38,11 +38,12 @@ export async function generateMetadata(props: PageProps<"/[site]/guia/[slug]">):
 export default async function ArticlePage(props: PageProps<"/[site]/guia/[slug]">) {
   const site = requireGuide(await siteParam());
   const { slug } = await props.params;
-  const [a, bundle, published, home] = await Promise.all([getArticle(site.destination, slug), getBundle(site.destination), listProperties(site.destination), getGuideHome(site.destination)]);
+  const [a, bundle, home] = await Promise.all([getArticle(site.destination, slug), getBundle(site.destination), getGuideHome(site.destination)]);
   if (!a) notFound();
   const fm = a.frontmatter;
   const path = `/guia/${slug}`;
-  const [survey, tours, open] = await Promise.all([
+  const [published, survey, tours, open] = await Promise.all([
+    getMentionedStays(site.destination, a.body),
     fm.levantamento ? getWalkSurvey(site.destination, fm.levantamento.lugar) : null,
     fm.roteiro ? getToursIndex(site.destination) : [],
     getOpenSections(site.destination),

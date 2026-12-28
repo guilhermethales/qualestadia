@@ -14,7 +14,7 @@ import { PropertyMap } from "@/components/property-map";
 import { selectionComponents } from "@/components/selection-mdx";
 import { StayPicksSection, StayRow } from "@/components/stays";
 import { bestOfEach, comparisonLabel, groupedPoints, profileDuel, sharedIds, sideBySide } from "@/lib/comparison";
-import { getBundle, getComparison, getGuideHome, listProperties, publishedGuides } from "@/lib/data";
+import { getBundle, getComparison, getGuideHome, getMentionedStays, listProperties, publishedGuides } from "@/lib/data";
 import { plural } from "@/lib/format";
 import { cityEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
@@ -41,7 +41,7 @@ export async function generateMetadata(props: PageProps<"/[site]/comparacoes/[sl
 export default async function ComparisonPage(props: PageProps<"/[site]/comparacoes/[slug]">) {
   const site = requireGuide(await siteParam());
   const { slug } = await props.params;
-  const [c, bundle, all, home] = await Promise.all([getComparison(site.destination, slug), getBundle(site.destination), listProperties(site.destination), getGuideHome(site.destination)]);
+  const [c, bundle, home] = await Promise.all([getComparison(site.destination, slug), getBundle(site.destination), getGuideHome(site.destination)]);
   if (!c) notFound();
   const { config, places } = bundle;
   const fm = c.frontmatter;
@@ -55,13 +55,15 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
   const either = comparisonLabel(names, fm.assunto);
   const both = comparisonLabel(names, fm.assunto, "e");
   const [a, b] = c.sides;
+  // O catálogo inteiro só quando há dois lados com hospedagens para comparar.
+  const [published, all] = await Promise.all([getMentionedStays(site.destination, c.body), a?.properties && b?.properties && c.indexable ? listProperties(site.destination) : []]);
   const duel = a?.properties && b?.properties && c.indexable ? profileDuel(a.properties, b.properties, all, anchor?.slug) : [];
   const best = bestOfEach(c.sides);
   const points = groupedPoints(c.sides, anchor?.slug);
   const shared = sharedIds(c.sides);
   const listed = c.sides.flatMap((s, i) => (s.properties?.length ? [i] : []));
   const questions = toQuestions(fm.perguntas);
-  const { Hospedagem } = selectionComponents({ properties: [], published: all, bundle, attributes: bundle.attributes });
+  const { Hospedagem } = selectionComponents({ properties: [], published, bundle, attributes: bundle.attributes });
 
   return (
     <div className="space-y-12">
