@@ -89,6 +89,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const [similar, benchmarks] = await Promise.all([getSimilarStays(site.destination, slug), getPriceBenchmarks(site.destination)]);
   const mainPlace = bundle.places.find((pl) => pl.slug === mainAnchor(bundle.config));
   const region = bundle.regions.find((r) => r.slug === p.region);
+  const neighbor = neighborMunicipality(bundle.config, p.region);
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
   const enabled = new Set(bundle.config.filters.map((f) => f.key));
   const exact = hasExactLocation(p);
@@ -121,7 +122,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
           <ShareButton title={p.name.trim()} propertyId={p.id} slug={p.slug} />
         </div>
         <p className="text-muted">
-          {region?.name} · {neighborMunicipality(bundle.config, p.region)?.name ?? bundle.config.name}
+          {region?.name} · {neighbor?.name ?? bundle.config.name}
           {!hasExactLocation(p) && " · localização aproximada"}
           {p.sponsored && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Patrocinado</span>}
         </p>
@@ -148,7 +149,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             <h2 className="mb-3 font-semibold">Onde reservar</h2>
             {isBookable(p) ? (
               <div className="space-y-4">
-                <PriceSummary property={p} destinationName={bundle.config.name} />
+                <PriceSummary property={p} destinationName={bundle.config.name} neighbor={!!neighbor} />
                 {rangesOf(p).length > 0 && <p><a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a></p>}
                 {staySources(p) && <StayDates />}
                 <ChannelButtons property={p} pageType="property" />
@@ -162,7 +163,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
         </aside>
 
         <div className="space-y-8 lg:col-start-1 lg:row-start-2">
-          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} regionName={region?.name} pageType="property" />}
+          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} neighbor={!!neighbor} regionName={region?.name} pageType="property" />}
           <PropertyDescription property={p} />
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
@@ -171,7 +172,13 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             </section>
           )}
 
-          <section className="space-y-3">
+          {neighbor ? region?.description && (
+            <section className="space-y-3">
+              <h2 className="font-serif text-2xl font-semibold">Distância até {bundle.config.name}</h2>
+              <p>{region.description}</p>
+              <p className="text-sm"><Link href={`/regioes/${region.slug}`} className="underline">Hospedagens em {region.name}</Link></p>
+            </section>
+          ) : <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Caminhada</h2>
             {exact ? (
               <ul className="space-y-2">
@@ -197,7 +204,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             <p className="text-xs text-muted">
               Tempo pelo trajeto a pé nas ruas, não em linha reta, a 4,5 km/h. <Link href="/como-medimos" className="underline">Como medimos</Link>
             </p>
-          </section>
+          </section>}
 
           {(exact || area) && (
             <section className="space-y-3">

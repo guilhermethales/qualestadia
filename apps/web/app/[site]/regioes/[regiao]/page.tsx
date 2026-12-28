@@ -44,7 +44,9 @@ export default async function RegionPage(props: PageProps<"/[site]/regioes/[regi
   const b = await getStaysBundle(site.destination);
   const r = b.regions.find((x) => x.slug === regiao);
   if (!r) notFound();
-  const anchorSlug = mainAnchor(b.config);
+  const neighbor = neighborMunicipality(b.config, regiao);
+  // Região vizinha: a distância de carro está no texto dela, e o tempo a pé até a cidade não ajuda.
+  const anchorSlug = neighbor ? undefined : mainAnchor(b.config);
   const anchor = b.places.find((p) => p.slug === anchorSlug);
   const sort = defaultSort(b.config, b.regions);
   const [properties, published, phrase] = await Promise.all([
@@ -53,7 +55,7 @@ export default async function RegionPage(props: PageProps<"/[site]/regioes/[regi
     getRegionPhrase(site.destination, regiao),
   ]);
   // Região vizinha se compara com o guia inteiro; as da cidade, só com a cidade.
-  const all = neighborMunicipality(b.config, regiao) ? published : cityStays(published, b.config);
+  const all = neighbor ? published : cityStays(published, b.config);
   const title = regionTitle(r.name, b.config.name, phrase);
   const subject = `na região ${r.name}`;
   return (

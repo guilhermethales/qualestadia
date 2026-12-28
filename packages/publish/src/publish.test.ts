@@ -613,6 +613,23 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
     expect((await docs()).get("pousada-do-largo-2")!.google).toBeUndefined();
   });
 
+  it("região de município vizinho: o tempo a pé até as âncoras não é publicado (ADR-0003)", async () => {
+    const p = await prop("pousada-do-largo-2");
+    const [region] = await db.select().from(schema.region).where(eq(schema.region.id, p.regionId!));
+    const [anchor] = await db.select().from(schema.place).where(eq(schema.place.slug, "largo-das-forras"));
+    await db.insert(schema.measurement).values({
+      propertyId: p.id, targetPlaceId: anchor!.id, mode: "walk", method: "route_osm", state: "yes",
+      fromLocation: p.location!, toLocation: anchor!.location, distanceM: 8600, durationS: 6880, computedAt: at(29),
+    });
+    const walks = async () => (await docs()).get("pousada-do-largo-2")!.measurements.filter((m) => m.mode === "walk");
+    await run({ now: at(29, 21), force: true });
+    expect(await walks()).toHaveLength(1);
+
+    const municipalities = [...config.municipalities, { uf: "MG", name: "Vizinho", region: region!.slug }];
+    await run({ now: at(29, 22), force: true, config: { ...config, municipalities } });
+    expect(await walks()).toEqual([]);
+  });
+
   it("nota do guia: a régua é a cidade inteira, mas no piloto só quem foi procurada no Google a mostra (ADR-0034)", () => {
     const stays = () =>
       Array.from({ length: 30 }, (_, i) => ({

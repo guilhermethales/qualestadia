@@ -212,12 +212,13 @@ async function getSimilarIndex(dest: string): Promise<Record<string, SimilarStay
   return b ? readSimilarIndex(dest, b) : {};
 }
 
-/** Preços do destino por fonte, ocupação e tipo de dia: a régua dos gráficos de preço da ficha. */
+/** Preços da cidade por fonte, ocupação e tipo de dia: a régua dos gráficos de preço da ficha. */
 export async function getPriceBenchmarks(dest: string) {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
-  return priceBenchmarks(await getCatalogReader().listProperties(dest));
+  const [all, b] = await Promise.all([getCatalogReader().listProperties(dest), findBundle(dest)]);
+  return b ? priceBenchmarks(all, b.config) : {};
 }
 
 /** Parecidas com uma hospedagem, para o fim da ficha. */

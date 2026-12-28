@@ -451,6 +451,14 @@ describe("preço: faixa por noite a partir de estadias coletadas (ADR-0027)", ()
     // 19 anúncios: sem nível. Outra ocupação: sem amostras, sem nível.
     expect(priceLevels(props.slice(1), { adults: 2, children: 0 })).toEqual([]);
     expect(priceLevels(props, { adults: 4, children: 0 })).toEqual([]);
+
+    // Região vizinha: os quartis são só da régua, e quem está fora dela é comparado com eles.
+    const outside = [0, 1, 2].map((i) => ({ links: [{ ...link, id: `out_${i}` }], priceSamples: props[19]!.priceSamples.map((x) => ({ ...x, linkId: `out_${i}` })) }));
+    const mixed = priceLevels([...props, ...outside], { adults: 2, children: 0 }, props);
+    expect(mixed.filter((l) => !l.linkId.startsWith("out_"))).toEqual(levels);
+    expect(mixed.filter((l) => l.linkId.startsWith("out_")).map((l) => l.level)).toEqual([4, 4, 4]);
+    // A régua precisa de 20 anúncios: os de fora não completam a conta.
+    expect(priceLevels([...props.slice(1), ...outside], { adults: 2, children: 0 }, props.slice(1))).toEqual([]);
   });
 
   it("nível sai quando a faixa de fim de semana do anúncio deixa de existir", () => {
