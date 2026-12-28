@@ -1209,6 +1209,7 @@ PostHog, com um projeto para todos os sites. Todo evento carrega `site`, `destin
 - **IDs**: `property_id`, `booking_link_id` e afins são os IDs internos imutáveis, nunca o slug (ADR-0029).
 - **Do portal para o guia**: o `distinct_id` vai como parâmetro no CTA, para a jornada continuar entre domínios.
 - **LGPD**: modo sem cookies até haver consentimento.
+- **GA4** (ADR-0035): uma tag por domínio (`sites/index.ts › googleTagId`), só em produção e só depois do aceite no aviso de cookies.
 - **Search Console**: uma propriedade por domínio.
 - `outbound_click` também é gravado em `outbound_click` no banco (modo `db`; no modo JSON fica só no log), com `click_id` UUID, hash do user agent e flag de bot. A gravação roda depois do 302 e uma falha vai só para o log. No banco, `position` guarda só a posição numérica do cartão; o link por quarto (`pos=room`) fica `null`, e o PostHog recebe o valor original. É a fonte dos relatórios para pousadas. A tabela não tem chave estrangeira para `booking_link`: o clique continua valendo se o link for apagado ou movido numa junção.
 - **Mesmo id nos dois lados**: o evento no PostHog usa o `click_id` como `uuid`. Reenvio não duplica, e banco × PostHog casam clique a clique.

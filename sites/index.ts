@@ -33,6 +33,8 @@ interface BaseSite {
   /** Hosts por ambiente. Produção vazia = domínio ainda não registrado (não abre ao público). */
   hosts: { production: string[]; staging: string[]; dev: string[] };
   theme: SiteTheme;
+  /** Tag do Google (`GTM-…`), uma por domínio. Só carrega em produção e depois do aceite de cookies (ADR-0035). */
+  googleTagId?: string;
 }
 
 export interface PortalSite extends BaseSite {
@@ -79,6 +81,7 @@ export const portal: PortalSite = {
     staging: ["staging.qualestadia.com.br"],
     dev: ["localhost", "127.0.0.1"],
   },
+  googleTagId: "GTM-NVQ4ZS39",
   theme: baseTheme,
 };
 
@@ -107,6 +110,7 @@ export const tiradentes: GuideSite = {
     staging: ["tiradentes.staging.qualestadia.com.br"],
     dev: ["tiradentes.localhost"],
   },
+  googleTagId: "GTM-T2H63TQW",
   nav: guideNav,
   theme: baseTheme,
 };

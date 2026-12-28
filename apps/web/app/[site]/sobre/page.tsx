@@ -66,6 +66,17 @@ export default async function About() {
           <li>Média que mistura as notas do Booking e do Airbnb.</li>
           <li>Texto de avaliação de hóspede copiado de outro site.</li>
         </ul>
+        {site.googleTagId && (
+          <>
+            <h2 id="cookies">Cookies</h2>
+            <p>
+              Com o seu aceite, usamos o Google Analytics para contar visitas e saber quais páginas ajudam. Ele grava cookies
+              (“_ga”) no seu navegador e envia ao Google dados da visita, como a página aberta e o tipo de aparelho. Não usamos
+              esses dados para publicidade. Se você recusar, nada é enviado ao Google. Para mudar a escolha, use “Preferências
+              de cookies”, no rodapé.
+            </p>
+          </>
+        )}
         <h2>Contato</h2>
         <p>
           Encontrou um erro, tem uma hospedagem no guia ou quer falar com a gente? Escreva para{" "}
