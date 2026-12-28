@@ -4,16 +4,20 @@
 # da branch (ou, na primeira prévia de uma branch, desde a ponta da `main`). Na dúvida, constrói.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
+build() { echo "Construindo: $1"; exit 1; }
 
 # A produção é publicada pela Action de promoção (vercel deploy --prebuilt), nunca por aqui.
-[ "${VERCEL_ENV:-}" = "production" ] && exit 1
+[ "${VERCEL_ENV:-}" = "production" ] && build "ambiente de produção"
 
+# O clone da Vercel não tem o remoto `origin`: busca pelo endereço do repositório (público).
+repo="https://github.com/${VERCEL_GIT_REPO_OWNER:-guilhermethales}/${VERCEL_GIT_REPO_SLUG:-qualestadia}.git"
 base="${VERCEL_GIT_PREVIOUS_SHA:-}"
 if [ -n "$base" ]; then
-  git cat-file -e "$base^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$base" 2>/dev/null || exit 1
+  git cat-file -e "$base^{commit}" 2>/dev/null || git fetch -q --depth=1 "$repo" "$base" 2>/dev/null \
+    || build "não deu para buscar o último deploy da branch ($base)"
 else
-  git fetch -q --depth=1 origin main 2>/dev/null || exit 1
-  base=FETCH_HEAD
+  git fetch -q --depth=1 "$repo" main 2>/dev/null || build "não deu para buscar a main"
+  base=$(git rev-parse FETCH_HEAD)
 fi
 
 # O que o build do site lê: o app, os pacotes de que ele depende, o conteúdo, os dados (menos a
@@ -24,4 +28,4 @@ if git diff --quiet "$base" HEAD -- \
   echo "Nada do site mudou desde ${base:0:12}: build pulado."
   exit 0
 fi
-exit 1
+build "o site mudou desde ${base:0:12}"

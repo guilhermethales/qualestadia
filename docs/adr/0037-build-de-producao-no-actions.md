@@ -14,7 +14,7 @@ No ADR-0025, a Vercel construía o site de produção a partir da branch `produc
 - **Prévia só quando o site muda** (Ignored Build Step, `apps/web/scripts/ignore-build.sh`): a Vercel pula a prévia quando nada do que entra no site mudou desde o último deploy da branch (na primeira prévia, desde a ponta da `main`). O que entra: `apps/web`, os pacotes de que ele depende, `content/`, `data/` (menos `data/curadoria/`), `sites/` e a configuração do workspace. Na dúvida, constrói.
 - **Cache remoto do Turborepo na CI**, o da Vercel (`TURBO_TOKEN`, `TURBO_TEAM`): checagem de tipos, testes e build de pacote que não mudou saem do cache.
 
-Secrets e variáveis do GitHub: `VERCEL_TOKEN` (secret; build, deploy e cache do Turborepo), `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` e `TURBO_TEAM` (variáveis).
+Secrets e variáveis do GitHub: `VERCEL_TOKEN` (secret; build, deploy e cache do Turborepo), `PROD_WEB_DATABASE_URL` (secret, `qe_web`: o build lê a versão publicada, e o `vercel pull` não traz variáveis sensíveis), `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` e `TURBO_TEAM` (variáveis).
 
 O que não muda: a `production` só avança por fast-forward até um commit da `main`; o worker do Railway e o `curation:sync` da produção acompanham o push dela; a promoção continua manual.
 
