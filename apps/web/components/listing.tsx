@@ -11,6 +11,8 @@ import { getAnchorsIndex, getArticles, getComparisonsIndex, getLanding, getOpenS
 import { plural } from "@/lib/format";
 import { amenityBars, kindBars, mapPoints, regionOverview, walkBands, type Bar } from "@/lib/guide-overview";
 import { cardData, compareTable, listingQuestions, metrics, profileScores, stripPhotoBase, type CompareTable, type Metric, type ProfileScore } from "@/lib/listing";
+import { TOUR_SECTIONS } from "@qe/content";
+import { TOUR_SECTION_LABEL } from "@/lib/tours";
 import { sourcesNote } from "@/lib/listing-facts";
 import { CARDS_STEP } from "@/lib/cards";
 import { absoluteUrl } from "@/lib/site";
@@ -347,7 +349,7 @@ export async function RelatedPages({ bundle, dest, path }: { bundle: Bundle; des
     ...articles.map((a) => ({ href: `/guia/${a.slug}`, label: a.title })),
     ...(open.season ? [{ href: "/quando-ir", label: `Quando ir a ${config.name}` }] : []),
     ...(open.tours ? [{ href: "/o-que-fazer", label: `O que fazer em ${config.name}` }] : []),
-    ...(open.itineraries ? [{ href: "/roteiros", label: `Roteiros em ${config.name}` }] : []),
+    ...TOUR_SECTIONS.filter((s) => open[s]).map((s) => ({ href: `/o-que-fazer/${s}`, label: `${TOUR_SECTION_LABEL[s]} em ${config.name}` })),
     ...(open.arrival ? [{ href: "/como-chegar", label: `Como chegar a ${config.name}` }] : []),
     { href: "/", label: `Onde ficar em ${config.name}` },
   ].filter((l) => l.href !== path);

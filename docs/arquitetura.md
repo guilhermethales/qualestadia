@@ -1055,7 +1055,8 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | Comparação | `<guia>/comparacoes/largo-das-forras-ou-matriz` | sim, se cada lado com critérios tem ≥ `min_results`; de 3 a 6 lados, só texto, com `assunto` |
 | Passeio ou trilha | `<guia>/o-que-fazer/maria-fumaca` | sim |
 | Índices `/comparacoes` e `/o-que-fazer` | `<guia>/o-que-fazer` | sim, com 3 páginas ou mais na seção (abaixo disso, fora do menu e do sitemap) |
-| Roteiros | `<guia>/roteiros` e `<guia>/roteiros/3-dias` | sim, se a cidade tem `roteiros.mdx`; a página de entrada pede 3 roteiros ou mais |
+| Eventos, passeios e trilhas | `<guia>/o-que-fazer/eventos`, `/passeios` e `/trilhas` | sim, com 3 itens ou mais; abaixo disso, 404 e sem botão no menu de `/o-que-fazer` |
+| Roteiros | `<guia>/o-que-fazer/roteiros` e `<guia>/o-que-fazer/roteiros/3-dias` (os antigos `/roteiros` dão 301) | sim, se a cidade tem `roteiros.mdx`; a página de entrada pede 3 roteiros ou mais |
 | Quando ir | `<guia>/quando-ir` | sim, se a cidade tem `quando-ir.mdx` (sem o arquivo: 404, fora do menu e do sitemap) |
 | Como chegar | `<guia>/como-chegar` | sim, se a cidade tem `como-chegar.mdx` (sem o arquivo: 404, fora do menu e do sitemap) |
 | Artigo do guia | `<guia>/guia/onde-ficar-em-tiradentes` | sim |

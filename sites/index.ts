@@ -75,7 +75,7 @@ export interface PortalSite extends BaseSite {
 export interface NavItem {
   href: string;
   label: string;
-  section?: "stays" | "tours" | "comparisons" | "arrival" | "season" | "itineraries" | "ranking";
+  section?: "stays" | "tours" | "comparisons" | "arrival" | "season" | "ranking";
 }
 
 export interface GuideSite extends BaseSite {
@@ -115,14 +115,13 @@ export const portal: PortalSite = {
   theme: baseTheme,
 };
 
-/** Menu único de todos os guias. As seleções ficam dentro de Hospedagens; Como medimos, no rodapé. */
+/** Menu único de todos os guias. As seleções ficam dentro de Hospedagens; eventos, trilhas e roteiros, dentro de O que fazer; Como medimos, no rodapé. */
 const guideNav: NavItem[] = [
   { href: "/", label: "Onde ficar" },
   { href: "/hospedagens", label: "Hospedagens", section: "stays" },
   { href: "/ranking", label: "Ranking", section: "ranking" },
   { href: "/quando-ir", label: "Quando ir", section: "season" },
   { href: "/o-que-fazer", label: "O que fazer", section: "tours" },
-  { href: "/roteiros", label: "Roteiros", section: "itineraries" },
   { href: "/comparacoes", label: "Comparações", section: "comparisons" },
   { href: "/como-chegar", label: "Como chegar", section: "arrival" },
 ];

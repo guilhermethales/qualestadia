@@ -24,6 +24,7 @@ import {
   loadTour,
   MIN_SECTION_PAGES,
   type StaysBlock,
+  type TourSection,
 } from "@qe/content";
 import {
   applyCriteria,
@@ -47,6 +48,7 @@ import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOvervi
 import { comparisonLabel } from "./comparison";
 import { rankingGroups, type RankingGroup } from "./guide-score";
 import { walkSurvey } from "./survey";
+import { cityEvents, isAttraction, isTrail } from "./tours";
 import { extraCardPhotos, nearby } from "./listing";
 import type { CardPhotos } from "./cards";
 import { similarIndex, stayPicks, type SimilarStay, type StayPicks } from "./stays";
@@ -423,11 +425,17 @@ async function hasRanking(dest: string): Promise<boolean> {
   return rankingGroups(await getCatalogReader().listProperties(dest)).length > 0;
 }
 
-/** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
-export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
+/** Seções do menu, mais as páginas de /o-que-fazer. */
+export type OpenSection = NonNullable<NavItem["section"]> | TourSection;
+
+/** Seções opcionais do menu (`sites/index.ts › guideNav`) e de /o-que-fazer que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
+export async function getOpenSections(dest: string): Promise<Record<OpenSection, boolean>> {
   const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
   return {
-    itineraries: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
+    roteiros: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
+    eventos: cityEvents(tours, season?.frontmatter.eventos ?? []).length >= MIN_SECTION_PAGES,
+    passeios: tours.filter(isAttraction).length >= MIN_SECTION_PAGES,
+    trilhas: tours.filter(isTrail).length >= MIN_SECTION_PAGES,
     stays: !!bundle?.hasStays,
     ranking: !!bundle?.hasStays && (await hasRanking(dest)),
     arrival: arrival !== null,

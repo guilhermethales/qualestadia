@@ -26,16 +26,16 @@ export async function generateStaticParams() {
   return (await publishedGuides()).flatMap((g) => listItineraries(g.destination).map((i) => ({ site: g.slug, slug: i.slug })));
 }
 
-export async function generateMetadata(props: PageProps<"/[site]/roteiros/[slug]">): Promise<Metadata> {
+export async function generateMetadata(props: PageProps<"/[site]/o-que-fazer/roteiros/[slug]">): Promise<Metadata> {
   const site = requireGuide(await siteParam());
   const { slug } = await props.params;
   const it = await getItinerary(site.destination, slug);
   if (!it) return {};
   const { title, description, foto, updated } = it.frontmatter;
-  return pageMetadata(site, { title, description, path: `/roteiros/${slug}`, photo: foto, updated });
+  return pageMetadata(site, { title, description, path: `/o-que-fazer/roteiros/${slug}`, photo: foto, updated });
 }
 
-export default async function ItineraryPage(props: PageProps<"/[site]/roteiros/[slug]">) {
+export default async function ItineraryPage(props: PageProps<"/[site]/o-que-fazer/roteiros/[slug]">) {
   const site = requireGuide(await siteParam());
   const dest = site.destination;
   const { slug } = await props.params;
@@ -43,7 +43,7 @@ export default async function ItineraryPage(props: PageProps<"/[site]/roteiros/[
   if (!it) notFound();
   const { config } = bundle;
   const fm = it.frontmatter;
-  const path = `/roteiros/${slug}`;
+  const path = `/o-que-fazer/roteiros/${slug}`;
   const label = `Roteiro de ${daysLabel(fm.dias)}`;
   const spots = itinerarySpots(fm.roteiro, tours, bundle.places);
   const others = items.filter((i) => i.slug !== slug);
@@ -52,7 +52,7 @@ export default async function ItineraryPage(props: PageProps<"/[site]/roteiros/[
     <div className="space-y-12">
       <div className="space-y-6">
         <PageHeader title={fm.title}>
-          <Breadcrumbs items={[{ href: "/", label: config.name }, ...(hub ? [{ href: "/roteiros", label: "Roteiros" }] : []), { label }]} />
+          <Breadcrumbs items={[{ href: "/", label: config.name }, { href: "/o-que-fazer", label: "O que fazer" }, ...(hub ? [{ href: "/o-que-fazer/roteiros", label: "Roteiros" }] : []), { label }]} />
         </PageHeader>
         <Answer text={fm.resposta} updated={fm.updated}><p className="text-base"><strong>Para quem:</strong> {fm.para_quem}</p></Answer>
         {fm.foto && <LeadPhoto photo={fm.foto} />}

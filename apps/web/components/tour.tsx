@@ -110,6 +110,21 @@ export function TourCards({ items }: { items: TourCard[] }) {
   );
 }
 
+export function TrailTable({ items, caption }: { items: TourCard[]; caption: string }) {
+  return (
+    <FactTable
+      caption={caption}
+      minWidth="900px"
+      columns={["Trilha", "Distância", "Dificuldade", "Subida", "Tempo", "Situação do acesso"]}
+      rows={items.flatMap((t) => (t.trilha ? [{
+        key: t.slug,
+        head: <Link href={`/o-que-fazer/${t.slug}`} className="hover:underline">{t.nome}</Link>,
+        cells: [`${km(t.trilha.distancia_km)} (${t.trilha.percurso})`, DIFFICULTY_LABEL[t.trilha.dificuldade], t.trilha.subida_m === undefined ? "Sem dado" : `${t.trilha.subida_m} m`, t.ficha.duracao, t.trilha.situacao],
+      }] : []))}
+    />
+  );
+}
+
 export function TourTable({ items, caption }: { items: TourCard[]; caption: string }) {
   return (
     <FactTable

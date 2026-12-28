@@ -246,11 +246,11 @@ async function GuideHome({ site }: { site: GuideSite }) {
         </Section>
       )}
 
-      {open.itineraries && itineraryHub && (
+      {open.roteiros && itineraryHub && (
         <Section id="roteiros" title={`Quantos dias ficar em ${config.name}`}>
           <p className="max-w-3xl">{itineraryHub.frontmatter.resposta}</p>
           <ItineraryCards items={itineraries} />
-          <p><Link href="/roteiros" className="underline">Comparar os roteiros em {config.name}</Link></p>
+          <p><Link href="/o-que-fazer/roteiros" className="underline">Comparar os roteiros em {config.name}</Link></p>
         </Section>
       )}
 

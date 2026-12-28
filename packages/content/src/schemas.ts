@@ -694,7 +694,7 @@ export const itineraryFrontmatter = z
     dias: z.number().int().min(1).max(10),
     /** O plano inteiro em poucas frases: a resposta para "o que fazer em N dias". */
     resposta: z.string().min(80).max(600),
-    /** Linhas da tabela que compara as durações em /roteiros. */
+    /** Linhas da tabela que compara as durações em /o-que-fazer/roteiros. */
     cabe: z.string().min(15).max(180),
     para_quem: z.string().min(15).max(180),
     foto: cityPhoto.optional(),
@@ -707,7 +707,7 @@ export const itineraryFrontmatter = z
   .strict()
   .refine((r) => r.roteiro.length === r.dias, { path: ["roteiro"], message: "precisa de um item por dia de `dias`" });
 
-/** Página /roteiros (`roteiros.mdx`, um por cidade): quantos dias ficar. A tabela sai dos arquivos de `roteiros/`. */
+/** Página /o-que-fazer/roteiros (`roteiros.mdx`, um por cidade): quantos dias ficar. A tabela sai dos arquivos de `roteiros/`. */
 export const itineraryHubFrontmatter = z
   .object({
     ...baseFrontmatter,
@@ -720,12 +720,18 @@ export const itineraryHubFrontmatter = z
   })
   .strict();
 
+/** Páginas dentro de /o-que-fazer, na ordem do menu. São reservadas: nenhum passeio pode usar estes slugs. */
+export const TOUR_SECTIONS = ["eventos", "passeios", "trilhas", "roteiros"] as const;
+export type TourSection = (typeof TOUR_SECTIONS)[number];
+
 /** Artigo (`guia/*.mdx`). Só o básico é obrigatório; os blocos ausentes somem da página. */
 export const articleFrontmatter = z
   .object({
     ...baseFrontmatter,
     resposta: z.string().min(80).max(600).optional(),
     foto: cityPhoto.optional(),
+    /** Página de /o-que-fazer que também lista o artigo. */
+    secao: z.enum(TOUR_SECTIONS).optional(),
     /** Plano por período de um tema ("sem carro", "com chuva"). O roteiro por número de dias fica em `roteiros/`. */
     roteiro: z.array(itineraryDay).min(1).max(5).optional(),
     /** Levantamento da caminhada até um lugar: a resposta e as tabelas são calculadas dos dados publicados. */

@@ -21,6 +21,7 @@ import {
   publishedGuides,
 } from "./data";
 import { absoluteUrl } from "./site";
+import { isAttraction, isEvent, isTrail } from "./tours";
 
 /**
  * Sitemaps por host (§5.2): `sitemap.xml` (rota `sitemap-index.xml`, reescrita pelo proxy) é o índice e aponta para `sitemap-paginas.xml`,
@@ -99,8 +100,11 @@ export async function sitemapEntries(siteSlug: string, kind: SitemapKind): Promi
     ...(arrival ? [{ path: "/como-chegar", lastmod: arrival.frontmatter.updated }] : []),
     ...(open.tours ? [{ path: "/o-que-fazer", lastmod: latest(...tours.map((t) => t.updated)) }] : []),
     ...tours.map((t) => ({ path: `/o-que-fazer/${t.slug}`, lastmod: t.updated })),
-    ...(open.itineraries ? [{ path: "/roteiros", lastmod: latest(itineraryHub?.frontmatter.updated, ...itineraries.map((i) => i.updated)) }] : []),
-    ...itineraries.map((i) => ({ path: `/roteiros/${i.slug}`, lastmod: i.updated })),
+    ...(open.eventos ? [{ path: "/o-que-fazer/eventos", lastmod: latest(season?.frontmatter.updated, ...tours.filter(isEvent).map((t) => t.updated)) }] : []),
+    ...(open.passeios ? [{ path: "/o-que-fazer/passeios", lastmod: latest(...tours.filter(isAttraction).map((t) => t.updated)) }] : []),
+    ...(open.trilhas ? [{ path: "/o-que-fazer/trilhas", lastmod: latest(...tours.filter(isTrail).map((t) => t.updated)) }] : []),
+    ...(open.roteiros ? [{ path: "/o-que-fazer/roteiros", lastmod: latest(itineraryHub?.frontmatter.updated, ...itineraries.map((i) => i.updated)) }] : []),
+    ...itineraries.map((i) => ({ path: `/o-que-fazer/roteiros/${i.slug}`, lastmod: i.updated })),
     ...(open.comparisons ? [{ path: "/comparacoes", lastmod: latest(...comparisons.map((c) => c.lastmod)) }] : []),
     ...comparisons.map((c) => ({ path: `/comparacoes/${c.slug}`, lastmod: c.lastmod })),
     ...articles.map((a) => ({ path: `/guia/${a.slug}`, lastmod: a.lastmod })),
