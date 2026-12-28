@@ -127,6 +127,13 @@
       "when": 1798471892963,
       "tag": "0017_news",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798482395423,
+      "tag": "0018_listing_house_rules",
+      "breakpoints": true
     }
   ]
 }
