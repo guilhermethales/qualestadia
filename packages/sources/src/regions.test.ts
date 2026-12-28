@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pointInPolygon } from "@qe/domain";
-import type { DestinationArea } from "./area";
+import { areaKey, clipPolygons, type DestinationArea } from "./area";
 import { buildRegionAreas, osmNeighbourhoods, type Neighbourhood } from "./regions";
 
 // Município sintético: quadrado de ~4,4 km de lado, perto do equador (graus ≈ 111 km).
@@ -69,6 +69,40 @@ describe("buildRegionAreas", () => {
     );
     expect(x.missing).toEqual([]);
     expect(x.seeds.map((s) => s.region)).toEqual(["a", "b"]);
+  });
+});
+
+describe("município vizinho", () => {
+  const next = [[[[0.04, 0], [0.08, 0], [0.08, 0.04], [0.04, 0.04], [0.04, 0]]]];
+  const clip = { lat: 0.02, lng: 0.045, radiusM: 1000 };
+  const polygons = clipPolygons(next, clip);
+  const both: DestinationArea = {
+    ...area,
+    municipalities: [...area.municipalities, { uf: "MG", name: "Vizinho", ibgeCode: 2, polygons }],
+    polygons: [...area.polygons, ...polygons],
+    bbox: { ...area.bbox, maxLng: 0.054 },
+  };
+  const r = buildRegionAreas(
+    both,
+    [{ slug: "centro", neighbourhoods: ["Centro"], rest: false }, { slug: "resto", neighbourhoods: [], rest: true }, { slug: "vila", neighbourhoods: [], rest: false, municipality: "Vizinho" }],
+    [...seeds, seed("Vila", 0.045, 0.02)],
+    600,
+  );
+  const at = (lng: number, lat: number) => regionsOf(r.areas.map((a) => a.coordinates), r.areas.map((a) => a.slug), { lng, lat });
+
+  it("só o recorte entra, como uma região, e o resto fica com a cidade", () => {
+    expect(at(0.045, 0.02)).toEqual(["vila"]);
+    expect(at(0.0405, 0.02)).toEqual(["vila"]);
+    expect(at(0.039, 0.02)).toEqual(["resto"]); // a 660 m da vila, mas do lado de cá da divisa
+    expect(at(0.06, 0.02)).toEqual([]); // no vizinho, fora do recorte
+    expect(r.seeds.find((s) => s.name === "Vila")!.region).toBe("vila");
+  });
+
+  it("a área guardada só vale para os mesmos municípios e recortes", () => {
+    const own = { uf: "MG", name: "Teste" };
+    expect(areaKey([own])).toBe(areaKey([{ uf: "MG", name: "TESTE" }]));
+    const keys = [[own], [own, { uf: "MG", name: "Vizinho" }], [own, { uf: "MG", name: "Vizinho", clip }], [own, { uf: "MG", name: "Vizinho", clip: { ...clip, radiusM: 900 } }]].map(areaKey);
+    expect(new Set(keys).size).toBe(4);
   });
 });
 

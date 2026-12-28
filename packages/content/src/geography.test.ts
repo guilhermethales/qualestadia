@@ -51,6 +51,27 @@ describe("checkGeography", () => {
   });
 
 
+  it("município vizinho: a região não lista bairros, precisa existir e o contorno segue o recorte", () => {
+    const clip = { lat: 0.5, lng: 2.5, radiusM: 3000 };
+    const municipalities = [{ uf: "MG", name: "Teste" }, { uf: "MG", name: "Vizinho", region: "vila", clip }];
+    const regioes = [
+      { slug: "centro", nome: "Centro", tipo: "centro_historico", bairros_osm: ["Centro"] },
+      { slug: "arredores", nome: "Arredores", tipo: "arredores", resto: true },
+      { slug: "vila", nome: "Vila", tipo: "arredores" },
+    ];
+    const withVila = (neighbors?: RegionAreasFile["metadata"]["neighbors"]) => {
+      const a = areas(neighbors ? { neighbors } : {});
+      a.features.push({ type: "Feature", properties: { slug: "vila" }, geometry: { type: "MultiPolygon", coordinates: square(2, 0, 3, 1) } });
+      return a;
+    };
+    const neighbors = [{ name: "Vizinho", region: "vila", clip }];
+    expect(checkGeography(toGeography("teste", file({ regioes }), withVila(neighbors)), { ...config, municipalities })).toEqual([]);
+    expect(checkGeography(toGeography("teste", file({ regioes }), withVila([{ ...neighbors[0]!, clip: { ...clip, radiusM: 2000 } }])), { ...config, municipalities })).toEqual([
+      expect.stringContaining("regioes.geojson desatualizado"),
+    ]);
+    expect(checkGeography(toGeography("teste", file(), areas()), { ...config, municipalities })).toContain('município Vizinho: a região "vila" do destino.yaml não está em regioes');
+  });
+
   it("geografia coerente não tem problema; regionAt acha a região do ponto", () => {
     const geo = toGeography("teste", file(), areas());
     expect(checkGeography(geo, config)).toEqual([]);

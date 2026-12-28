@@ -50,6 +50,8 @@ import {
   type Property,
   type RoomType,
   type AttributeMap,
+  cityStays,
+  neighborMunicipality,
 } from "./index";
 
 const base: Property = {
@@ -449,6 +451,14 @@ describe("preço: faixa por noite a partir de estadias coletadas (ADR-0027)", ()
     // 19 anúncios: sem nível. Outra ocupação: sem amostras, sem nível.
     expect(priceLevels(props.slice(1), { adults: 2, children: 0 })).toEqual([]);
     expect(priceLevels(props, { adults: 4, children: 0 })).toEqual([]);
+
+    // Região vizinha: os quartis são só da régua, e quem está fora dela é comparado com eles.
+    const outside = [0, 1, 2].map((i) => ({ links: [{ ...link, id: `out_${i}` }], priceSamples: props[19]!.priceSamples.map((x) => ({ ...x, linkId: `out_${i}` })) }));
+    const mixed = priceLevels([...props, ...outside], { adults: 2, children: 0 }, props);
+    expect(mixed.filter((l) => !l.linkId.startsWith("out_"))).toEqual(levels);
+    expect(mixed.filter((l) => l.linkId.startsWith("out_")).map((l) => l.level)).toEqual([4, 4, 4]);
+    // A régua precisa de 20 anúncios: os de fora não completam a conta.
+    expect(priceLevels([...props.slice(1), ...outside], { adults: 2, children: 0 }, props.slice(1))).toEqual([]);
   });
 
   it("nível sai quando a faixa de fim de semana do anúncio deixa de existir", () => {
@@ -697,5 +707,23 @@ describe("domínio da URL por canal (ADR-0028)", () => {
     const link = { id: "x", channel: "booking" as const, url: "https://example.com/demo/booking/x", verifiedAt: "2026-12-18", status: "ok" as const };
     expect(isOutboundAllowed(link)).toBe(false);
     expect(isOutboundAllowed(link, true)).toBe(true);
+  });
+});
+
+describe("região de município vizinho (ADR-0003)", () => {
+  const cfg = { municipalities: [{ uf: "MG", name: "Cidade" }, { uf: "MG", name: "Vizinho", region: "vila" }] };
+  const stays = [{ region: "centro" }, { region: "vila" }];
+
+  it("fica fora das listas da cidade, menos quando o critério cita a região", () => {
+    expect(cityStays(stays, cfg)).toEqual([{ region: "centro" }]);
+    expect(cityStays(stays, cfg, { region: "centro" })).toEqual([{ region: "centro" }]);
+    expect(cityStays(stays, cfg, { any: [{ region: "vila" }, { region: "centro" }] })).toEqual(stays);
+    expect(cityStays(stays, { municipalities: [cfg.municipalities[0]!] })).toEqual(stays);
+  });
+
+  it("neighborMunicipality devolve o dono da região", () => {
+    expect(neighborMunicipality(cfg, "vila")?.name).toBe("Vizinho");
+    expect(neighborMunicipality(cfg, "centro")).toBeUndefined();
+    expect(neighborMunicipality(cfg, undefined)).toBeUndefined();
   });
 });

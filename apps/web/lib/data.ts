@@ -29,6 +29,7 @@ import {
 } from "@qe/content";
 import {
   applyCriteria,
+  cityStays,
   criteriaReferences,
   DEFAULT_MIN_RESULTS,
   defaultSort,
@@ -165,6 +166,19 @@ export async function listProperties(dest: string, criteria?: Criterion, sort?: 
   return getCatalogReader().listProperties(dest, { criteria, sort });
 }
 
+/**
+ * Hospedagens das listas "em <cidade>": sem as das regiões vizinhas (`cityStays`), que têm a página da
+ * região e a ficha. `listProperties` continua com todas.
+ */
+export async function listCityStays(dest: string, criteria?: Criterion, sort?: SortSpec): Promise<Property[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const all = await getCatalogReader().listProperties(dest, { criteria, sort });
+  const b = await findBundle(dest);
+  return b ? cityStays(all, b.config, criteria) : all;
+}
+
 export async function getProperty(dest: string, slug: string): Promise<Property | null> {
   "use cache";
   cacheLife("catalog");
@@ -198,12 +212,13 @@ async function getSimilarIndex(dest: string): Promise<Record<string, SimilarStay
   return b ? readSimilarIndex(dest, b) : {};
 }
 
-/** Preços do destino por fonte, ocupação e tipo de dia: a régua dos gráficos de preço da ficha. */
+/** Preços da cidade por fonte, ocupação e tipo de dia: a régua dos gráficos de preço da ficha. */
 export async function getPriceBenchmarks(dest: string) {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
-  return priceBenchmarks(await getCatalogReader().listProperties(dest));
+  const [all, b] = await Promise.all([getCatalogReader().listProperties(dest), findBundle(dest)]);
+  return b ? priceBenchmarks(all, b.config) : {};
 }
 
 /** Parecidas com uma hospedagem, para o fim da ficha. */
@@ -270,7 +285,7 @@ export async function getLandingsIndex(dest: string) {
   cacheTag(`destination:${dest}`);
   const b = await findBundle(dest);
   if (!b) return [];
-  const all = await getCatalogReader().listProperties(dest);
+  const all = cityStays(await getCatalogReader().listProperties(dest), b.config);
   return b.config.landings.map((landing) => {
     const matched = applyCriteria(all, tokenToCriterion(b.config, landing.filter));
     return { landing, count: matched.length, indexable: matched.length >= landing.minResults, lastmod: latest(...matched.map((p) => p.updatedAt)) };
@@ -287,7 +302,7 @@ export async function getLanding(dest: string, slug: string) {
   const landing = config.landings.find((l) => l.slug === slug);
   if (!landing) return null;
   const criterion = tokenToCriterion(config, landing.filter);
-  const properties = await getCatalogReader().listProperties(dest, { criteria: criterion, sort: defaultSort(config, b.regions) });
+  const properties = cityStays(await getCatalogReader().listProperties(dest, { criteria: criterion, sort: defaultSort(config, b.regions) }), config);
   return { landing, properties, indexable: properties.length >= landing.minResults, lastmod: latest(...properties.map((p) => p.updatedAt)) };
 }
 
@@ -300,7 +315,7 @@ export async function getSelection(dest: string, slug: string) {
   if (!doc || !b) return null;
   const { config } = b;
   const sort = doc.sort ?? defaultSort(config, b.regions);
-  const all = await getCatalogReader().listProperties(dest);
+  const all = cityStays(await getCatalogReader().listProperties(dest), config, doc.criteria);
   const properties = applyCriteria(all, doc.criteria, sort);
   return {
     slug: doc.slug,
@@ -317,9 +332,11 @@ export async function getSelectionsIndex(dest: string) {
   "use cache";
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b) return [];
   const all = await getCatalogReader().listProperties(dest);
   return listSelections(dest).map((s) => {
-    const matched = applyCriteria(all, s.criteria, s.sort);
+    const matched = applyCriteria(cityStays(all, b.config, s.criteria), s.criteria, s.sort);
     return {
       slug: s.slug,
       title: s.frontmatter.title,
@@ -554,7 +571,7 @@ export async function getWalkSurvey(dest: string, place: string) {
   cacheTag(`destination:${dest}`);
   const b = await findBundle(dest);
   if (!b?.hasStays) return null;
-  const props = await getCatalogReader().listProperties(dest);
+  const props = cityStays(await getCatalogReader().listProperties(dest), b.config);
   const anchors = b.config.anchors.flatMap((a) => b.places.find((p) => p.slug === a) ?? []);
   const target = b.places.find((p) => p.slug === place);
   const survey = target && walkSurvey(props, b.regions, anchors, place);
@@ -582,7 +599,9 @@ export async function getGuideOverview(dest: string) {
   cacheTag(`destination:${dest}`);
   const b = await findBundle(dest);
   if (!b) return null;
-  const props = await getCatalogReader().listProperties(dest, { sort: defaultSort(b.config, b.regions) });
+  const all = await getCatalogReader().listProperties(dest, { sort: defaultSort(b.config, b.regions) });
+  // Números, mapa e destaques são da cidade; a região vizinha aparece na lista de regiões.
+  const props = cityStays(all, b.config);
   const anchor = mainAnchor(b.config);
   const walks = anchor ? props.flatMap((p) => walkSeconds(p, anchor) ?? []) : [];
   const picks = loadGuideHome(dest)?.picks ?? defaultPicks(b.config, b.places.find((p) => p.slug === anchor)?.name);
@@ -594,7 +613,7 @@ export async function getGuideOverview(dest: string) {
     walkBands: walkBands(walks),
     kinds: kindBars(props),
     amenities: amenityBars(props, b.config),
-    regions: regionOverview(props, b.regions, anchor),
+    regions: regionOverview(all, b.regions, anchor),
     points: mapPoints(props, anchor),
     picks: bestPicks(props, b.config, picks),
     updated: latest(...props.map((p) => p.updatedAt)),
@@ -607,7 +626,8 @@ export async function getRaioX(dest: string) {
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
   const b = await findBundle(dest);
-  const props = await getCatalogReader().listProperties(dest);
+  const all = await getCatalogReader().listProperties(dest);
+  const props = b ? cityStays(all, b.config) : all;
   const anchor = b ? mainAnchor(b.config) : undefined;
   const near = anchor
     ? props.filter((p) => (effectiveMeasurement(p, { place: anchor }, "walk")?.durationS ?? Infinity) <= 600)

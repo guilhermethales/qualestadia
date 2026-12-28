@@ -225,9 +225,11 @@ function quantile(sorted: number[], q: number): number {
  * `precos.ocupacoes`): a mediana do preço de fim de semana por noite do anúncio, comparada com a dos
  * outros anúncios do destino na mesma fonte. Até o 1º quartil é 1, até a mediana 2, até o 3º
  * quartil 3, acima 4. Fonte com menos de 20 anúncios com faixa de fim de semana não tem nível.
+ * `ruler`: hospedagens que formam os quartis, quando não são todas (as da cidade, sem a região vizinha).
  */
-export function priceLevels(properties: Pick<Property, "links" | "priceSamples">[], occupancy: Occupancy): PriceLevel[] {
-  const byChannel = new Map<ListingChannel, { linkId: string; median: number }[]>();
+export function priceLevels<T extends Pick<Property, "links" | "priceSamples">>(properties: T[], occupancy: Occupancy, ruler: T[] = properties): PriceLevel[] {
+  const inRuler = new Set(ruler);
+  const byChannel = new Map<ListingChannel, { linkId: string; median: number; ruler: boolean }[]>();
   for (const p of properties) {
     const latest = new Map<string, PriceSample>();
     for (const s of p.priceSamples ?? []) {
@@ -243,12 +245,12 @@ export function priceLevels(properties: Pick<Property, "links" | "priceSamples">
       perLink.set(s.linkId, cur);
     }
     for (const [linkId, { channel, nightly }] of perLink)
-      if (nightly.length >= PRICE_RANGE_MIN_SAMPLES) byChannel.set(channel, [...(byChannel.get(channel) ?? []), { linkId, median: median(nightly) }]);
+      if (nightly.length >= PRICE_RANGE_MIN_SAMPLES) byChannel.set(channel, [...(byChannel.get(channel) ?? []), { linkId, median: median(nightly), ruler: inRuler.has(p) }]);
   }
   const out: PriceLevel[] = [];
   for (const listings of byChannel.values()) {
-    if (listings.length < PRICE_LEVEL_MIN_LISTINGS) continue;
-    const sorted = listings.map((l) => l.median).sort((a, b) => a - b);
+    const sorted = listings.filter((l) => l.ruler).map((l) => l.median).sort((a, b) => a - b);
+    if (sorted.length < PRICE_LEVEL_MIN_LISTINGS) continue;
     const [q1, q2, q3] = [quantile(sorted, 0.25), quantile(sorted, 0.5), quantile(sorted, 0.75)];
     for (const l of listings) {
       const level = l.median <= q1 ? 1 : l.median <= q2 ? 2 : l.median <= q3 ? 3 : 4;

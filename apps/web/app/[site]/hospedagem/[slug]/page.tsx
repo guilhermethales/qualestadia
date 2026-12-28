@@ -16,6 +16,7 @@ import {
   type AttributeDefinition,
   type AttributeValue,
   type Property,
+  neighborMunicipality,
 } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
@@ -88,6 +89,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const [similar, benchmarks] = await Promise.all([getSimilarStays(site.destination, slug), getPriceBenchmarks(site.destination)]);
   const mainPlace = bundle.places.find((pl) => pl.slug === mainAnchor(bundle.config));
   const region = bundle.regions.find((r) => r.slug === p.region);
+  const neighbor = neighborMunicipality(bundle.config, p.region);
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
   const enabled = new Set(bundle.config.filters.map((f) => f.key));
   const exact = hasExactLocation(p);
@@ -120,7 +122,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
           <ShareButton title={p.name.trim()} propertyId={p.id} slug={p.slug} />
         </div>
         <p className="text-muted">
-          {region?.name} · {bundle.config.name}
+          {region?.name} · {neighbor?.name ?? bundle.config.name}
           {!hasExactLocation(p) && " · localização aproximada"}
           {p.sponsored && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Patrocinado</span>}
         </p>
@@ -147,7 +149,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             <h2 className="mb-3 font-semibold">Onde reservar</h2>
             {isBookable(p) ? (
               <div className="space-y-4">
-                <PriceSummary property={p} destinationName={bundle.config.name} />
+                <PriceSummary property={p} destinationName={bundle.config.name} neighbor={!!neighbor} />
                 {rangesOf(p).length > 0 && <p><a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a></p>}
                 {staySources(p) && <StayDates />}
                 <ChannelButtons property={p} pageType="property" />
@@ -161,7 +163,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
         </aside>
 
         <div className="space-y-8 lg:col-start-1 lg:row-start-2">
-          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} regionName={region?.name} pageType="property" />}
+          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} neighbor={!!neighbor} regionName={region?.name} pageType="property" />}
           <PropertyDescription property={p} />
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
@@ -170,7 +172,13 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             </section>
           )}
 
-          <section className="space-y-3">
+          {neighbor ? region?.description && (
+            <section className="space-y-3">
+              <h2 className="font-serif text-2xl font-semibold">Distância até {bundle.config.name}</h2>
+              <p>{region.description}</p>
+              <p className="text-sm"><Link href={`/regioes/${region.slug}`} className="underline">Hospedagens em {region.name}</Link></p>
+            </section>
+          ) : <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Caminhada</h2>
             {exact ? (
               <ul className="space-y-2">
@@ -196,7 +204,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             <p className="text-xs text-muted">
               Tempo pelo trajeto a pé nas ruas, não em linha reta, a 4,5 km/h. <Link href="/como-medimos" className="underline">Como medimos</Link>
             </p>
-          </section>
+          </section>}
 
           {(exact || area) && (
             <section className="space-y-3">
@@ -290,7 +298,8 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 /** Metadados da ficha sem resumo nem descrição: tipo, região e destino. */
 function fallbackDescription(p: Property, bundle: Bundle): string {
   const region = bundle.regions.find((r) => r.slug === p.region);
-  const where = region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
+  const neighbor = neighborMunicipality(bundle.config, p.region);
+  const where = region && neighbor ? `${region.name}, ${neighbor.name}, perto de ${bundle.config.name}` : region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
   return `${kindLabel(p)} em ${where}: localização, estrutura, quartos e onde reservar.`;
 }
 
@@ -299,7 +308,8 @@ function fallbackDescription(p: Property, bundle: Bundle): string {
  * "sim" com evidência; sem AggregateRating e sem Offer (ADR-0020/0027).
  */
 function lodgingJsonLd(p: Property, bundle: Bundle, abs: (path: string) => string, defs: Map<string, AttributeDefinition>) {
-  const towns = bundle.config.municipalities;
+  const neighbor = neighborMunicipality(bundle.config, p.region);
+  const towns = neighbor ? [neighbor] : bundle.config.municipalities.filter((m) => !m.region);
   const ufs = [...new Set(towns.map((m) => m.uf))];
   const description = p.summary ?? (p.description && descriptionParagraphs(p.description.text).join(" "));
   return {

@@ -81,6 +81,10 @@ export const regionAreasFileSchema = z.object({
       /** Data da base do OSM usada (Overpass `timestamp_osm_base`). */
       osmBase: z.string(),
       bufferM: z.number(),
+      /** Municípios vizinhos usados (região e recorte): mudou no `destino.yaml`, o contorno está velho. */
+      neighbors: z
+        .array(z.object({ name: z.string(), region: slug, clip: z.object({ lat: z.number(), lng: z.number(), radiusM: z.number() }).strict().optional() }).strict())
+        .optional(),
       /** Pontos de bairro usados, com a região de cada um (`null` = foi para a região `resto`). */
       seeds: z.array(
         z.object({ name: z.string(), osm: z.string(), lat: z.number(), lng: z.number(), region: slug.nullable() }).strict(),
@@ -145,6 +149,11 @@ export function toGeography(destination: string, raw: GeographyFile, areas: Regi
   };
 }
 
+/** Municípios vizinhos do destino no formato gravado em `regioes.geojson`. */
+export function neighborsOf(config: Pick<DestinationConfig, "municipalities">): NonNullable<RegionAreasFile["metadata"]["neighbors"]> {
+  return config.municipalities.flatMap((m) => (m.region ? [{ name: m.name, region: m.region, ...(m.clip ? { clip: m.clip } : {}) }] : []));
+}
+
 /** Contorno de cada região, por slug. */
 export function regionAreas(geo: DestinationGeography): Map<string, MultiPolygonCoords> {
   return new Map((geo.areas?.features ?? []).map((f) => [f.properties.slug, f.geometry.coordinates]));
@@ -182,17 +191,21 @@ function nearAnyRegion(geo: DestinationGeography, p: { lat: number; lng: number 
  * Problemas da geografia (erros do `validate`): slugs, bairros repetidos, região `resto`, âncoras
  * do `destino.yaml` e contornos ausentes ou desatualizados em relação ao YAML.
  */
-export function checkGeography(geo: DestinationGeography, config: Pick<DestinationConfig, "anchors" | "walkFilters"> & Partial<Pick<DestinationConfig, "description">>): string[] {
+export function checkGeography(geo: DestinationGeography, config: Pick<DestinationConfig, "anchors" | "walkFilters"> & Partial<Pick<DestinationConfig, "description" | "municipalities">>): string[] {
   const out: string[] = [];
+  const neighbors = neighborsOf({ municipalities: config.municipalities ?? [] });
+  const isNeighbor = (slug: string) => neighbors.some((n) => n.region === slug);
   const dup = (xs: string[]) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];
   for (const s of dup(geo.regions.map((r) => r.slug))) out.push(`região repetida "${s}"`);
   for (const s of dup(geo.places.map((p) => p.slug))) out.push(`lugar repetido "${s}"`);
   for (const b of dup(geo.regions.flatMap((r) => r.osmNeighbourhoods))) out.push(`bairro "${b}" em mais de uma região`);
   const rest = geo.regions.filter((r) => r.rest);
   if (rest.length !== 1) out.push(`exatamente uma região precisa de "resto: true" (há ${rest.length})`);
+  for (const n of neighbors) if (!geo.regions.some((r) => r.slug === n.region)) out.push(`município ${n.name}: a região "${n.region}" do destino.yaml não está em regioes`);
   for (const r of geo.regions) {
+    if (isNeighbor(r.slug) && (r.rest || r.osmNeighbourhoods.length)) out.push(`região "${r.slug}": é um município vizinho inteiro, não leva bairros_osm nem resto`);
     if (r.rest && r.osmNeighbourhoods.length) out.push(`região "${r.slug}": a região resto não lista bairros`);
-    if (!r.rest && !r.osmNeighbourhoods.length) out.push(`região "${r.slug}": liste ao menos um bairro do OSM em bairros_osm`);
+    if (!r.rest && !isNeighbor(r.slug) && !r.osmNeighbourhoods.length) out.push(`região "${r.slug}": liste ao menos um bairro do OSM em bairros_osm`);
     if (config.description?.publish && !r.phrase) out.push(`região "${r.slug}": o destino publica descrições; diga em na_frase como a região entra numa frase ("na zona rural de …")`);
   }
 
@@ -220,8 +233,10 @@ export function checkGeography(geo: DestinationGeography, config: Pick<Destinati
       geo.areas!.metadata.seeds.filter((s) => s.region === slug).map((s) => (byRef.has(s.osm) ? s.osm : s.name));
     const same = (a: string[], b: string[]) => [...new Set(a)].sort().join("|") === [...new Set(b)].sort().join("|");
     const stale =
-      geo.areas.metadata.bufferM !== geo.bufferM || geo.regions.some((r) => !r.rest && !same(fromSeeds(r.slug), r.osmNeighbourhoods));
+      geo.areas.metadata.bufferM !== geo.bufferM || geo.regions.some((r) => !r.rest && !isNeighbor(r.slug) && !same(fromSeeds(r.slug), r.osmNeighbourhoods));
     if (stale) out.push(`regioes.geojson desatualizado (bairros ou raio mudaram no geografia.yaml): ${regen}`);
+    else if (JSON.stringify(geo.areas.metadata.neighbors ?? []) !== JSON.stringify(neighbors))
+      out.push(`regioes.geojson desatualizado (município vizinho ou recorte mudou no destino.yaml): ${regen}`);
   }
   for (const p of geo.places)
     if (!regionAt(geo, p) && !nearAnyRegion(geo, p, SHORE_KINDS.includes(p.kind) ? SHORE_TOLERANCE_M : EDGE_TOLERANCE_M))

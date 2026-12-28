@@ -7,6 +7,7 @@ import {
   hasExactLocation,
   isNotApplicable,
   minutes,
+  neighborMunicipality,
   orderedChannels,
   roomChannels,
   SLOPE_LABEL,
@@ -107,7 +108,8 @@ export function cardData(p: Property, ctx: { anchor?: string; regions: Region[];
     meta: [kindLabel(p), ctx.regions.find((r) => r.slug === p.region)?.name].filter(Boolean).join(" · "),
     photos: cardPhotos(p),
     ...(cover?.alt ? { alt: cover.alt } : {}),
-    ...(anchor && exact ? walkText(p, anchor) : {}),
+    // Região vizinha não tem tempo a pé: "Caminhada não medida" pareceria falta de dado.
+    ...(anchor && exact && !neighborMunicipality(ctx.config, p.region) ? walkText(p, anchor) : {}),
     ...(exact ? {} : { approx: true as const }),
     ...(facts.length ? { facts } : {}),
     ...(ctx.note ? { note: ctx.note } : {}),
@@ -252,7 +254,8 @@ function share(props: Property[], rule: ProfileRule, anchor: string | undefined)
 
 /** `props` na ordem da página: a indicada de cada perfil é a primeira que atende. */
 export function profileScores(props: Property[], all: Property[], anchor: string | undefined): ProfileScore[] {
-  const scored = PROFILES.map((rule): ProfileScore => {
+  // Sem âncora (região vizinha), perfil que depende de caminhada não se aplica.
+  const scored = PROFILES.filter((rule) => anchor || !rule.needsWalk).map((rule): ProfileScore => {
     const base = { profile: rule.profile, criterion: rule.criterion };
     const here = share(props, rule, anchor);
     const city = share(all, rule, anchor);

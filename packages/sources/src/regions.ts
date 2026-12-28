@@ -95,6 +95,8 @@ export interface RegionSpec {
   /** Nomes como no OSM, ou a referência (`node/<id>`) quando dois bairros têm o mesmo nome. Vazio na região `rest`. */
   neighbourhoods: string[];
   rest: boolean;
+  /** Município vizinho (nome) que é a região inteira: o contorno é a parte dele que entra no destino. */
+  municipality?: string;
 }
 
 export interface RegionAreasResult {
@@ -128,8 +130,18 @@ export function buildRegionAreas(area: DestinationArea, regions: RegionSpec[], s
 
   const taken: Area[] = [];
   const out: RegionAreasResult["areas"] = [];
-  const urban = regions.filter((r) => !r.rest);
+  const urban = regions.filter((r) => !r.rest && !r.municipality);
   const byRegion = new Map<string, Area | null>();
+  // Município vizinho primeiro: nenhum bairro da cidade passa da divisa.
+  for (const r of regions) {
+    if (!r.municipality) continue;
+    const own = area.municipalities.find((m) => stripAccents(m.name.toLowerCase()) === stripAccents(r.municipality!.toLowerCase()))?.polygons;
+    if (!own?.length) throw new Error(`região "${r.slug}": município ${r.municipality} sem área no destino`);
+    const whole = multiPolygon(own) as Area;
+    taken.push(whole);
+    byRegion.set(r.slug, whole);
+    for (const s of seeds) if (booleanPointInPolygon([s.lng, s.lat], whole)) regionOf.set(s.osm, r.slug);
+  }
   for (const r of urban) {
     let acc: Area | null = null;
     seeds.forEach((s, i) => {

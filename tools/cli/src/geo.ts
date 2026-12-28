@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { loadDestinationGeography, regionAreasFileSchema, repoRoot, type RegionAreasFile } from "@qe/content";
+import { loadDestinationConfig, loadDestinationGeography, neighborsOf, regionAreasFileSchema, repoRoot, type RegionAreasFile } from "@qe/content";
 import { stripAccents } from "@qe/domain";
 import { buildRegionAreas, destinationArea, osmNeighbourhoods } from "@qe/sources";
 
@@ -17,12 +17,14 @@ export async function geoRegionsCommand(args: string[]) {
   const geo = loadDestinationGeography(dest);
   if (!geo) throw new Error(`data/destinos/${dest}/geografia.yaml não existe (modelo em templates/geografia.yaml)`);
 
+  const neighbors = neighborsOf(loadDestinationConfig(dest));
+  const municipalityOf = (region: string) => neighbors.find((n) => n.region === region)?.name;
   const area = await destinationArea(dest, cacheDir(dest));
   console.log(`município: ${area.municipalities.map((m) => `${m.name}/${m.uf}`).join(", ")}; consultando o OSM…`);
   const { neighbourhoods, osmBase } = await osmNeighbourhoods(area);
   const result = buildRegionAreas(
     area,
-    geo.regions.map((r) => ({ slug: r.slug, neighbourhoods: r.osmNeighbourhoods, rest: r.rest })),
+    geo.regions.map((r) => ({ slug: r.slug, neighbourhoods: r.osmNeighbourhoods, rest: r.rest, municipality: municipalityOf(r.slug) })),
     neighbourhoods,
     geo.bufferM,
   );
@@ -44,6 +46,7 @@ export async function geoRegionsCommand(args: string[]) {
       generatedAt: new Date().toISOString(),
       osmBase,
       bufferM: geo.bufferM,
+      ...(neighbors.length ? { neighbors } : {}),
       seeds: result.seeds.map(({ name, osm, lat, lng, region }) => ({ name, osm, lat, lng, region })),
     },
     features: result.areas.map((a) => ({
@@ -67,7 +70,7 @@ export async function geoRegionsCommand(args: string[]) {
   console.log(`\n${path.relative(repoRoot(), out)} (OSM de ${osmBase || "data desconhecida"}, raio ${geo.bufferM} m)`);
   for (const r of geo.regions) {
     const names = result.seeds.filter((s) => s.region === r.slug).map((s) => s.name);
-    console.log(`  ${r.slug}: ${r.rest ? "o resto do município" : names.join(", ")}`);
+    console.log(`  ${r.slug}: ${r.rest ? "o resto do município" : municipalityOf(r.slug) ? `a parte de ${municipalityOf(r.slug)} no destino` : names.join(", ")}`);
   }
   const loose = result.seeds.filter((s) => s.region === null).map((s) => s.name);
   if (loose.length) console.log(`  bairros do OSM sem região (foram para o resto): ${loose.join(", ")}`);

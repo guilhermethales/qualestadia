@@ -9,7 +9,7 @@ import {
 } from "@qe/domain";
 import { descriptionParagraphs } from "@/lib/description";
 import { formatDate, formatDay, plural } from "@/lib/format";
-import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, levelOf, levelText, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
 import Link from "next/link";
 import { GROUP_TEXT, RANKING_MIN, formatGuideScore, guidePartLabel, guidePartText, guidePosition } from "@/lib/guide-score";
 import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, ThumbsUp, TriangleAlert, Waves, Wifi, X, type LucideIcon } from "lucide-react";
@@ -441,7 +441,7 @@ function orderedRanges(property: Property) {
  * juntando Booking e Airbnb. Fim de semana no topo quando houver; dia de semana numa linha embaixo; o
  * nível como etiqueta. A fonte e a coleta ficam na nota do card (`PriceNotes`).
  */
-export function PriceSummary({ property, destinationName }: { property: Property; destinationName: string }) {
+export function PriceSummary({ property, destinationName, neighbor }: { property: Property; destinationName: string; /** Hospedagem de região vizinha: não fica na cidade. */ neighbor: boolean }) {
   const rs = orderedRanges(property);
   if (!rs.length) return null;
   return (
@@ -464,7 +464,7 @@ export function PriceSummary({ property, destinationName }: { property: Property
             )}
             {level && (
               <p className="mt-1.5 inline-block rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-ink">
-                {LEVEL_TEXT[level]} em {destinationName}
+                {levelText(level, destinationName, neighbor)}
               </p>
             )}
           </div>

@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { schema, type AnyDatabase } from "@qe/db";
 import {
   channelUrlProblem,
+  cityStays,
   ENABLED_CHANNELS,
   guideScores,
   isGoogleShown,
@@ -24,6 +25,7 @@ import {
   type Measurement,
   type Place,
   type PriceSample,
+  neighborMunicipality,
   priceLevels,
   type Property,
   type Region,
@@ -617,7 +619,10 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       })
       .sort((a, b) => a.service.localeCompare(b.service) || (a.providerName ?? "").localeCompare(b.providerName ?? ""));
 
+    // Região vizinha fica longe demais para ir a pé às âncoras: "2 h a pé" não ajuda, e a página diz a distância de carro.
+    const walkable = !neighborMunicipality(config, x.regionSlug ?? undefined);
     const outMeasurements: Measurement[] = (measByProperty.get(x.id) ?? [])
+      .filter((m) => walkable || m.mode !== "walk")
       .map((m) => {
         const o: Measurement = {
           target: m.rule_key ? { place: m.place, rule: m.rule_key } : { place: m.place },
@@ -675,10 +680,11 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     docs.set(x.id, doc);
   }
 
-  // Nível de preço (ADR-0027): depende do destino inteiro, na primeira ocupação do destino.
+  // Nível de preço (ADR-0027): na primeira ocupação do destino, com os quartis só das hospedagens da cidade.
   const occupancy = config.prices.occupancies[0];
   if (occupancy) {
-    const levels = priceLevels([...docs.values()], occupancy);
+    const all = [...docs.values()];
+    const levels = priceLevels(all, occupancy, cityStays(all, config));
     const byLink = new Map(levels.map((l) => [l.linkId, l]));
     for (const doc of docs.values()) {
       const own = doc.links.map((l) => byLink.get(l.id)).filter((l) => l !== undefined);
@@ -695,12 +701,12 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 
 /**
  * Nota do guia (ADR-0034), gravada nas fichas. Roda depois do portão: a régua são todas as que vão ao ar
- * no destino e podem ser reservadas, mesmo quando só as do piloto mostram a nota.
+ * na cidade e podem ser reservadas (as de região vizinha ficam sem nota), mesmo quando só as do piloto mostram a nota.
  */
 export function applyGuideScores(published: Property[], config: DestinationConfig, reviews: Assembled["reviews"]): void {
   const occupancy = config.prices.occupancies[0];
   if (!config.guideScore || !occupancy) return;
-  const scores = guideScores(published.filter((p) => p.links.length > 0), { config: config.guideScore, occupancy, sentiment: reviews.sentiment });
+  const scores = guideScores(cityStays(published, config).filter((p) => p.links.length > 0), { config: config.guideScore, occupancy, sentiment: reviews.sentiment });
   for (const doc of published) {
     const score = scores.get(doc.id);
     if (score && (config.guideScore.scope === "all" || reviews.enrolled.has(doc.id))) doc.guideScore = score;

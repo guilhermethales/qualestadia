@@ -7,7 +7,7 @@ import { Track } from "@/components/analytics";
 import { FilterAside, FilterBar } from "@/components/filters";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getStaysBundle, listProperties } from "@/lib/data";
+import { getStaysBundle, listCityStays } from "@/lib/data";
 import { requireGuide } from "@/lib/site";
 
 /** Combinação de filtros: o visitante vê `/hospedagens?f=…&ate=…`; o proxy traz para cá (ADR-0020). */
@@ -44,8 +44,8 @@ async function Results({ dest, searchParams }: { dest: string; searchParams: Pro
   const anchorSlug = mainAnchor(bundle.config);
   const anchor = bundle.places.find((p) => p.slug === anchorSlug);
   const [properties, all] = await Promise.all([
-    listProperties(dest, filterStateToCriteria(bundle.config, state), sort),
-    listProperties(dest),
+    listCityStays(dest, filterStateToCriteria(bundle.config, state), sort),
+    listCityStays(dest),
   ]);
   return (
     <div className="space-y-10">

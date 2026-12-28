@@ -1,12 +1,12 @@
 import { type PageType, type PriceRange, type Property, rangeStays, type StayPrice } from "@qe/domain";
 import { formatBRL, formatDay, kindLabel, plural } from "@/lib/format";
-import { bandText, collectedDay, levelOf, LEVEL_TEXT, occupancyLabel, rangesOf, SOURCE_NAME, TAXES_TEXT } from "@/lib/listing-facts";
+import { bandText, collectedDay, levelOf, levelText, occupancyLabel, rangesOf, SOURCE_NAME, TAXES_TEXT } from "@/lib/listing-facts";
 import { comparePrice, gapText, typicalPrice, type PriceBenchmark, type PriceComparison } from "@/lib/price-comparison";
 import { OutboundLink } from "./analytics";
 
 /**
  * "Quanto custa" da ficha (ADR-0027): a faixa de cada anúncio, o preço por data coletada e a comparação com
- * o destino. Um bloco por anúncio, nunca junta Booking e Airbnb. Os gráficos são HTML, com o valor escrito
+ * a cidade (`neighbor`: a hospedagem é de região vizinha e não fica nela). Um bloco por anúncio, nunca junta Booking e Airbnb. Os gráficos são HTML, com o valor escrito
  * em cada barra: buscador, IA e leitor de tela leem o mesmo que o desenho mostra.
  */
 
@@ -18,27 +18,27 @@ const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 /** Altura das colunas, em px. */
 const COLUMN_H = 112;
 
-export function PriceSection({ property, benchmarks, destinationName, regionName, pageType }: { property: Property; benchmarks: Record<string, PriceBenchmark>; destinationName: string; regionName?: string; pageType: PageType }) {
+export function PriceSection({ property, benchmarks, destinationName, neighbor, regionName, pageType }: { property: Property; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionName?: string; pageType: PageType }) {
   const ranges = rangesOf(property);
   if (!ranges.length) return null;
   return (
     <section id="quanto-custa" className="scroll-mt-6 space-y-3">
       <h2 className="font-serif text-2xl font-semibold">Quanto custa uma noite?</h2>
       {ranges.map(({ range, roomName }) => (
-        <PriceBlock key={`${range.linkId}|${range.adults}|${range.children}`} property={property} range={range} roomName={roomName} benchmarks={benchmarks} destinationName={destinationName} regionName={regionName} pageType={pageType} />
+        <PriceBlock key={`${range.linkId}|${range.adults}|${range.children}`} property={property} range={range} roomName={roomName} benchmarks={benchmarks} destinationName={destinationName} neighbor={neighbor} regionName={regionName} pageType={pageType} />
       ))}
     </section>
   );
 }
 
-function PriceBlock({ property, range: r, roomName, benchmarks, destinationName, regionName, pageType }: { property: Property; range: PriceRange; roomName?: string; benchmarks: Record<string, PriceBenchmark>; destinationName: string; regionName?: string; pageType: PageType }) {
+function PriceBlock({ property, range: r, roomName, benchmarks, destinationName, neighbor, regionName, pageType }: { property: Property; range: PriceRange; roomName?: string; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionName?: string; pageType: PageType }) {
   const source = SOURCE_NAME[r.channel];
   const [from, to] = [collectedDay(r.collected.from), collectedDay(r.collected.to)];
   const level = levelOf(property, r);
   const weekend = typicalPrice(property, r, "weekend");
   const weekday = typicalPrice(property, r, "weekday");
   const main = r.weekend ? "weekend" : "weekday";
-  const comparison = comparePrice(property, r, main, benchmarks);
+  const comparison = comparePrice(property, r, main, benchmarks, neighbor);
   const stays = rangeStays(property, r);
   return (
     <div className="space-y-6 rounded-xl border border-line bg-paper p-5">
@@ -63,7 +63,7 @@ function PriceBlock({ property, range: r, roomName, benchmarks, destinationName,
                 {kind === "weekday" && weekend !== undefined && weekday !== undefined && weekend !== weekday && (
                   <span className="mt-1 block text-sm font-medium">{gapText(weekday, weekend)} do fim de semana</span>
                 )}
-                {kind === "weekend" && level && <span className="mt-1 block text-sm font-medium">{LEVEL_TEXT[level]} em {destinationName}</span>}
+                {kind === "weekend" && level && <span className="mt-1 block text-sm font-medium">{levelText(level, destinationName, neighbor)}</span>}
               </dd>
             </div>
           );
@@ -71,7 +71,7 @@ function PriceBlock({ property, range: r, roomName, benchmarks, destinationName,
       </dl>
 
       {comparison && <GroupBars c={comparison} property={property} destinationName={destinationName} regionName={regionName} />}
-      {comparison && <Distribution c={comparison} destinationName={destinationName} />}
+      {comparison && <Distribution c={comparison} destinationName={destinationName} neighbor={neighbor} />}
       <DateColumns stays={stays} />
 
       <div className="space-y-3">
@@ -134,10 +134,11 @@ function GroupBars({ c, property, destinationName, regionName }: { c: PriceCompa
   );
 }
 
-function Distribution({ c, destinationName }: { c: PriceComparison; destinationName: string }) {
+function Distribution({ c, destinationName, neighbor }: { c: PriceComparison; destinationName: string; neighbor: boolean }) {
   const max = Math.max(...c.bins.map((b) => b.count));
   const pct = (n: number) => Math.round((n / c.others) * 100);
-  const position = c.pricier >= c.cheaper ? `Mais barata que ${pct(c.pricier)}% dos outros anúncios` : `Mais cara que ${pct(c.cheaper)}% dos outros anúncios`;
+  const others = neighbor ? `dos anúncios de ${destinationName}` : "dos outros anúncios";
+  const position = c.pricier >= c.cheaper ? `Mais barata que ${pct(c.pricier)}% ${others}` : `Mais cara que ${pct(c.cheaper)}% ${others}`;
   return (
     <figure>
       <ChartTitle title={position} note={`Quantos anúncios de ${destinationName} há em cada faixa de preço por noite, ${KIND_WHEN[c.kind]}`} />

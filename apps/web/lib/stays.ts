@@ -2,6 +2,7 @@ import type { StaysBlock } from "@qe/content";
 import {
   applyCriteria,
   ateLugar,
+  cityStays,
   deLugar,
   filterStateToCriteria,
   filterStateToQuery,
@@ -37,7 +38,8 @@ export interface StayPicks {
  * destino; sem ele, ou com menos de 3 resultados, valem as mais perto da âncora principal.
  * `props` na ordem padrão do destino.
  */
-export function stayPicks(props: Property[], config: DestinationConfig, places: Place[], spec?: StaysBlock): StayPicks | undefined {
+export function stayPicks(published: Property[], config: DestinationConfig, places: Place[], spec?: StaysBlock): StayPicks | undefined {
+  const props = cityStays(published, config);
   const anchorSlug = mainAnchor(config);
   const anchor = places.find((p) => p.slug === anchorSlug);
   const result = (all: Property[], rest: Pick<StayPicks, "title" | "intro" | "href">): StayPicks => ({
