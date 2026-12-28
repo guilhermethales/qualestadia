@@ -14,6 +14,7 @@ import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
  * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
  * - `describe`: descrição das hospedagens por IA (ADR-0036), pelo OpenRouter ou pela Maritaca.
  * - `reviews`: Google Maps e o resumo por IA (ADR-0033); espera a fila da DataForSEO, por isso separada.
+ * - `news`: notícia do dia (ADR-0038).
  * - `publish`: publicação do destino (junta as mudanças de uma janela) e revalidação do site.
  * - `ops`: operação (ADR-0024): envio dos alertas e o `sweeper.reconcile`. Separada para não esperar
  *   atrás de uma coleta.
@@ -28,6 +29,7 @@ export const QUEUES = {
   measure: "measure",
   describe: "describe",
   reviews: "reviews",
+  news: "news",
   publish: "publish",
   ops: "ops",
 } as const;
@@ -55,6 +57,7 @@ export const JOBS = {
   measureRoute: "measure.route",
   describeProperty: "describe.property",
   reviewsRefresh: "reviews.refresh",
+  newsDaily: "news.daily",
   publishDestination: "publish.destination",
   publishRevalidate: "publish.revalidate",
   opsNotify: "ops.notify",
@@ -83,6 +86,12 @@ export interface MeasureJobData {
 
 export interface DescribeJobData {
   destination: string;
+}
+
+export interface NewsJobData {
+  destination: string;
+  /** Rodada da subida: não publica antes do horário do dia. */
+  catchUp?: boolean;
 }
 
 export interface PublishJobData {
@@ -141,6 +150,13 @@ export const DESCRIBE_CRON = "0 6 * * *";
 export const REVIEWS_CRON = "0 7 * * *";
 
 /**
+ * `news.daily` (ADR-0038): no máximo uma notícia por dia e por destino, antes do IndexNow das 08:00. Também
+ * avisa o site, para a notícia com data marcada aparecer no dia dela.
+ */
+export const NEWS_HOUR = 7;
+export const NEWS_CRON = `20 ${NEWS_HOUR} * * *`;
+
+/**
  * Publicação de conferência, todo dia depois do `ota.verify`: leva ao site a mudança cujo pedido de
  * publicação se perdeu (fila fora do ar logo depois de gravar no banco, tentativas esgotadas). Sem
  * mudança, não cria versão.
@@ -194,6 +210,8 @@ export const measureRefreshSchedulerId = (destination: string) => `measure__refr
 export const describeSchedulerId = (destination: string) => `describe__daily__${destination}`;
 export const reviewsSchedulerId = (destination: string) => `reviews__daily__${destination}`;
 export const reviewsCatchUpId = (destination: string) => `${reviewsSchedulerId(destination)}__catchup`;
+export const newsSchedulerId = (destination: string) => `news__daily__${destination}`;
+export const newsCatchUpId = (destination: string) => `${newsSchedulerId(destination)}__catchup`;
 export const publishDailySchedulerId = (destination: string) => `publish__daily__${destination}`;
 export const publishDedupId = (destination: string) => `publish__${destination}`;
 export const mediaDedupId = (destination: string) => `media__${destination}`;

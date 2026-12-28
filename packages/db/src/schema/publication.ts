@@ -5,6 +5,7 @@ import {
   bigserial,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -18,7 +19,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { Criterion, Place, Property, Region, SortSpec } from "@qe/domain";
+import type { Criterion, NewsStory, Place, Property, Region, SortSpec } from "@qe/domain";
 import { createdAt, geoPoint, updatedAt } from "./columns";
 import { destination } from "./geography";
 import { property } from "./property";
@@ -208,4 +209,29 @@ export const propertyPublicSlug = pgTable(
     lastPublishedAt: timestamp("last_published_at", { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.destinationId, t.slug] }), index("property_public_slug_property").on(t.propertyId)],
+);
+
+/**
+ * Notícias do dia (`news.daily`, ADR-0038). Fora da publicação versionada: cada notícia entra sozinha,
+ * sem mexer nas hospedagens no ar. No máximo uma por dia e por destino. `withdrawn_at` tira do site e
+ * guarda o endereço, para o mesmo fato não ser publicado de novo.
+ */
+export const pubNews = pub.table(
+  "news",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    destination: text("destination").notNull(),
+    slug: text("slug").notNull(),
+    /** Dia em Brasília (AAAA-MM-DD). */
+    day: date("day", { mode: "string" }).notNull(),
+    data: jsonb("data").$type<NewsStory>().notNull(),
+    model: text("model").notNull(),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("pub_news_slug").on(t.destination, t.slug),
+    unique("pub_news_day").on(t.destination, t.day),
+    check("pub_news_data_slug", sql`${t.data} ->> 'slug' = ${t.slug}`),
+  ],
 );

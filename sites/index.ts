@@ -75,7 +75,7 @@ export interface PortalSite extends BaseSite {
 export interface NavItem {
   href: string;
   label: string;
-  section?: "stays" | "tours" | "comparisons" | "arrival" | "season" | "itineraries" | "ranking";
+  section?: "stays" | "tours" | "comparisons" | "arrival" | "season" | "itineraries" | "ranking" | "news";
 }
 
 export interface GuideSite extends BaseSite {
@@ -125,6 +125,7 @@ const guideNav: NavItem[] = [
   { href: "/roteiros", label: "Roteiros", section: "itineraries" },
   { href: "/comparacoes", label: "Comparações", section: "comparisons" },
   { href: "/como-chegar", label: "Como chegar", section: "arrival" },
+  { href: "/noticias", label: "Notícias", section: "news" },
 ];
 
 export const tiradentes: GuideSite = {

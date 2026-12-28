@@ -7,6 +7,7 @@ import {
   listArticles,
   listComparisons,
   listItineraries,
+  listNews,
   listSelections,
   listTours,
   loadArrival,
@@ -45,6 +46,7 @@ import {
 
 import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
+import { brasiliaDay, mergeNews, type NewsItem } from "./news";
 import { rankingGroups, type RankingGroup } from "./guide-score";
 import { walkSurvey } from "./survey";
 import { extraCardPhotos, nearby } from "./listing";
@@ -415,10 +417,23 @@ async function hasRanking(dest: string): Promise<boolean> {
   return rankingGroups(await getCatalogReader().listProperties(dest)).length > 0;
 }
 
+/**
+ * Notícias no ar, da mais nova para a mais antiga: as do dia (banco) e as com data marcada que já
+ * chegaram. A data vale na hora em que o cache é refeito: o `news.daily` do worker revalida
+ * `news:<destino>` toda manhã (ADR-0038).
+ */
+export async function getNews(dest: string): Promise<NewsItem[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `news:${dest}`);
+  return mergeNews(listNews(dest), await getCatalogReader().news(dest), brasiliaDay(new Date()));
+}
+
 /** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
 export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
-  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
+  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries, news] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest), getNews(dest)]);
   return {
+    news: news.length >= MIN_SECTION_PAGES,
     itineraries: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
     stays: !!bundle?.hasStays,
     ranking: !!bundle?.hasStays && (await hasRanking(dest)),
