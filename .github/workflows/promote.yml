@@ -124,8 +124,10 @@ jobs:
 
       - name: publicar o build
         if: steps.check.outputs.sha != ''
+        # --archive=tgz: o build vai num arquivo só. Arquivo por arquivo, um deploy passa do limite do
+        # plano Hobby (5.000 envios por dia, "api-upload-free") e a Vercel recusa por 24 horas.
         run: |
-          url=$(pnpm dlx "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          url=$(pnpm dlx "$VERCEL_CLI" deploy --prebuilt --archive=tgz --prod --token="$VERCEL_TOKEN")
           echo "Site: $url" >> "$GITHUB_STEP_SUMMARY"
 
       # As fichas saem no primeiro acesso e o deploy começa com o cache vazio: abre cada uma uma vez,
