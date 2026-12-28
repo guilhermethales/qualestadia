@@ -2,6 +2,7 @@ import {
   Accessibility,
   Bath,
   Building2,
+  CalendarDays,
   Church,
   Coffee,
   Droplets,
@@ -25,7 +26,7 @@ import {
   Plane,
   Van,
 } from "lucide-react";
-import type { TourKind, TransportMode } from "@qe/content";
+import type { TourKind, TourSection, TransportMode } from "@qe/content";
 import type { PlaceKind } from "@qe/domain";
 
 /** Ícones dos atalhos da home. Tipo de lugar ou atributo sem ícone próprio cai no genérico. */
@@ -51,6 +52,7 @@ const TOUR_ICONS: Record<TourKind, LucideIcon> = {
   natureza: Trees,
   bate_volta: Route,
   motorizado: Car,
+  evento: CalendarDays,
   trilha: Mountain,
 };
 
@@ -85,6 +87,13 @@ export function PlaceIcon({ kind }: { kind: PlaceKind }) {
 export function TourIcon({ kind }: { kind: TourKind }) {
   const Icon = TOUR_ICONS[kind];
   return <Icon aria-hidden className="size-5 shrink-0" />;
+}
+
+const SECTION_ICONS: Record<TourSection, LucideIcon> = { eventos: CalendarDays, passeios: Landmark, trilhas: Mountain, roteiros: Route };
+
+export function SectionIcon({ section }: { section: TourSection }) {
+  const Icon = SECTION_ICONS[section];
+  return <Icon aria-hidden className="size-8 shrink-0" />;
 }
 
 export function TransportIcon({ mode }: { mode: TransportMode }) {

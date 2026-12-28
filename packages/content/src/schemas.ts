@@ -456,6 +456,8 @@ export const destinationFileSchema = z
     descricao: z.object({ publicar: z.boolean().default(false) }).strict().default({ publicar: false }),
     /** Google Maps (ADR-0033): sem a chave, desligado. `limite`: no máximo n hospedagens (piloto). */
     avaliacoes_google: z.object({ limite: z.number().int().positive().optional() }).strict().optional(),
+    /** Notícias do dia (ADR-0038): sem a chave, desligadas. `buscas`: o que procurar todo dia. */
+    noticias: z.object({ buscas: z.array(z.string().min(3).max(100)).min(1).max(8) }).strict().optional(),
     /** Nota do guia (ADR-0034): sem a chave, desligada. `avaliacoes`: só as procuradas no Google Maps. */
     nota_do_guia: z.object({ alcance: z.enum(["avaliacoes", "todas"]).default("avaliacoes") }).strict().optional(),
   })
@@ -552,6 +554,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
     prices: { occupancies: raw.precos.ocupacoes.map((o) => ({ adults: o.adultos, children: o.criancas })) },
     description: { publish: raw.descricao.publicar },
     ...(raw.avaliacoes_google ? { googleReviews: raw.avaliacoes_google.limite ? { limit: raw.avaliacoes_google.limite } : {} } : {}),
+    ...(raw.noticias ? { news: { queries: raw.noticias.buscas } } : {}),
     publishMinimum: {
       photos: raw.publicacao_minima.fotos,
       channels: raw.publicacao_minima.canais,
@@ -725,7 +728,7 @@ export const itineraryFrontmatter = z
     dias: z.number().int().min(1).max(10),
     /** O plano inteiro em poucas frases: a resposta para "o que fazer em N dias". */
     resposta: z.string().min(80).max(600),
-    /** Linhas da tabela que compara as durações em /roteiros. */
+    /** Linhas da tabela que compara as durações em /o-que-fazer/roteiros. */
     cabe: z.string().min(15).max(180),
     para_quem: z.string().min(15).max(180),
     foto: cityPhoto.optional(),
@@ -738,7 +741,7 @@ export const itineraryFrontmatter = z
   .strict()
   .refine((r) => r.roteiro.length === r.dias, { path: ["roteiro"], message: "precisa de um item por dia de `dias`" });
 
-/** Página /roteiros (`roteiros.mdx`, um por cidade): quantos dias ficar. A tabela sai dos arquivos de `roteiros/`. */
+/** Página /o-que-fazer/roteiros (`roteiros.mdx`, um por cidade): quantos dias ficar. A tabela sai dos arquivos de `roteiros/`. */
 export const itineraryHubFrontmatter = z
   .object({
     ...baseFrontmatter,
@@ -751,23 +754,48 @@ export const itineraryHubFrontmatter = z
   })
   .strict();
 
+/** Páginas dentro de /o-que-fazer, na ordem do menu. São reservadas: nenhum passeio pode usar estes slugs. */
+export const TOUR_SECTIONS = ["eventos", "passeios", "trilhas", "roteiros"] as const;
+export type TourSection = (typeof TOUR_SECTIONS)[number];
+
 /** Artigo (`guia/*.mdx`). Só o básico é obrigatório; os blocos ausentes somem da página. */
 export const articleFrontmatter = z
   .object({
     ...baseFrontmatter,
     resposta: z.string().min(80).max(600).optional(),
     foto: cityPhoto.optional(),
+    /** Página de /o-que-fazer que também lista o artigo. */
+    secao: z.enum(TOUR_SECTIONS).optional(),
     /** Plano por período de um tema ("sem carro", "com chuva"). O roteiro por número de dias fica em `roteiros/`. */
     roteiro: z.array(itineraryDay).min(1).max(5).optional(),
     /** Levantamento da caminhada até um lugar: a resposta e as tabelas são calculadas dos dados publicados. */
     levantamento: z.object({ lugar: slug }).strict().optional(),
+    /** Artigo de opinião: aparece em "Comparações", com o aviso no topo e o cartão de quem assina. */
+    opiniao: z.boolean().default(false),
     hospedagens: staysBlock.optional(),
     dados: facts.default([]),
     perguntas: questions.default([]),
     fontes: sources.default([]),
   })
   .strict()
-  .refine((a) => !(a.levantamento && a.resposta), { path: ["resposta"], message: "com levantamento, a resposta sai dos dados: apague o campo" });
+  .refine((a) => !(a.levantamento && a.resposta), { path: ["resposta"], message: "com levantamento, a resposta sai dos dados: apague o campo" })
+  .refine((a) => !a.opiniao || a.resposta, { path: ["resposta"], message: "artigo de opinião abre com o veredito: preencha a resposta" });
+
+/**
+ * Notícia com data marcada (`noticias/*.mdx`, ADR-0038): o site só a mostra a partir de `publicar_em`.
+ * As notícias do dia, escritas pelo worker, ficam no banco. Modelo em `templates/noticia.mdx`.
+ */
+export const newsFrontmatter = z
+  .object({
+    ...baseFrontmatter,
+    title: z.string().min(20).max(110),
+    publicar_em: isoDate.length(10),
+    /** O fato em uma ou duas frases: o que, quando e onde. */
+    resposta: z.string().min(80).max(500),
+    foto: cityPhoto.optional(),
+    fontes: sources.min(2, "uma notícia precisa de ao menos 2 fontes"),
+  })
+  .strict();
 
 /**
  * Home do guia. Só `headline` e `intro` são obrigatórios: cada bloco opcional ausente some da página
@@ -832,10 +860,10 @@ export const comparisonFrontmatter = z
   });
 
 /** Tipos de passeio, na ordem em que aparecem em /o-que-fazer. */
-export const TOUR_KINDS = ["caminhada", "igreja", "museu", "monumento", "trem", "praia", "natureza", "bate_volta", "motorizado", "trilha"] as const;
+export const TOUR_KINDS = ["caminhada", "igreja", "museu", "monumento", "trem", "praia", "natureza", "bate_volta", "motorizado", "evento", "trilha"] as const;
 export type TourKind = (typeof TOUR_KINDS)[number];
 
-/** Passeio (`passeios/*.mdx`). Trilha é um passeio com dados de segurança obrigatórios. */
+/** Passeio (`passeios/*.mdx`). Trilha é um passeio com dados de segurança obrigatórios; evento, com as datas da edição. */
 export const tourFrontmatter = z
   .object({
     ...baseFrontmatter,
@@ -876,6 +904,12 @@ export const tourFrontmatter = z
       })
       .strict()
       .optional(),
+    /** Edição do evento: primeiro e último dia. Vira `Event` no schema.org. */
+    evento: z
+      .object({ de: isoDate, ate: isoDate, site: z.url().optional(), organizador: z.string().min(3).max(80).optional() })
+      .strict()
+      .refine((e) => e.de <= e.ate, { path: ["ate"], message: "termina antes de começar" })
+      .optional(),
     foto: cityPhoto.optional(),
     dados: facts.default([]),
     mesmo_que: sameAs.default([]),
@@ -883,7 +917,8 @@ export const tourFrontmatter = z
     fontes: sources.min(2, "um passeio precisa de ao menos 2 fontes"),
   })
   .strict()
-  .refine((t) => (t.tipo === "trilha") === (t.trilha !== undefined), { path: ["trilha"], message: "obrigatório quando tipo = trilha, e só nele" });
+  .refine((t) => (t.tipo === "trilha") === (t.trilha !== undefined), { path: ["trilha"], message: "obrigatório quando tipo = trilha, e só nele" })
+  .refine((t) => (t.tipo === "evento") === (t.evento !== undefined), { path: ["evento"], message: "obrigatório quando tipo = evento, e só nele" });
 
 /** Meios de transporte de `como-chegar.mdx`. */
 export const TRANSPORT_MODES = ["carro", "onibus", "taxi", "transfer", "aviao", "trem", "barco"] as const;
@@ -1051,6 +1086,8 @@ export const seasonFrontmatter = z
             ate: isoDate.optional(),
             efeito: z.string().min(10).max(220),
             url: z.url().optional(),
+            /** Página do guia sobre o evento. Dispensável se um passeio `tipo: evento` tem o mesmo `de` e `ate`. */
+            pagina: z.string().regex(/^\/[a-z0-9/-]+$/, "comece com / e use o endereço da página no guia").optional(),
           })
           .strict(),
       )
@@ -1072,4 +1109,4 @@ export const portalDestinationFrontmatter = z
   })
   .strict();
 
-export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "roteiros" | "como-chegar" | "quando-ir";
+export type ContentKind = "home" | "destino" | "guia" | "selecoes" | "comparacoes" | "passeios" | "roteiros" | "como-chegar" | "quando-ir" | "noticias";

@@ -184,7 +184,32 @@ export function priceRanges(property: Pick<Property, "links" | "priceSamples">):
   );
 }
 
-function median(xs: number[]): number {
+/** Preço por noite de uma estadia coletada. */
+export interface StayPrice extends PriceStay {
+  nightly: number;
+}
+
+/**
+ * As estadias por trás de uma faixa, em ordem de data: a amostra coletada por último de cada data,
+ * só dos tipos de dia que têm faixa.
+ */
+export function rangeStays(property: Pick<Property, "priceSamples">, range: PriceRange): StayPrice[] {
+  const latest = new Map<string, PriceSample>();
+  for (const s of property.priceSamples ?? []) {
+    if (s.linkId !== range.linkId || !sameOccupancy(occupancyOf(s), range)) continue;
+    const k = `${s.checkin}|${s.checkout}`;
+    const cur = latest.get(k);
+    if (!cur || s.collectedAt > cur.collectedAt) latest.set(k, s);
+  }
+  return [...latest.values()]
+    .flatMap((s) => {
+      const kind = stayKind(s.checkin, s.checkout);
+      return kind && range[kind] ? [{ checkin: s.checkin, checkout: s.checkout, kind, nightly: nightlyPrice(s) }] : [];
+    })
+    .sort((a, b) => a.checkin.localeCompare(b.checkin));
+}
+
+export function median(xs: number[]): number {
   const s = [...xs].sort((a, b) => a - b);
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;

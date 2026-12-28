@@ -31,6 +31,28 @@ afterAll(() => client.close());
 
 const at = (iso: string) => new DbCatalogReader(db, { now: () => new Date(`${iso}T12:00:00Z`) });
 
+describe("notícias do dia (ADR-0038)", () => {
+  const story = (slug: string, day: string) => ({ slug, title: slug, description: "", lead: "", date: day, updated: day, sections: [], sources: [] });
+  it("o site lê as que estão no ar, da mais nova para a mais antiga; a retirada some", async () => {
+    await db.insert(schema.pubNews).values(["2026-12-26", "2026-12-27", "2026-12-28"].map((day, i) => ({ destination: "tiradentes", slug: `n${i}`, day, data: story(`n${i}`, day), model: "fake", withdrawnAt: i === 1 ? new Date() : null })));
+    await client.exec("SET ROLE qe_web");
+    try {
+      expect((await at("2026-12-28").news("tiradentes")).map((n) => n.slug)).toEqual(["n2", "n0"]);
+      expect(await at("2026-12-28").news("milagres")).toEqual([]);
+    } finally {
+      await client.exec("RESET ROLE");
+    }
+  });
+  it("banco ainda sem a tabela (build da promoção): sem notícias, em vez de derrubar o build", async () => {
+    await client.exec("ALTER TABLE pub.news RENAME TO news_away");
+    try {
+      expect(await at("2026-12-28").news("tiradentes")).toEqual([]);
+    } finally {
+      await client.exec("ALTER TABLE pub.news_away RENAME TO news");
+    }
+  });
+});
+
 describe("DbCatalogReader", () => {
   it("destino sem versão publicada: sem bundle, listas e fichas vazias", async () => {
     const r = at("2026-12-18");

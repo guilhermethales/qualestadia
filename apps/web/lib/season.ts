@@ -44,22 +44,23 @@ export function monthRanges(months: readonly Month[]): string {
   return join(runs.flatMap((r) => (r.length > 2 ? [`${MONTH_LABEL[r[0]!]} a ${MONTH_LABEL[r.at(-1)!]}`] : r.map((m) => MONTH_LABEL[m]))));
 }
 
-/** Eventos com começo e fim certos, para o schema.org. Feriado e "férias" não levam `de` e ficam só na tabela. */
+/** Um evento na cidade, para o schema.org. */
+export function eventEntity(e: { name: string; from: string; to: string; description: string; sameAs?: string }, city: string) {
+  return {
+    "@type": "Event",
+    name: e.name,
+    startDate: e.from,
+    endDate: e.to,
+    description: e.description,
+    eventStatus: "https://schema.org/EventScheduled",
+    location: { "@type": "Place", name: city, address: { "@type": "PostalAddress", addressLocality: city, addressCountry: "BR" } },
+    ...(e.sameAs ? { sameAs: e.sameAs } : {}),
+  };
+}
+
+/** Eventos com começo e fim certos. Feriado e "férias" não levam `de` e ficam só na tabela. */
 export function eventGraph(events: Season["eventos"], city: string) {
-  return events.flatMap((e) =>
-    e.de && e.ate
-      ? [{
-          "@type": "Event",
-          name: e.nome,
-          startDate: e.de,
-          endDate: e.ate,
-          description: e.efeito,
-          eventStatus: "https://schema.org/EventScheduled",
-          location: { "@type": "Place", name: city, address: { "@type": "PostalAddress", addressLocality: city, addressCountry: "BR" } },
-          ...(e.url ? { sameAs: e.url } : {}),
-        }]
-      : [],
-  );
+  return events.flatMap((e) => (e.de && e.ate ? [eventEntity({ name: e.nome, from: e.de, to: e.ate, description: e.efeito, sameAs: e.url }, city)] : []));
 }
 
 const by = (months: SeasonMonth[], value: (m: SeasonMonth) => number) => [...months].sort((a, b) => value(b) - value(a))[0]!;

@@ -4,7 +4,7 @@ title: "<Passeio>, em <destino>: o que ver e como planejar"
 description: Uma frase (30–170 caracteres) que responde à busca e diz o que a página tem.
 updated: 2026-12-22
 nome: <Nome curto do passeio>
-tipo: trilha               # caminhada | igreja | museu | monumento | trem | praia | natureza | bate_volta | motorizado | trilha
+tipo: trilha               # caminhada | igreja | museu | monumento | trem | praia | natureza | bate_volta | motorizado | evento | trilha
 ordem: 1                   # posição em /o-que-fazer (1 = primeiro)
 # De 80 a 600 caracteres: o que é, se vale a pena e o cuidado principal.
 resposta: O que é o passeio, para quem vale e quanto tempo pede. Termine com o cuidado que mais faz diferença na hora de planejar a visita.
@@ -30,6 +30,9 @@ trilha:
   dificuldade: moderada    # facil | moderada | dificil
   situacao: Se está aberta, quem confirma e o que mudou por último.
   fonte: { titulo: Órgão que administra o parque, url: https://example.com/trilha }
+# Só para tipo: evento, e aí é obrigatório: as datas da edição, confirmadas por quem organiza ou pela prefeitura.
+# Evento sai da lista de passeios e ganha seção própria em /o-que-fazer. Passada a data, o validate pede a próxima.
+# evento: { de: 2027-08-20, ate: 2027-08-29, organizador: Quem organiza, site: https://example.com }
 # foto: opcional; mesmo formato de templates/home.mdx › fotos.
 # Opcional: tabela "em dados", até 12 linhas. Um fato por linha, cada um com a sua fonte. É o formato que as IAs mais citam.
 dados:

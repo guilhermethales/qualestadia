@@ -1,0 +1,12 @@
+# Modelos das notícias do dia (ADR-0038), pelo OpenRouter. Quem escreve e quem confere são de famílias
+# diferentes, como na descrição por IA (ADR-0036). Parâmetros em packages/llm/src/config.ts.
+escrita:
+  modelo: anthropic/claude-sonnet-5.5
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 12000
+avaliacao:
+  modelo: openai/gpt-6-luna
+  saida: json_schema
+  raciocinio: low
+  max_tokens: 6000

@@ -22,14 +22,16 @@ import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceNotes, PriceSummary, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary, staySources } from "@/components/property";
+import { PriceSection } from "@/components/price-section";
 import { StayDates } from "@/components/stay-dates";
 import { HouseRulesSection } from "@/components/house-rules";
 import { highlightsOf, StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
 import { StayRow } from "@/components/stays";
-import { type Bundle, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
+import { type Bundle, getPriceBenchmarks, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { descriptionParagraphs, metaDescription } from "@/lib/description";
 import { coverPhoto } from "@/lib/guide-overview";
+import { rangesOf } from "@/lib/listing-facts";
 import { formatDate, kindLabel, plural } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireGuide } from "@/lib/site";
@@ -82,7 +84,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const [p, bundle] = await Promise.all([getProperty(site.destination, slug), getStaysBundle(site.destination)]);
   if (!p) notFound();
   const defs = new Map(bundle.attributes.map((a) => [a.key, a]));
-  const similar = await getSimilarStays(site.destination, slug);
+  const [similar, benchmarks] = await Promise.all([getSimilarStays(site.destination, slug), getPriceBenchmarks(site.destination)]);
   const mainPlace = bundle.places.find((pl) => pl.slug === mainAnchor(bundle.config));
   const region = bundle.regions.find((r) => r.slug === p.region);
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
@@ -129,6 +131,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
       <div className="grid grid-cols-1 gap-8 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-8">
           <StayOverview property={p} region={region} anchor={mainPlace} config={bundle.config} attributes={bundle.attributes} />
+          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} regionName={region?.name} pageType="property" />}
           <PropertyDescription property={p} />
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
@@ -246,6 +249,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             {isBookable(p) ? (
               <div className="space-y-4">
                 <PriceSummary property={p} destinationName={bundle.config.name} />
+                {rangesOf(p).length > 0 && <p><a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a></p>}
                 {staySources(p) && <StayDates />}
                 <ChannelButtons property={p} pageType="property" />
                 <PriceNotes property={p} sources={staySources(p)} />

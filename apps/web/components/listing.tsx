@@ -7,10 +7,12 @@ import {
   type Property,
   type SortSpec,
 } from "@qe/domain";
-import { getAnchorsIndex, getArticles, getComparisonsIndex, getLanding, getOpenSections, getRegionsIndex, latest, type Bundle } from "@/lib/data";
+import { getAnchorsIndex, getArticles, getComparisonsIndex, getLandingsIndex, getOpenSections, getRegionsIndex, latest, type Bundle } from "@/lib/data";
 import { plural } from "@/lib/format";
 import { amenityBars, kindBars, mapPoints, regionOverview, walkBands, type Bar } from "@/lib/guide-overview";
 import { cardData, compareTable, listingQuestions, metrics, profileScores, stripPhotoBase, type CompareTable, type Metric, type ProfileScore } from "@/lib/listing";
+import { TOUR_SECTIONS } from "@qe/content";
+import { TOUR_SECTION_LABEL } from "@/lib/tours";
 import { sourcesNote } from "@/lib/listing-facts";
 import { CARDS_STEP } from "@/lib/cards";
 import { absoluteUrl } from "@/lib/site";
@@ -334,20 +336,20 @@ export async function RelatedPages({ bundle, dest, path }: { bundle: Bundle; des
   const [anchors, regions, landings, comparisons, open, articles] = await Promise.all([
     getAnchorsIndex(dest),
     getRegionsIndex(dest),
-    Promise.all(config.landings.map((l) => getLanding(dest, l.slug))),
+    getLandingsIndex(dest),
     getComparisonsIndex(dest),
     getOpenSections(dest),
     getArticles(dest),
   ]);
   const links = [
     ...bundle.places.filter((p) => anchors.some((a) => a.slug === p.slug && a.indexable)).map((p) => ({ href: `/perto-de/${p.slug}`, label: `Hospedagens perto ${deLugar(p)}` })),
-    ...landings.flatMap((l) => (l?.indexable ? [{ href: `/hospedagens/${l.landing.slug}`, label: l.landing.title }] : [])),
+    ...landings.flatMap((l) => (l.indexable ? [{ href: `/hospedagens/${l.landing.slug}`, label: l.landing.title }] : [])),
     ...bundle.regions.filter((r) => regions.some((x) => x.slug === r.slug && x.indexable)).map((r) => ({ href: `/regioes/${r.slug}`, label: `Região ${r.name}` })),
     ...comparisons.filter((c) => c.indexable).map((c) => ({ href: `/comparacoes/${c.slug}`, label: c.label })),
     ...articles.map((a) => ({ href: `/guia/${a.slug}`, label: a.title })),
     ...(open.season ? [{ href: "/quando-ir", label: `Quando ir a ${config.name}` }] : []),
     ...(open.tours ? [{ href: "/o-que-fazer", label: `O que fazer em ${config.name}` }] : []),
-    ...(open.itineraries ? [{ href: "/roteiros", label: `Roteiros em ${config.name}` }] : []),
+    ...TOUR_SECTIONS.filter((s) => open[s]).map((s) => ({ href: `/o-que-fazer/${s}`, label: `${TOUR_SECTION_LABEL[s]} em ${config.name}` })),
     ...(open.arrival ? [{ href: "/como-chegar", label: `Como chegar a ${config.name}` }] : []),
     { href: "/", label: `Onde ficar em ${config.name}` },
   ].filter((l) => l.href !== path);

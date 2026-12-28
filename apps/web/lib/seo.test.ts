@@ -9,6 +9,16 @@ import { eventGraph } from "./season";
 const site = guides[0]!;
 
 describe("dados para buscadores e IAs", () => {
+  it("mostra a vivência do autor só no guia do destino", () => {
+    expect(personEntity(EDITOR, "tiradentes")).toHaveProperty("description");
+    expect(personEntity(EDITOR, "sao-miguel-dos-milagres")).not.toHaveProperty("description");
+  });
+  it("marca como opinião só o que é opinião", () => {
+    const base = { title: "T", description: "D", updated: "2026-12-28", sources: [], questions: [], about: {} };
+    expect(articleGraph(guides[0]!, "/x", { ...base, opinion: true })[2]).toMatchObject({ genre: "Opinião" });
+    expect(articleGraph(guides[0]!, "/x", base)[2]).not.toHaveProperty("genre");
+  });
+
   it("ids de título: sem acento, sem repetir e sem bater com os das seções da página", () => {
     const id = headingIds();
     expect([id("Por que não?"), id("Por que não?"), id("Mapa"), id("???")]).toEqual(["por-que-nao", "por-que-nao-2", "mapa-2", "secao"]);
