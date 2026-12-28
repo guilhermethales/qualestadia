@@ -1017,7 +1017,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `raw.purge` | Agendado | Diário | — | — |
 | `ops.digest` | Agendado | Diário 08:00 BRT | — | — |
 | `price.collect` | Agendado por fonte e destino (Booking e Airbnb); na subida, se ainda não coletou no dia | Diário, 06:00 BRT (3 buscas com datas em rodízio por ocupação); publica o destino depois | Fila da fonte (com `ota.verify` e fotos), um job por vez | Nada muda; amostras anteriores valem até `valid_until`; zero amostras vira alerta |
-| `describe.property` (ADR-0036) | Só com a coleta ligada. Importação promovida, `ota.verify` com mudança ou medição nova (o job calcula pelo hash: entradas, guia, exemplos, config e modelos); diário às 06:00 | Por evento + diário | Fila `describe`, uma hospedagem de cada vez por job até `concorrencia` do `config.yaml`; limite de taxa do OpenRouter | Reprovou na conferência 3 vezes: sem descrição, `job_event` de erro e alerta; falha do provedor mantém a descrição anterior; chave recusada ou crédito esgotado param a rodada e o job falha |
+| `describe.property` (ADR-0036) | Só com a coleta ligada, e só para as hospedagens publicadas. Importação promovida, `ota.verify` com mudança, medição nova ou publicação com hospedagens novas (o job calcula pelo hash: entradas, guia, exemplos, config e modelos); diário às 06:00 | Por evento + diário | Fila `describe`, uma hospedagem de cada vez por job até `concorrencia` do `config.yaml`; limite de taxa do OpenRouter | Reprovou na conferência 3 vezes: sem descrição, `job_event` de erro e alerta; falha do provedor mantém a descrição anterior; chave recusada ou crédito esgotado param a rodada e o job falha |
 
 **Filas e encadeamento no worker** (`apps/backend`):
 - **Uma fila por fonte coletada**, com tudo que abre páginas dela: `source-booking` (descoberta, `ota.verify` e fotos, que também abrem o Chrome) e `source-airbnb`. Além delas, `datasets` (Cadastur, Overture), `measure`, `describe` (descrição por IA), `publish` e `ops` (envio dos alertas, que não espera atrás de uma coleta). Toda fila tem concorrência global 1 (`setGlobalConcurrency`). A pausa entre páginas vale para todo o tráfego da fonte, mesmo quando, no deploy, o contêiner novo sobe antes de o antigo sair.
@@ -1025,7 +1025,8 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
   - importação promovida pede `measure.route`, `media.ingest`, `describe.property` e `publish.destination` do destino;
   - `ota.verify` com mudança pede medição, descrição e publicação;
   - medição nova pede descrição e publicação;
-  - foto ou descrição nova pede publicação.
+  - foto ou descrição nova pede publicação;
+  - publicação com hospedagens novas pede descrição (só as publicadas ganham descrição, ADR-0036).
 
   Cada job calcula a partir do banco o que falta, então pedir de novo é barato. Pedidos seguidos caem no mesmo job (deduplicação com janela: 2 min para medição e fotos, 15 min para a publicação).
 - **Alertas (ADR-0024):** job que esgota as tentativas vira alerta. O alerta é gravado em `ops_alert` (uma linha por problema) e o `ops.notify` envia ao grupo do Telegram, com o ambiente (`QE_ENV`) no começo da mensagem. O mesmo problema de novo soma ocorrências; o reaviso sai depois de 24 h, se ele continuou acontecendo. Envio que falha fica pendente e vai no seguinte. A tentativa que ainda vai ser repetida fica só no log e no painel da fila.

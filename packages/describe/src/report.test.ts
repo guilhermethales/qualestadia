@@ -16,12 +16,14 @@ const result = (slug: string, text: string): PropertyResult => ({
   // Nota do avaliador só nos textos de "m1": a média sai dela; sem nota, "—".
   ...(text.startsWith("texto de m1") ? { quality: slug === "a" ? 80 : 70 } : {}),
   usage: { promptTokens: 1, completionTokens: 1, costUsd: 0.01 },
+  usageByPass: { write: { promptTokens: 1, completionTokens: 1, costUsd: 0.006 }, judge: { promptTokens: 0, completionTokens: 0, costUsd: 0.004 } },
   ms: 1000,
   input: input(slug),
 });
 const report = (model: string, slugs: string[]): DescribeReport => ({
-  considered: slugs.length, curated: 0, noListingText: 0, upToDate: 0, planned: slugs.length, approved: slugs.length, rejected: 0, failed: 0,
+  considered: slugs.length, drafts: 0, curated: 0, noListingText: 0, upToDate: 0, planned: slugs.length, approved: slugs.length, rejected: 0, failed: 0,
   signals: {}, usage: { promptTokens: 2, completionTokens: 2, costUsd: 0.01 * slugs.length }, guideHash: "g",
+  usageByPass: { write: { promptTokens: 2, completionTokens: 2, costUsd: 0.006 * slugs.length }, judge: { promptTokens: 0, completionTokens: 0, costUsd: 0.004 * slugs.length } },
   models: { write: model, judge: "j" }, results: slugs.map((s) => result(s, `texto de ${model} para ${s}`)),
 });
 

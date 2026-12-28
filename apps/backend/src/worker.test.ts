@@ -609,6 +609,8 @@ describe("jobs do worker em banco efêmero", () => {
           expires_at = now() + interval '30 days'
         FROM external_ref er WHERE er.id = ${link!.externalRefId!}::uuid AND rr.source_id = er.source_id AND rr.external_id = er.external_id`);
 
+      // Só quem está no ar ganha descrição (ADR-0036).
+      await db.update(schema.property).set({ status: "published" });
       reset();
       const service = new DescribeService(database(), keyed, deps({ describer: () => describer }), followUps(keyed));
       const r = await service.run({ destination: "tiradentes" });

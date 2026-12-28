@@ -4,7 +4,7 @@ import { parse as parseYaml } from "yaml";
 import { descriptionConfigSchema, loadDescriptionGuide, loadDestinationConfig, type DescriptionGuide } from "@qe/content";
 import { createDb } from "@qe/db";
 import { providerKeysFromEnv } from "@qe/llm";
-import { createDescriber, describeDestination, loadDestinationInputs, missingKeys, referenceSchema, renderCompare, renderSample, seeded, shuffle, type CompareRun, type DescribeReport, type ProviderKeys, type Reference } from "@qe/describe";
+import { createDescriber, describeDestination, loadDestinationInputs, missingKeys, referenceSchema, renderCompare, renderSample, seeded, shuffle, usageLine, type CompareRun, type DescribeReport, type ProviderKeys, type Reference } from "@qe/describe";
 
 const usd = (n: number) => `US$ ${n.toFixed(4)}`;
 
@@ -32,12 +32,13 @@ function apiKeys(cmd: string, guides: DescriptionGuide[]): ProviderKeys {
 }
 
 function printReport(destination: string, r: DescribeReport, mode: string) {
-  console.log(`${destination}: ${r.considered} hospedagens · ${r.curated} com resumo da curadoria · ${r.noListingText} sem texto de anúncio · ${r.upToDate} em dia`);
+  console.log(`${destination}: ${r.considered} hospedagens · ${r.drafts} em rascunho (esperam entrar no ar) · ${r.curated} com resumo da curadoria · ${r.noListingText} sem texto de anúncio · ${r.upToDate} em dia`);
   console.log(`  a escrever: ${r.planned}${r.models ? ` (${r.models.write} escreve, ${r.models.judge} confere)` : ""}`);
   if (mode === "plan") return;
   console.log(
     `${mode === "dry-run" ? "prévia (nada gravado)" : "concluído"}: ${r.approved} aprovadas, ${r.rejected} reprovadas, ${r.failed} falhas · ${r.usage.promptTokens + r.usage.completionTokens} tokens · ${usd(r.usage.costUsd)}${r.approved ? ` (${usd(r.usage.costUsd / r.approved)} por aprovada)` : ""}`,
   );
+  if (r.usage.costUsd > 0) console.log(`  gasto: ${usageLine(r.usageByPass)}`);
   const signals = Object.entries(r.signals);
   if (signals.length) console.log(`  sinais: ${signals.map(([k, n]) => `${k} em ${n}`).join(", ")}`);
   if (r.stopped) console.log(`  ! parou: ${r.stopped}`);
@@ -127,7 +128,7 @@ export async function describeCompareCommand(args: string[]) {
     let slugs = fixed;
     if (!slugs.length) {
       const { candidates } = await loadDestinationInputs(db, { destination, config, now: new Date() });
-      const pool = candidates.filter((c) => !c.doc.summary && c.input.listings.some((l) => l.text)).map((c) => c.doc.slug);
+      const pool = candidates.filter((c) => c.published && !c.doc.summary && c.input.listings.some((l) => l.text)).map((c) => c.doc.slug);
       slugs = shuffle(pool, seeded(seed)).slice(0, limit).sort();
     }
     console.log(`${destination}: ${slugs.length} hospedagens, semente ${seed}, ${guides.length} configurações`);

@@ -18,8 +18,11 @@ export const KIND_TEXT: Record<Property["kind"], string> = {
 
 export interface DestinationInputs {
   destinationId: string;
-  /** Hospedagens com coordenada, em rascunho ou publicadas, e o que a publicação mostraria delas. */
-  candidates: { input: DescribeInput; doc: Property }[];
+  /**
+   * Hospedagens com coordenada, em rascunho ou publicadas, e o que a publicação mostraria delas.
+   * `published`: está na versão no ar (`property.status`).
+   */
+  candidates: { input: DescribeInput; doc: Property; published: boolean }[];
   regionNames: string[];
   placeNames: string[];
   catalog: { key: string; label: string }[];
@@ -107,6 +110,7 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
   );
 
   const docs = [...asm.docs.values()];
+  const publishedIds = new Set(asm.properties.filter((p) => p.status === "published").map((p) => p.id));
   const texts = await listingTexts(
     db,
     docs.flatMap((d) => d.links.filter((l) => l.channel === "booking" || l.channel === "airbnb").map((l) => l.id)),
@@ -163,7 +167,7 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
       };
       const caveats = findCaveats(listings);
       if (caveats.length) input.caveats = caveats;
-      return { input, doc };
+      return { input, doc, published: publishedIds.has(doc.id) };
     });
 
   return {
@@ -175,5 +179,35 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
   };
 }
 
-/** Hash das entradas: mudou um fato, uma medição, o texto ou a lista de um anúncio, a descrição é refeita. */
-export const inputHashOf = (input: DescribeInput, hash: (v: unknown) => string) => hash({ ...input, propertyId: undefined });
+const byText = (a: string, b: string) => a.localeCompare(b);
+const sorted = (xs: string[]) => [...xs].sort(byText);
+/** Espaços e quebras de linha não mudam o que o anúncio diz. */
+const squeeze = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Entradas sem o que não muda o conteúdo, só para o hash: ordem das listas (comodidades, grupos,
+ * anúncios, quartos, serviços, ressalvas) e espaços do texto. O modelo recebe as entradas como vieram.
+ */
+function canonicalInput(input: DescribeInput) {
+  return {
+    ...input,
+    propertyId: undefined,
+    rooms: [...input.rooms].sort((a, b) => byText(a.name, b.name)),
+    services: [...input.services].sort((a, b) => byText(a.key, b.key)),
+    listings: input.listings
+      .map((l) => ({
+        ...l,
+        ...(l.text !== undefined ? { text: squeeze(l.text) } : {}),
+        amenities: sorted(l.amenities),
+        ...(l.amenityGroups ? { amenityGroups: l.amenityGroups.map((g) => ({ ...g, items: sorted(g.items) })).sort((a, b) => byText(a.name ?? "", b.name ?? "")) } : {}),
+      }))
+      .sort((a, b) => byText(`${a.channel}/${a.room ?? ""}`, `${b.channel}/${b.room ?? ""}`)),
+    ...(input.caveats ? { caveats: [...input.caveats].sort((a, b) => byText(`${a.channel}/${a.source}/${a.quote}`, `${b.channel}/${b.source}/${b.quote}`)) } : {}),
+  };
+}
+
+/**
+ * Hash das entradas: mudou um fato, uma medição, o texto ou a lista de um anúncio, a descrição é
+ * refeita. A mesma lista em outra ordem, ou o mesmo texto com outros espaços, não paga outra escrita.
+ */
+export const inputHashOf = (input: DescribeInput, hash: (v: unknown) => string) => hash(canonicalInput(input));

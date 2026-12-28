@@ -146,6 +146,8 @@ beforeAll(async () => {
     now: at(21, 9),
   });
   expect(r.status).toBe("promoted");
+  // A descrição só é escrita para quem está no ar: as hospedagens do cenário entram publicadas.
+  await db.update(schema.property).set({ status: "published" });
 }, 120_000);
 
 afterAll(async () => {
@@ -198,10 +200,26 @@ describe("loadDestinationInputs", () => {
 describe("describeDestination", () => {
   it("plan: conta curada, sem texto de anúncio (só a lista não basta) e a escrever, sem chamar a IA", async () => {
     const r = await run(undefined, { plan: true });
+    expect(r.drafts).toBe(0);
     expect(r.curated).toBe(1);
     expect(r.noListingText).toBe(1);
     expect(r.planned).toBe(2);
     expect(r.results).toEqual([]);
+  });
+
+  it("rascunho espera entrar no ar; pedido pelo nome, entra", async () => {
+    const p = await prop("hotel-serra-azul");
+    await db.update(schema.property).set({ status: "draft" }).where(eq(schema.property.id, p.id));
+    try {
+      const r = await run(undefined, { plan: true });
+      expect(r.drafts).toBe(1);
+      expect(r.planned).toBe(1);
+      const named = await run(undefined, { plan: true, slugs: ["hotel-serra-azul"] });
+      expect(named.drafts).toBe(0);
+      expect(named.planned).toBe(1);
+    } finally {
+      await db.update(schema.property).set({ status: "published" }).where(eq(schema.property.id, p.id));
+    }
   });
 
   it("aprova e grava; rodada seguinte pula por hash; texto igual com --all mantém a data", async () => {
@@ -209,10 +227,14 @@ describe("describeDestination", () => {
     const r = await run(d);
     expect(r.approved).toBe(2);
     expect(r.usage.costUsd).toBeCloseTo(0.003);
+    // Gasto separado por passada: duas escritas e duas conferências.
+    expect(r.usageByPass.write.costUsd).toBeCloseTo(0.002);
+    expect(r.usageByPass.judge.costUsd).toBeCloseTo(0.001);
     const saved = (await row("pousada-do-largo"))!;
     expect(saved).toMatchObject({ status: "approved", text: GOOD, model: "fake/writer + fake/judge", guideHash: guideHashOf(guide), attempts: 1 });
     expect(saved.generatedAt).toEqual(NOW);
     expect((saved.review as { claims: unknown[] }).claims).toHaveLength(2);
+    expect(saved.review).toMatchObject({ usageByPass: { write: { costUsd: 0.001 }, judge: { costUsd: 0.0005 } } });
     // Notas do avaliador: 70 de 100; a nota 2 vira anotação, e a aprovação não muda.
     expect(saved.review).toMatchObject({ quality: 70, notes: expect.arrayContaining([{ item: 7, code: "avaliador", detail: "nota 2: frases em sequência mecânica" }]) });
     expect(r.results.find((x) => x.slug === "pousada-do-largo")!.attempts[0]).toMatchObject({ quality: 70, improvement: "Ligar as frases." });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { inputsBlock } from "./prompt";
-import type { DescribeReport, PropertyResult } from "./describe";
-import type { Finding } from "./types";
+import type { DescribeReport, PropertyResult, UsageByPass } from "./describe";
+import type { Finding, Usage } from "./types";
 
 /**
  * Amostra em markdown (`pnpm qe describe --out`) e o teste comparativo (`describe:compare`): leitura às
@@ -10,6 +10,18 @@ import type { Finding } from "./types";
 
 const usd = (n: number) => `US$ ${n.toFixed(4)}`;
 const finding = (f: Finding) => `- item ${f.item} · ${f.code}: ${f.detail}`;
+
+/** Uma passada: custo, tokens e, quando o provedor informa, a parte do cache e a de raciocínio. */
+function passLine(name: string, u: Usage): string {
+  const parts = [`${u.promptTokens} de entrada`];
+  if (u.cachedTokens !== undefined && u.promptTokens > 0) parts.push(`${Math.round((u.cachedTokens / u.promptTokens) * 100)}% do cache`);
+  parts.push(`${u.completionTokens} de saída`);
+  if (u.reasoningTokens !== undefined) parts.push(`${u.reasoningTokens} de raciocínio`);
+  return `${name} ${usd(u.costUsd)} (${parts.join(", ")})`;
+}
+
+/** Gasto separado entre a escrita e a conferência, para o relatório da rodada e o log do worker. */
+export const usageLine = (u: UsageByPass) => `${passLine("escrita", u.write)} · ${passLine("conferência", u.judge)}`;
 
 const STATUS = { approved: "aprovada", rejected: "reprovada", failed: "falhou" } as const;
 
@@ -23,6 +35,7 @@ export function renderSample(report: DescribeReport, title: string): string {
   out.push(
     `Resultado: ${report.approved} aprovadas, ${report.rejected} reprovadas, ${report.failed} falhas · ${report.usage.promptTokens + report.usage.completionTokens} tokens · ${usd(report.usage.costUsd)}`,
   );
+  out.push(`Gasto: ${usageLine(report.usageByPass)}`);
   out.push("");
   for (const r of report.results) out.push(...propertySection(r), "");
   return out.join("\n");

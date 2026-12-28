@@ -6,7 +6,7 @@ import { listDestinationSlugs, loadAmenityMap, loadDescriptionGuide, loadDestina
 import { createDb, schema, type AnyDatabase } from "@qe/db";
 import type { PublicationReason } from "@qe/db/schema";
 import { collectPrices, importBatch, pricesCollectedToday, reprocessDestination, staleDestinations, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
-import { createDescriber, describeDestination, type DescribeReport, type Describer } from "@qe/describe";
+import { createDescriber, describeDestination, usageLine, type DescribeReport, type Describer } from "@qe/describe";
 import { createLlmClient, type LlmClient, type ProviderKeys } from "@qe/llm";
 import { dataForSeoReader, loadReviewGuide, refreshReviews, type GoogleReader, type RefreshReviewsReport } from "@qe/reviews";
 import { measureDestination, orsRouter, type MeasureReport, type Router } from "@qe/measure";
@@ -554,7 +554,7 @@ export class DescribeService {
       describer: this.deps.describer(this.config.llmKeys, guide, log),
       log,
     });
-    const summary = `${destination}: ${r.planned} a escrever (${r.upToDate} em dia, ${r.noListingText} sem texto de anúncio, ${r.curated} com resumo); ${r.approved} aprovadas, ${r.rejected} reprovadas, ${r.failed} falhas; US$ ${r.usage.costUsd.toFixed(4)}`;
+    const summary = `${destination}: ${r.planned} a escrever (${r.upToDate} em dia, ${r.drafts} em rascunho, ${r.noListingText} sem texto de anúncio, ${r.curated} com resumo); ${r.approved} aprovadas, ${r.rejected} reprovadas, ${r.failed} falhas; US$ ${r.usage.costUsd.toFixed(4)}${r.usage.costUsd > 0 ? ` (${usageLine(r.usageByPass)})` : ""}`;
     if (r.approved + r.rejected > 0 || retry) await this.followUps.publish(destination, "descricoes");
     if (r.stopped) throw new Error(`${summary}; parou: ${r.stopped}`);
     this.logger.log(summary);
@@ -609,6 +609,7 @@ export class PublishService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CONFIG) private readonly config: WorkerConfig,
+    @Inject(FollowUpService) private readonly followUps: FollowUpService,
   ) {}
 
   async publish({ destination, reason }: PublishJobData): Promise<PublishReport> {
@@ -624,6 +625,8 @@ export class PublishService {
     if (r.status === "held_after_undo") this.logger.warn(`${head}: a versão no ar foi desfeita; a publicação automática espera um publish --force`);
     else this.logger.log(`${head} · publicadas ${r.counts.published}, rascunhos ${r.counts.draftTotal} · +${d.addedTotal} −${d.removedTotal} ~${d.changed}`);
     if (r.status === "published") await this.revalidate();
+    // A descrição por IA só é escrita para quem está no ar (ADR-0036): hospedagem que acabou de entrar pede a sua.
+    if (r.status === "published" && d.addedTotal > 0) await this.followUps.describe(destination);
     return r;
   }
 

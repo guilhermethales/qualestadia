@@ -15,6 +15,10 @@ import type { DescribeInput, Draft, Finding, JudgeAnswer, JudgeScore, Usage } fr
  * escrita pelo guia (`data/ia/descricao/guia.md`) a partir dos anúncios e dos fatos, e conferida
  * antes de ir para `property_description`.
  *
+ * Só as hospedagens no ar: rascunho espera entrar na publicação (o worker pede as descrições depois
+ * de uma versão com hospedagens novas), para não pagar por quem talvez nunca vá ao ar. Um slug pedido
+ * pelo nome (`slugs`) entra mesmo em rascunho (teste comparativo, conferência à mão).
+ *
  * Para cada hospedagem com o texto de pelo menos um anúncio (só a lista de comodidades não basta: o
  * texto sairia uma reescrita do bloco "Nos anúncios" da ficha) e sem `resumo` da curadoria (que vence
  * a descrição gerada):
@@ -76,14 +80,27 @@ export interface PropertyResult {
   /** Nota de qualidade (0 a 100) da última conferência do avaliador. */
   quality?: number;
   usage: Usage;
+  /** O mesmo gasto, separado entre a escrita e a conferência do avaliador. */
+  usageByPass: UsageByPass;
   ms: number;
   error?: string;
   input: DescribeInput;
 }
 
+/** Gasto de cada passada: quanto foi da escrita (com as reescritas) e quanto da conferência. */
+export interface UsageByPass {
+  write: Usage;
+  judge: Usage;
+}
+
+const zeroByPass = (): UsageByPass => ({ write: zeroUsage(), judge: zeroUsage() });
+const addByPass = (a: UsageByPass, b: UsageByPass): UsageByPass => ({ write: addUsage(a.write, b.write), judge: addUsage(a.judge, b.judge) });
+
 export interface DescribeReport {
   /** Hospedagens com coordenada, em rascunho ou publicadas. */
   considered: number;
+  /** Em rascunho: ficam para quando entrarem no ar. */
+  drafts: number;
   /** Com `resumo` da curadoria: não precisam de descrição gerada. */
   curated: number;
   /** Sem texto de anúncio (só a lista, ou nenhum anúncio lido): não ganha descrição, e a anterior continua. */
@@ -97,6 +114,7 @@ export interface DescribeReport {
   /** Rascunhos com sinal, por código ("a_confirmar"). */
   signals: Record<string, number>;
   usage: Usage;
+  usageByPass: UsageByPass;
   stopped?: string;
   results: PropertyResult[];
   /** Hash do guia desta rodada e modelos (para o relatório). */
@@ -122,7 +140,12 @@ const reasonOf = (f: Finding) => `item ${f.item} (${f.code}): ${f.detail}`;
 
 async function describeOne(input: DescribeInput, describer: Describer, ctx: CheckContext, maxAttempts: number): Promise<Omit<PropertyResult, "ms">> {
   const attempts: AttemptRecord[] = [];
-  let usage = zeroUsage();
+  const byPass = zeroByPass();
+  // Cada chamada soma na sua passada; o `usage` do resultado é a soma das duas (`cost`).
+  const spent = (pass: keyof UsageByPass, u: Usage | undefined) => {
+    byPass[pass] = addUsage(byPass[pass], u);
+  };
+  let pass: keyof UsageByPass = "write";
   let feedback: Feedback | undefined;
   // Motivos de todas as tentativas: a reescrita não pode trazer de volta o que uma anterior já corrigiu.
   const seen: string[] = [];
@@ -136,6 +159,7 @@ async function describeOne(input: DescribeInput, describer: Describer, ctx: Chec
   let lastSignals: Finding[] = [];
   let lastQuality: number | undefined;
   const base = { slug: input.slug, name: input.name, input };
+  const cost = () => ({ usage: addUsage(byPass.write, byPass.judge), usageByPass: byPass });
   const q = () => (lastQuality !== undefined ? { quality: lastQuality } : {});
   // O anúncio põe a hospedagem longe da região urbana dos fatos ("a 12 km de Tiradentes" no Centro
   // Histórico): a região está em dúvida, e o texto a repetiria. Fica sem descrição até a curadoria conferir.
@@ -148,19 +172,20 @@ async function describeOne(input: DescribeInput, describer: Describer, ctx: Chec
       attempts: [{ texto: "", reject: [{ item: 2, code: "regiao_anuncio", detail }], notes: [] }],
       notes: [],
       signals: [{ item: 0, code: "regiao_anuncio", detail: `${input.region?.name}: "${far}"` }],
-      usage,
+      ...cost(),
     };
   }
   try {
     while (attempts.length < maxAttempts) {
       let draft: Draft;
+      pass = "write";
       try {
         const w = await describer.write(input, feedback);
-        usage = addUsage(usage, w.usage);
+        spent("write", w.usage);
         draft = w.draft;
       } catch (e) {
         if (!(e instanceof FormatError)) throw e;
-        usage = addUsage(usage, e.usage);
+        spent("write", e.usage);
         const f: Finding = { item: 0, code: "formato", detail: e.message };
         attempts.push({ texto: "", reject: [f], notes: [] });
         feedback = retry(last?.texto ?? "", ["a resposta não veio no formato JSON pedido; responda só com o JSON"]);
@@ -175,8 +200,9 @@ async function describeOne(input: DescribeInput, describer: Describer, ctx: Chec
         feedback = retry(draft.texto, c.reject.map(reasonOf));
         continue;
       }
+      pass = "judge";
       const j = await describer.judge(input, draft.texto);
-      usage = addUsage(usage, j.usage);
+      spent("judge", j.usage);
       // Um "não" reprova só quando o trecho citado está no texto; o do item 4 (cópia) é do código (`screenJudge`).
       const screened = screenJudge(j.answers, draft.texto, input.caveats?.map((c) => c.quote) ?? []);
       const judgeReject = screened.reject;
@@ -198,14 +224,15 @@ async function describeOne(input: DescribeInput, describer: Describer, ctx: Chec
         feedback = retry(draft.texto, judgeReject.map(reasonOf));
         continue;
       }
-      return { ...base, status: "approved", text: draft.texto.trim(), draft, attempts, notes: lastNotes, signals: lastSignals, ...q(), usage };
+      return { ...base, status: "approved", text: draft.texto.trim(), draft, attempts, notes: lastNotes, signals: lastSignals, ...q(), ...cost() };
     }
-    return { ...base, status: "rejected", ...(last ? { draft: last } : {}), attempts, notes: lastNotes, signals: lastSignals, ...q(), usage };
+    return { ...base, status: "rejected", ...(last ? { draft: last } : {}), attempts, notes: lastNotes, signals: lastSignals, ...q(), ...cost() };
   } catch (e) {
     if (e instanceof ProviderStoppedError) throw e;
-    if (e instanceof FormatError) usage = addUsage(usage, e.usage);
+    // Resposta do avaliador fora do formato (item faltando) chega aqui, com o uso já gasto.
+    if (e instanceof FormatError) spent(pass, e.usage);
     const error = e instanceof ProviderError || e instanceof FormatError ? e.message : `${(e as Error).name}: ${(e as Error).message}`;
-    return { ...base, status: "failed", attempts, notes: lastNotes, signals: lastSignals, usage, error };
+    return { ...base, status: "failed", attempts, notes: lastNotes, signals: lastSignals, ...cost(), error };
   }
 }
 
@@ -219,6 +246,7 @@ function reviewOf(r: PropertyResult) {
     signals: r.signals,
     ...(r.quality !== undefined ? { quality: r.quality } : {}),
     usage: r.usage,
+    usageByPass: r.usageByPass,
   };
 }
 
@@ -277,6 +305,7 @@ export async function describeDestination(db: AnyDatabase, opts: DescribeOptions
   const model = opts.describer ? modelLabel(opts.describer.models) : undefined;
   const report: DescribeReport = {
     considered: 0,
+    drafts: 0,
     curated: 0,
     noListingText: 0,
     upToDate: 0,
@@ -286,6 +315,7 @@ export async function describeDestination(db: AnyDatabase, opts: DescribeOptions
     failed: 0,
     signals: {},
     usage: zeroUsage(),
+    usageByPass: zeroByPass(),
     results: [],
     guideHash,
     ...(opts.describer ? { models: opts.describer.models } : {}),
@@ -304,6 +334,10 @@ export async function describeDestination(db: AnyDatabase, opts: DescribeOptions
   const todo: { input: DescribeInput; inputHash: string }[] = [];
   for (const c of pool0) {
     report.considered++;
+    if (!c.published && !wanted) {
+      report.drafts++;
+      continue;
+    }
     if (c.doc.summary) {
       report.curated++;
       continue;
@@ -343,6 +377,7 @@ export async function describeDestination(db: AnyDatabase, opts: DescribeOptions
       }
       report.results.push(r);
       report.usage = addUsage(report.usage, r.usage);
+      report.usageByPass = addByPass(report.usageByPass, r.usageByPass);
       for (const s of r.signals) report.signals[s.code] = (report.signals[s.code] ?? 0) + 1;
       report[r.status]++;
       done++;
