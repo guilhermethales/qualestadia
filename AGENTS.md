@@ -112,7 +112,7 @@ DATABASE_URL=… pnpm qe verify <destino> [fonte] [--limit n] [--all] [--dry-run
 DATABASE_URL=… pnpm qe resolve [destino] [--dry-run]                                 # regra nova de resolução (RESOLVER_REVISION): o sweeper faz sozinho (qe_worker)
 DATABASE_URL=… pnpm qe prices <destino> [fonte] [--dry-run]                          # price.collect: buscas com datas do rodízio de hoje (qe_worker)
 DATABASE_URL=… REDIS_URL=… pnpm --filter @qe/backend worker                       # worker BullMQ (descoberta, ota.verify, Cadastur/Overture, fotos, medições, publicação)
-DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]  # fotos dos anúncios → R2 (qe_worker); --all ignora a espera de 7 dias
+DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]  # fotos dos anúncios → R2 (qe_worker): abaixo do mínimo e, até 100 por rodada, quem não tem o teto de 30; --all ignora as esperas (7 e 30 dias)
 DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino> [--limit n] [--all] [--dry-run]  # tempo a pé até as âncoras (qe_worker)
 DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out amostra.md]  # descrição por IA (qe_worker)
 DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--seed n] [--referencia r.yaml] --out <pasta>  # teste comparativo, sem gravar

@@ -471,13 +471,16 @@ export class DatasetImportService {
 export interface MediaResult {
   candidates: number;
   waiting: number;
+  /** Com o mínimo e sem o teto de fotos: atendidas nesta rodada e ainda na vez depois dela (ADR-0039). */
+  topUps: number;
+  topUpsLeft: number;
   processed: number;
   approved: number;
   uploads: number;
   megabytes: number;
 }
 
-/** `media.ingest` (ADR-0009): fotos de quem está abaixo do mínimo; foto aprovada pede publicação. */
+/** `media.ingest` (ADR-0009, ADR-0039): fotos de quem está abaixo do mínimo e, depois, de quem ainda não tem o teto; foto aprovada pede publicação. */
 @Injectable()
 export class MediaService {
   private readonly logger = new Logger("media.ingest");
@@ -499,11 +502,12 @@ export class MediaService {
     });
     const approved = r.properties.reduce((n, p) => n + p.approved, 0);
     const failed = r.properties.filter((p) => p.failures.length).length;
-    const summary = `${destination}: ${r.properties.length} hospedagens lidas (${r.waiting} esperando os 7 dias), ${approved} fotos aprovadas, ${r.megabytes} MB`;
+    const left = r.topUp.due - r.topUp.selected;
+    const summary = `${destination}: ${r.properties.length} hospedagens lidas (${r.topUp.selected} completando o teto${left ? `, ${left} para as próximas rodadas` : ""}; ${r.waiting} abaixo do mínimo esperando os 7 dias), ${approved} fotos aprovadas, ${r.megabytes} MB`;
     if (failed) this.logger.warn(`${summary}; ${failed} com falha de leitura ou envio (voltam na próxima rodada)`);
     else this.logger.log(summary);
     if (approved > 0 || retry) await this.followUps.publish(destination, "fotos");
-    return { candidates: r.candidates, waiting: r.waiting, processed: r.properties.length, approved, uploads: r.uploads, megabytes: r.megabytes };
+    return { candidates: r.candidates, waiting: r.waiting, topUps: r.topUp.selected, topUpsLeft: left, processed: r.properties.length, approved, uploads: r.uploads, megabytes: r.megabytes };
   }
 }
 
