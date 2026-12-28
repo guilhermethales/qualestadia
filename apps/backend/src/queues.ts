@@ -150,8 +150,8 @@ export const DESCRIBE_CRON = "0 6 * * *";
 export const REVIEWS_CRON = "0 7 * * *";
 
 /**
- * `news.daily` (ADR-0038): no máximo uma notícia por dia e por destino, antes do IndexNow das 08:00. Também
- * avisa o site, para a notícia com data marcada aparecer no dia dela.
+ * `news.daily` (ADR-0038): notícia dia sim, dia não, por destino, antes do IndexNow das 08:00. Também
+ * avisa o site (por isso roda todo dia, inclusive nos de folga), para a notícia com data marcada aparecer no dia dela.
  */
 export const NEWS_HOUR = 7;
 export const NEWS_CRON = `20 ${NEWS_HOUR} * * *`;

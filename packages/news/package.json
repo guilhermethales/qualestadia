@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "news.daily (ADR-0038): uma notícia por dia e por destino, escrita por IA a partir de páginas públicas e conferida contra elas",
+  "description": "news.daily (ADR-0038): uma notícia dia sim, dia não, por destino, escrita por IA a partir de páginas públicas e conferida contra elas",
   "exports": {
     ".": "./src/index.ts"
   },

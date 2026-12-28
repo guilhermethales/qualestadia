@@ -12,6 +12,7 @@ const MAX_PAGES = 12;
 /** Títulos já publicados que o modelo recebe, para não repetir. */
 const RECENT = 40;
 const DAY_MS = 86_400_000;
+const shiftDay = (day: string, by: number) => new Date(Date.parse(day) + by * DAY_MS).toISOString().slice(0, 10);
 
 export const brasiliaDay = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now);
 
@@ -29,9 +30,10 @@ export interface DailyNewsOptions {
 export interface DailyNewsReport {
   /**
    * `scheduled`: há notícia com data marcada para hoje; `already`: a de hoje já está no banco;
+   * `rest`: dia de folga, há notícia ontem ou com data marcada para amanhã;
    * `published`: escrita agora; `nothing`: sem fato novo; `rejected`: não passou na conferência.
    */
-  status: "scheduled" | "already" | "published" | "nothing" | "rejected";
+  status: "scheduled" | "already" | "rest" | "published" | "nothing" | "rejected";
   day: string;
   story?: NewsStory;
   found: number;
@@ -80,7 +82,7 @@ async function findPages(opts: DailyNewsOptions, queries: string[], day: string,
 }
 
 /**
- * `news.daily` (ADR-0038): no máximo uma notícia por dia e por destino. A do dia pode ser um arquivo com
+ * `news.daily` (ADR-0038): notícia dia sim, dia não, por destino: nunca em dois dias seguidos. A do dia pode ser um arquivo com
  * data marcada (`content/<destino>/noticias/`); sem ele, procura, escreve, confere e grava em `pub.news`.
  */
 export async function publishDailyNews(db: AnyDatabase, opts: DailyNewsOptions): Promise<DailyNewsReport> {
@@ -96,6 +98,8 @@ export async function publishDailyNews(db: AnyDatabase, opts: DailyNewsOptions):
   // Com as retiradas: o fato de uma notícia que saiu do ar também não volta.
   const past = await db.select({ day: pubNews.day, data: pubNews.data }).from(pubNews).where(eq(pubNews.destination, config.slug)).orderBy(desc(pubNews.day)).limit(200);
   if (past.some((p) => p.day === day)) return { ...report, status: "already" };
+  const near = [shiftDay(day, -1), shiftDay(day, 1)];
+  if (past.some((p) => near.includes(p.day)) || written.some((n) => near.includes(n.frontmatter.publicar_em))) return { ...report, status: "rest" };
 
   const used = new Set(past.flatMap((p) => p.data.sources.map((s) => s.url)));
   const { found, pages } = await findPages(opts, config.news.queries, day, used);

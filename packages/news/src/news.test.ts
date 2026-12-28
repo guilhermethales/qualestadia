@@ -152,7 +152,16 @@ describe("news.daily", () => {
     const { story } = await run(fakeLlm(draft(), OK).llm);
     expect(await withdrawNews(db, "tiradentes", story!.slug)).toBe(true);
     expect(await withdrawNews(db, "tiradentes", "nao-existe")).toBe(false);
-    expect(await run(fakeLlm().llm, { now: new Date("2030-03-10T10:20:00Z") })).toMatchObject({ status: "nothing", found: 0 });
+    expect(await run(fakeLlm().llm, { now: new Date("2030-03-11T10:20:00Z") })).toMatchObject({ status: "nothing", found: 0 });
+  });
+  it("dia sim, dia não: folga no dia seguinte, sem chamar o modelo; no outro, volta a procurar", async () => {
+    await run(fakeLlm(draft(), OK).llm);
+    expect(await run(fakeLlm().llm, { now: new Date("2030-03-10T10:20:00Z") })).toMatchObject({ status: "rest", found: 0 });
+    expect(await run(fakeLlm().llm, { now: new Date("2030-03-11T10:20:00Z") })).toMatchObject({ status: "nothing" });
+  });
+  it("folga também na véspera e no dia seguinte de notícia com data marcada", async () => {
+    // 29/12 e 31/12/2026 têm arquivo em content/tiradentes/noticias.
+    for (const [day, status] of [["28", "rest"], ["29", "scheduled"], ["30", "rest"], ["31", "scheduled"]]) expect(await run(fakeLlm().llm, { now: new Date(`2026-12-${day}T10:20:00Z`) })).toMatchObject({ status });
   });
   it("todas as buscas falham: erro, para o job tentar de novo e alertar", async () => {
     const broken = { ...reader, search: async () => Promise.reject(new Error("HTTP 500")) };

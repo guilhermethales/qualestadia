@@ -435,6 +435,10 @@ function validateNews(slug: string) {
     if (days.has(publicar_em)) err(w, `publicar_em ${publicar_em} já é o dia de ${days.get(publicar_em)}.mdx`);
     days.set(publicar_em, n.slug);
     if (new Set(fontes.map((f) => new URL(f.url).hostname)).size < 2) err(w, "as fontes precisam ser de 2 sites diferentes");
+    const before = new Date(Date.parse(publicar_em) - 86_400_000).toISOString().slice(0, 10);
+    const after = new Date(Date.parse(publicar_em) + 86_400_000).toISOString().slice(0, 10);
+    const near = days.get(before) ?? days.get(after);
+    if (near) err(w, `publicar_em ${publicar_em} fica colado em ${near}.mdx: as notícias saem dia sim, dia não`);
     const wait = (Date.parse(publicar_em) - Date.parse(updated)) / 86_400_000;
     if (wait > 21) warn(w, `sai ${wait} dias depois da última conferência: confira os fatos de novo antes`);
   }
