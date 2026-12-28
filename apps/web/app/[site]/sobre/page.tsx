@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { site as siteParam } from "next/root-params";
-import { CONTACT_EMAIL, portal } from "@qe/sites";
+import { CONTACT_EMAIL, portal, team } from "@qe/sites";
 import { JsonLd, PageHeader } from "@/components/layout";
-import { getBundle } from "@/lib/data";
-import { publisherEntity, websiteEntity } from "@/lib/entities";
+import { getBundle, getOpenSections } from "@/lib/data";
+import { publisherEntity, publisherWithTeam, websiteEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { crossSiteUrl, requireSite } from "@/lib/site";
 
@@ -16,6 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function About() {
   const site = requireSite(await siteParam());
   if (site.kind === "guide") await getBundle(site.destination); // guia fora do ar: 404
+  const hasRanking = site.kind === "guide" && (await getOpenSections(site.destination)).ranking;
   const portalHome = crossSiteUrl(portal);
   // Selo com link só aqui e em /outros-destinos — o rodapé fica sem link (ADR-0001).
   const [before, after] = site.kind === "guide" ? site.endorsement.split(portal.name) : [];
@@ -43,6 +44,14 @@ export default async function About() {
           descrevemos hospedagens com dados verificáveis e texto próprio. Destaques pagos aparecem sempre como
           “Patrocinado” e não mudam a ordem das seleções.
         </p>
+        <h2 id="quem-faz">Quem faz</h2>
+        <ul>
+          {team.map((p) => (
+            <li key={p.slug} id={p.slug}>
+              <strong>{p.name}</strong>, {p.role.toLowerCase()}. {p.bio} <a href={p.linkedin}>LinkedIn de {p.name}</a>
+            </li>
+          ))}
+        </ul>
         <h2>Como o guia ganha dinheiro</h2>
         <p>
           Quando você reserva a partir de um link nosso para o Booking ou o Airbnb, podemos receber uma comissão, sem custo
@@ -56,14 +65,22 @@ export default async function About() {
         </p>
         <h2>Preços e notas</h2>
         <p>
-          Quando temos o dado, o guia mostra o preço por noite e a nota de cada hospedagem, sempre com a fonte (Booking ou
-          Airbnb) e o dia da coleta. O preço é uma referência: o valor da sua data aparece no Booking ou no Airbnb. Preço e
-          nota não mudam a ordem das listas.
+          Quando temos o dado, o guia mostra o preço por noite e a nota de cada hospedagem, sempre com a fonte e o dia da
+          coleta. O preço é uma referência: o valor da sua data aparece no Booking ou no Airbnb.{" "}
+          {hasRanking ? (
+            <>
+              Só o <Link href="/ranking">ranking</Link> usa notas e preço para ordenar, pela{" "}
+              <Link href="/como-medimos#nota-do-guia">nota do guia</Link>. As outras listas não começam ordenadas por preço
+              nem por nota; em algumas, você pode escolher a ordem por nota.
+            </>
+          ) : (
+            <>As listas não começam ordenadas por preço nem por nota.</>
+          )}
         </p>
         <h2>O que não publicamos</h2>
         <ul>
           <li>Tempo a pé calculado em linha reta.</li>
-          <li>Média que mistura as notas do Booking e do Airbnb.</li>
+          <li>Média das notas de sites diferentes como se fosse uma nota dos hóspedes: a de cada site aparece separada.</li>
           <li>Texto de avaliação de hóspede copiado de outro site.</li>
         </ul>
         <h2>Contato</h2>
@@ -73,7 +90,7 @@ export default async function About() {
           tiver, a fonte.
         </p>
       </div>
-      <JsonLd data={{ "@context": "https://schema.org", "@graph": [publisherEntity(site), websiteEntity(site), { "@type": "AboutPage", name: `Sobre ${site.name}`, inLanguage: "pt-BR", about: { "@id": publisherEntity(site)["@id"] } }] }} />
+      <JsonLd data={{ "@context": "https://schema.org", "@graph": [publisherWithTeam(site), websiteEntity(site), { "@type": "AboutPage", name: `Sobre ${site.name}`, inLanguage: "pt-BR", about: { "@id": publisherEntity(site)["@id"] } }] }} />
     </div>
   );
 }

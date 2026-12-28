@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
-import { Answer, articleGraph, FactSheet, LeadPhoto, SourceList } from "@/components/editorial";
+import { Answer, articleGraph, Byline, FactSheet, LeadPhoto, SourceList } from "@/components/editorial";
 import { QuestionList, Section, toQuestions } from "@/components/guide-home";
 import { Itinerary } from "@/components/itinerary";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
@@ -12,7 +12,6 @@ import { StayPicksSection } from "@/components/stays";
 import { WalkSurveyReport } from "@/components/survey";
 import { getArticle, getArticles, getBundle, getGuideHome, getToursIndex, getWalkSurvey, latest, listProperties, publishedGuides } from "@/lib/data";
 import { cityEntity } from "@/lib/entities";
-import { formatDate } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 import { surveyAnswer, surveyQuestions } from "@/lib/survey";
@@ -58,7 +57,7 @@ export default async function ArticlePage(props: PageProps<"/[site]/guia/[slug]"
         <PageHeader title={fm.title} intro={answer ? undefined : fm.description}>
           <Breadcrumbs items={[{ href: "/", label: bundle.config.name }, { label: fm.title }]} />
         </PageHeader>
-        {answer ? <Answer text={answer} updated={updated} /> : <p className="text-sm text-muted">Texto revisado em <time dateTime={fm.updated}>{formatDate(fm.updated)}</time>.</p>}
+        {answer ? <Answer text={answer} updated={updated} /> : <Byline updated={fm.updated} />}
         {fm.foto && <LeadPhoto photo={fm.foto} />}
       </div>
       <StayPicksSection dest={site.destination} spec={fm.hospedagens} />
