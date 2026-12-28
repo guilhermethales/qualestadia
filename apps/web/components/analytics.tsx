@@ -2,6 +2,7 @@
 
 import posthog from "posthog-js";
 import { useEffect, useRef, type AnchorHTMLAttributes, type ReactNode } from "react";
+import { withStay } from "@/lib/stay-client";
 
 /**
  * PostHog (ADR-0023). Sem cookies (persistence: memory) até existir consentimento.
@@ -41,7 +42,8 @@ export function AnalyticsInit({ site, destination }: { site: string; destination
   return null;
 }
 
-function capture(event: string, props: Record<string, unknown>) {
+/** Evento do PostHog a partir de uma ação do visitante (no-op sem chave ou antes do init). */
+export function capture(event: string, props: Record<string, unknown>) {
   if (!KEY || !started) return;
   posthog.capture(event, props);
 }
@@ -59,19 +61,23 @@ export function Track({ event, props }: { event: string; props: Record<string, u
   return null;
 }
 
-/** Link de saída (/ir/…): anexa o distinct_id para casar o clique do servidor com a sessão. */
+/**
+ * Link de saída (/ir/…): no clique, anexa as datas escolhidas na ficha (`stay-client`) e o distinct_id,
+ * para casar o clique do servidor com a sessão. Também no clique do meio (nova aba).
+ */
 export function OutboundLink({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) {
+  const prepare = (a: HTMLAnchorElement) => {
+    const u = withStay(new URL(href, window.location.origin));
+    if (KEY && started) u.searchParams.set("d", posthog.get_distinct_id());
+    a.href = u.pathname + u.search;
+  };
   return (
     <a
       {...rest}
       href={href}
       rel="nofollow sponsored noopener"
-      onClick={(e) => {
-        if (!KEY || !started) return;
-        const u = new URL(href, window.location.origin);
-        u.searchParams.set("d", posthog.get_distinct_id());
-        e.currentTarget.href = u.pathname + u.search;
-      }}
+      onClick={(e) => prepare(e.currentTarget)}
+      onAuxClick={(e) => prepare(e.currentTarget)}
     >
       {children}
     </a>
