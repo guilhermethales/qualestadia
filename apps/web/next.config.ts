@@ -58,6 +58,11 @@ const mediaBase = process.env.R2_MEDIA_PUBLIC_URL ? new URL(process.env.R2_MEDIA
 const remotePatterns = mediaBase ? [new URL(`${mediaBase.href}**`)] : [];
 
 const nextConfig: NextConfig = {
+  // Os roteiros mudaram para dentro de "O que fazer": o endereço antigo já estava indexado.
+  redirects: async () => [
+    { source: "/roteiros", destination: "/o-que-fazer/roteiros", statusCode: 301 },
+    { source: "/roteiros/:slug", destination: "/o-que-fazer/roteiros/:slug", statusCode: 301 },
+  ],
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

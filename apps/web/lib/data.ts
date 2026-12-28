@@ -7,6 +7,7 @@ import {
   listArticles,
   listComparisons,
   listItineraries,
+  listNews,
   listSelections,
   listTours,
   loadArrival,
@@ -24,6 +25,7 @@ import {
   loadTour,
   MIN_SECTION_PAGES,
   type StaysBlock,
+  type TourSection,
 } from "@qe/content";
 import {
   applyCriteria,
@@ -43,10 +45,13 @@ import {
   type SortSpec,
 } from "@qe/domain";
 
-import { amenityBars, bestPicks, defaultPicks, kindBars, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
+import { amenityBars, bestPicks, defaultPicks, kindBars, type MapPoint, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
+import { brasiliaDay, mergeNews, type NewsItem } from "./news";
 import { rankingGroups, type RankingGroup } from "./guide-score";
+import { priceBenchmarks } from "./price-comparison";
 import { walkSurvey } from "./survey";
+import { cityEvents, isAttraction, isTrail } from "./tours";
 import { extraCardPhotos, nearby } from "./listing";
 import type { CardPhotos } from "./cards";
 import { similarIndex, stayPicks, type SimilarStay, type StayPicks } from "./stays";
@@ -137,6 +142,14 @@ export function staysParams<K extends string>(params: ({ site: string } & Record
   return params.length > 0 ? params : [{ site: "portal", [key]: "_" } as { site: string } & Record<K, string>];
 }
 
+/** A região numa frase, com a preposição ("no Centro Histórico de X"): o `na_frase` do `geografia.yaml`. */
+export async function getRegionPhrase(dest: string, region: string): Promise<string | undefined> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadDestinationGeography(dest)?.regions.find((r) => r.slug === region)?.phrase;
+}
+
 /** Fotos depois da capa, para os cartões das listas (`lib/cards.ts`). */
 export async function getCardPhotos(dest: string): Promise<CardPhotos> {
   "use cache";
@@ -185,6 +198,14 @@ async function getSimilarIndex(dest: string): Promise<Record<string, SimilarStay
   return b ? readSimilarIndex(dest, b) : {};
 }
 
+/** Preços do destino por fonte, ocupação e tipo de dia: a régua dos gráficos de preço da ficha. */
+export async function getPriceBenchmarks(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return priceBenchmarks(await getCatalogReader().listProperties(dest));
+}
+
 /** Parecidas com uma hospedagem, para o fim da ficha. */
 export async function getSimilarStays(dest: string, slug: string): Promise<{ property: Property; shared: string[] }[]> {
   const similar = (await getSimilarIndex(dest))[slug] ?? [];
@@ -212,6 +233,48 @@ export async function listNearby(dest: string, place: string): Promise<Property[
   cacheLife("catalog");
   cacheTag(`destination:${dest}`, `poi:${dest}/${place}`);
   return nearby(await getCatalogReader().listProperties(dest, { sort: { walkTime: place } }), place);
+}
+
+/**
+ * Prévia de `listNearby` para as páginas de conteúdo: quantas são, os primeiros cartões e os pontos do
+ * mapa. Cada página guarda no build as entradas de cache que leu; a lista inteira pesava megabytes em cada uma.
+ */
+export async function getNearbyPreview(dest: string, place: string, cards: number): Promise<{ count: number; items: Property[]; points: MapPoint[] }> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `poi:${dest}/${place}`);
+  const near = nearby(await getCatalogReader().listProperties(dest, { sort: { walkTime: place } }), place);
+  return { count: near.length, items: near.slice(0, cards), points: mapPoints(near, place) };
+}
+
+/**
+ * Só o slug e o nome das hospedagens citadas com `<Hospedagem slug="…">` num texto, para os links dele.
+ * Nunca o catálogo inteiro (ver `getNearbyPreview`).
+ */
+export async function getMentionedStays(dest: string, body: string): Promise<{ slug: string; name: string }[]> {
+  const slugs = [...new Set([...body.matchAll(/<Hospedagem\b[^>]*?\bslug="([^"]+)"/g)].map((m) => m[1]!))].sort();
+  return slugs.length > 0 ? readMentionedStays(dest, slugs) : [];
+}
+
+async function readMentionedStays(dest: string, slugs: string[]): Promise<{ slug: string; name: string }[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return (await getCatalogReader().listProperties(dest)).filter((p) => slugs.includes(p.slug)).map((p) => ({ slug: p.slug, name: p.name }));
+}
+
+/** As landings do destino sem as hospedagens: para links, contagens e sitemap. A lista fica em `getLanding`. */
+export async function getLandingsIndex(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b) return [];
+  const all = await getCatalogReader().listProperties(dest);
+  return b.config.landings.map((landing) => {
+    const matched = applyCriteria(all, tokenToCriterion(b.config, landing.filter));
+    return { landing, count: matched.length, indexable: matched.length >= landing.minResults, lastmod: latest(...matched.map((p) => p.updatedAt)) };
+  });
 }
 
 export async function getLanding(dest: string, slug: string) {
@@ -415,17 +478,36 @@ async function hasRanking(dest: string): Promise<boolean> {
   return rankingGroups(await getCatalogReader().listProperties(dest)).length > 0;
 }
 
-/** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
-export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
-  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
+/**
+ * Notícias no ar, da mais nova para a mais antiga: as do dia (banco) e as com data marcada que já
+ * chegaram. A data vale na hora em que o cache é refeito: o `news.daily` do worker revalida
+ * `news:<destino>` toda manhã (ADR-0038).
+ */
+export async function getNews(dest: string): Promise<NewsItem[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`, `news:${dest}`);
+  return mergeNews(listNews(dest), await getCatalogReader().news(dest), brasiliaDay(new Date()));
+}
+
+/** Seções do menu, mais as páginas de /o-que-fazer. */
+export type OpenSection = NonNullable<NavItem["section"]> | TourSection;
+
+/** Seções opcionais do menu (`sites/index.ts › guideNav`) e de /o-que-fazer que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
+export async function getOpenSections(dest: string): Promise<Record<OpenSection, boolean>> {
+  const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries, news, opinions] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest), getNews(dest), getOpinions(dest)]);
   return {
-    itineraries: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
+    news: news.length >= MIN_SECTION_PAGES,
+    roteiros: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
+    eventos: cityEvents(tours, season?.frontmatter.eventos ?? []).length >= MIN_SECTION_PAGES,
+    passeios: tours.filter(isAttraction).length >= MIN_SECTION_PAGES,
+    trilhas: tours.filter(isTrail).length >= MIN_SECTION_PAGES,
     stays: !!bundle?.hasStays,
     ranking: !!bundle?.hasStays && (await hasRanking(dest)),
     arrival: arrival !== null,
     season: season !== null,
     tours: tours.length >= MIN_SECTION_PAGES,
-    comparisons: comparisons.filter((c) => c.indexable).length >= MIN_SECTION_PAGES,
+    comparisons: comparisons.filter((c) => c.indexable).length + opinions.length >= MIN_SECTION_PAGES,
   };
 }
 
@@ -458,6 +540,11 @@ export async function getArticles(dest: string) {
     }),
   );
   return all.flat();
+}
+
+/** Artigos de opinião: ficam na seção "Comparações". */
+export async function getOpinions(dest: string) {
+  return (await getArticles(dest)).filter((a) => a.opiniao);
 }
 
 /** Levantamento da caminhada até um lugar, com a data do dado mais novo; `null` se há poucas medidas. */

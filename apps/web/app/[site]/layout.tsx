@@ -33,7 +33,8 @@ export async function generateMetadata(): Promise<Metadata> {
       ],
       apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
     },
-    robots: qeEnv() === "production" ? undefined : { index: false, follow: false },
+    // Foto grande nos resultados: o Discover e o Google Notícias pedem.
+    robots: qeEnv() === "production" ? { "max-image-preview": "large" } : { index: false, follow: false },
   };
 }
 

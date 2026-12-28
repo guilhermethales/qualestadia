@@ -10,6 +10,12 @@ export const GROUP_TEXT: Record<GuideScore["group"], string> = { inns: "pousadas
 /** Título de cada ranking. */
 export const GROUP_TITLE: Record<GuideScore["group"], string> = { inns: "Pousadas, hotéis e hostels", homes: "Casas e chalés", all: "Hospedagens" };
 
+/** Título do ranking, com a palavra que a busca usa: "melhores pousadas" só quando há ranking de pousadas. */
+export function rankingTitle(groups: { group: GuideScore["group"] }[], city: string): string {
+  const noun = groups.some((g) => g.group === "inns") ? "pousadas" : groups.some((g) => g.group === "homes") ? "casas e chalés" : "hospedagens";
+  return `Melhores ${noun} em ${city}: ranking pela nota do guia`;
+}
+
 /** Com menos notas que isto num grupo, não há ranking dele. */
 export const RANKING_MIN = 10;
 

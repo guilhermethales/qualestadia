@@ -88,3 +88,27 @@ lugares:
     precisao: exact
     osm: way/234174451
     artigo: o
+  - slug: museu-da-moto
+    nome: Museu da Moto
+    tipo: outro
+    lat: -21.11793
+    lng: -44.168583
+    precisao: exact
+    osm: way/1590382961
+    artigo: o
+  - slug: praca-da-rodoviaria
+    nome: Praça da Rodoviária
+    tipo: praca
+    lat: -21.109454
+    lng: -44.174148
+    precisao: exact
+    osm: way/1042400249
+    artigo: a
+  - slug: igreja-do-rosario
+    nome: Igreja de Nossa Senhora do Rosário
+    tipo: igreja
+    lat: -21.109824
+    lng: -44.176856
+    precisao: exact
+    osm: way/180611311
+    artigo: a

@@ -11,3 +11,4 @@ export * from "./matching";
 export * from "./slug";
 export * from "./media";
 export * from "./kind";
+export * from "./news";

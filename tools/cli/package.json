@@ -18,6 +18,7 @@
     "@qe/llm": "workspace:*",
     "@qe/measure": "workspace:*",
     "@qe/media": "workspace:*",
+    "@qe/news": "workspace:*",
     "@qe/ops": "workspace:*",
     "@qe/publish": "workspace:*",
     "@qe/reviews": "workspace:*",

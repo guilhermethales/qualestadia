@@ -16,6 +16,7 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `ORS_API_KEY`: rotas a pé (`measure.route`). Sem ela, o job não é agendado.
  * - `OPENROUTER_API_KEY` e `MARITACA_API_KEY`: descrição por IA (`describe.property`, ADR-0036), pelo
  *   provedor de cada passada em `data/ia/descricao/config.yaml`. Sem nenhuma, o job não é agendado.
+ *   A `OPENROUTER_API_KEY` também liga a notícia do dia (`news.daily`, ADR-0038).
  * - `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` e `OPENROUTER_API_KEY`: Google Maps e o resumo por IA
  *   (`reviews.refresh`, ADR-0033). Sem as três, o job não é agendado.
  * - `REVALIDATE_URL` e `REVALIDATE_SECRET`: revalidação do site; sem elas, fica pendente no banco
@@ -30,8 +31,8 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `HEALTHCHECK_PING_URL`: vigia externo (Healthchecks.io, ADR-0024). Cada rodada do
  *   `sweeper.reconcile` manda um sinal de vida; sem sinal, o Healthchecks.io avisa. Sem ela, nada sai.
  * - `QE_COLLECT` (`on`, padrão, ou `off`): coleta das fontes (ADR-0025). Com `off`, o worker não agenda
- *   descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições, Google Maps nem descrições por
- *   IA, e remove na subida os agendamentos que existiam; ficam a publicação, a revalidação, os alertas e o
+ *   descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições, Google Maps, descrições por
+ *   IA nem notícias do dia, e remove na subida os agendamentos que existiam; ficam a publicação, a revalidação, os alertas e o
  *   sweeper. É o staging depois da produção: os dados chegam pela cópia semanal do banco da produção.
  */
 export interface WorkerConfig {

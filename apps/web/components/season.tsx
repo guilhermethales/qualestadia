@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { CROWD_LEVELS, RATE_LEVELS, type Season } from "@qe/content";
 import { plural } from "@/lib/format";
 import { capitalize, CROWD_LABEL, MONTH_LABEL, monthRanges, RATE_LABEL } from "@/lib/season";
+import type { CityEvent } from "@/lib/tours";
 import { FactTable } from "./editorial";
 
 /** Blocos da página "Quando ir" (`content/<destino>/quando-ir.mdx`), iguais para todos os destinos. */
@@ -167,13 +169,14 @@ export function MonthCards({ season, city }: { season: Season; city: string }) {
   );
 }
 
-export function EventTable({ items, city }: { items: Season["eventos"]; city: string }) {
+/** `slug`: o evento tem página no guia, e o nome leva a ela em vez do site oficial. */
+export function EventTable({ items, city }: { items: CityEvent[]; city: string }) {
   return (
     <FactTable
       caption={`Feriados e eventos que mudam o movimento em ${city}`}
       columns={["Evento", "Quando", "O que muda"]}
       minWidth="36rem"
-      rows={items.map((e) => ({ key: `${e.nome} ${e.quando}`, head: e.url ? <a href={e.url} className="underline">{e.nome}</a> : e.nome, cells: [e.quando, e.efeito] }))}
+      rows={items.map((e) => ({ key: `${e.nome} ${e.quando}`, head: e.page ? <Link href={e.page} className="underline">{e.nome}</Link> : e.url ? <a href={e.url} className="underline">{e.nome}</a> : e.nome, cells: [e.quando, e.efeito] }))}
     />
   );
 }

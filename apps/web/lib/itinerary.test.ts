@@ -14,7 +14,7 @@ describe("roteiro", () => {
   });
 
   it("TouristTrip lista cada passeio uma vez, na ordem dos dias", () => {
-    const trip = tripEntity(tiradentes, "/roteiros/2-dias", { title: "Roteiro", description: "Dois dias", para_quem: "Quem vai no fim de semana", roteiro: [day("Dia 1: centro", ["igreja"]), day("Dia 2: resto", ["igreja", "trilha"])] }, tours);
+    const trip = tripEntity(tiradentes, "/o-que-fazer/roteiros/2-dias", { title: "Roteiro", description: "Dois dias", para_quem: "Quem vai no fim de semana", roteiro: [day("Dia 1: centro", ["igreja"]), day("Dia 2: resto", ["igreja", "trilha"])] }, tours);
     expect(trip.itinerary.itemListElement.map((x) => x.item.name)).toEqual(["Igreja", "Trilha"]);
   });
 });

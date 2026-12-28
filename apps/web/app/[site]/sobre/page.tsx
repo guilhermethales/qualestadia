@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { site as siteParam } from "next/root-params";
-import { CONTACT_EMAIL, portal, team } from "@qe/sites";
+import { CONTACT_EMAIL, EDITOR, portal, team } from "@qe/sites";
 import { JsonLd, PageHeader } from "@/components/layout";
 import { getBundle, getOpenSections } from "@/lib/data";
 import { publisherEntity, publisherWithTeam, websiteEntity } from "@/lib/entities";
@@ -16,7 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function About() {
   const site = requireSite(await siteParam());
   if (site.kind === "guide") await getBundle(site.destination); // guia fora do ar: 404
-  const hasRanking = site.kind === "guide" && (await getOpenSections(site.destination)).ranking;
+  const open = site.kind === "guide" ? await getOpenSections(site.destination) : null;
+  const hasRanking = !!open?.ranking;
   const portalHome = crossSiteUrl(portal);
   // Selo com link só aqui e em /outros-destinos — o rodapé fica sem link (ADR-0001).
   const [before, after] = site.kind === "guide" ? site.endorsement.split(portal.name) : [];
@@ -63,6 +64,17 @@ export default async function About() {
           Quando as fontes discordam, mostramos a diferença. O que não dá para confirmar aparece como “a confirmar”.
           {site.kind === "guide" && <> O método completo está em <Link href="/como-medimos">Como medimos</Link>.</>}
         </p>
+        {site.kind === "guide" && (
+          <>
+            <h2 id="noticias">Como fazemos as notícias</h2>
+            <p>
+              Procuramos todo dia o que mudou na cidade para quem vai viajar. O texto é escrito com apoio de inteligência
+              artificial, a partir de pelo menos dois sites, e cada data, número e nome passa por uma conferência automática
+              contra eles. Sem fato novo, não publicamos. {EDITOR.name} responde pelas notícias; achou um erro, escreva para a
+              gente e corrigimos.
+            </p>
+          </>
+        )}
         <h2>Preços e notas</h2>
         <p>
           Quando temos o dado, o guia mostra o preço por noite e a nota de cada hospedagem, sempre com a fonte e o dia da
