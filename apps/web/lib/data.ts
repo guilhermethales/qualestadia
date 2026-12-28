@@ -23,6 +23,7 @@ import {
   loadSelection,
   loadTour,
   MIN_SECTION_PAGES,
+  type StaysBlock,
 } from "@qe/content";
 import {
   applyCriteria,
@@ -48,7 +49,7 @@ import { rankingGroups, type RankingGroup } from "./guide-score";
 import { walkSurvey } from "./survey";
 import { extraCardPhotos, nearby } from "./listing";
 import type { CardPhotos } from "./cards";
-import { similarIndex, type SimilarStay } from "./stays";
+import { similarIndex, stayPicks, type SimilarStay, type StayPicks } from "./stays";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
 export function latest(...dates: (string | undefined)[]): string | undefined {
@@ -189,6 +190,20 @@ export async function getSimilarStays(dest: string, slug: string): Promise<{ pro
   const similar = (await getSimilarIndex(dest))[slug] ?? [];
   const found = await Promise.all(similar.map(async (s) => ({ property: await getProperty(dest, s.slug), shared: s.shared })));
   return found.flatMap(({ property, shared }) => (property && isBookable(property) ? [{ property, shared }] : []));
+}
+
+/**
+ * As até 4 hospedagens do "Onde ficar" das páginas de conteúdo (`StayPicksSection`). Em cache só as
+ * escolhidas: com o catálogo inteiro em cache, cada página levava todas as hospedagens no build.
+ */
+export async function getStayPicks(dest: string, spec?: StaysBlock): Promise<StayPicks | null> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const b = await findBundle(dest);
+  if (!b?.hasStays) return null;
+  const all = await getCatalogReader().listProperties(dest, { sort: defaultSort(b.config, b.regions) });
+  return stayPicks(all, b.config, b.places, spec) ?? null;
 }
 
 /** Hospedagens a até `NEAR_MIN` minutos a pé de um ponto, da mais perto para a mais longe (páginas /perto-de/). */
@@ -388,13 +403,25 @@ export async function getRanking(dest: string): Promise<RankingGroup[]> {
   return rankingGroups(await getCatalogReader().listProperties(dest));
 }
 
+/**
+ * Se o destino tem ranking, para o menu. Não chama `getRanking`: cada página guarda no próprio cache
+ * as entradas de `use cache` que leu, e o ranking leva as hospedagens inteiras. No menu, isso punha
+ * duas cópias do catálogo em todas as páginas do guia e estourava o build de produção.
+ */
+async function hasRanking(dest: string): Promise<boolean> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return rankingGroups(await getCatalogReader().listProperties(dest)).length > 0;
+}
+
 /** Seções opcionais do menu (`sites/index.ts › guideNav`) que o destino já tem. "Quando ir" e "Como chegar" são uma página só. */
 export async function getOpenSections(dest: string): Promise<Record<NonNullable<NavItem["section"]>, boolean>> {
   const [bundle, tours, comparisons, arrival, season, itineraryHub, itineraries] = await Promise.all([findBundle(dest), getToursIndex(dest), getComparisonsIndex(dest), getArrival(dest), getSeason(dest), getItineraryHub(dest), getItinerariesIndex(dest)]);
   return {
     itineraries: itineraryHub !== null && itineraries.length >= MIN_SECTION_PAGES,
     stays: !!bundle?.hasStays,
-    ranking: !!bundle?.hasStays && (await getRanking(dest)).length > 0,
+    ranking: !!bundle?.hasStays && (await hasRanking(dest)),
     arrival: arrival !== null,
     season: season !== null,
     tours: tours.length >= MIN_SECTION_PAGES,
