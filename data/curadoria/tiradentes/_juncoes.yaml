@@ -244,7 +244,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 1
     distancia_m: 292
-    decisao: pendente
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1397402716140846608", nome: "Chalé Monte Lumier", url: "https://www.airbnb.com.br/rooms/1397402716140846608" }
     b: { fonte: booking_coleta, id: "chale-monte-lumier", nome: "Chalé Monte Lumier", url: "https://www.booking.com/hotel/br/chale-monte-lumier.html" }
     regra: "name_approx_distance"
@@ -272,7 +274,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.923
     distancia_m: 142
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "42356896", nome: "CHaLÉS DE SÃO JOSÉ - Casa 1", url: "https://www.airbnb.com.br/rooms/42356896" }
     b: { fonte: cadastur, id: "19924808000193", nome: "Chales de Sao Jose" }
     regra: "name"
@@ -290,7 +294,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.923
     distancia_m: 82
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "42350884", nome: "CHALÉS DE SÃO JOSÉ - Casa 2", url: "https://www.airbnb.com.br/rooms/42350884" }
     b: { fonte: cadastur, id: "19924808000193", nome: "Chales de Sao Jose" }
     regra: "name"
@@ -308,7 +314,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.923
     distancia_m: 97
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "42287902", nome: "CHALÉS DE SÃO JOSÉ - casa 3", url: "https://www.airbnb.com.br/rooms/42287902" }
     b: { fonte: cadastur, id: "19924808000193", nome: "Chales de Sao Jose" }
     regra: "name"
@@ -326,7 +334,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.923
     distancia_m: 155
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "39688996", nome: "CHALÉS DE SÃO JOSÉ - Casa 4", url: "https://www.airbnb.com.br/rooms/39688996" }
     b: { fonte: cadastur, id: "19924808000193", nome: "Chales de Sao Jose" }
     regra: "name"
@@ -344,7 +354,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.923
     distancia_m: 83
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "38875734", nome: "CHALÉS DE SÃO JOSÉ - casa 6", url: "https://www.airbnb.com.br/rooms/38875734" }
     b: { fonte: cadastur, id: "19924808000193", nome: "Chales de Sao Jose" }
     regra: "name"
@@ -362,7 +374,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.923
     distancia_m: 123
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "52443217", nome: "CHALÉS DE SÃO JOSÉ - Casa 7", url: "https://www.airbnb.com.br/rooms/52443217" }
     b: { fonte: cadastur, id: "19924808000193", nome: "Chales de Sao Jose" }
     regra: "name"
@@ -444,7 +458,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.941
     distancia_m: 67
-    decisao: pendente
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "665827006625757495", nome: "Hospedagem Elisabete em Tiradentes", url: "https://www.airbnb.com.br/rooms/665827006625757495" }
     b: { fonte: booking_coleta, id: "casinha-elisabete", nome: "Hospedagem Elisabete em Tiradentes", url: "https://www.booking.com/hotel/br/casinha-elisabete.html" }
     regra: "name_approx_distance"
@@ -796,7 +812,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.947
     distancia_m: 3
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "783462335015636191", nome: "Sobrado da Prainha", url: "https://www.airbnb.com.br/rooms/783462335015636191" }
     b: { fonte: booking_coleta, id: "sobrado-da-prainha", nome: "Sobrado da Prainha", url: "https://www.booking.com/hotel/br/sobrado-da-prainha.html" }
     regra: "name_approx_distance"
@@ -868,4 +886,6 @@ juncoes:
     regra: "name_approx_distance"
     score: 1
     distancia_m: 128
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
