@@ -47,7 +47,7 @@ export async function StayPicksSection({ dest, spec }: { dest: string; spec?: St
   return (
     <Section id="hospedagens" title={picks.title} intro={`${picks.intro} Pagamento não muda a ordem.`}>
       <StayRow properties={picks.items} bundle={bundle} anchor={picks.anchor} pageType="collection" />
-      <p><Link href={picks.href} className="underline">{picks.linkLabel}</Link></p>
+      <p><Link href={picks.href} rel={picks.href.includes("?") ? "nofollow" : undefined} className="underline">{picks.linkLabel}</Link></p>
     </Section>
   );
 }

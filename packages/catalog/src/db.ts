@@ -4,6 +4,7 @@ import { loadAttributeDefinitions, loadDestinationConfig } from "@qe/content";
 import { schema, type AnyDatabase } from "@qe/db";
 import { applyCriteria, catalogAsOf, isBookable, withCurrentListingData, type Criterion, type NewsStory, type Property, type SortSpec } from "@qe/domain";
 import { isProductionEnv } from "./env";
+import { deepFreeze } from "./freeze";
 import type { CatalogReader, DestinationBundle } from "./index";
 import { nearbyOf, type CatalogRouting, type ClosedProperty } from "./routing";
 
@@ -41,13 +42,6 @@ export class DemoInProductionError extends Error {
 
 /** Postgres 42P01, direto ou embrulhado pelo Drizzle. */
 const undefinedTable = (e: unknown): boolean => e instanceof Error && ((e as { code?: string }).code === "42P01" || undefinedTable(e.cause));
-
-/** Congela o documento e tudo dentro dele: a lista guardada é a mesma para todas as páginas. */
-function deepFreeze<T>(value: T): T {
-  if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
-  for (const inner of Object.values(value)) deepFreeze(inner);
-  return Object.freeze(value);
-}
 
 export class DbCatalogReader implements CatalogReader {
   readonly source = "db" as const;
