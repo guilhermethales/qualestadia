@@ -123,9 +123,15 @@ function loadGuideScoreConfig(scope: GuideScoreConfig["scope"]): GuideScoreConfi
   const file = path.join(repoRoot(), "data/nota.yaml");
   const r = guideScoreFileSchema.safeParse(readYaml(file));
   if (!r.success) fail(file, r.error);
-  const known = new Set(loadAttributeDefinitions().map((a) => a.key));
+  const known = new Map(loadAttributeDefinitions().map((a) => [a.key, a]));
   for (const c of r.data.comodidades) {
-    if (c.atributo && !known.has(c.atributo)) throw new ContentError(`${file}: atributo ${c.atributo} não existe em data/atributos.yaml`);
+    const def = c.atributo ? known.get(c.atributo) : undefined;
+    if (c.atributo && !def) throw new ContentError(`${file}: atributo ${c.atributo} não existe em data/atributos.yaml`);
+    // Atributo de lista precisa dizer quais valores contam: "na rua" não é vaga.
+    if (def?.valueType === "enum" && !c.valores) throw new ContentError(`${file}: ${c.chave}: ${def.key} é de lista; informe valores`);
+    if (def && def.valueType !== "enum" && c.valores) throw new ContentError(`${file}: ${c.chave}: valores só para atributo de lista (${def.key} é ${def.valueType})`);
+    for (const v of c.valores ?? [])
+      if (!def?.enumValues?.some((e) => e.value === v)) throw new ContentError(`${file}: ${c.chave}: valor ${v} não existe em ${c.atributo}`);
     if (c.expressao) new RegExp(c.expressao);
   }
   return toGuideScoreConfig(r.data, scope);

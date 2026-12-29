@@ -11,12 +11,13 @@ pesos:
   preco: 5
 
 # Comodidades que contam. O peso de cada uma é a fração das hospedagens da cidade que a tem:
-# faltar o que quase todas têm custa mais. `atributo` vem de data/atributos.yaml; `expressao` procura na
-# lista de comodidades do anúncio (minúsculas, sem acento).
+# faltar o que quase todas têm custa mais. `atributo` vem de data/atributos.yaml; num atributo de lista,
+# `valores` diz quais opções contam ("na rua" não é vaga). `expressao` procura na lista de comodidades do
+# anúncio (minúsculas, sem acento). Basta um dos dois dizer que tem.
 comodidades:
   - { chave: wifi, rotulo: "Wi-Fi", expressao: "wi-?fi" }
   - { chave: cafe_da_manha, rotulo: "Café da manhã", atributo: cafe_da_manha_incluso, expressao: "cafe da manha" }
-  - { chave: vaga, rotulo: "Estacionamento", expressao: "estacionamento|garagem" }
+  - { chave: vaga, rotulo: "Estacionamento", atributo: estacionamento, valores: [na_propriedade, privativo_proximo, pago_proximo], expressao: "estacionamento|garagem" }
   - { chave: ar_condicionado, rotulo: "Ar-condicionado", atributo: ar_condicionado }
   - { chave: piscina, rotulo: "Piscina", atributo: piscina }
   - { chave: piscina_aquecida, rotulo: "Piscina aquecida", atributo: piscina_aquecida }
