@@ -24,13 +24,13 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
   - `main`: o tronco e o staging. Os PRs continuam entrando nela; cada merge vai sozinho para o staging (Vercel Preview com os domínios de staging presos à `main`, e worker do staging no Railway).
   - `production`: a branch de produção da Vercel e a que o worker de produção no Railway acompanha. Só avança por fast-forward até um commit da `main` que já passou pelo staging, por uma Action manual "Promover para produção". Protegida contra push direto; correção urgente entra pela `main` e é promovida como qualquer outra.
   - Na Vercel, o build é sempre refeito por ambiente (o Next grava as variáveis no build), então a garantia é a produção receber o mesmo commit testado no staging, não o mesmo build.
-- O staging deixa de coletar. Booking, Airbnb, fotos e medições rodam só na produção; o staging recebe uma cópia do banco da produção toda semana, e cada cópia conta como o teste de restauração de backup que o ADR-0025 pede.
+- O staging deixa de coletar. Booking, Airbnb, fotos e medições rodam só na produção; o staging recebe uma cópia do banco da produção toda semana, e o teste de restauração de backup é o da rotina diária (ADR-0050).
 - O `curation:sync` roda nos dois bancos: no staging depois do merge na `main`, na produção a cada promoção. O robô de junções (`curation-pr.yml`) passa a ler as propostas da produção.
 - Os nameservers dos cinco domínios já estão na Cloudflare.
 - Região da produção: Railway us-east4 (Virgínia) e funções da Vercel em `iad1` (Washington), a região dos EUA mais perto do Brasil; o Railway não tem região na América do Sul. Banco e funções ficam lado a lado (`arquitetura.md §2.3`). A região das funções vale para o projeto inteiro, então o staging (banco em us-west2) fica um pouco mais lento; aceito.
 - Domínio de cidade que ainda não abriu fica sem nada: fora do projeto da Vercel, sem registro de DNS e sem redirecionamento. Os dois precisam estar prontos antes da promoção que preenche o `hosts.production` dela.
 - A produção podia ficar fechada até a abertura: com `SITE_PASSWORD` no escopo Production, o site pede senha e manda `noindex` em tudo, como o staging, já nos domínios finais. Ela abriu no mesmo dia, 2026-12-23, logo depois da primeira publicação: os programas de parceiros (Booking, Airbnb) precisam ver o site, e o Search Console permite pedir um novo rastreio depois de cada correção. Os testes da seção 9 rodam com o site aberto.
-- Backups automáticos do Postgres ficam para depois (seção 4).
+- Backup diário do Postgres por uma Action (ADR-0050): `docs/runbooks/recuperacao-do-banco.md`.
 
 ## 2. Repositório (PRs)
 
@@ -88,7 +88,7 @@ Feito em 2026-12-23. O ambiente `production` já existia no projeto (criado junt
   - pré-deploy `./node_modules/.bin/tsx src/main.migrate.ts`;
   - ligado à branch `production` (o worker do staging continua na `main`), com deploy só depois da CI verde.
 - [x] Variáveis do worker: `DATABASE_URL` (`qe_worker`, rede interna), `MIGRATE_DATABASE_URL` (`qe_migrate`), `REDIS_URL`, `QE_ENV=production`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_MEDIA_BUCKET`, `R2_MEDIA_PUBLIC_URL`, `ORS_API_KEY`, `REVALIDATE_URL` (`https://qualestadia.com.br/api/revalidate`), `REVALIDATE_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `HEALTHCHECK_PING_URL`.
-- [ ] Backups automáticos do Postgres. Adiado: agendamento de backup no Railway só existe no plano Pro. Alternativas: assinar o Pro ou uma Action diária com `pg_dump` para o R2, junto da cópia semanal (seção 7).
+- [ ] Backup diário do Postgres (ADR-0050): a Action `backup.yml` está pronta; falta criar bucket, token, usuário, monitor e secrets (`docs/runbooks/recuperacao-do-banco.md`, seção 1).
 - [x] Credenciais da produção em `.env.production.local` (coberto pelo `.env*.local` do `.gitignore`). Nunca no repositório, que é público.
 
 ## 5. Serviços externos da produção
@@ -133,7 +133,6 @@ Um projeto só (`qualestadia`). Até 2026-12-23 o ambiente Production dele fazia
 - [ ] Depois de cada cópia: `pnpm qe publish:revalidate` no staging, para o site do staging mostrar a versão copiada.
 - [ ] Fotos no staging: a versão copiada aponta para as fotos da produção. Defina `R2_MEDIA_PUBLIC_URL` do escopo Preview com o endereço público da produção (só leitura), ou as imagens não carregam.
 - [ ] Alertas: a cópia traz o `ops_alert` da produção. Confira se o staging não reenvia alertas copiados para o grupo.
-- [ ] A primeira cópia vale como o teste de restauração do ADR-0025: anote a data e o tempo da restauração.
 - Regra nova de resolução (`RESOLVER_REVISION`, ADR-0032): o sweeper do staging reprocessa sem coleta, pelo bruto copiado, e publica; é aí que a mudança se confere antes da promoção. Cópia da produção feita antes da promoção volta o staging à revisão anterior, e o sweeper reprocessa de novo.
 
 ## 8. Dados de Tiradentes na produção
@@ -215,7 +214,7 @@ Vale para toda cidade depois de Tiradentes. Enquanto não houver versão no ar, 
 
 **A ordem importa.** O worker anterior a este ADR publica uma cidade nova sozinho. Antes de cadastrar o destino no banco:
 
-1. [ ] Promover pela Action (`promote.yml`).
+1. [ ] Promover pela Action (`promote.yml`), sem backup rodando (`docs/runbooks/recuperacao-do-banco.md`, seção 2).
 2. [ ] No Railway, ambiente `production`: o deploy do worker com o commit promovido está ativo, o anterior saiu, e o log da subida mostra “agendado para …”.
 3. [ ] Só então cadastrar o destino (`curation:sync` ou a primeira importação), preparar os dados e seguir para “Abrir”.
 

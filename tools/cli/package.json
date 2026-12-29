@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@qe/backup": "workspace:*",
     "@qe/catalog": "workspace:*",
     "@qe/content": "workspace:*",
     "@qe/curation": "workspace:*",
