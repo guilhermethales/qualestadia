@@ -118,13 +118,14 @@ const POSTHOG_HOST = "https://us.i.posthog.com";
 
 async function sendToPostHog(e: ClickEvent, sessionId: string | null) {
   const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-  if (!key || e.is_bot) return;
+  // Sem o id do visitante, o link foi aberto fora da página, quase sempre por robô: fica só no banco (ADR-0043).
+  if (!key || e.is_bot || !e.distinct_id) return;
   const ph = new PostHog(key, { host: POSTHOG_HOST, flushAt: 1, flushInterval: 0 });
   // O click_id é o próprio id do evento: reenvio não duplica e banco × PostHog casam clique a clique.
   // A sessão liga a saída à origem da visita; sem perfil de pessoa, como os eventos do navegador.
   ph.capture({
     uuid: e.click_id,
-    distinctId: e.distinct_id ?? e.click_id,
+    distinctId: e.distinct_id,
     event: "outbound_click",
     timestamp: new Date(e.ts),
     properties: { ...e, $process_person_profile: false, ...(sessionId && { $session_id: sessionId }) },

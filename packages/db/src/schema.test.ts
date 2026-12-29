@@ -389,7 +389,7 @@ describe("publicação e papéis (ADR-0005)", () => {
 });
 
 describe("ops_outbound_valid: saídas humanas válidas (§5.5)", () => {
-  it("fora robô, fictício e repetição do mesmo visitante no mesmo link em até 30 minutos", async () => {
+  it("fora robô, fictício, clique sem id do visitante e repetição do mesmo visitante no mesmo link em até 30 minutos", async () => {
     const { dest, prop } = await fixture();
     const linkA = crypto.randomUUID();
     const linkB = crypto.randomUUID();
@@ -402,8 +402,6 @@ describe("ops_outbound_valid: saídas humanas válidas (§5.5)", () => {
       otherLink: { ...base, bookingLinkId: linkB, distinctId: "a", createdAt: at("12:01") },
       otherVisitor: { ...base, distinctId: "b", createdAt: at("12:02") },
       noId: { ...base, distinctId: null, createdAt: at("12:03") },
-      noIdRepeated: { ...base, distinctId: null, createdAt: at("12:04") },
-      noIdOtherBrowser: { ...base, distinctId: null, uaHash: "ua-2", createdAt: at("12:05") },
       bot: { ...base, distinctId: "c", isBot: true, createdAt: at("12:06") },
       demo: { ...base, distinctId: "d", isDemo: true, createdAt: at("12:07") },
     };
@@ -414,7 +412,7 @@ describe("ops_outbound_valid: saídas humanas válidas (§5.5)", () => {
     try {
       const { rows } = await client.query<{ click_id: string }>("SELECT click_id FROM ops_outbound_valid WHERE destination_id = $1", [dest.id]);
       const valid = Object.keys(ids).filter((name) => rows.some((r) => r.click_id === ids[name]));
-      expect(valid).toEqual(["first", "later", "otherLink", "otherVisitor", "noId", "noIdOtherBrowser"]);
+      expect(valid).toEqual(["first", "later", "otherLink", "otherVisitor"]);
     } finally {
       await client.exec("RESET ROLE");
     }

@@ -24,7 +24,7 @@
 | [0020](0020-urls-e-indexacao.md) | Padrão de URLs e indexação de filtros | Aceita |
 | [0021](0021-renderizacao-isr-tags.md) | ISR com revalidação do destino inteiro | Aceita |
 | [0022](0022-clique-de-saida.md) | Clique de saída registrado no servidor | Aceita |
-| [0023](0023-analytics-posthog.md) | Analytics no PostHog | Aceita; forma de envio substituída em parte pelo [0042](0042-posthog-em-producao.md) |
+| [0023](0023-analytics-posthog.md) | Analytics no PostHog | Aceita; substituída em parte pelo [0042](0042-posthog-em-producao.md) (envio) e pelo [0043](0043-saida-exige-id-do-visitante.md) (saída válida) |
 | [0024](0024-observabilidade.md) | Observabilidade sem painel próprio | Aceita |
 | [0025](0025-ci-codeowners-ambientes.md) | CI por tipo de PR, CODEOWNERS e ambientes | Aceita; regra de coleta por ambiente substituída em parte pelo [0036](0036-descricao-por-ia.md); build de produção substituído pelo [0037](0037-build-de-producao-no-actions.md) |
 | [0026](0026-dados-ficticios-json.md) | Dados fictícios em JSON atrás do CatalogReader | Aceita |
@@ -43,3 +43,4 @@
 | [0039](0039-dados-do-anuncio.md) | Dados do anúncio: vaga perto, tamanho da unidade, regras da casa e até 30 fotos | Aceita |
 | [0041](0041-resumo-da-ficha-sem-datas.md) | Resumo do topo da ficha sem datas | Aceita |
 | [0042](0042-posthog-em-producao.md) | PostHog em produção: consentimento, endereço próprio e só eventos definidos | Aceita |
+| [0043](0043-saida-exige-id-do-visitante.md) | Saída só conta com o id do visitante | Aceita |

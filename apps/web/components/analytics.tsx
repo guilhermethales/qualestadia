@@ -123,8 +123,10 @@ export function Track({ event, props }: { event: string; props: Record<string, u
 }
 
 /**
- * Link de saída (/ir/…): no clique, anexa as datas escolhidas na ficha (`stay-client`), o distinct_id e a
- * sessão, para casar o clique do servidor com a visita. Também no clique do meio (nova aba).
+ * Link de saída (/ir/…): anexa as datas escolhidas na ficha (`stay-client`), o distinct_id e a sessão, para
+ * casar o clique do servidor com a visita. Sem o id, a saída não conta (ADR-0043): por isso ele entra já ao
+ * apertar o link, o que cobre o clique do meio, o menu “abrir em nova aba” e o toque longo. O `onClick`
+ * cobre o teclado.
  */
 export function OutboundLink({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) {
   const prepare = (a: HTMLAnchorElement) => {
@@ -141,7 +143,7 @@ export function OutboundLink({ href, children, ...rest }: AnchorHTMLAttributes<H
       href={href}
       rel="nofollow sponsored noopener"
       onClick={(e) => prepare(e.currentTarget)}
-      onAuxClick={(e) => prepare(e.currentTarget)}
+      onPointerDown={(e) => prepare(e.currentTarget)}
     >
       {children}
     </a>

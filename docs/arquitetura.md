@@ -1225,14 +1225,15 @@ PostHog, com um projeto para todos os sites, só na produção (ADR-0042). Todo 
 - **GA4** (ADR-0035): uma tag por domínio (`sites/index.ts › googleTagId`), só em produção e só depois do aceite no aviso de cookies.
 - **Search Console**: uma propriedade por domínio.
 - `outbound_click` também é gravado em `outbound_click` no banco (modo `db`; no modo JSON fica só no log), com `click_id` UUID, hash do user agent e flag de bot. A gravação roda depois do 302 e uma falha vai só para o log. No banco, `position` guarda só a posição numérica do cartão; o link por quarto (`pos=room`) fica `null`, e o PostHog recebe o valor original. É a fonte dos relatórios para pousadas. A tabela não tem chave estrangeira para `booking_link`: o clique continua valendo se o link for apagado ou movido numa junção.
-- **Mesmo id nos dois lados**: o evento no PostHog usa o `click_id` como `uuid`, com a sessão da visita quando o `/ir/` recebe `?s=`. Reenvio não duplica, e banco × PostHog casam clique a clique.
+- **Mesmo id nos dois lados**: o evento no PostHog usa o `click_id` como `uuid`, com a sessão da visita quando o `/ir/` recebe `?s=`. Reenvio não duplica, e banco × PostHog casam clique a clique. Robô e clique sem o id do visitante ficam só no banco (ADR-0043).
 
 **Métrica central: saídas humanas válidas por 100 visitas**, por destino, página e canal. Uma saída conta se:
 
 - não é robô (`is_bot = false`);
+- tem o id do visitante (`distinct_id`): sem ele, o link foi aberto fora da página, quase sempre por robô (ADR-0043);
 - não é item fictício (`is_demo = false`);
 - o link era válido no momento do clique (o `/ir/` só grava nesse caso);
-- é a primeira do mesmo visitante (`distinct_id`, ou `ua_hash` + dia sem ele) no mesmo link em 30 minutos.
+- é a primeira do mesmo visitante no mesmo link em 30 minutos.
 
 Denominador: visitas humanas do PostHog no mesmo recorte. A deduplicação mora na view `ops_outbound_valid`:
 
@@ -1241,10 +1242,10 @@ CREATE VIEW ops_outbound_valid AS
 SELECT * FROM (
   SELECT c.*,
          lag(c.created_at) OVER (
-           PARTITION BY c.booking_link_id, coalesce(c.distinct_id, c.ua_hash || ':' || c.created_at::date)
+           PARTITION BY c.booking_link_id, c.distinct_id
            ORDER BY c.created_at) AS prev_at
   FROM outbound_click c
-  WHERE NOT c.is_bot AND NOT c.is_demo
+  WHERE NOT c.is_bot AND NOT c.is_demo AND c.distinct_id IS NOT NULL
 ) x
 WHERE prev_at IS NULL OR created_at - prev_at > interval '30 minutes';
 ```
@@ -1435,7 +1436,7 @@ Texto editorial próprio: para quem é, o que observar (ladeiras de pedra, casar
 
 1. Na ficha, o botão "Ver no Booking" aponta para `/ir/3f8e2c1a-…?p=ficha&pos=1` (o ID do link, uuid).
 2. O route handler busca o `booking_link` (status `ok`). Grava `outbound_click` com `click_id`, site, destino, hospedagem, canal `booking`, `page_type=property`, posição, `distinct_id`, hash do user agent e flag de bot. Se a gravação falhar, o erro vai para o log e o visitante segue para a reserva do mesmo jeito.
-3. Dispara `outbound_click` no PostHog pelo servidor.
+3. Dispara `outbound_click` no PostHog pelo servidor, se o clique tem o id do visitante e não é de robô.
 4. Responde `302` para a URL do Booking. Hoje sem `aid`; com o afiliado aprovado, o link recebe `aid` e o `click_id` como label.
 5. Canais desligados (site oficial, motor de reservas) respondem 404 em `/ir/` (ADR-0028).
 6. Checagem semanal: os cliques no banco e no PostHog divergem menos de 5%.
