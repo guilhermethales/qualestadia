@@ -1,7 +1,7 @@
 # Copie para data/destinos/<slug>/destino.yaml. Depois: content/<slug>/home.mdx, destino.mdx e sites/index.ts.
 destino: novo-destino
 nome: Novo Destino
-municipios:                       # filtro do Cadastur (UF + nome exatamente como no arquivo)
+municipios:                       # UF + nome, como no IBGE
   - { uf: XX, nome: Nome do Município }
   # Vila de um município vizinho (ADR-0003): entra como uma região do geografia.yaml, fora das listas "em <cidade>".
   # - { uf: XX, nome: Vizinho, regiao: slug-da-regiao, recorte: { lat: -21.0, lng: -44.0, raio_m: 3000 } }

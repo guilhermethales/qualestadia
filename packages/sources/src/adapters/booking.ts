@@ -75,8 +75,7 @@ export interface BookingRoomRow {
 /**
  * Tipos do Booking (`accommodationTypeId`), com o nome em português da própria página e o tipo do
  * guia. Sem tipo do guia = não informa: "Hotel" (204) vem também para pousada (das 14 páginas de
- * Tiradentes lidas em 23/12/2026, 7 vieram como Hotel, 5 delas pousadas), como o "hotel" genérico
- * do Overture; o nome publicado ou outra fonte decide (ADR-0015).
+ * Tiradentes lidas em 23/12/2026, 7 vieram como Hotel, 5 delas pousadas); o nome publicado ou outra fonte decide (ADR-0015).
  */
 export const BOOKING_TYPES: Record<number, { label: string; kind?: PropertyKind }> = {
   201: { label: "Apartamento", kind: "casa" },

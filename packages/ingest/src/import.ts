@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, isNull, lte, ne, notInArray, notLike, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, ne, notLike, sql } from "drizzle-orm";
 import type { AmenityMap } from "@qe/content";
 import { randomUUID } from "node:crypto";
 import { ensureDestination, inWaves, RESOLVER_REVISION, resolveProperty, schema, type AnyDatabase } from "@qe/db";
-import { hasHouseRules, siteDomain, slugify, type PropertyKind } from "@qe/domain";
+import { hasHouseRules, slugify, type PropertyKind } from "@qe/domain";
 import { POLICIES, VERIFY_REVISION_PREFIX, allowsField, canonical, sha256, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 import { bookingUnitOf, recordFacts, recordSignals, listingRoomSlug } from "./facts";
 import { BATCH_GATE_LIMITS, batchCounts, batchGateFailures } from "./gates";
@@ -22,9 +22,8 @@ import { matchDestination } from "./merge";
  *    (página não lida) só acrescenta: falha da coleta nunca apaga (ADR-0017).
  *    Nota do anúncio (Booking, Airbnb) em `listing_rating`, uma por anúncio: a leitura mais recente
  *    vale; página lida sem nota apaga a anterior (ADR-0017).
- * 5. Lista completa (Cadastur, Overture): quem não veio soma uma ausência por revisão distinta.
- * 6. Casamento do destino (`matchDestination`): junções automáticas com desfazer e propostas.
- * 7. Resolução das hospedagens afetadas (`resolveProperty`). Não publica (passo 9 da §6.3).
+ * 5. Casamento do destino (`matchDestination`): junções automáticas com desfazer e propostas.
+ * 6. Resolução das hospedagens afetadas (`resolveProperty`). Não publica (passo 9 da §6.3).
  */
 export interface ImportInput {
   batch: SourceBatch;
@@ -57,17 +56,6 @@ class DryRun extends Error {
 const SOURCE_NAME: Record<AdapterKey, string> = {
   booking_coleta: "Booking (coleta)",
   airbnb_coleta: "Airbnb (coleta)",
-  cadastur: "Cadastur",
-  overture: "Overture Places",
-  site_oficial: "Site oficial",
-};
-
-const EVIDENCE_KIND: Record<AdapterKey, "listing" | "dataset" | "url"> = {
-  booking_coleta: "listing",
-  airbnb_coleta: "listing",
-  cadastur: "dataset",
-  overture: "dataset",
-  site_oficial: "url",
 };
 
 /** Mantido aqui por compatibilidade: a regra é a de `@qe/domain`. */
@@ -176,7 +164,7 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
       }
 
       // 4. Registros.
-      const ctx: Ctx = { tx, destinationId, sourceId, runId, batch, now, log, bump, amenities: input.amenities, touched: new Set(), shared: {} };
+      const ctx: Ctx = { tx, destinationId, sourceId, runId, batch, now, log, bump, amenities: input.amenities, touched: new Set() };
       ctx.slugs = new Set(
         (await tx.select({ slug: schema.property.slug }).from(schema.property).where(eq(schema.property.destinationId, destinationId))).map((r) => r.slug),
       );
@@ -196,26 +184,7 @@ export async function importBatch(db: AnyDatabase, input: ImportInput): Promise<
       });
       for (const l of lines.flat()) log(l);
 
-      // 5. Lista completa: ausência contada uma vez por revisão distinta da fonte.
-      if (batch.mode === "full_list") {
-        const seen = batch.records.map((r) => r.externalId);
-        const props = tx.select({ id: schema.property.id }).from(schema.property).where(eq(schema.property.destinationId, destinationId));
-        const missing = await tx
-          .update(schema.externalRef)
-          .set({ missingRevisions: sql`${schema.externalRef.missingRevisions} + 1`, lastMissingRevision: batch.revision })
-          .where(
-            and(
-              eq(schema.externalRef.sourceId, sourceId),
-              inArray(schema.externalRef.propertyId, props),
-              seen.length ? notInArray(schema.externalRef.externalId, seen) : undefined,
-              or(isNull(schema.externalRef.lastMissingRevision), ne(schema.externalRef.lastMissingRevision, batch.revision)),
-            ),
-          )
-          .returning({ id: schema.externalRef.id });
-        if (missing.length) bump("missing", missing.length);
-      }
-
-      // 6. Casamento e 7. resolução.
+      // 5. Casamento e 6. resolução.
       const merged = await matchDestination({ tx, destinationId, now, log, bump });
       const active = await tx
         .select({ id: schema.property.id })
@@ -250,8 +219,6 @@ interface Ctx {
   amenities: AmenityMap;
   touched: Set<string>;
   slugs?: Set<string>;
-  /** Compartilhado entre os registros do lote (cada um recebe uma cópia do contexto). */
-  shared: { domains?: Promise<Map<string, string>> };
 }
 
 function uniqueSlug(ctx: Ctx, name: string): string {
@@ -281,16 +248,9 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
     else ctx.bump("unchanged");
     [ref] = await tx
       .update(er)
-      .set({ url: rec.url ?? ref.url, contentHash: rec.contentHash, lastSeenAt: seenAt, ...discovered, signals, missingRevisions: 0, lastMissingRevision: null })
+      .set({ url: rec.url ?? ref.url, contentHash: rec.contentHash, lastSeenAt: seenAt, ...discovered, signals })
       .where(eq(er.id, ref.id))
       .returning();
-  }
-  // Site oficial não cria hospedagem: liga-se à que cita o mesmo domínio (Cadastur, Overture).
-  if (!ref!.propertyId && batch.source === "site_oficial") {
-    const owner = (await domainOwners(ctx)).get(siteDomain(rec.fields.website) ?? "");
-    if (!owner) return;
-    [ref] = await tx.update(er).set({ propertyId: owner }).where(eq(er.id, ref!.id)).returning();
-    ctx.touched.add(owner);
   }
   // Sem nome não há hospedagem a criar (anúncio só descoberto, página nunca lida).
   if (!ref!.propertyId) {
@@ -342,8 +302,7 @@ async function importRecord(ctx: Ctx, rec: ExternalRecord, ref: typeof schema.ex
  */
 async function writeRating(ctx: Ctx, rec: ExternalRecord, refId: string) {
   const { tx, batch, now } = ctx;
-  if (rec.partial || (batch.source !== "booking_coleta" && batch.source !== "airbnb_coleta")) return;
-  if (!allowsField(POLICIES[batch.source], "rating")) return;
+  if (rec.partial || !allowsField(POLICIES[batch.source], "rating")) return;
   const lr = schema.listingRating;
   const observedAt = new Date(rec.fetchedAt);
   const rating = rec.fields.rating;
@@ -380,8 +339,7 @@ async function writeRating(ctx: Ctx, rec: ExternalRecord, refId: string) {
  */
 async function writeListingAmenities(ctx: Ctx, rec: ExternalRecord, refId: string) {
   const { tx, batch, now } = ctx;
-  if (rec.partial || (batch.source !== "booking_coleta" && batch.source !== "airbnb_coleta")) return;
-  if (!allowsField(POLICIES[batch.source], "amenities")) return;
+  if (rec.partial || !allowsField(POLICIES[batch.source], "amenities")) return;
   const la = schema.listingAmenities;
   const observedAt = new Date(rec.fetchedAt);
   const f = rec.fields;
@@ -405,26 +363,6 @@ async function writeListingAmenities(ctx: Ctx, rec: ExternalRecord, refId: strin
     .returning({ id: la.externalRefId });
   if (written.length) ctx.bump("amenity_lists_written");
   if (written.length && houseRules) ctx.bump("house_rules_written");
-}
-
-/** Domínio do site → hospedagem ativa do destino que o cita (a primeira criada). */
-function domainOwners(ctx: Ctx): Promise<Map<string, string>> {
-  // Uma consulta por lote, mesmo com os registros em paralelo.
-  ctx.shared.domains ??= (async () => {
-    const rows = await ctx.tx
-      .select({ propertyId: schema.externalRef.propertyId, website: sql<string | null>`${schema.externalRef.signals}->>'website'` })
-      .from(schema.externalRef)
-      .innerJoin(schema.property, eq(schema.property.id, schema.externalRef.propertyId))
-      .where(and(eq(schema.property.destinationId, ctx.destinationId), ne(schema.property.status, "merged")))
-      .orderBy(schema.property.createdAt);
-    const domains = new Map<string, string>();
-    for (const r of rows) {
-      const d = siteDomain(r.website);
-      if (d && !domains.has(d)) domains.set(d, r.propertyId!);
-    }
-    return domains;
-  })();
-  return ctx.shared.domains;
 }
 
 const stripUndefined = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
@@ -495,7 +433,7 @@ async function writeClaims(ctx: Ctx, rec: ExternalRecord, refId: string, propert
     inserts.length
       ? tx.insert(schema.evidence).values({
           id: evidenceId,
-          kind: EVIDENCE_KIND[batch.source],
+          kind: "listing",
           url: rec.url ?? null,
           observedAt: new Date(rec.fetchedAt),
           recordedBy: `${batch.source}:${batch.revision}`,

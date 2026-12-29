@@ -23,7 +23,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
   - `main`: o tronco e o staging. Os PRs continuam entrando nela; cada merge vai sozinho para o staging (Vercel Preview com os domínios de staging presos à `main`, e worker do staging no Railway).
   - `production`: a branch de produção da Vercel e a que o worker de produção no Railway acompanha. Só avança por fast-forward até um commit da `main` que já passou pelo staging, por uma Action manual "Promover para produção". Protegida contra push direto; correção urgente entra pela `main` e é promovida como qualquer outra.
   - Na Vercel, o build é sempre refeito por ambiente (o Next grava as variáveis no build), então a garantia é a produção receber o mesmo commit testado no staging, não o mesmo build.
-- O staging deixa de coletar. Booking, Airbnb, Cadastur, Overture, fotos e medições rodam só na produção; o staging recebe uma cópia do banco da produção toda semana, e cada cópia conta como o teste de restauração de backup que o ADR-0025 pede.
+- O staging deixa de coletar. Booking, Airbnb, fotos e medições rodam só na produção; o staging recebe uma cópia do banco da produção toda semana, e cada cópia conta como o teste de restauração de backup que o ADR-0025 pede.
 - O `curation:sync` roda nos dois bancos: no staging depois do merge na `main`, na produção a cada promoção. O robô de junções (`curation-pr.yml`) passa a ler as propostas da produção.
 - Os nameservers dos quatro domínios já estão na Cloudflare.
 - Região da produção: Railway us-east4 (Virgínia) e funções da Vercel em `iad1` (Washington), a região dos EUA mais perto do Brasil; o Railway não tem região na América do Sul. Banco e funções ficam lado a lado (`arquitetura.md §2.3`). A região das funções vale para o projeto inteiro, então o staging (banco em us-west2) fica um pouco mais lento; aceito.
@@ -45,7 +45,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
   - [x] `curation-pr.yml`: lê as propostas da produção quando `PROD_READONLY_URL` existe; antes, do staging.
   - [x] `ci.yml`: job `validate-production`, `CATALOG_SOURCE=db pnpm validate` contra a versão publicada da produção (`PROD_READONLY_URL`). Sem o secret, só avisa.
 - [x] Web: na produção, `SITE_PASSWORD` fecha o site (senha e `noindex`) até a abertura (`apps/web/proxy.ts`).
-- [x] Worker: `QE_COLLECT=off` desliga a coleta (descoberta, `ota.verify`, preços, Cadastur, Overture, fotos e medições) e o alerta de links envelhecendo; ficam publicação, revalidação, sweeper e alertas. Padrão `on`.
+- [x] Worker: `QE_COLLECT=off` desliga a coleta (descoberta, `ota.verify`, preços, fotos e medições) e o alerta de links envelhecendo; ficam publicação, revalidação, sweeper e alertas. Padrão `on`.
 - [ ] Cópia semanal produção → staging (seção 7): PR próprio, depois de a produção subir, testado contra os dois bancos.
 - [x] Merge do PR #16 (robô de junções e sync depois do merge); PR #15 fechado (repositório público: o deploy pelo Git da Vercel continua).
 - [ ] Documentação:
@@ -144,7 +144,7 @@ O banco da produção começou como uma cópia dos dados do staging (2026-12-23)
    - Contagem por tabela igual nas duas pontas. O último `curation:sync` copiado (`74555ec`) precisa ser ancestral do commit promovido.
    - Fotos: `qa-media-staging` → `qe-media-production`, com as mesmas chaves (12.934 arquivos, 2 GB, pelo disco local: os tokens não se cruzam). Toda `storage_key` do banco tem arquivo.
    - A cópia vale como o primeiro ensaio de `pg_dump` e restauração (cerca de 30 s para cada um, banco de 73 MB).
-2. [ ] Deixar o worker rodar o primeiro ciclo na produção: descoberta Booking e Airbnb → Cadastur e Overture → `ota.verify` → medições → fotos → preços. Lote retido: conferir o motivo e rodar `pnpm qe import:promote <run>`.
+2. [ ] Deixar o worker rodar o primeiro ciclo na produção: descoberta Booking e Airbnb → `ota.verify` → medições → fotos → preços. Lote retido: conferir o motivo e rodar `pnpm qe import:promote <run>`.
 3. [ ] Confirmar que a coleta de preços do Booking (Chrome sobre Xvfb) roda no worker da produção sem bloqueio no IP novo.
 4. [ ] Decidir as junções no PR do robô, já lendo as propostas da produção (as decisões são tomadas depois do primeiro ciclo na produção, não no staging).
 5. [ ] Ter pelo menos 3 seleções publicadas, todas acima do `min_results` (hoje são 2: `hidro-a-15-min-do-largo-das-forras` e `perto-do-largo-com-estacionamento`).
@@ -182,6 +182,27 @@ O banco da produção começou como uma cópia dos dados do staging (2026-12-23)
 ## 11. Depois do lançamento (não bloqueia)
 
 - Alerta de erro do site (Sentry ou parecido). O worker já tem Telegram e Healthchecks.io; o site, não.
-- Descrição por IA (frente D), encerramento pelos dois sinais, quartos do Booking, propostas de conflito de valor, resumo diário no Telegram e `main.api.ts` (health e Bull Board).
+- Descrição por IA (frente D), quartos do Booking, propostas de conflito de valor, resumo diário no Telegram e `main.api.ts` (health e Bull Board).
 - `purge:demo` não é necessário: a produção começa com o banco vazio e o `demo:load` recusa produção.
 - Paraty e Gramado: importação, curadoria e seleções, cada cidade no próprio envio, seguindo o `arquitetura.md §6.4`.
+
+## 12. Limpeza do Cadastur, do Overture e do site oficial (ADR-0045)
+
+Roda uma vez por destino, **depois** de promover o commit que desliga as fontes: o worker antigo as importaria de novo.
+
+1. [ ] Promover: `gh workflow run promote.yml`. Esperar o worker de produção subir com o commit novo e o `curation:sync` da produção terminar.
+2. [ ] Preparar o terminal, na `main` atualizada, e guardar o estado de antes:
+   ```bash
+   set -a && source .env.production.local && set +a
+   export QE_ENV=production R2_MEDIA_PUBLIC_URL=$PROD_R2_MEDIA_PUBLIC_URL
+   DATABASE_URL=$PROD_READONLY_URL pnpm qe publish:list tiradentes
+   DATABASE_URL=$PROD_WORKER_URL pnpm qe publish tiradentes --dry-run | tee antes.txt
+   ```
+   Se a prévia mostrar mudanças pendentes (curadoria nova, por exemplo), espere o worker publicar e repita, para comparar só o efeito da limpeza.
+3. [ ] Prévia, com o usuário que só lê: `DATABASE_URL=$PROD_READONLY_URL pnpm qe sources:retire tiradentes --json previa.json`. Esperado em 2026-12-29, depois do `curation:sync` da promoção: 463 registros, 638 observações, 72 propostas, 260 rascunhos e 20 anúncios em revisão. Diferença pequena é normal (a coleta continua); fora disso, pare e confira.
+4. [ ] Aplicar: `DATABASE_URL=$PROD_WORKER_URL pnpm qe sources:retire tiradentes --apply --json feito.json`.
+5. [ ] Conferir: `DATABASE_URL=$PROD_WORKER_URL pnpm qe publish tiradentes --dry-run`. Precisa dar o mesmo número de publicadas e de redirects de `antes.txt`, `+0 −0` contra a versão no ar e nenhum slug trocado. Rodar o passo 4 de novo diz “nada a limpar”.
+6. [ ] Se algo sair errado: `DATABASE_URL=$PROD_WORKER_URL pnpm qe sources:retire tiradentes --undo`.
+7. [ ] Revisar os anúncios em revisão, sem pressa: `--release <slug,…>` para os que não são duplicata, `juntar` em `_juncoes.yaml` para os que são.
+
+A cópia semanal da produção para o staging (seção 7) traz de volta os registros dessas fontes enquanto a produção não for limpa. Se acontecer, rode o mesmo comando no staging.

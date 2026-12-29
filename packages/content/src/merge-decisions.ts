@@ -15,7 +15,7 @@ import { isoDay } from "./curation";
  */
 
 /** Fontes que criam vínculo externo (`external_ref`) e podem ser juntadas. */
-export const MERGE_SOURCES = ["booking_coleta", "airbnb_coleta", "cadastur", "overture", "site_oficial"] as const;
+export const MERGE_SOURCES = ["booking_coleta", "airbnb_coleta"] as const;
 export type MergeSource = (typeof MERGE_SOURCES)[number];
 
 const sideSchema = z

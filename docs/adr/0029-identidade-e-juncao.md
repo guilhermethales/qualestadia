@@ -1,6 +1,6 @@
 # ADR-0029 — Identidade da hospedagem e junção automática com desfazer
 
-- **Status:** Aceita
+- **Status:** Aceita; junção com Cadastur, Overture e site oficial removida pelo [ADR-0045](0045-so-booking-e-airbnb-como-fontes.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 
