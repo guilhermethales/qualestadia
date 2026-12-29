@@ -24,7 +24,8 @@ A malha do IBGE também corta a areia. Quatro pontos de praia ficavam fora de qu
 - Distância até o ponto de cada praia: as praias têm até 5 km, e quem está na areia longe do ponto apareceria a quilômetros dela.
 
 ## Consequências
-- Rio não conta. Perto da foz do Tatuamunha, uma casa da margem sul pode receber a praia da margem norte. Se isso importar para alguma hospedagem, corrige-se a coordenada na curadoria.
+- O ponto de cada praia precisa ficar no meio da areia: perto de uma ponta, a outra ponta cai na praia vizinha.
+- Rio não conta: perto de uma foz, uma casa pode receber a praia da outra margem. Se isso importar para alguma hospedagem, corrige-se a coordenada na curadoria.
 - No Airbnb, o ponto é aproximado. Na simulação com desvio de até 180 m, 3% a 4% das hospedagens a até 1 km do mar trocariam de praia, quase sempre pela vizinha.
 - A Praia dos Morros fica do outro lado do rio Camaragibe e não é uma região: hospedagem de lá cai em Barra de Camaragibe.
 - Mudou uma praia, a ordem ou o recorte: `pnpm qe geo:regions <destino>` (não consulta o OSM). O `pnpm validate` acusa contorno velho, e a área guardada da coleta é refeita sozinha.

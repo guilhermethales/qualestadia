@@ -27,6 +27,7 @@ import {
   tourFrontmatter,
 } from "./schemas";
 import { curationFileSchema, toCurationRecord, type CurationRecord } from "./curation";
+import { quizFileSchema, type Quiz } from "./quiz";
 import { mergeDecisionsFileSchema, toMergeDecisions, type MergeDecision } from "./merge-decisions";
 import { amenityMapFileSchema, toAmenityMap, type AmenityMap } from "./amenities";
 import {
@@ -174,6 +175,18 @@ export function loadDestinationGeography(slug: string): DestinationGeography | n
     }
     return toGeography(slug, r.data, areas);
   });
+}
+
+/** Quiz de viagem do destino (`quiz.yaml`); `null` = a cidade ainda não tem. */
+export function loadQuiz(slug: string): Quiz | null {
+  const file = path.join(repoRoot(), "data/destinos", slug, "quiz.yaml");
+  return existsSync(file) ? cached(`quiz:${slug}`, () => readQuiz(file)) : null;
+}
+
+export function readQuiz(file: string): Quiz {
+  const r = quizFileSchema.safeParse(readYaml(file));
+  if (!r.success) fail(file, r.error);
+  return r.data;
 }
 
 export function demoCatalogPath(slug: string): string {

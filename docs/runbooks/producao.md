@@ -208,3 +208,44 @@ Roda uma vez por destino, **depois** de promover o commit que desliga as fontes:
 7. [ ] Revisar os anúncios em revisão, sem pressa: `--release <slug,…>` para os que não são duplicata, `juntar` em `_juncoes.yaml` para os que são.
 
 A cópia semanal da produção para o staging (seção 7) traz de volta os registros dessas fontes enquanto a produção não for limpa. Se acontecer, rode o mesmo comando no staging.
+
+## 13. Abrir, retirar e pausar uma cidade (ADR-0046)
+
+Vale para toda cidade depois de Tiradentes. Enquanto não houver versão no ar, o worker coleta e não publica: o guia continua com “Hospedagens em breve”.
+
+**A ordem importa.** O worker anterior a este ADR publica uma cidade nova sozinho. Antes de cadastrar o destino no banco:
+
+1. [ ] Promover pela Action (`promote.yml`).
+2. [ ] No Railway, ambiente `production`: o deploy do worker com o commit promovido está ativo, o anterior saiu, e o log da subida mostra “agendado para …”.
+3. [ ] Só então cadastrar o destino (`curation:sync` ou a primeira importação), preparar os dados e seguir para “Abrir”.
+
+Prepare o terminal, na `main` promovida:
+
+```bash
+set -a && source .env.production.local && set +a
+export QE_ENV=production DATABASE_URL=$PROD_WORKER_URL R2_MEDIA_PUBLIC_URL=$PROD_R2_MEDIA_PUBLIC_URL
+export REVALIDATE_URL=https://qualestadia.com.br/api/revalidate REVALIDATE_SECRET=$PROD_REVALIDATE_SECRET
+```
+
+**Abrir**
+
+1. [ ] `pnpm qe publish:list <destino>` não mostra nenhuma versão marcada `NO AR` (cidade nova: “nenhuma versão publicada”; cidade retirada: só as versões guardadas). Se houver, a cidade está aberta e o worker publica sozinho.
+2. [ ] `pnpm qe publish <destino> --dry-run`: revisar publicadas, rascunhos por motivo e listas abaixo do mínimo. Numa cidade retirada, veja também quantas “já estiveram no ar e ficam de fora por falta de link válido”: elas só voltam com o link lido de novo (`pnpm qe verify <destino>`).
+3. [ ] `pnpm qe publish <destino>`. A partir daqui, a publicação automática vale para a cidade.
+4. [ ] Abrir a home, uma lista, uma ficha e um botão de reserva. Se a revalidação falhar, o worker a reenvia; à mão, `pnpm qe publish:revalidate`.
+5. [ ] Descrições por IA: a publicação pela CLI não as pede. O worker as escreve na rodada das 06:00 e publica; para não esperar, `OPENROUTER_API_KEY=… pnpm qe describe <destino>` e, depois, `pnpm qe publish <destino>`. O texto só aparece com `descricao.publicar: true`.
+
+**Retirar do ar**
+
+1. [ ] `pnpm qe publish:withdraw <destino>` só mostra a prévia: confira o ambiente, o banco e quantas hospedagens saem. Para valer, repita com `--confirm <destino>`. As hospedagens saem, o conteúdo fica e nada é apagado. O worker não publica de novo sozinho.
+2. [ ] Conferir no site: “Hospedagens em breve” na home e 404 numa ficha. A primeira visita a cada página ainda pode mostrar a versão antiga, com botão de reserva que já responde 404: recarregue. Os redirects levam até um minuto para sair.
+3. [ ] Para voltar, corrija os dados e repita os passos de “Abrir”.
+
+Problema só na última versão, com uma anterior boa: use `pnpm qe publish:undo <destino>`, que mantém as hospedagens no ar.
+
+**Pausar a coleta**
+
+1. [ ] PR com `coleta: desligada` no `data/destinos/<destino>/destino.yaml`, merge e promoção. Vale quando o worker sobe com o commit novo; o log da subida lista a cidade.
+2. [ ] Coleta que já estava rodando no worker antigo pode terminar. As que esperavam na fila terminam sem ler nada.
+3. [ ] Pausa longa com a cidade no ar: 14 dias depois da última leitura, cada hospedagem perde o botão de reserva e sai das listas e do sitemap, até o catálogo ficar vazio. Os alertas de link avisam antes.
+4. [ ] Para religar, apague a linha por PR e promova.

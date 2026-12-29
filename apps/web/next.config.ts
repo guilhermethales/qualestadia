@@ -34,6 +34,7 @@ const runtimeFiles = [
   // Nota do guia: lida junto com o destino.yaml.
   "../../data/nota.yaml",
   "../../data/destinos/**/destino.yaml",
+  "../../data/destinos/**/quiz.yaml",
   // Regiões e lugares do guia que abre só com conteúdo (sem versão publicada).
   "../../data/destinos/**/geografia.yaml",
   // Contorno da região no mapa da ficha com localização aproximada.

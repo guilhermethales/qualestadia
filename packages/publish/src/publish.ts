@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import {
   checkPublication,
   lockDestination,
+  PublicationError,
   schema,
   writePublication,
   type AnyDatabase,
@@ -38,6 +39,9 @@ const pubDestination = alias(schema.pubDestination, "pub_destination");
  * de um destino a partir das tabelas internas e a põe no ar, numa transação com o destino bloqueado
  * (a mesma trava do importador e do `curation.sync`):
  *
+ * 0. Destino sem versão no ar (nunca publicado ou retirado com `publish:withdraw`) só publica com
+ *    `reason: "manual"`, nem com `force` (ADR-0046): a primeira publicação de uma cidade é decisão de
+ *    uma pessoa. O pedido automático conta como atendido, para o sweeper não o repetir.
  * 1. Versão desfeita no ar (`publish:undo`) segura a publicação automática: só com `force`, depois
  *    de corrigir os dados. Sem isso, a próxima rodada publicaria de novo o que foi desfeito.
  * 2. Slug segue o nome (ADR-0029): hospedagem sem curadoria cujo nome mudou ganha o slug do nome
@@ -60,7 +64,11 @@ const pubDestination = alias(schema.pubDestination, "pub_destination");
 export interface PublishDestinationInput {
   destination: string;
   config: DestinationConfig;
-  reason?: PublicationReason;
+  /**
+   * Obrigatório, sem padrão: só `manual` (uma pessoa, na CLI) faz a primeira publicação (ADR-0046).
+   * Qualquer outro motivo é publicação automática.
+   */
+  reason: PublicationReason;
   now?: Date;
   /** `R2_MEDIA_PUBLIC_URL`: obrigatório quando há fotos aprovadas. */
   mediaBaseUrl?: string;
@@ -72,7 +80,7 @@ export interface PublishDestinationInput {
   minIntervalMs?: number;
 }
 
-export type PublishStatus = "published" | "unchanged" | "empty" | "held_after_undo" | "too_soon";
+export type PublishStatus = "published" | "unchanged" | "empty" | "held_after_undo" | "awaiting_first" | "too_soon";
 
 export interface ListBelowMinimum {
   /** `selecao:<slug>`, `faceta:<slug>`, `ancora:<slug>` ou `regiao:<slug>`. */
@@ -105,6 +113,11 @@ export interface PublishReport {
   counts: PublicationCounts;
   drafts: { slug: string; reasons: DraftReason[] }[];
   invalid: { slug: string; problems: string[] }[];
+  /**
+   * Já estiveram no ar e ficaram em rascunho só por falta de link válido, sem versão no ar que as
+   * segure (ADR-0020): o efeito de retirar a cidade e publicar de novo (ADR-0046).
+   */
+  lostWithoutLink: string[];
 }
 
 class DryRun extends Error {
@@ -136,6 +149,8 @@ const visible = (p: Property) =>
 
 export async function publishDestination(db: AnyDatabase, input: PublishDestinationInput): Promise<PublishReport> {
   const now = input.now ?? new Date();
+  const { reason } = input;
+  if (!reason) throw new PublicationError(`${input.destination}: publicação sem motivo`);
   try {
     return await db.transaction(async (tx) => {
       const dest = await lockDestination(tx, input.destination);
@@ -155,12 +170,15 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
         counts: emptyCounts(),
         drafts: [],
         invalid: [],
+        lostWithoutLink: [],
       });
       if (!input.force && input.minIntervalMs && latest && dest.currentPublicationId === latest.id && now.getTime() - latest.generatedAt.getTime() < input.minIntervalMs)
         return empty("too_soon");
       // Daqui em diante, o pedido de publicação feito antes de `now` está atendido (ver `requestPublication`).
       if (!input.dryRun) await tx.update(schema.destination).set({ publishCheckedAt: now }).where(eq(schema.destination.id, dest.id));
-      if (!input.force && latest && dest.currentPublicationId !== latest.id) return empty("held_after_undo");
+      if (dest.currentPublicationId === null && reason !== "manual") return empty("awaiting_first");
+      // Sem versão no ar (retirada), a publicação manual já é a decisão: não precisa de `force`.
+      if (!input.force && latest && dest.currentPublicationId !== null && dest.currentPublicationId !== latest.id) return empty("held_after_undo");
 
       const live = dest.currentPublicationId ? await liveVersion(tx, dest.currentPublicationId) : null;
       const liveDocs = live && !live.isDemo ? live.docs : new Map<string, Property>();
@@ -228,6 +246,8 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
           .onConflictDoUpdate({ target: [ps.destinationId, ps.slug], set: { propertyId: sql`excluded.property_id`, lastPublishedAt: now } });
       const history = await tx.select({ slug: ps.slug, propertyId: ps.propertyId }).from(ps).where(eq(ps.destinationId, dest.id));
       const everPublic = new Set(history.map((h) => h.propertyId));
+      const idBySlug = new Map(asm.properties.map((p) => [p.slug, p.id]));
+      const lostWithoutLink = live ? [] : drafts.filter((d) => d.reasons.every((r) => r === "few_channels") && everPublic.has(idBySlug.get(d.slug)!)).map((d) => d.slug).sort();
       const closed: ClosedPropertyEntry[] = asm.properties
         .filter((p) => p.status === "closed" && everPublic.has(p.id))
         .map((p) => ({
@@ -280,7 +300,7 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
         properties: published,
         closed,
         redirects,
-        reason: input.reason ?? "manual",
+        reason,
         counts: counts as unknown as Record<string, unknown>,
       };
       pubInput.contentHash = sha256({
@@ -302,6 +322,7 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
         counts,
         drafts: drafts.sort((a, b) => a.slug.localeCompare(b.slug)),
         invalid,
+        lostWithoutLink,
       };
       if (status === "published") checkPublication(pubInput);
       if (input.dryRun) throw new DryRun(report);

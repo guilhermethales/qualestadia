@@ -213,16 +213,31 @@ describe("destino de praia (ADR-0047)", () => {
     expect(both(lat, lng)).toBe(region);
   });
 
+  // Dez pontos por praia, de ponta a ponta, sobre a linha de costa do OSM. Trechos com nome no OSM;
+  // Tatuamunha vai do fim da Lage à foz. Toque e Barra de Camaragibe têm só um ponto lá, sem começo nem fim.
+  it.each<[string, [number, number][]]>([
+    ["praia-do-patacho", [[-9.17516, -35.29732], [-9.17776, -35.29827], [-9.18037, -35.29919], [-9.18293, -35.30022], [-9.18539, -35.30149], [-9.18781, -35.30283], [-9.18988, -35.30460], [-9.19210, -35.30626], [-9.19409, -35.30818], [-9.19519, -35.31074]]],
+    ["praia-da-lage", [[-9.19602, -35.31320], [-9.19642, -35.31546], [-9.19722, -35.31760], [-9.19862, -35.31941], [-9.20038, -35.32081], [-9.20240, -35.32187], [-9.20439, -35.32295], [-9.20649, -35.32384], [-9.20871, -35.32431], [-9.21096, -35.32462]]],
+    ["praia-de-tatuamunha", [[-9.21277, -35.32595], [-9.21464, -35.32708], [-9.21665, -35.32796], [-9.21869, -35.32870], [-9.22070, -35.32954], [-9.22264, -35.33052], [-9.22429, -35.33194], [-9.22561, -35.33370], [-9.22702, -35.33538], [-9.22846, -35.33705]]],
+    ["praia-de-porto-da-rua", [[-9.23296, -35.33975], [-9.23434, -35.34106], [-9.23594, -35.34217], [-9.23771, -35.34294], [-9.23943, -35.34381], [-9.24101, -35.34493], [-9.24240, -35.34629], [-9.24383, -35.34762], [-9.24550, -35.34859], [-9.24729, -35.34933]]],
+    ["praia-de-sao-miguel", [[-9.26651, -35.36454], [-9.26740, -35.36523], [-9.26831, -35.36591], [-9.26917, -35.36663], [-9.26998, -35.36741], [-9.27078, -35.36821], [-9.27144, -35.36912], [-9.27212, -35.37004], [-9.27301, -35.37071], [-9.27379, -35.37153]]],
+    ["praia-do-riacho", [[-9.28112, -35.37908], [-9.28143, -35.37980], [-9.28175, -35.38050], [-9.28210, -35.38119], [-9.28246, -35.38188], [-9.28286, -35.38254], [-9.28334, -35.38314], [-9.28394, -35.38362], [-9.28447, -35.38418], [-9.28496, -35.38478]]],
+    ["praia-do-marceneiro", [[-9.29441, -35.39385], [-9.29513, -35.39401], [-9.29583, -35.39420], [-9.29654, -35.39440], [-9.29723, -35.39464], [-9.29794, -35.39486], [-9.29865, -35.39502], [-9.29938, -35.39512], [-9.30011, -35.39519], [-9.30084, -35.39521]]],
+  ])("a areia de %s, de ponta a ponta, é dela", (region, sand) => {
+    const own = sand.filter(([lat, lng]) => both(lat, lng) === region).length;
+    expect(own).toBeGreaterThanOrEqual(9); // a divisa fica no meio entre os pontos, não onde a areia muda de nome
+  });
+
   it("no interior de São Miguel e de Porto de Pedras, fica com a praia mais próxima e a distância", () => {
     expect(both(-9.2380896, -35.4071155)).toBe("praia-de-sao-miguel");
     expect(both(-9.17, -35.33)).toBe("praia-do-patacho");
     expect(both(-9.1492, -35.4078)).toBe("praia-da-lage");
-    expect(Math.round(nearestBeach({ lat: -9.17, lng: -35.33 }, line)!.distanceM / 500) / 2).toBe(3); // km
+    expect(Math.round(nearestBeach({ lat: -9.17, lng: -35.33 }, line)!.distanceM / 500) / 2).toBe(3.5); // km
   });
 
-  it("foz do Tatuamunha: a linha reta não vê o rio; perto da foz, as duas margens dão Tatuamunha", () => {
+  it("foz do Tatuamunha: a margem norte é Tatuamunha; a sul, Porto da Rua", () => {
     expect(both(-9.2275, -35.3375)).toBe("praia-de-tatuamunha"); // margem norte
-    expect(both(-9.2305, -35.3395)).toBe("praia-de-tatuamunha"); // margem sul: caso para conferir na amostra
+    expect(both(-9.2305, -35.3395)).toBe("praia-de-porto-da-rua"); // margem sul
     expect(both(-9.235, -35.343)).toBe("praia-de-porto-da-rua"); // mais ao sul
   });
 
