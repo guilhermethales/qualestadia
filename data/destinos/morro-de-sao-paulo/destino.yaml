@@ -27,6 +27,16 @@ regras:
 landings:
   - { slug: com-piscina, titulo: "Pousadas com piscina em Morro de São Paulo", descricao: "Pousadas com piscina em Morro de São Paulo, com a região e a caminhada até a Praça Aureliano Lima.", filtro: piscina }
 
+# Notícia a cada 3 dias (ADR-0038).
+noticias:
+  intervalo_dias: 3
+  buscas:
+    - 'Morro de São Paulo Bahia turismo'
+    - 'Prefeitura de Cairu Morro de São Paulo'
+    - 'Boipeba Cairu turismo'
+    - 'catamarã Salvador Morro de São Paulo travessia'
+    - 'TUPA Cairu taxa Morro de São Paulo'
+
 publicacao_minima:
   fotos: 3
   canais: 1
