@@ -8,6 +8,7 @@ const config: Pick<GuideScoreConfig, "weights" | "amenities"> = {
     { key: "wifi", label: "Wi-Fi", pattern: "wi-?fi" },
     { key: "piscina", label: "Piscina", attribute: "piscina" },
     { key: "sauna", label: "Sauna", pattern: "sauna" },
+    { key: "vaga", label: "Estacionamento", attribute: "estacionamento", values: ["na_propriedade", "privativo_proximo", "pago_proximo"] },
   ],
 };
 const occupancy = { adults: 2, children: 0 };
@@ -21,6 +22,8 @@ interface Opts {
   /** Por noite; padrão 500, `null` = sem preço. */
   price?: number | null;
   google?: number;
+  /** Valor do atributo `estacionamento`. */
+  parking?: string;
 }
 function stay(id: string, o: Opts = {}): Property {
   const linkId = `l-${id}`;
@@ -30,7 +33,10 @@ function stay(id: string, o: Opts = {}): Property {
     slug: id,
     name: id,
     kind: o.kind ?? "pousada",
-    attributes: o.pool ? { piscina: { state: "yes" } } : {},
+    attributes: {
+      ...(o.pool ? { piscina: { state: "yes" } } : {}),
+      ...(o.parking ? { estacionamento: { state: "yes", value: o.parking } } : {}),
+    },
     rooms: [],
     links: [],
     ...(o.score === null ? {} : { ratings: [{ linkId, channel: "booking", score: o.score ?? 9, scale: 10, reviewCount: o.reviews ?? 200, observedAt: "2026-12-20" }] }),
@@ -97,6 +103,36 @@ describe("nota do guia", () => {
     const get = (id: string, key: string) => s.get(id)!.parts.find((p) => p.key === key)!.score;
     expect(get("p0", "price")).toBeGreaterThan(get("p29", "price"));
     expect(get("p0", "value")).toBeGreaterThan(get("p29", "value"));
+  });
+
+  it("vaga: o atributo de estacionamento conta mesmo sem a palavra na lista do anúncio; na rua não conta", () => {
+    const parking = (x: Opts) => [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, parking: "na_propriedade" })), stay("x", { score: 8.5, ...x })];
+    expect(score(parking({})).get("x")!.missing).toEqual(["Estacionamento"]);
+    expect(score(parking({ parking: "privativo_proximo" })).get("x")!.missing).toBeUndefined();
+    expect(score(parking({ parking: "rua_ou_proximidades" })).get("x")!.missing).toEqual(["Estacionamento"]);
+    expect(part(parking({ parking: "na_propriedade" }), "x", "amenities")).toBeGreaterThan(part(parking({}), "x", "amenities"));
+  });
+
+  it("vaga só pelo atributo: a frase da lista não muda nada, nem para dar nem para tirar", () => {
+    const parking = (x: Opts) => [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, parking: "na_propriedade" })), stay("x", { score: 8.5, ...x })];
+    // A frase não dá a vaga: quem decide é o adaptador, que gravou rua (ou nada).
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito no local"], parking: "rua_ou_proximidades" })).get("x")!.missing).toEqual(["Estacionamento"]);
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito"] })).get("x")!.missing).toEqual(["Estacionamento"]);
+    // Nem tira: a vaga privativa perto conta mesmo com "na rua" na lista.
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito na rua"], parking: "privativo_proximo" })).get("x")!.missing).toBeUndefined();
+  });
+
+  it("comodidades só com a lista do anúncio: sem ela, o atributo de vaga não basta e a parte sai da conta", () => {
+    const ps = [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, parking: "na_propriedade" })), { ...stay("x", { score: 8.5, parking: "na_propriedade" }), listingAmenities: undefined }];
+    // Com os comentários, a nota de "x" fica com mais da metade do peso mesmo sem as comodidades.
+    const sentiment = new Map(ps.map((p, i) => [p.id, i / ps.length]));
+    const x = score(ps, sentiment).get("x")!;
+    expect(x.parts.map((p) => p.key)).not.toContain("amenities");
+    expect(x.missing).toBeUndefined();
+    // Com a lista (sem a palavra), o atributo conta.
+    const withList = score([...ps.slice(0, 39), stay("x", { score: 8.5, parking: "na_propriedade", items: ["Wi-Fi gratuito"] })], sentiment).get("x")!;
+    expect(withList.parts.map((p) => p.key)).toContain("amenities");
+    expect(withList.missing).toBeUndefined();
   });
 
   it("colocação: cada grupo tem o seu ranking, da maior nota para a menor; empate divide o lugar", () => {

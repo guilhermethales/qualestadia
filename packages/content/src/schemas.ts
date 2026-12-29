@@ -499,10 +499,13 @@ export const guideScoreFileSchema = z
             chave: z.string().regex(/^[a-z0-9_]+$/),
             rotulo: z.string().min(2),
             atributo: z.string().optional(),
+            /** Atributo de lista: os valores que contam como ter a comodidade. */
+            valores: z.array(z.string().min(1)).min(1).optional(),
             expressao: z.string().optional(),
           })
           .strict()
-          .refine((c) => c.atributo || c.expressao, "informe atributo ou expressao"),
+          .refine((c) => c.atributo || c.expressao, "informe atributo ou expressao")
+          .refine((c) => !c.valores || c.atributo, "valores só com atributo"),
       )
       .min(1),
   })
@@ -516,6 +519,7 @@ export function toGuideScoreConfig(raw: z.infer<typeof guideScoreFileSchema>, sc
       key: c.chave,
       label: c.rotulo,
       ...(c.atributo ? { attribute: c.atributo } : {}),
+      ...(c.valores ? { values: c.valores } : {}),
       ...(c.expressao ? { pattern: c.expressao } : {}),
     })),
     scope,

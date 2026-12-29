@@ -101,7 +101,13 @@ describe("Booking", () => {
     expect(bookingParking("Estacionamento público disponível no local")).toBe("street_or_nearby");
     expect(bookingParking("Estacionamento privativo gratuito no local")).toBe("on_site");
     expect(bookingParking("Não há estacionamento disponível")).toBe("none");
+    expect(bookingParking("Estacionamento disponível nas proximidades")).toBe("street_or_nearby");
+    // Sem dizer onde, não vira vaga (nem "não"): fica a confirmar.
+    expect(bookingParking("Estacionamento gratuito")).toBeUndefined();
     expect(bookingParking(undefined)).toBeUndefined();
+  });
+  it("estacionamento: o nome da rua no endereço não desfaz a vaga privativa", () => {
+    expect(bookingParking("Estacionamento privativo em localização próxima, com entrada na Rua Direita.")).toBe("private_nearby");
   });
   it("estacionamento: vaga privativa em localização próxima é da hospedagem, fora dela (Casa da Praça 43)", () => {
     // Textos reais do bloco "Estacionamento" no cache de Tiradentes (12/2026).
