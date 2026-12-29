@@ -85,9 +85,12 @@ export interface NewsJobData {
   catchUp?: boolean;
 }
 
+/** Motivos de uma publicação pedida pelo worker: `manual` é só da CLI, a única que faz a primeira (ADR-0046). */
+export type AutomaticReason = Exclude<PublicationReason, "manual">;
+
 export interface PublishJobData {
   destination: string;
-  reason: PublicationReason;
+  reason: AutomaticReason;
 }
 
 export const TIMEZONE = "America/Sao_Paulo";
@@ -237,7 +240,7 @@ export const describeJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =
  * seguintes caem no mesmo job (deduplicação). Se chegar mudança com a publicação rodando, sai mais
  * uma no fim dela (`keepLastIfActive`): nunca duas ao mesmo tempo, nenhuma mudança esquecida.
  */
-export function publishJob(destination: string, reason: PublicationReason, delayMs: number) {
+export function publishJob(destination: string, reason: AutomaticReason, delayMs: number) {
   return {
     name: JOBS.publishDestination,
     data: { destination, reason } satisfies PublishJobData,

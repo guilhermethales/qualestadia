@@ -8,6 +8,10 @@ municipios:                       # UF + nome, como no IBGE
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
 ancoras: [praca-principal]        # lugares de geografia.yaml com ancora: true (no demo, de data/demo/<slug>.json)
 
+# Coleta da cidade (ADR-0046): `desligada` para descoberta, releitura, preços, fotos, medições, Google
+# Maps, descrição por IA e notícia; a publicação continua. Sem a chave, ligada.
+# coleta: desligada
+
 filtros:                          # só atributos que existem em data/atributos.yaml (o de tipo não é atributo;
                                   # casa inteira e chalé deixam de fora os só com anúncio de quarto, que são quarto_privativo)
   - { slug: tipo, rotulo: "Tipo", grupo: "Tipo", tipo: property_kind,

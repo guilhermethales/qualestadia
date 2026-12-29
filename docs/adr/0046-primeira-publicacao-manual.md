@@ -1,0 +1,37 @@
+# ADR-0046 — Primeira publicação manual, retirada do ar e coleta por cidade
+
+- **Status:** Aceita
+- **Data:** 2026-12-29
+- **Substitui em parte:** [ADR-0005](0005-next-le-views-publicadas.md) (a publicação automática passa a exigir uma versão no ar) e [ADR-0025](0025-ci-codeowners-ambientes.md) (a coleta também se desliga por cidade, não só por ambiente)
+
+## Contexto
+O worker publica sozinho depois de cada coleta, foto, preço ou medição, e na conferência das 06:30. Isso serve para Tiradentes, que já está no ar.
+
+Numa cidade nova, a mesma regra põe as hospedagens no ar cerca de 15 minutos depois da primeira importação, antes de alguém conferir. E não havia como voltar atrás: o `publish:undo` precisa de uma versão anterior, que a primeira publicação não tem.
+
+Também não havia como parar a coleta de uma cidade só. O `QE_COLLECT=off` desliga o ambiente inteiro.
+
+## Decisão
+1. **Cidade sem versão no ar só publica pela mão de uma pessoa** (`pnpm qe publish <destino>`). A regra fica em `publishDestination`, por onde passa toda publicação: qualquer motivo diferente de `manual` devolve `awaiting_first`, mesmo com `force`. O tipo dos jobs do worker não aceita `manual`.
+2. **O pedido automático recusado conta como atendido.** O `sweeper.reconcile` não o repete a cada 15 minutos.
+3. **Depois da primeira, tudo segue como antes:** a cidade publica sozinha a cada mudança.
+4. **`pnpm qe publish:withdraw <destino>` tira as hospedagens do ar.** O destino fica sem versão, o guia volta a mostrar só o conteúdo e o site é revalidado. As versões guardadas ficam, e as hospedagens voltam a rascunho. Como não há versão no ar, vale a regra 1: só outra publicação manual as traz de volta, sem `--force`.
+5. **`coleta: desligada` no `destino.yaml`** (padrão: `ligada`) faz com uma cidade o que o `QE_COLLECT=off` faz com o ambiente: saem descoberta, releitura, preços, fotos, medições, Google Maps, descrição por IA e notícia; fica a publicação. Job que já estava na fila termina sem coletar. Os comandos da CLI continuam funcionando, porque alguém os pediu.
+
+## Alternativas consideradas
+- **Chave `publicar: true` no `destino.yaml`:** exigiria PR e promoção para abrir ou fechar uma cidade, e seria mais um lugar a manter igual ao banco. O ponteiro da versão no ar já diz se a cidade foi aberta.
+- **Travar só os agendamentos do worker:** sobrariam os pedidos por evento e os do sweeper. Na função de publicação, nenhum caminho novo escapa.
+- **Apagar as versões na retirada:** perderia o histórico sem ganho.
+- **Desligar a coleta pelo banco ou por variável:** mudaria mais rápido, mas sem registro nem revisão.
+
+## Consequências
+- Abrir uma cidade ganha um passo: conferir com `--dry-run` e publicar à mão. Enquanto espera, o log do worker diz que falta a primeira publicação; não há alerta no Telegram.
+- Banco recriado sem a versão no ar também espera a publicação manual. A cópia semanal da produção para o staging traz a versão junto.
+- Na retirada, as fichas respondem 404, como em toda cidade só com conteúdo.
+- Com a coleta desligada, os links envelhecem: 14 dias depois da última leitura, o botão de reserva sai do site (ADR-0017). Os alertas de link envelhecendo continuam, de propósito.
+- `coleta` só vale depois do merge e do deploy do worker.
+
+## Revisitar quando
+Cidades novas abrirem com frequência e a conferência antes da primeira publicação deixar de encontrar problemas.
+
+Ver também: [ADR-0019](0019-portoes-de-publicacao.md), [ADR-0021](0021-renderizacao-isr-tags.md), [ADR-0024](0024-observabilidade.md) e [o runbook de produção](../runbooks/producao.md).

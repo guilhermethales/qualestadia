@@ -1,6 +1,6 @@
 import { loadDestinationConfig } from "@qe/content";
 import { createDb, type AnyDatabase } from "@qe/db";
-import { listPublications, publishDestination, sendPendingRevalidations, undoPublication, type PublishReport } from "@qe/publish";
+import { listPublications, publishDestination, sendPendingRevalidations, undoPublication, withdrawPublication, type PublishReport } from "@qe/publish";
 
 /**
  * Publicação de um destino pela CLI (ADR-0005, ADR-0021, §5.4). O worker chama as mesmas funções
@@ -8,6 +8,7 @@ import { listPublications, publishDestination, sendPendingRevalidations, undoPub
  *
  *   publish <destino> [--dry-run] [--force]   monta e põe no ar a versão nova
  *   publish:undo <destino> [versão]           volta para a versão anterior (ou para a indicada)
+ *   publish:withdraw <destino>                tira as hospedagens do ar: o guia volta a ser só conteúdo
  *   publish:list <destino>                    versões guardadas e estado da revalidação
  *   publish:revalidate                        reenvia as revalidações pendentes ao site
  *
@@ -27,6 +28,7 @@ const STATUS: Record<PublishReport["status"], string> = {
   unchanged: "nada mudou desde a versão no ar; nenhuma versão criada",
   empty: "nenhuma hospedagem passou nos portões; nada publicado (guia vazio não vai ao ar)",
   held_after_undo: "a versão no ar foi desfeita: corrija os dados e publique com --force",
+  awaiting_first: "sem versão no ar: a primeira publicação é manual",
   too_soon: "publicação recente demais; use --force para publicar agora",
 };
 
@@ -96,6 +98,20 @@ export async function publishUndoCommand(args: string[]) {
     const moved = await undoPublication(db, destination, to ? { to: Number(to) } : {});
     console.log(`${destination}: versão no ar ${moved.from} → ${moved.to}`);
     console.log("  a publicação automática fica segura até a próxima publicação com --force (depois de corrigir os dados)");
+    await revalidate(db, true);
+  } finally {
+    await client.end();
+  }
+}
+
+export async function publishWithdrawCommand(args: string[]) {
+  const [destination] = args;
+  if (!destination || args.length > 1 || destination.startsWith("--")) throw new Error("uso: pnpm qe publish:withdraw <destino>");
+  const { db, client } = connect("publish:withdraw");
+  try {
+    const { from } = await withdrawPublication(db, destination);
+    console.log(`${destination}: versão ${from} retirada; o guia volta a mostrar só o conteúdo`);
+    console.log(`  o worker não publica sozinho enquanto não houver versão no ar; para voltar: pnpm qe publish ${destination}`);
     await revalidate(db, true);
   } finally {
     await client.end();

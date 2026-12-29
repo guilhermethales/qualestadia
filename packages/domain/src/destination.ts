@@ -73,6 +73,11 @@ export interface DestinationMunicipality {
 export interface DestinationConfig {
   slug: string;
   name: string;
+  /**
+   * Coleta desligada nesta cidade (`coleta: desligada`, ADR-0046): o worker só mantém a publicação.
+   * Ausente = ligada.
+   */
+  collectionOff?: boolean;
   /** UF + nome, como na malha municipal do IBGE. */
   municipalities: DestinationMunicipality[];
   slope: { flatMaxPct: number; gentleMaxPct: number };

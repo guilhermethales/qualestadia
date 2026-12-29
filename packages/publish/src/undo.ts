@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { destinationTag, lockDestination, PublicationError, schema, type AnyDatabase } from "@qe/db";
 
@@ -86,11 +86,39 @@ export async function undoPublication(
       throw new PublicationError(`${destination}: a versão ${target.id} é fictícia; a versão no ar tem dados reais`);
 
     await tx.update(schema.destination).set({ currentPublicationId: target.id }).where(eq(schema.destination.id, dest.id));
-    const pr = schema.pendingRevalidation;
-    await tx
-      .insert(pr)
-      .values({ publicationId: target.id, tags: [destinationTag(destination)] })
-      .onConflictDoUpdate({ target: pr.publicationId, set: { tags: [destinationTag(destination)], attempts: 0, lastAttemptAt: null, confirmedAt: null } });
+    await queueRevalidation(tx, target.id, destination);
     return { from: dest.currentPublicationId, to: target.id };
   });
+}
+
+/**
+ * Retirar do ar (`publish:withdraw`, ADR-0046): o destino fica sem versão no ar, e o site volta a
+ * mostrar só o conteúdo ("Hospedagens em breve"). As versões guardadas ficam. As hospedagens voltam a
+ * rascunho, para o worker não gastar com descrição e Google Maps de quem saiu do ar. A coleta continua.
+ *
+ * Sem versão no ar, só `pnpm qe publish <destino>` põe as hospedagens de volta (ver `publishDestination`).
+ */
+export async function withdrawPublication(db: AnyDatabase, destination: string): Promise<{ from: number }> {
+  return db.transaction(async (tx) => {
+    const dest = await lockDestination(tx, destination);
+    const from = dest.currentPublicationId;
+    if (from === null) throw new PublicationError(`${destination}: nenhuma versão no ar para retirar`);
+    await tx.update(schema.destination).set({ currentPublicationId: null }).where(eq(schema.destination.id, dest.id));
+    await tx
+      .update(schema.property)
+      .set({ status: "draft" })
+      .where(and(eq(schema.property.destinationId, dest.id), eq(schema.property.status, "published"), eq(schema.property.isDemo, false)));
+    await queueRevalidation(tx, from, destination);
+    return { from };
+  });
+}
+
+/** Registra (ou reabre) a revalidação do site na mesma transação que troca a versão no ar. */
+async function queueRevalidation(tx: Pick<AnyDatabase, "insert">, publicationId: number, destination: string) {
+  const pr = schema.pendingRevalidation;
+  const tags = [destinationTag(destination)];
+  await tx
+    .insert(pr)
+    .values({ publicationId, tags })
+    .onConflictDoUpdate({ target: pr.publicationId, set: { tags, attempts: 0, lastAttemptAt: null, confirmedAt: null } });
 }

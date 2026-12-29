@@ -208,3 +208,37 @@ Roda uma vez por destino, **depois** de promover o commit que desliga as fontes:
 7. [ ] Revisar os anúncios em revisão, sem pressa: `--release <slug,…>` para os que não são duplicata, `juntar` em `_juncoes.yaml` para os que são.
 
 A cópia semanal da produção para o staging (seção 7) traz de volta os registros dessas fontes enquanto a produção não for limpa. Se acontecer, rode o mesmo comando no staging.
+
+## 13. Abrir, retirar e pausar uma cidade (ADR-0046)
+
+Vale para toda cidade depois de Tiradentes. Enquanto não houver versão no ar, o worker coleta e não publica: o guia continua com “Hospedagens em breve”.
+
+Prepare o terminal, na `main` promovida:
+
+```bash
+set -a && source .env.production.local && set +a
+export QE_ENV=production DATABASE_URL=$PROD_WORKER_URL R2_MEDIA_PUBLIC_URL=$PROD_R2_MEDIA_PUBLIC_URL
+export REVALIDATE_URL=https://qualestadia.com.br/api/revalidate REVALIDATE_SECRET=$PROD_REVALIDATE_SECRET
+```
+
+**Abrir**
+
+1. [ ] `pnpm qe publish:list <destino>` diz “nenhuma versão publicada”. Se já houver versão no ar, a cidade está aberta e o worker publica sozinho.
+2. [ ] `pnpm qe publish <destino> --dry-run`: revisar publicadas, rascunhos por motivo e listas abaixo do mínimo.
+3. [ ] `pnpm qe publish <destino>`. A partir daqui, a publicação automática vale para a cidade.
+4. [ ] Abrir a home, uma lista, uma ficha e um botão de reserva. Se a revalidação falhar, o worker a reenvia; à mão, `pnpm qe publish:revalidate`.
+
+**Retirar do ar**
+
+1. [ ] `pnpm qe publish:withdraw <destino>`. As hospedagens saem, o conteúdo fica e nada é apagado. O worker não publica de novo sozinho.
+2. [ ] Conferir no site: “Hospedagens em breve” na home e 404 numa ficha.
+3. [ ] Para voltar, corrija os dados e repita os passos de “Abrir”.
+
+Problema só na última versão, com uma anterior boa: use `pnpm qe publish:undo <destino>`, que mantém as hospedagens no ar.
+
+**Pausar a coleta**
+
+1. [ ] PR com `coleta: desligada` no `data/destinos/<destino>/destino.yaml`, merge e promoção. Vale quando o worker sobe com o commit novo; o log da subida lista a cidade.
+2. [ ] Coleta que já estava rodando no worker antigo pode terminar. As que esperavam na fila terminam sem ler nada.
+3. [ ] Pausa longa com a cidade no ar: 14 dias depois da última leitura, os botões de reserva saem do site. Os alertas de link avisam antes.
+4. [ ] Para religar, apague a linha por PR e promova.

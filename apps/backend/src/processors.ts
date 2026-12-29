@@ -29,6 +29,7 @@ import {
   PublishService,
   ReviewsService,
   SweeperService,
+  collectionOff,
 } from "./services";
 
 /**
@@ -39,6 +40,12 @@ import {
 
 /** Nova tentativa: o job já tinha começado antes (falhou ou o worker caiu no meio). */
 const isRetry = (job: Job) => job.attemptsStarted > 1;
+
+/**
+ * Job de coleta que já estava na fila quando a cidade foi desligada (`coleta: desligada`, ADR-0046):
+ * termina sem ler nada. O agendamento sai na subida do worker, mas os jobs à espera ficam no Redis.
+ */
+const paused = (job: Job) => (collectionOff((job.data as DestinationJobData).destination) ? { status: "collection_off" as const } : null);
 
 const unknownJob = (queue: string, job: Job) => new Error(`unknown job in queue ${queue}: ${job.name}`);
 
@@ -88,6 +95,8 @@ abstract class SourceProcessor extends AlertingProcessor {
   }
 
   async process(job: Job) {
+    const off = paused(job);
+    if (off) return off;
     const retry = isRetry(job);
     if (job.name === JOBS.otaVerify) return summarizeVerify(await this.verify.run(job.data as SourceJobData, { retry }));
     if (job.name === JOBS.otaDiscover) return this.discover.run(job.data as SourceJobData, { retry });
@@ -143,7 +152,7 @@ export class MeasureProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.measureRoute) throw unknownJob(QUEUES.measure, job);
-    return this.measure.run(job.data as MeasureJobData, { retry: isRetry(job) });
+    return paused(job) ?? this.measure.run(job.data as MeasureJobData, { retry: isRetry(job) });
   }
 }
 
@@ -160,7 +169,7 @@ export class DescribeProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.describeProperty) throw unknownJob(QUEUES.describe, job);
-    return this.describe.run(job.data as DescribeJobData, { retry: isRetry(job) });
+    return paused(job) ?? this.describe.run(job.data as DescribeJobData, { retry: isRetry(job) });
   }
 }
 
@@ -177,7 +186,7 @@ export class ReviewsProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.reviewsRefresh) throw unknownJob(QUEUES.reviews, job);
-    return this.reviews.run(job.data as DestinationJobData, { retry: isRetry(job) });
+    return paused(job) ?? this.reviews.run(job.data as DestinationJobData, { retry: isRetry(job) });
   }
 }
 
@@ -194,7 +203,7 @@ export class NewsProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.newsDaily) throw unknownJob(QUEUES.news, job);
-    return this.news.run(job.data as NewsJobData);
+    return paused(job) ?? this.news.run(job.data as NewsJobData);
   }
 }
 
