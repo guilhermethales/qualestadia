@@ -171,7 +171,9 @@ export async function resolveProperty(
     const roomTypeId = roomSlug ? (roomBySlug.get(roomSlug) ?? null) : null;
     const v = w.value as { url: string; verifiedAt: string; utm?: boolean };
     const verified = day(v.verifiedAt);
-    const cur = links.find((x) => x.channel === channel && x.roomTypeId === roomTypeId);
+    // Depois de uma junção há vários links do mesmo canal aqui: vale o que já tem a URL.
+    const same = links.filter((x) => x.channel === channel && x.roomTypeId === roomTypeId);
+    const cur = same.find((x) => x.url === v.url) ?? same[0];
     // Mesma URL com checagem mais recente (ex.: ota.verify marcou quebrado depois): vale a checagem
     // mais recente, não a data da observação (ADR-0017). URL nova: vale a verificação da observação.
     const newer = cur && cur.url === v.url && cur.checkedAt && cur.checkedAt >= verified;
