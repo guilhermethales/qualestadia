@@ -20,6 +20,8 @@ Revisão de 2026-12-23: domínios registrados e marca de cada guia igual ao dom�
 
 Revisão de 2026-12-19: a alternativa de subdiretório (autoridade somada num domínio só) foi reavaliada e **mantida a decisão de domínio próprio**, pela marca local de cada guia.
 
+Revisão de 2026-12-29: Paraty e Gramado abrem na produção nos domínios próprios já registrados, ainda sem hospedagens publicadas. São Miguel dos Milagres também terá domínio próprio, ainda por registrar; até lá, fica com `hosts.production` vazio.
+
 ## Revisitar quando
 Guias sem tração orgânica após 6–9 meses enquanto o portal cresce.
 

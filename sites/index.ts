@@ -157,6 +157,7 @@ export const saoMiguelDosMilagres: GuideSite = {
   kind: "guide",
   slug: "sao-miguel-dos-milagres",
   destination: "sao-miguel-dos-milagres",
+  // Terá domínio próprio, ainda por registrar (ADR-0001).
   name: "Pousadas dos Milagres",
   tagline: "Onde ficar em São Miguel dos Milagres e na Rota Ecológica.",
   endorsement: "um guia Qual Estadia",
@@ -173,12 +174,12 @@ export const paraty: GuideSite = {
   kind: "guide",
   slug: "paraty",
   destination: "paraty",
-  // Domínio registrado (ondeficaremparaty.com.br); fica fora da produção até a cidade abrir.
+  // Marca local = domínio (ADR-0001).
   name: "Onde Ficar em Paraty",
   tagline: "Onde ficar em Paraty, do Centro Histórico às praias de Trindade.",
   endorsement: "um guia Qual Estadia",
   hosts: {
-    production: [],
+    production: ["ondeficaremparaty.com.br", "www.ondeficaremparaty.com.br"],
     staging: ["paraty.staging.qualestadia.com.br"],
     dev: ["paraty.localhost"],
   },
@@ -190,12 +191,12 @@ export const gramado: GuideSite = {
   kind: "guide",
   slug: "gramado",
   destination: "gramado",
-  // Domínio registrado (ondeficaremgramado.com.br); fica fora da produção até a cidade abrir.
+  // Marca local = domínio (ADR-0001).
   name: "Onde Ficar em Gramado",
   tagline: "Onde ficar em Gramado e Canela, bairro por bairro.",
   endorsement: "um guia Qual Estadia",
   hosts: {
-    production: [],
+    production: ["ondeficaremgramado.com.br", "www.ondeficaremgramado.com.br"],
     staging: ["gramado.staging.qualestadia.com.br"],
     dev: ["gramado.localhost"],
   },
