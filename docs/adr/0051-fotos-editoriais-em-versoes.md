@@ -26,7 +26,7 @@ Há outro limite por perto. O build de produção sobe pela CLI (ADR-0037), e a 
 | | Gerar no build (escolhida) | Guardar as versões no repositório |
 |---|---|---|
 | Repositório | Não cresce: só os originais, como hoje | +41 MB agora e cerca de 230 KB por foto nova; foto trocada fica para sempre no histórico |
-| Tempo de build | Sem cache, 15 s na CI e de 23 a 36 s na Vercel; menos de 1 s depois (`.next/cache`, que a Vercel e a Action de promoção guardam). A CI não guarda esse cache e gera tudo a cada vez | Nenhum |
+| Tempo de build | Sem cache, 15 s na CI e de 23 a 36 s na Vercel; com cache, menos de 1 s (medido localmente). O cache é o `.next/cache`, que a Action de promoção guarda, e o remoto do Turborepo, na Vercel. A CI gera tudo a cada vez | Nenhum |
 | Esquecer de gerar | Não acontece: o build gera | Possível; precisaria de uma conferência a mais |
 
 - **Guardar as versões no R2:** tira também o peso do envio e do tráfego da Vercel, mas exige enviar arquivos a cada foto nova, com credenciais no build. É o próximo passo se o envio ou o tráfego apertarem.
