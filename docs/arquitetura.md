@@ -1121,7 +1121,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `/ir/` | Dinâmica, sem cache, 302; confere o link na hora do clique e repassa as datas escolhidas na ficha (`ci`, `co`, `a`) ao Booking e ao Airbnb | — |
 | Sitemap, robots | Rota com cache + tag | `destination:{slug}` |
 
-Teto de revalidação por tempo: 24 h em todas as ISR, como rede de segurança. Na Vercel, cada deploy começa com cache novo.
+Teto de revalidação por tempo: 24 h em todas as ISR, como rede de segurança. Na Vercel, cada deploy começa com cache novo: o primeiro acesso a cada ficha espera a página ser gerada: cerca de 2 s, ou até 3,4 s com a função fria (ADR-0053).
 
 **Publicação versionada por destino (ADR-0005, ADR-0021):**
 
