@@ -135,6 +135,8 @@ import {
   ITINERARY_DAYS,
   arrivalFrontmatter,
   loadSeason,
+  loadQuiz,
+  readQuiz,
   seasonFrontmatter,
   readGuideHome,
   loadPortalDestination,
@@ -525,6 +527,28 @@ function validateSeason(slug: string) {
   if (age > 180) warn(w, `calendário conferido há ${Math.floor(age)} dias: confira de novo nas fontes`);
 }
 
+/** Quiz de viagem: passeios, links, filtros e regiões citados precisam existir (ADR-0048). */
+function validateQuiz(slug: string, config: DestinationConfig, regions: Set<string>) {
+  const w = `data/destinos/${slug}/quiz.yaml`;
+  const quiz = attempt(w, () => loadQuiz(slug));
+  if (!quiz) return;
+  const tours = new Map((attempt(`content/${slug}/passeios`, () => listTours(slug)) ?? []).map((t) => [t.slug, t]));
+  const articles = new Set((attempt(`content/${slug}/guia`, () => listArticles(slug)) ?? []).map((a) => `/guia/${a.slug}`));
+  checkPhoto(w, quiz.foto);
+  for (const c of quiz.cartas) {
+    checkPhoto(w, c.foto);
+    if (c.foto_de && !tours.get(c.foto_de)?.frontmatter.foto) err(w, `carta ${c.id}: o passeio "${c.foto_de}" não existe ou não tem foto`);
+  }
+  for (const s of quiz.paradas) {
+    if (s.passeio && !tours.has(s.passeio)) err(w, `parada ${s.id}: passeio desconhecido "${s.passeio}"`);
+    if (s.link?.startsWith("/guia/") && !articles.has(s.link)) err(w, `parada ${s.id}: artigo desconhecido "${s.link}"`);
+  }
+  for (const h of quiz.hospedagem) {
+    for (const t of h.aceita.filtros ?? []) if (!tokenToCriterion(config, t)) err(w, `hospedagem ${h.id}: filtro desconhecido "${t}" (use os slugs de destino.yaml › filtros)`);
+    for (const r of h.aceita.regioes ?? []) if (!regions.has(r)) err(w, `hospedagem ${h.id}: região desconhecida "${r}"`);
+  }
+}
+
 function validateContent(slug: string, config: DestinationConfig, view: PublishedView) {
   const published = view.properties;
   const places = new Set(view.places.map((p) => p.slug));
@@ -554,6 +578,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
   validateStaysBlocks(slug, config, published);
   validateArrival(slug, config, places);
   validateSeason(slug);
+  validateQuiz(slug, config, geographyOr(slug, { places, regions }).regions);
   for (const l of config.landings) {
     const n = cityStays(published, config).filter((p) => matchesToken(config, p, l.filter)).length;
     if (n < l.minResults) warn(`data/destinos/${slug}/destino.yaml › landing ${l.slug}`, `${n} resultado(s) < ${l.minResults}: noindex`);
@@ -643,6 +668,7 @@ function validateTemplates() {
   attempt("templates/roteiros.mdx", () => readMdx(path.join(dir, "roteiros.mdx"), itineraryHubFrontmatter));
   attempt("templates/roteiro.mdx", () => readMdx(path.join(dir, "roteiro.mdx"), itineraryFrontmatter));
   attempt("templates/quando-ir.mdx", () => readMdx(path.join(dir, "quando-ir.mdx"), seasonFrontmatter));
+  attempt("templates/quiz.yaml", () => readQuiz(path.join(dir, "quiz.yaml")));
   attempt("templates/home.mdx", () => readGuideHome(path.join(dir, "home.mdx")));
   attempt("templates/noticia.mdx", () => readMdx(path.join(dir, "noticia.mdx"), newsFrontmatter));
   attempt("templates/artigo.mdx", () => readMdx(path.join(dir, "artigo.mdx"), articleFrontmatter));

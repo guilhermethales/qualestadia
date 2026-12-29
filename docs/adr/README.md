@@ -44,4 +44,5 @@
 | [0041](0041-resumo-da-ficha-sem-datas.md) | Resumo do topo da ficha sem datas | Aceita |
 | [0042](0042-posthog-em-producao.md) | PostHog em produção: consentimento, endereço próprio e só eventos definidos | Aceita |
 | [0043](0043-saida-exige-id-do-visitante.md) | Saída só conta com o id do visitante | Aceita |
+| [0048](0048-quiz-de-viagem.md) | Quiz de viagem, com roteiro e hospedagens pelas respostas | Aceita |
 | [0045](0045-so-booking-e-airbnb-como-fontes.md) | Só Booking e Airbnb como fontes de hospedagens | Aceita |
