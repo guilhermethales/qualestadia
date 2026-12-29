@@ -153,6 +153,9 @@ const hasDescribeKey = (config: WorkerConfig) => !!(config.llmKeys.openrouter ||
 /** `coleta: desligada` no destino.yaml (ADR-0046): só a publicação da cidade continua. */
 export const collectionOff = (destination: string) => !!loadDestinationConfig(destination).collectionOff;
 
+/** Sem `descricao.publicar: true` no destino.yaml (ADR-0036), o site não mostra a descrição: o worker não paga por ela. */
+export const descriptionsOff = (destination: string) => !loadDestinationConfig(destination).description?.publish;
+
 /** Banco do worker (`qe_worker`), conexão direta com prepared statements (ver `createDb`). */
 @Injectable()
 export class DatabaseService implements OnApplicationShutdown {
@@ -480,7 +483,8 @@ export class MeasureService {
 
 /**
  * `describe.property` (ADR-0036): descrição das hospedagens por IA, só o que mudou (guia, entradas ou
- * modelos). Descrição nova pede publicação; o site só a mostra com `descricao.publicar` no destino.
+ * modelos). Descrição nova pede publicação. Só chega aqui o destino com `descricao.publicar: true`: o
+ * `DescribeProcessor` encerra os outros antes de qualquer chamada paga.
  * Rodada que parou (chave recusada, crédito esgotado, todas falharam) falha o job: tenta de novo e,
  * esgotadas as tentativas, vira alerta. Descrição reprovada vira `job_event` de erro (alerta do sweeper).
  */

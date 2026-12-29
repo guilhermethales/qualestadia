@@ -117,6 +117,8 @@ describe("coleta: desligada", () => {
     };
     const parse = (extra: object) => toDestinationConfig(destinationFileSchema.parse({ ...raw, ...extra }));
     expect(parse({})).not.toHaveProperty("collectionOff");
+    // Sem a chave `descricao`, a descrição por IA fica desligada (ADR-0036).
+    expect(parse({}).description).toEqual({ publish: false });
     expect(parse({ coleta: "ligada" })).toEqual(parse({}));
     expect(parse({ coleta: "desligada" }).collectionOff).toBe(true);
     expect(() => parse({ coleta: "off" })).toThrow();

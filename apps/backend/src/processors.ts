@@ -30,6 +30,7 @@ import {
   ReviewsService,
   SweeperService,
   collectionOff,
+  descriptionsOff,
 } from "./services";
 
 /**
@@ -159,6 +160,7 @@ export class MeasureProcessor extends AlertingProcessor {
 @Processor(QUEUES.describe, { concurrency: 1 })
 export class DescribeProcessor extends AlertingProcessor {
   protected readonly queue = QUEUES.describe;
+  private readonly logger = new Logger(JOBS.describeProperty);
 
   constructor(
     @Inject(DescribeService) private readonly describe: DescribeService,
@@ -169,7 +171,15 @@ export class DescribeProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.describeProperty) throw unknownJob(QUEUES.describe, job);
-    return paused(job) ?? this.describe.run(job.data as DescribeJobData, { retry: isRetry(job) });
+    const off = paused(job);
+    if (off) return off;
+    // Aqui, e não em quem enfileira: vale para a rodada diária, a subida, as mudanças e o que já estava na fila.
+    const data = job.data as DescribeJobData;
+    if (descriptionsOff(data.destination)) {
+      this.logger.log(`${data.destination}: descrição por IA desligada (descricao.publicar no destino.yaml); nada a escrever`);
+      return { status: "descriptions_off" as const };
+    }
+    return this.describe.run(data, { retry: isRetry(job) });
   }
 }
 
