@@ -42,3 +42,9 @@ lugares:
   - { slug: associacao-peixe-boi, nome: Associação Peixe-Boi, tipo: embarque, lat: -9.21392, lng: -35.33701, precisao: exact, osm: way/1574312127, artigo: a }
   - { slug: mirante-alto-do-cruzeiro, nome: Mirante Alto do Cruzeiro, tipo: mirante, lat: -9.2641505, lng: -35.3734054, precisao: exact, osm: node/2985857059, artigo: o }
   - { slug: farol-de-porto-de-pedras, nome: Farol de Porto de Pedras, tipo: outro, lat: -9.156792, lng: -35.298032, precisao: exact, osm: node/1181457646, artigo: o }
+  # No OSM a praia se chama "Praia do Camaragibe"; os guias dizem Barra de Camaragibe, o nome do povoado.
+  - { slug: barra-de-camaragibe, nome: Barra de Camaragibe, tipo: praia, lat: -9.31024, lng: -35.41195, precisao: exact, osm: node/7190786438, artigo: a }
+  - { slug: ponte-de-tatuamunha, nome: Ponte de Tatuamunha, tipo: outro, lat: -9.22195, lng: -35.33855, precisao: exact, osm: way/789776742, artigo: a }
+  - { slug: foz-do-tatuamunha, nome: Foz do Rio Tatuamunha, tipo: outro, lat: -9.22893, lng: -35.33822, precisao: exact, osm: node/10302532580, artigo: a }
+  - { slug: fonte-milagrosa, nome: Fonte Milagrosa, tipo: outro, lat: -9.26448, lng: -35.37251, precisao: exact, osm: node/10309393751, artigo: a }
+  - { slug: igreja-matriz, nome: Igreja matriz de São Miguel dos Milagres, tipo: igreja, lat: -9.26571, lng: -35.37373, precisao: exact, osm: node/1037678081, artigo: a }

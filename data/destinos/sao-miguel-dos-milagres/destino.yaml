@@ -38,6 +38,17 @@ regras:
 landings:
   - { slug: pe-na-areia, titulo: "Pousadas pé na areia em São Miguel dos Milagres", descricao: "Pousadas com acesso direto à praia em São Miguel dos Milagres, com a distância até o embarque para as piscinas naturais.", filtro: pe-na-areia }
 
+# Notícia dia sim, dia não (ADR-0038). Busca de hoje e de ontem.
+noticias:
+  buscas:
+    - '"São Miguel dos Milagres"'
+    - '"Porto de Pedras" Alagoas'
+    - '"Passo de Camaragibe"'
+    - '"Rota Ecológica dos Milagres"'
+    - '"Praia do Patacho"'
+    - 'peixe-boi Tatuamunha'
+    - '"Réveillon dos Milagres"'
+
 publicacao_minima:
   fotos: 3
   canais: 1
