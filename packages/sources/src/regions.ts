@@ -6,7 +6,7 @@ import type { Feature, MultiPolygon, Polygon } from "geojson";
 import intersect from "@turf/intersect";
 import union from "@turf/union";
 import { Delaunay } from "d3-delaunay";
-import { stripAccents } from "@qe/domain";
+import { beachProjection, stripAccents } from "@qe/domain";
 import type { DestinationArea } from "./area";
 import { FetchError, Meter, sleep } from "./http";
 
@@ -173,6 +173,30 @@ export function buildRegionAreas(area: DestinationArea, regions: RegionSpec[], s
     seeds: seeds.map((s) => ({ ...s, region: regionOfSeed(s) ?? null })),
     missing,
   };
+}
+
+/**
+ * Contornos de um destino de praia (ADR-0047): cada ponto da linha fica com tudo o que está mais
+ * perto dele do que dos outros, nos municípios e na faixa das praias. Usa a projeção de
+ * `nearestBeach`, para as duas contas darem a mesma praia.
+ */
+export function buildBeachAreas(area: DestinationArea, line: { region: string; lat: number; lng: number }[]): RegionAreasResult["areas"] {
+  const { project, unproject } = beachProjection(line);
+  const whole = area.polygons.map((rings) => polygon(rings) as Area).reduce((a, b) => union(fc(a, b))!);
+  const { minLng, minLat, maxLng, maxLat } = area.bbox;
+  const pad = 0.05;
+  const [x0, y0] = project({ lng: minLng - pad, lat: minLat - pad });
+  const [x1, y1] = project({ lng: maxLng + pad, lat: maxLat + pad });
+  const voronoi = Delaunay.from(line.map(project)).voronoi([x0, y0, x1, y1]);
+  return line.map((b, i) => {
+    const cell = voronoi.cellPolygon(i)?.map((p) => {
+      const { lng, lat } = unproject(p as [number, number]);
+      return [lng, lat];
+    });
+    const piece = cell && intersect(fc(polygon([cell]) as Area, whole));
+    if (!piece) throw new Error(`região "${b.region}" ficou sem área (praia repetida ou fora do destino)`);
+    return { slug: b.region, coordinates: toMulti(piece as Area) };
+  });
 }
 
 const round = (x: number) => Math.round(x * 1e6) / 1e6;

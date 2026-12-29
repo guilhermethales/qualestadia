@@ -101,7 +101,7 @@ describe("município vizinho", () => {
   it("a área guardada só vale para os mesmos municípios e recortes", () => {
     const own = { uf: "MG", name: "Teste" };
     expect(areaKey([own])).toBe(areaKey([{ uf: "MG", name: "TESTE" }]));
-    const keys = [[own], [own, { uf: "MG", name: "Vizinho" }], [own, { uf: "MG", name: "Vizinho", clip }], [own, { uf: "MG", name: "Vizinho", clip: { ...clip, radiusM: 900 } }]].map(areaKey);
+    const keys = [[own], [own, { uf: "MG", name: "Vizinho" }], [own, { uf: "MG", name: "Vizinho", clip }], [own, { uf: "MG", name: "Vizinho", clip: { ...clip, radiusM: 900 } }]].map((m) => areaKey(m));
     expect(new Set(keys).size).toBe(4);
   });
 });

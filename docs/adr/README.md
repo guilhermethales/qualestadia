@@ -45,3 +45,4 @@
 | [0042](0042-posthog-em-producao.md) | PostHog em produção: consentimento, endereço próprio e só eventos definidos | Aceita |
 | [0043](0043-saida-exige-id-do-visitante.md) | Saída só conta com o id do visitante | Aceita |
 | [0045](0045-so-booking-e-airbnb-como-fontes.md) | Só Booking e Airbnb como fontes de hospedagens | Aceita |
+| [0047](0047-regiao-pela-praia-mais-proxima.md) | Em destino de praia, a região é a praia mais próxima | Aceita |
