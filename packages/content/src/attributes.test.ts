@@ -42,13 +42,8 @@ describe("nota do guia (data/nota.yaml)", () => {
   it("a vaga conta pelo atributo de estacionamento, só nos valores de vaga", () => {
     const vaga = loadDestinationConfig("tiradentes").guideScore!.amenities.find((a) => a.key === "vaga")!;
     expect(vaga).toMatchObject({ attribute: "estacionamento", values: ["na_propriedade", "privativo_proximo", "pago_proximo"] });
-  });
-
-  it("a frase da vaga segue os adaptadores: na rua, fora da propriedade e público não contam", () => {
-    const re = new RegExp(loadDestinationConfig("tiradentes").guideScore!.amenities.find((a) => a.key === "vaga")!.pattern!);
-    // Frases das listas publicadas em Tiradentes (minúsculas, sem acento, como a nota as lê).
-    for (const yes of ["estacionamento gratuito no local", "estacionamento", "garagem", "estacionamento acessivel", "estacionamento gratuito em garagem na propriedade: 2 vagas", "estacionamento pago no local"]) expect(re.test(yes), yes).toBe(true);
-    for (const no of ["estacionamento gratuito na rua", "estacionamento pago fora da propriedade", "estacionamento gratuito em garagem fora da propriedade", "estacionamento gratuito e publico disponivel no local", "sem estacionamento disponivel."]) expect(re.test(no), no).toBe(false);
+    // Sem expressão: o estacionamento já foi lido pelo adaptador, com as mesmas regras.
+    expect(vaga.pattern).toBeUndefined();
   });
 });
 

@@ -8,7 +8,7 @@ const config: Pick<GuideScoreConfig, "weights" | "amenities"> = {
     { key: "wifi", label: "Wi-Fi", pattern: "wi-?fi" },
     { key: "piscina", label: "Piscina", attribute: "piscina" },
     { key: "sauna", label: "Sauna", pattern: "sauna" },
-    { key: "vaga", label: "Estacionamento", attribute: "estacionamento", values: ["na_propriedade", "privativo_proximo", "pago_proximo"], pattern: "^(?!.*(na rua|fora da propriedade|publico|sem estacionamento)).*(estacionamento|garagem)" },
+    { key: "vaga", label: "Estacionamento", attribute: "estacionamento", values: ["na_propriedade", "privativo_proximo", "pago_proximo"] },
   ],
 };
 const occupancy = { adults: 2, children: 0 };
@@ -106,26 +106,24 @@ describe("nota do guia", () => {
   });
 
   it("vaga: o atributo de estacionamento conta mesmo sem a palavra na lista do anúncio; na rua não conta", () => {
-    const parking = (x: Opts) => [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, items: ["Wi-Fi gratuito", "Estacionamento gratuito"] })), stay("x", { score: 8.5, ...x })];
+    const parking = (x: Opts) => [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, parking: "na_propriedade" })), stay("x", { score: 8.5, ...x })];
     expect(score(parking({})).get("x")!.missing).toEqual(["Estacionamento"]);
     expect(score(parking({ parking: "privativo_proximo" })).get("x")!.missing).toBeUndefined();
     expect(score(parking({ parking: "rua_ou_proximidades" })).get("x")!.missing).toEqual(["Estacionamento"]);
     expect(part(parking({ parking: "na_propriedade" }), "x", "amenities")).toBeGreaterThan(part(parking({}), "x", "amenities"));
   });
 
-  it("vaga na rua não conta nem pela frase da lista; a palavra sozinha, sem atributo, conta", () => {
-    const parking = (x: Opts) => [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, items: ["Wi-Fi gratuito", "Estacionamento gratuito no local"] })), stay("x", { score: 8.5, ...x })];
-    // Airbnb: "Estacionamento gratuito na rua" e o atributo de rua.
-    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito na rua"], parking: "rua_ou_proximidades" })).get("x")!.missing).toEqual(["Estacionamento"]);
-    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento pago fora da propriedade"] })).get("x")!.missing).toEqual(["Estacionamento"]);
-    // Booking: "Estacionamento gratuito", sem o atributo.
-    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito"] })).get("x")!.missing).toBeUndefined();
-    // As duas frases no mesmo anúncio: a vaga no local conta.
-    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito na rua", "Garagem"] })).get("x")!.missing).toBeUndefined();
+  it("vaga só pelo atributo: a frase da lista não muda nada, nem para dar nem para tirar", () => {
+    const parking = (x: Opts) => [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, parking: "na_propriedade" })), stay("x", { score: 8.5, ...x })];
+    // A frase não dá a vaga: quem decide é o adaptador, que gravou rua (ou nada).
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito no local"], parking: "rua_ou_proximidades" })).get("x")!.missing).toEqual(["Estacionamento"]);
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito"] })).get("x")!.missing).toEqual(["Estacionamento"]);
+    // Nem tira: a vaga privativa perto conta mesmo com "na rua" na lista.
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito na rua"], parking: "privativo_proximo" })).get("x")!.missing).toBeUndefined();
   });
 
   it("comodidades só com a lista do anúncio: sem ela, o atributo de vaga não basta e a parte sai da conta", () => {
-    const ps = [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, items: ["Wi-Fi gratuito", "Estacionamento gratuito"] })), { ...stay("x", { score: 8.5, parking: "na_propriedade" }), listingAmenities: undefined }];
+    const ps = [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, parking: "na_propriedade" })), { ...stay("x", { score: 8.5, parking: "na_propriedade" }), listingAmenities: undefined }];
     // Com os comentários, a nota de "x" fica com mais da metade do peso mesmo sem as comodidades.
     const sentiment = new Map(ps.map((p, i) => [p.id, i / ps.length]));
     const x = score(ps, sentiment).get("x")!;

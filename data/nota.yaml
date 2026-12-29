@@ -18,9 +18,10 @@ pesos:
 comodidades:
   - { chave: wifi, rotulo: "Wi-Fi", expressao: "wi-?fi" }
   - { chave: cafe_da_manha, rotulo: "Café da manhã", atributo: cafe_da_manha_incluso, expressao: "cafe da manha" }
-  # A frase segue a leitura do estacionamento nos adaptadores: "na rua", "fora da propriedade" e "público"
-  # não são vaga da hospedagem ("Estacionamento gratuito na rua", do Airbnb), nem "sem estacionamento".
-  - { chave: vaga, rotulo: "Estacionamento", atributo: estacionamento, valores: [na_propriedade, privativo_proximo, pago_proximo], expressao: "^(?!.*(na rua|fora da propriedade|publico|sem estacionamento)).*(estacionamento|garagem)" }
+  # Vaga só pelo atributo: os adaptadores já leem o estacionamento (a frase do Booking, as comodidades do
+  # Airbnb), e "na rua", "fora da propriedade", "público" e "não há" não viram vaga. Ler a lista de novo
+  # aqui faria a nota discordar da coleta.
+  - { chave: vaga, rotulo: "Estacionamento", atributo: estacionamento, valores: [na_propriedade, privativo_proximo, pago_proximo] }
   - { chave: ar_condicionado, rotulo: "Ar-condicionado", atributo: ar_condicionado }
   - { chave: piscina, rotulo: "Piscina", atributo: piscina }
   - { chave: piscina_aquecida, rotulo: "Piscina aquecida", atributo: piscina_aquecida }
