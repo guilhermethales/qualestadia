@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { skipOptimizer } from "@/lib/images";
+import { servedAsIs } from "@/lib/images";
 import type { GalleryPhoto } from "./gallery";
 
 /**
@@ -103,7 +103,7 @@ export default function PhotoViewer({ photos, name, start, onClose }: PhotoViewe
               <div className="relative min-h-0 flex-1">
                 <Image
                   src={p.src}
-                  unoptimized={skipOptimizer(p.src)}
+                  unoptimized={servedAsIs(p.src)}
                   alt={p.alt}
                   fill
                   sizes="100vw"
@@ -135,7 +135,7 @@ export default function PhotoViewer({ photos, name, start, onClose }: PhotoViewe
                 aria-current={i === index ? "true" : undefined}
                 className={`relative block h-14 w-20 overflow-hidden rounded-md transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${i === index ? "opacity-100 ring-2 ring-white" : "opacity-50 hover:opacity-90"}`}
               >
-                <Image src={p.src} unoptimized={skipOptimizer(p.src)} alt="" fill sizes="80px" className="object-cover" />
+                <Image src={p.src} unoptimized={servedAsIs(p.src)} alt="" fill sizes="80px" className="object-cover" />
               </button>
             </li>
           ))}

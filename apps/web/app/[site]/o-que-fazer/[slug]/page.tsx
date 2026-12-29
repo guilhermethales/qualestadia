@@ -18,6 +18,7 @@ import { getBundle, getGuideHome, getTour, getMentionedStays, getNearbyPreview, 
 import { NEAR_MIN } from "@/lib/listing";
 import { cityEntity, freeAccess } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
+import { photoUrl } from "@/lib/photos";
 import { eventEntity } from "@/lib/season";
 import { absoluteUrl, requireGuide } from "@/lib/site";
 import { STAY_CARDS } from "@/lib/stays";
@@ -110,7 +111,7 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
               ...eventEntity({ name: fm.nome, from: fm.evento.de, to: fm.evento.ate, description: fm.description, sameAs: fm.evento.site }, config.name),
               url: absoluteUrl(site, path),
               ...(fm.evento.organizador ? { organizer: { "@type": "Organization", name: fm.evento.organizador, ...(fm.evento.site ? { url: fm.evento.site } : {}) } } : {}),
-              ...(fm.foto ? { image: absoluteUrl(site, fm.foto.arquivo) } : {}),
+              ...(fm.foto ? { image: absoluteUrl(site, photoUrl(fm.foto.arquivo)) } : {}),
               ...(freeAccess(fm.ficha.entrada) === undefined ? {} : { isAccessibleForFree: freeAccess(fm.ficha.entrada) }),
             } : {
               "@type": "TouristAttraction",
@@ -118,7 +119,7 @@ export default async function TourPage(props: PageProps<"/[site]/o-que-fazer/[sl
               description: fm.description,
               url: absoluteUrl(site, path),
               ...(fm.mesmo_que.length > 0 ? { sameAs: fm.mesmo_que } : {}),
-              ...(fm.foto ? { image: absoluteUrl(site, fm.foto.arquivo) } : {}),
+              ...(fm.foto ? { image: absoluteUrl(site, photoUrl(fm.foto.arquivo)) } : {}),
               ...(freeAccess(fm.ficha.entrada) === undefined ? {} : { isAccessibleForFree: freeAccess(fm.ficha.entrada) }),
               // Bate-volta é em outra cidade: dizer que fica aqui seria erro.
               ...(fm.tipo === "bate_volta" ? {} : { containedInPlace: cityEntity(site, config.name, home?.frontmatter.mesmo_que) }),

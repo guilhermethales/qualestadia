@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/photos.mts && next dev",
+    "build": "node scripts/photos.mts && next build && node scripts/check-photos.mts",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "photos": "node scripts/photos.mts"
   },
   "dependencies": {
     "@mdx-js/mdx": "^3.1.1",
@@ -34,6 +35,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^4"

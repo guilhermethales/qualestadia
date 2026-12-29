@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { Site } from "@qe/sites";
+import { sharedPhoto } from "./photos";
 
 interface PageMeta {
   title: string;
@@ -16,7 +17,7 @@ interface PageMeta {
 
 /** Título, resumo, canonical e cartão de compartilhamento, iguais em todas as páginas. */
 export function pageMetadata(site: Site, p: PageMeta): Metadata {
-  const images = p.photo ? [{ url: p.photo.arquivo, alt: p.photo.alt, width: p.photo.largura, height: p.photo.altura }] : undefined;
+  const images = p.photo ? [{ ...sharedPhoto(p.photo), alt: p.photo.alt }] : undefined;
   const shared = { title: p.title, description: p.description, ...(images ? { images } : {}) };
   const base = { ...shared, url: p.path, siteName: site.name, locale: "pt_BR" };
   return {

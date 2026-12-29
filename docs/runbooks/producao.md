@@ -115,7 +115,7 @@ Um projeto só (`qualestadia`). Até 2026-12-23 o ambiente Production dele fazia
 
 - [x] `QE_ENV=production` e `CATALOG_SOURCE=db` (o build recusa qualquer outra combinação na produção).
 - [x] `DATABASE_URL` com o `qe_web`, pelo proxy TCP público do Railway, com TLS.
-- [x] `R2_MEDIA_PUBLIC_URL` da produção antes do primeiro build (o `next.config.ts` lê no build para liberar as imagens).
+- [x] `R2_MEDIA_PUBLIC_URL` da produção antes do primeiro build (deixou de ser lida pelo site no ADR-0051; quem usa é o worker, na publicação).
 - [x] `REVALIDATE_SECRET` igual ao do worker. `NEXT_PUBLIC_POSTHOG_KEY` e `NEXT_PUBLIC_POSTHOG_HOST`, não sensíveis (`docs/runbooks/analytics.md`).
 - [x] `SITE_PASSWORD` própria da produção (`PROD_SITE_PASSWORD`) enquanto a produção estava fechada; apagada na abertura (seção 10). Com ela, senha e `noindex` em tudo; sem ela, o proxy tira os dois.
 - [x] Funções em `iad1`, ao lado do banco (Project Settings → Functions → Region).

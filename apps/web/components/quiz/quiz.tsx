@@ -299,7 +299,7 @@ function Tile({ on, onClick, className, children }: { on: boolean; onClick: () =
 
 function CardArt({ card, eager }: { card: CardView; eager?: boolean }) {
   return card.photo ? (
-    <Image src={card.photo.src} unoptimized alt={card.photo.alt} fill sizes="(min-width: 448px) 416px, 100vw" loading={eager ? "eager" : "lazy"} draggable={false} className="object-cover" />
+    <Image src={card.photo.src} alt={card.photo.alt} fill sizes="(min-width: 448px) 416px, 100vw" loading={eager ? "eager" : "lazy"} draggable={false} className="object-cover" />
   ) : (
     card.scene && <Scene name={card.scene} className="absolute inset-0 size-full" />
   );

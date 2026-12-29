@@ -380,7 +380,7 @@ function validateGuideHome(
   if (lugar && !(geo ? geo.places.some((p) => p.slug === lugar) : known.places.has(lugar))) err(w, `lugar desconhecido "${lugar}"`);
   for (const r of home.frontmatter.regioes) if (!regions.has(r.slug)) err(w, `região desconhecida "${r.slug}"`);
   for (const f of home.frontmatter.fotos)
-    if (!existsSync(path.join(repoRoot(), "apps/web/public", f.arquivo))) err(w, `foto não encontrada: apps/web/public${f.arquivo}`);
+    checkPhoto(w, f);
 }
 
 /** Lugares e regiões reais vêm do geografia.yaml; o catálogo fictício pode ter outros. */
@@ -393,7 +393,10 @@ function geographyOr(slug: string, known: { places: Set<string>; regions: Set<st
 }
 
 function checkPhoto(w: string, photo: { arquivo: string } | undefined) {
-  if (photo && !existsSync(path.join(repoRoot(), "apps/web/public", photo.arquivo))) err(w, `foto não encontrada: apps/web/public${photo.arquivo}`);
+  if (!photo) return;
+  // `/fotos/…` é o endereço público; o original fica em `apps/web/photos/…` e o build gera as versões (ADR-0051).
+  const file = photo.arquivo.replace(/^\/fotos\//, "apps/web/photos/");
+  if (!existsSync(path.join(repoRoot(), file))) err(w, `foto não encontrada: ${file}`);
 }
 
 function validateComparisons(

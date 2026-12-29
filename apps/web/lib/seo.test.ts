@@ -48,9 +48,11 @@ describe("dados para buscadores e IAs", () => {
   });
 
   it("foto leva autor, aviso de direitos e licença; domínio público ganha a marca da Creative Commons", () => {
-    const photo = { arquivo: "/fotos/x/y.jpg", largura: 800, altura: 600, credito: "Ana", licenca: "CC BY-SA 4.0", licenca_url: "https://creativecommons.org/licenses/by-sa/4.0/", fonte: "https://commons.wikimedia.org/wiki/File:Y.jpg" };
+    const photo = { arquivo: "/fotos/tiradentes/capela-de-sao-francisco-de-paula.jpg", largura: 2000, altura: 1500, credito: "Ana", licenca: "CC BY-SA 4.0", licenca_url: "https://creativecommons.org/licenses/by-sa/4.0/", fonte: "https://commons.wikimedia.org/wiki/File:Y.jpg" };
     expect(imageEntity(site, photo)).toMatchObject({ creator: { "@type": "Person", name: "Ana" }, creditText: "Ana", copyrightNotice: "Ana", license: photo.licenca_url, acquireLicensePage: photo.fonte });
     const pd = imageEntity(site, { ...photo, licenca: "Domínio público", licenca_url: undefined });
+    // A maior versão (ADR-0051), com o tamanho dela, e nunca o original, que não vai ao ar.
+    expect(imageEntity(site, photo)).toMatchObject({ contentUrl: expect.stringMatching(/\/fotos\/tiradentes\/capela-de-sao-francisco-de-paula-1280\.webp\?v=\w+$/), width: 1280, height: 960 });
     expect(pd).toMatchObject({ copyrightNotice: "Domínio público", license: "https://creativecommons.org/publicdomain/mark/1.0/" });
   });
 
