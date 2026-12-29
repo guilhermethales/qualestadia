@@ -1,6 +1,6 @@
 # Regiões e lugares de Tiradentes. Leia o cabeçalho de templates/geografia.yaml.
 # Mudou bairros_osm ou contorno_raio_m? Rode `pnpm qe geo:regions tiradentes` e suba o regioes.geojson junto.
-# Bichinho (Vitoriano Veloso) fica em Prados, fora do município: entra depois, com Prados em destino.yaml › municipios.
+# Bichinho (Vitoriano Veloso) fica em Prados: o contorno é o recorte de destino.yaml › municipios, sem bairros_osm.
 contorno_raio_m: 600
 
 # A ordem importa: na divisa, a região que vem antes fica com a área.
@@ -48,6 +48,11 @@ regioes:
     tipo: arredores
     na_frase: na zona rural de Tiradentes
     resto: true
+  - slug: bichinho
+    nome: Bichinho
+    tipo: arredores
+    na_frase: em Bichinho, distrito de Prados
+    descricao: Vila de artesanato vizinha de Tiradentes, a cerca de 8,5 km do Largo das Forras, de 15 a 30 minutos de carro. Não é um bairro da cidade, e sim um distrito de Prados.
 
 lugares:
   - slug: largo-das-forras

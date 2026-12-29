@@ -61,13 +61,18 @@ export const TAXES_TEXT: Record<PriceRange["taxesIncluded"], string> = { yes: "T
 /** Dia da coleta em Brasília (dd/mm). */
 export const collectedDay = (iso: string) => formatDay(stayToday(new Date(iso)));
 
-/** Nível de preço (1 a 4, quartis do fim de semana) em palavras: posição entre as hospedagens do guia na mesma fonte. */
+/** Nível de preço (1 a 4, quartis do fim de semana) em palavras: posição entre as hospedagens da cidade na mesma fonte. */
 export const LEVEL_TEXT: Record<number, string> = {
   1: "Entre as mais baratas",
   2: "Abaixo da média",
   3: "Acima da média",
   4: "Entre as mais caras",
 };
+
+/** O nível é contra os anúncios da cidade; hospedagem de região vizinha não fica "em" ela. */
+export function levelText(level: number, city: string, neighbor: boolean): string {
+  return `${LEVEL_TEXT[level]} ${neighbor ? "na comparação com" : "em"} ${city}`;
+}
 
 export function levelOf(property: Property, r: PriceRange) {
   return property.priceLevels?.find((l) => l.linkId === r.linkId && l.adults === r.adults && l.children === r.children)?.level;

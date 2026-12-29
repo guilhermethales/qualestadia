@@ -8,7 +8,7 @@ import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingInsights, ListingMetrics } from "@/components/listing";
 import { Mdx } from "@/components/mdx";
 import { selectionComponents } from "@/components/selection-mdx";
-import { getSelection, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
+import { getSelection, getStaysBundle, guidesWithStays, listCityStays, staysParams } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
@@ -36,7 +36,7 @@ export default async function SelectionPage(props: PageProps<"/[site]/selecoes/[
   const [s, bundle, published] = await Promise.all([
     getSelection(site.destination, slug),
     getStaysBundle(site.destination),
-    listProperties(site.destination),
+    listCityStays(site.destination),
   ]);
   if (!s) notFound();
   // Âncora exibida no cartão: a do critério; senão, a da ordenação (padrão: âncora principal do destino).

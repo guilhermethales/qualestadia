@@ -6,7 +6,7 @@ import { Section } from "@/components/guide-home";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
 import { SelectionCards } from "@/components/selection-mdx";
-import { getSelectionsIndex, getStaysBundle, listProperties } from "@/lib/data";
+import { getSelectionsIndex, getStaysBundle, listCityStays } from "@/lib/data";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -33,7 +33,7 @@ export default async function Catalog() {
   const anchorSlug = mainAnchor(config);
   const anchor = bundle.places.find((p) => p.slug === anchorSlug);
   const sort = defaultSort(config, bundle.regions);
-  const properties = await listProperties(site.destination, undefined, sort);
+  const properties = await listCityStays(site.destination, undefined, sort);
   const selections = (await getSelectionsIndex(site.destination)).filter((s) => s.indexable);
   const title = `Todas as hospedagens em ${config.name}`;
   const subject = `em ${config.name}`;

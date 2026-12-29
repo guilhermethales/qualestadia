@@ -6,7 +6,7 @@ import { ensureDestination, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
 import { Meter, type MediaReader, type PhotoRef } from "@qe/sources";
 import { dHash, hammingDistance, inspectImage, NEAR_DUPLICATE_BITS } from "./image";
-import { altFor, ingestMedia, MAX_PHOTOS_PER_PROPERTY, mediaCoverage, readLimited, TooLargeError } from "./ingest";
+import { altFor, ingestMedia, MAX_PHOTOS_PER_PROPERTY, MEDIA_TOP_UP_RECHECK_DAYS, mediaCoverage, readLimited, TooLargeError, type MediaIngestInput } from "./ingest";
 import { memoryStore } from "./store";
 
 let db: AnyDatabase;
@@ -170,13 +170,14 @@ describe("ingestMedia", () => {
     expect(await mediaCoverage(db, "tiradentes", 3)).toEqual({ linked: 1, ready: 1 });
   });
 
-  it("quem já tem o mínimo não é lido de novo; abaixo do mínimo, espera 7 dias e não baixa de novo a foto já registrada", async () => {
+  it("quem já tem o mínimo só volta em 30 dias; abaixo do mínimo, espera 7 dias e não baixa de novo a foto já registrada", async () => {
     const p = await property("chale-serra", "Chalé da Serra", [["booking_coleta", "chale-serra"]]);
     files.set("https://c/1.jpg?k=a", await photo(20));
     const pages: Record<string, PhotoRef[]> = { "chale-serra": [{ url: "https://c/1.jpg", downloadUrl: "https://c/1.jpg?k=a" }] };
     const booking = fakeSource(pages);
     const first = await ingestMedia(db, { destination: "tiradentes", minimum: 3, readers: { booking_coleta: booking.open }, store: memoryStore(), download });
-    expect(first.properties.map((x) => x.name)).toEqual(["Chalé da Serra"]); // a Pousada do Largo já tem 3
+    expect(first.properties.map((x) => x.name)).toEqual(["Chalé da Serra"]); // a Pousada do Largo já tem 3 e foi lida agora
+    expect(first.topUp).toEqual({ due: 0, selected: 0, waiting: 1 });
     expect(booking.reads).toEqual(["chale-serra"]);
 
     // Anúncio lido e ainda abaixo do mínimo: a rodada seguinte (outro disparo no mesmo dia) não o relê.
@@ -246,6 +247,49 @@ describe("ingestMedia", () => {
     expect(r.properties[0]).toMatchObject({ approved: MAX_PHOTOS_PER_PROPERTY });
     expect((await assets(p.id)).filter((a) => a.status === "approved")).toHaveLength(MAX_PHOTOS_PER_PROPERTY);
   });
+
+  it("quem já tem o mínimo e não tem o teto completa as fotos: depois das abaixo do mínimo, até topUpLimit por rodada (ADR-0039)", async () => {
+    await db.update(schema.property).set({ status: "closed", closedAt: new Date() }).where(eq(schema.property.destinationId, destinationId));
+    const DAY = 86_400_000;
+    let seed = 700;
+    const pages: Record<string, PhotoRef[]> = {};
+    const addPhotos = async (id: string, n: number) => {
+      for (let i = 0; i < n; i++) {
+        const url = `https://t/${id}/${seed}.jpg`;
+        files.set(url, await photo((seed += 17)));
+        (pages[id] ??= []).push({ url });
+      }
+    };
+    await property("casa-completa", "Casa Completa", [["airbnb_coleta", "3100"]]);
+    await property("casa-tambem", "Casa Também", [["airbnb_coleta", "3200"]]);
+    await addPhotos("3100", 4);
+    await addPhotos("3200", 4);
+    const airbnb = fakeSource(pages);
+    const run = (o: Partial<MediaIngestInput> = {}) => ingestMedia(db, { destination: "tiradentes", minimum: 3, readers: { airbnb_coleta: airbnb.open }, store: memoryStore(), download, ...o });
+    // Abaixo do mínimo: as duas, com todas as fotos do anúncio.
+    expect((await run()).properties.map((x) => x.after)).toEqual([4, 4]);
+
+    // Os anúncios ganharam fotos. Com o mínimo, antes dos 30 dias, ninguém é relido.
+    await addPhotos("3100", 2);
+    await addPhotos("3200", 2);
+    const at = (days: number) => () => new Date(Date.now() + days * DAY);
+    expect(await run({ now: at(MEDIA_TOP_UP_RECHECK_DAYS - 1) })).toMatchObject({ properties: [], topUp: { due: 0, selected: 0, waiting: 2 } });
+
+    // Depois: uma por rodada com topUpLimit 1, e quem foi completada volta a esperar.
+    const first = await run({ now: at(MEDIA_TOP_UP_RECHECK_DAYS + 1), topUpLimit: 1 });
+    expect(first.topUp).toEqual({ due: 2, selected: 1, waiting: 0 });
+    expect(first.properties.map((x) => [x.name, x.before, x.after])).toEqual([["Casa Completa", 4, 6]]);
+    const second = await run({ now: at(MEDIA_TOP_UP_RECHECK_DAYS + 1), topUpLimit: 1 });
+    expect(second.topUp).toEqual({ due: 1, selected: 1, waiting: 1 });
+    expect(second.properties.map((x) => [x.name, x.before, x.after])).toEqual([["Casa Também", 4, 6]]);
+
+    // Quem está abaixo do mínimo vem antes de quem completa o teto.
+    await property("chale-novo", "Chalé Novo", [["airbnb_coleta", "3300"]]);
+    await addPhotos("3300", 1);
+    const third = await run({ now: at(3 * MEDIA_TOP_UP_RECHECK_DAYS), limit: 1 });
+    expect(third.properties.map((x) => x.name)).toEqual(["Chalé Novo"]);
+    expect(third.topUp).toMatchObject({ due: 2 });
+  }, 4 * ENCODE_TIMEOUT);
 
   it("JPEG truncado e arquivo acima do teto não derrubam a galeria: o truncado é tentado de novo, o grande fica oculto", async () => {
     await db.update(schema.property).set({ status: "closed", closedAt: new Date() }).where(eq(schema.property.destinationId, destinationId));

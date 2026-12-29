@@ -26,7 +26,8 @@ import { syncCuration } from "@qe/curation";
 import { importBatch } from "@qe/ingest";
 import { contentHash, type ExternalRecord, type NormalizedFields, type SourceBatch } from "@qe/sources";
 import { describeDestination, guideHashOf } from "./describe";
-import { loadDestinationInputs, usefulGroup } from "./inputs";
+import { inputHashOf, loadDestinationInputs, usefulGroup } from "./inputs";
+import { sha256 } from "./text";
 import { FormatError, ProviderError, ProviderStoppedError, type Describer } from "./model";
 import type { Feedback } from "./prompt";
 import type { DescribeInput, Draft, JudgeAnswer, JudgeScore } from "./types";
@@ -269,7 +270,7 @@ describe("describeDestination", () => {
     expect(calls.write[2]!.feedback!.earlier!.join(" ")).toMatch(/algarismo/);
   });
 
-  it("três reprovações (código, avaliador, formato) → rejected sem texto e job_event de erro", async () => {
+  it("três reprovações (código, avaliador, formato) → rejected sem texto e job_event de registro (o alerta é o resumo do worker)", async () => {
     const { d } = fakeDescriber(
       { "pousada-do-largo": [good("Tem piscina aquecida e nota alta no Booking."), good(), new FormatError("response is not JSON")] },
       () => allYes().map((a) => (a.n === 1 ? { ...a, sim: false, motivo: "inventou a vista" } : a)),
@@ -279,7 +280,7 @@ describe("describeDestination", () => {
     const saved = (await row("pousada-do-largo"))!;
     expect(saved).toMatchObject({ status: "rejected", text: null, attempts: 3 });
     expect((saved.review as { lastDraft: string }).lastDraft).toBe(GOOD);
-    const [ev] = await db.select().from(schema.jobEvent).where(and(eq(schema.jobEvent.job, "describe.property"), eq(schema.jobEvent.level, "error")));
+    const [ev] = await db.select().from(schema.jobEvent).where(and(eq(schema.jobEvent.job, "describe.property"), eq(schema.jobEvent.level, "info")));
     expect(ev!.data).toMatchObject({ destination: "tiradentes", slug: "pousada-do-largo" });
   });
 
@@ -332,5 +333,58 @@ describe("describeDestination", () => {
     const r = await run(undefined, { plan: true });
     expect(r.planned).toBe(1);
     expect(r.upToDate).toBe(1);
+  });
+});
+
+// Por último: a casa deste teste fica no banco e mudaria as contagens dos testes de cima.
+describe("loadDestinationInputs: dados do anúncio do ADR-0039", () => {
+  it("a mesma casa relida com tamanho, camas, vaga privativa perto e regras da casa tem as mesmas entradas", async () => {
+    const casa = (extra: Partial<NormalizedFields>, fetchedAt: string): ExternalRecord => {
+      const fields: NormalizedFields = {
+        name: "Casa da Ladeira",
+        kind: "casa",
+        location: { ...east(750), precision: "exact" },
+        amenities: ["Cozinha", "Wi-Fi"],
+        listing: { verifiedAt: fetchedAt.slice(0, 10), ...extra.listing },
+        ...(extra.parking ? { parking: extra.parking } : {}),
+        ...(extra.houseRules ? { houseRules: extra.houseRules } : {}),
+      };
+      return { externalId: "casa-da-ladeira", fetchedAt, contentHash: contentHash(fields), fields, raw: { description: "Casa com cozinha." }, url: "https://www.booking.com/hotel/br/casa-da-ladeira.html" };
+    };
+    const load = async () => {
+      const { candidates } = await loadDestinationInputs(db, { destination: "tiradentes", config, now: NOW });
+      return candidates.find((c) => c.doc.slug === "casa-da-ladeira")!;
+    };
+    const importAt = async (rec: ExternalRecord, iso: string) => {
+      const r = await importBatch(db, { batch: { ...batch([rec]), mode: "verify", revision: `verify:${iso}`, collectedAt: iso, complete: true }, destinationName: "Tiradentes", amenities: loadAmenityMap(), now: new Date(iso) });
+      expect(r.status, JSON.stringify(r.gateFailures)).toBe("promoted");
+    };
+
+    // Antes do ADR-0039, a frase "privativo em localização próxima" dava "na rua ou nas proximidades".
+    await importAt(casa({ parking: "street_or_nearby" }, "2026-12-21T10:00:00.000Z"), "2026-12-21T10:00:00.000Z");
+    await db.update(schema.property).set({ status: "published" });
+    const before = await load();
+
+    await importAt(
+      casa(
+        {
+          parking: "private_nearby",
+          listing: { verifiedAt: "2026-12-21", wholeUnit: true, capacity: 6, bedrooms: 3, bathrooms: 4, areaM2: 134, units: [{ name: "Casa inteira", capacity: 6, beds: ["Quarto 1: 2 camas de solteiro", "Quarto 2: 1 cama de casal"] }] },
+          houseRules: { checkIn: { from: "14:00", until: "18:00" }, pets: { policy: "not_allowed" }, parties: "not_allowed" },
+        },
+        "2026-12-21T11:00:00.000Z",
+      ),
+      "2026-12-21T11:00:00.000Z",
+    );
+    const after = await load();
+
+    // A ficha recebe os dados novos…
+    expect(after.doc.attributes.hospedes_max).toMatchObject({ state: "yes", value: 6 });
+    expect(after.doc.attributes.estacionamento).toMatchObject({ state: "yes", value: "privativo_proximo" });
+    expect(after.doc.attributes.aceita_pets).toMatchObject({ state: "no" });
+    expect(after.doc.rooms.map((r) => r.slug)).toContain("booking-casa-da-ladeira");
+    // …e a descrição vê a casa como antes: nada a refazer.
+    expect(after.input).toEqual(before.input);
+    expect(inputHashOf(after.input, sha256)).toBe(inputHashOf(before.input, sha256));
   });
 });

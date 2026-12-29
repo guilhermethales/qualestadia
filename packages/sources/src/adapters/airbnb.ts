@@ -186,6 +186,10 @@ export interface ListingDetail {
   host?: { name: string; id: string };
   exactLocation: boolean;
   capacity?: number;
+  /** Quartos, camas e banheiros do resumo da página ("2 quartos · 4 camas · 2 banheiros"). Ausente: a página não diz, ou leitura anterior. */
+  bedrooms?: number;
+  beds?: number;
+  bathrooms?: number;
   /** Nota de 0 a 5 (ausente: anúncio sem nota, ou leitura anterior a esta extração). */
   rating?: ListingRatingRead;
   /** Texto da descrição do anúncio, só como entrada da descrição por IA (ADR-0017, ADR-0036). */
@@ -224,6 +228,25 @@ export function airbnbDescription(node: Json): string | undefined {
   const html = d?.localizedStringWithTranslationPreference ?? d?.localizedString;
   const text = typeof html === "string" ? htmlToText(html) : "";
   return text || undefined;
+}
+
+/**
+ * Resumo da página (`overview.items`: "6 hóspedes", "2 quartos", "4 camas", "2 banheiros") → quartos,
+ * camas e banheiros. "Estúdio" e "Banheiro privativo no quarto" não dizem quantos; "1,5 banheiro" é
+ * um banheiro e um lavabo.
+ */
+export function airbnbSize(node: Json): Pick<ListingDetail, "bedrooms" | "beds" | "bathrooms"> {
+  const items = ((dig(node, "pdpPresentation", "overview", "items") as unknown[] | undefined) ?? []).filter((x): x is string => typeof x === "string");
+  const out: Pick<ListingDetail, "bedrooms" | "beds" | "bathrooms"> = {};
+  for (const item of items) {
+    const m = /^(\d+(?:,\d+)?) (quartos?|camas?|banheiros?)$/i.exec(item.trim());
+    if (!m) continue;
+    const n = Number(m[1]!.replace(",", "."));
+    if (/^quarto/i.test(m[2]!)) out.bedrooms = n;
+    else if (/^cama/i.test(m[2]!)) out.beds = n;
+    else out.bathrooms = n;
+  }
+  return out;
 }
 
 /** Detalhe que conta como leitura: tem o tipo de espaço, que toda página de anúncio traz. */
@@ -265,6 +288,7 @@ export function parseListingDetail(id: string, html: string): ListingDetail {
     host: host ? { name: String(host.name ?? ""), id: String(host.userId ?? "") } : undefined,
     exactLocation: Boolean(dig(pdp, "location", "isExactLocation")),
     capacity: Number(dig(node, "personCapacity")) || undefined,
+    ...airbnbSize(node),
     rating: airbnbRating(node),
     description: airbnbDescription(node),
   };
@@ -361,7 +385,17 @@ export function airbnbRecord(hit: SearchHit, detail: ListingDetail | undefined, 
           ...(d.notOffered.length ? { amenitiesNotOffered: d.notOffered } : {}),
           parking: parkingFrom(d.available, d.notOffered),
           photoCount: d.photoCount,
-          listing: { verifiedAt: d.fetchedAt, roomListing, hostId: d.host?.id || undefined, title: hit.title || undefined, capacity: d.capacity },
+          listing: {
+            verifiedAt: d.fetchedAt,
+            roomListing,
+            hostId: d.host?.id || undefined,
+            title: hit.title || undefined,
+            capacity: d.capacity,
+            // Quartos e banheiros só valem para a hospedagem no anúncio do espaço inteiro.
+            ...(roomListing ? {} : { wholeUnit: true }),
+            ...(!roomListing && d.bedrooms !== undefined ? { bedrooms: d.bedrooms } : {}),
+            ...(!roomListing && d.bathrooms !== undefined ? { bathrooms: d.bathrooms } : {}),
+          },
           rating: d.rating,
         }
       : { listing: { roomListing, title: hit.title || undefined } }),

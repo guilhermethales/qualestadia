@@ -14,7 +14,7 @@ import { PropertyMap } from "@/components/property-map";
 import { selectionComponents } from "@/components/selection-mdx";
 import { StayPicksSection, StayRow } from "@/components/stays";
 import { bestOfEach, comparisonLabel, groupedPoints, profileDuel, sharedIds, sideBySide } from "@/lib/comparison";
-import { getBundle, getComparison, getGuideHome, getMentionedStays, listProperties, publishedGuides } from "@/lib/data";
+import { getBundle, getComparison, getGuideHome, getMentionedStays, listCityStays, publishedGuides } from "@/lib/data";
 import { plural } from "@/lib/format";
 import { cityEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
@@ -56,8 +56,10 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
   const both = comparisonLabel(names, fm.assunto, "e");
   const [a, b] = c.sides;
   // O catálogo inteiro só quando há dois lados com hospedagens para comparar.
-  const [published, all] = await Promise.all([getMentionedStays(site.destination, c.body), a?.properties && b?.properties && c.indexable ? listProperties(site.destination) : []]);
-  const duel = a?.properties && b?.properties && c.indexable ? profileDuel(a.properties, b.properties, all, anchor?.slug) : [];
+  const [published, all] = await Promise.all([getMentionedStays(site.destination, c.body), a?.properties && b?.properties && c.indexable ? listCityStays(site.destination) : []]);
+  // Com vila vizinha, os perfis que dependem de caminhada não se comparam.
+  const duelAnchor = c.sides.some((s) => s.neighbor) ? undefined : anchor;
+  const duel = a?.properties && b?.properties && c.indexable ? profileDuel(a.properties, b.properties, all, duelAnchor?.slug) : [];
   const best = bestOfEach(c.sides);
   const points = groupedPoints(c.sides, anchor?.slug);
   const shared = sharedIds(c.sides);
@@ -98,7 +100,7 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
       {listed.length === 0 && <StayPicksSection dest={site.destination} />}
 
       {duel.length > 0 && (
-        <Section id="para-quem" title={`${either}: qual é melhor para cada perfil?`} intro={duelNote(anchor)}>
+        <Section id="para-quem" title={`${either}: qual é melhor para cada perfil?`} intro={duelNote(duelAnchor)}>
           <DuelTable rows={duel} names={[names[0]!, names[1]!]} caption="Notas por perfil de viajante" />
         </Section>
       )}

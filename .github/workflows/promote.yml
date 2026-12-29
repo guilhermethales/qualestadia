@@ -113,6 +113,10 @@ jobs:
           # (secret PROD_WEB_DATABASE_URL, `qe_web`); as outras, como o REVALIDATE_SECRET, são lidas em
           # tempo de execução, e lá a Vercel injeta os valores reais.
           sed -i '/\[SENSITIVE\]/d' .vercel/.env.production.local
+          # O PostHog entra no JavaScript do build (ADR-0042): sem as variáveis, o site sai sem medição e sem erro.
+          for name in NEXT_PUBLIC_POSTHOG_KEY NEXT_PUBLIC_POSTHOG_HOST; do
+            grep -qE "^$name=\"?[^\"]" .vercel/.env.production.local || echo "::warning::$name ausente ou marcada como sensível na Vercel: site sem PostHog"
+          done
           DATABASE_URL="$PROD_WEB_DATABASE_URL" pnpm dlx "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
 
       - name: avançar a production

@@ -240,6 +240,57 @@ describe("importBatch", () => {
     expect(await attrs(p.id)).toEqual({ aceita_pets: "yes" });
   });
 
+  it("unidade inteira do Booking: vaga privativa perto, tamanho em números, camas por quarto e o 'não' dos pets nas regras", async () => {
+    const houseRules = { checkIn: { from: "14:00", until: "18:00" }, checkOut: { from: "08:00", until: "10:00" }, pets: { policy: "not_allowed" as const }, parties: "not_allowed" as const };
+    const casa = (extra: Partial<NormalizedFields> = {}) =>
+      booking("casa-da-praca-43", "Casa da Praça 43", 21000, {
+        kind: "casa",
+        amenities: ["Banheiro privativo"],
+        parking: "private_nearby",
+        listing: {
+          verifiedAt: DAY,
+          wholeUnit: true,
+          bedrooms: 3,
+          bathrooms: 4,
+          areaM2: 134,
+          capacity: 6,
+          units: [{ name: "Casa de 3 Quartos", capacity: 6, beds: ["Quarto 1: 2 camas de solteiro", "Quarto 2: 1 cama de casal", "Quarto 3: 1 cama de casal"] }],
+        },
+        houseRules,
+        ...extra,
+      });
+    await run(batch("booking_coleta", [casa()]), { force: true });
+    const p = (await propertyOf("booking_coleta", "casa-da-praca-43"))!;
+    expect(await attrs(p.id)).toEqual({ estacionamento: "privativo_proximo", aceita_pets: "no", hospedes_max: "yes", quartos: "yes", banheiros: "yes", area_m2: "yes" });
+    const nums = await db
+      .select({ key: schema.attributeDefinition.key, value: schema.attributeValue.valueNum })
+      .from(schema.attributeValue)
+      .innerJoin(schema.attributeDefinition, eq(schema.attributeDefinition.id, schema.attributeValue.attributeId))
+      .where(eq(schema.attributeValue.propertyId, p.id));
+    expect(Object.fromEntries(nums.filter((n) => n.value !== null).map((n) => [n.key, Number(n.value)]))).toEqual({ hospedes_max: 6, quartos: 3, banheiros: 4, area_m2: 134 });
+    // A unidade vira categoria com as camas; o anúncio continua sendo da hospedagem (link sem quarto).
+    const rooms = await db.select().from(schema.roomType).where(eq(schema.roomType.propertyId, p.id));
+    expect(rooms).toEqual([
+      expect.objectContaining({ slug: "booking-casa-da-praca-43", name: "Casa de 3 Quartos", capacityAdults: 6, beds: "Quarto 1: 2 camas de solteiro; Quarto 2: 1 cama de casal; Quarto 3: 1 cama de casal", removedAt: null }),
+    ]);
+    const [ref] = await db.select().from(schema.externalRef).where(eq(schema.externalRef.externalId, "casa-da-praca-43"));
+    expect(ref!.roomTypeId).toBeNull();
+    const [link] = await db.select().from(schema.bookingLink).where(eq(schema.bookingLink.propertyId, p.id));
+    expect(link!.roomTypeId).toBeNull();
+    const [list] = await db.select().from(schema.listingAmenities).where(eq(schema.listingAmenities.externalRefId, ref!.id));
+    expect(list!.houseRules).toEqual(houseRules);
+
+    // Comodidade "Pets permitidos" listada vence a regra; sem regras e sem tamanho, tudo volta a "a confirmar".
+    await run(batch("booking_coleta", [casa({ amenities: ["Pets permitidos. Sem custos adicionais."] })]), { force: true });
+    expect((await attrs(p.id)).aceita_pets).toBe("yes");
+    await run(batch("booking_coleta", [casa({ houseRules: undefined, listing: { verifiedAt: DAY } })]), { force: true });
+    expect(await attrs(p.id)).toEqual({ estacionamento: "privativo_proximo" });
+    const [gone] = await db.select().from(schema.roomType).where(eq(schema.roomType.propertyId, p.id));
+    expect(gone!.removedAt).not.toBeNull();
+    const [after] = await db.select().from(schema.listingAmenities).where(eq(schema.listingAmenities.externalRefId, ref!.id));
+    expect(after!.houseRules).toBeNull();
+  });
+
   it("tipo: o nome publicado vence as fontes; quando a fonte diz casa, o nome só leva a chalé", async () => {
     const airbnb = (id: string, name: string, kind: NormalizedFields["kind"], m: number, roomListing = false) =>
       rec(id, { name, kind, location: { ...east(m), precision: "approx" }, listing: { verifiedAt: DAY, roomListing, hostId: `host-${id}`, title: name } }, { url: `https://www.airbnb.com.br/rooms/${id}` });

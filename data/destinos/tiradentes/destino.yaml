@@ -3,6 +3,9 @@ destino: tiradentes
 nome: Tiradentes
 municipios:
   - { uf: MG, nome: Tiradentes }
+  # Só a vila de Bichinho (Vitoriano Veloso, node/410712623), não Prados inteira. É região vizinha: tem
+  # página e fichas, mas fica fora das listas, dos números e da nota "em Tiradentes" (ADR-0003).
+  - { uf: MG, nome: Prados, regiao: bichinho, recorte: { lat: -21.0991145, lng: -44.1175862, raio_m: 3000 } }
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }   # acima disso: ladeira forte
 ancoras: [largo-das-forras, matriz-de-santo-antonio, estacao-maria-fumaca]
 

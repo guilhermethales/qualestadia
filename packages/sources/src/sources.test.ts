@@ -1,7 +1,7 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
-import { airbnbPhotos, airbnbRecord, airbnbStayPrice, brlToCents, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
-import { BOOKING_TYPES, bookingAmenityGroups, bookingKind, bookingKindId, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { airbnbPhotos, airbnbRecord, airbnbSize, airbnbStayPrice, brlToCents, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
+import { BOOKING_TYPES, bookingAmenityGroups, bookingHouseRules, bookingUnitSize, bookingUnits, bookingKind, bookingKindId, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { readSite, siteGone, siteRecord } from "./adapters/site";
 import { quarterOf } from "./adapters/cadastur";
 import { overtureKind } from "./adapters/overture";
@@ -103,11 +103,104 @@ describe("Booking", () => {
     expect(bookingParking("Não há estacionamento disponível")).toBe("none");
     expect(bookingParking(undefined)).toBeUndefined();
   });
+  it("estacionamento: vaga privativa em localização próxima é da hospedagem, fora dela (Casa da Praça 43)", () => {
+    // Textos reais do bloco "Estacionamento" no cache de Tiradentes (12/2026).
+    expect(bookingParking("Estacionamento gratuito e privativo disponível em localização próxima (necessita de reserva).")).toBe("private_nearby");
+    expect(bookingParking("Estacionamento gratuito e privativo disponível em localização próxima (não necessita de reserva).")).toBe("private_nearby");
+    expect(bookingParking("Estacionamento gratuito e público disponível em localização próxima (sem possibilidade de reserva).")).toBe("street_or_nearby");
+    expect(bookingParking("Estacionamento gratuito e privativo disponível no local (não necessita de reserva).")).toBe("on_site");
+    expect(bookingParking("Estacionamento gratuito e público disponível no local (não necessita de reserva).")).toBe("street_or_nearby");
+  });
   it("detalhe recente vira registro completo, com pino exato", () => {
     const r = bookingRecord("pousada-do-largo", detail, { landings: ["city"], inArea: true }, asOf);
     expect(r.partial).toBe(false);
     expect(r.fields).toMatchObject({ name: "Pousada do Largo", kind: "pousada", parking: "on_site", location: { precision: "exact" }, listing: { verifiedAt: "2026-12-19" } });
     expect(r.url).toBe("https://www.booking.com/hotel/br/pousada-do-largo.html");
+  });
+  // Blocos reais da página da Casa da Praça 43 (innerText, 28/12/2026).
+  const casaHighlights = [
+    "Destaques da acomodação", "A acomodação inteira para você", "3 quartos, 4 camas, 4 banheiros, 134 m²", "Cozinha privativa",
+    "Mesa de jantar, Geladeira, Micro-ondas, Cozinha", "Estacionamento privativo grátis", "Wi-Fi grátis excepcional", "Avaliado como 10.0 pelos hóspedes",
+  ];
+  const casaRooms = [{ name: "Casa de 3 Quartos", text: "Casa de 3 Quartos\nQuarto 1:\n2 camas de solteiro\nQuarto 2:\n1 cama de casal\nQuarto 3:\n1 cama de casal", occupancy: "6 adultos" }];
+  const casaRules = (
+    "Regras da casa\nCasa da Praça 43 aceita pedidos especiais - adicione no próximo passo!\nVeja a disponibilidade\nEntrada\nDas 14:00 às 18:00\n" +
+    "Informe o horário de sua chegada à acomodação com antecedência.\nSaída\nDas 08:00 às 10:00\nCancelamento/ pré-pagamento\n" +
+    "As políticas de cancelamento e pré-pagamento variam de acordo com o tipo de acomodação.\nCrianças e camas\nPolíticas para crianças\n" +
+    "Crianças de qualquer idade são bem-vindas.\nPara ver os preços e as informações de ocupação certos, informe quantas crianças fazem parte do seu grupo e a idade delas.\n" +
+    "Políticas para berços e camas extras\nBerços e camas extras não estão disponíveis nesta acomodação.\nSem restrições de idade\n" +
+    "Não há exigência de idade para o check-in\nFestas\nFestas/eventos não são permitidos\nPets\nPets não permitidos."
+  ).split("\n");
+  it("tamanho da unidade inteira pelos destaques; sem a linha da unidade inteira, não é unidade inteira", () => {
+    expect(bookingUnitSize(casaHighlights)).toEqual({ wholeUnit: true, bedrooms: 3, beds: 4, bathrooms: 4, areaM2: 134 });
+    // Chalé Monte Lumier: "Cama" sem número não informa quantas.
+    expect(bookingUnitSize(["A acomodação inteira para você", "1 quarto, Cama, 1 banheiro, 55 m²"])).toEqual({ wholeUnit: true, bedrooms: 1, bathrooms: 1, areaM2: 55 });
+    // Pousada Casa de Fadas: destaques sem a unidade inteira nem o tamanho.
+    expect(bookingUnitSize(["Destaques da acomodação", "Café da manhã excepcional", "Cozinha compacta, Mesa de jantar, Geladeira, Micro-ondas"])).toEqual({ wholeUnit: false });
+    expect(bookingUnitSize(undefined)).toBeUndefined();
+  });
+  it("tabela de quartos: camas por quarto da unidade, opções de cama da categoria e ocupação", () => {
+    expect(bookingUnits(casaRooms)).toEqual([
+      { name: "Casa de 3 Quartos", capacity: 6, beds: ["Quarto 1: 2 camas de solteiro", "Quarto 2: 1 cama de casal", "Quarto 3: 1 cama de casal"] },
+    ]);
+    // Hotel Serra Vista: "ou" e "e" da página.
+    expect(
+      bookingUnits([
+        { name: "Quarto Duplo Standard", text: "Quarto Duplo Standard\n1 cama de casal\nou\n2 camas de solteiro", occupancy: "2 adultos" },
+        { name: "Quarto Triplo Standard", text: "Quarto Triplo Standard\n1 cama de solteiro\ne\n1 cama de casal", occupancy: "3 adultos" },
+        { name: "Chalé", text: "Chalé\n1 cama de casal extragrande" },
+      ]),
+    ).toEqual([
+      { name: "Quarto Duplo Standard", capacity: 2, beds: ["1 cama de casal ou 2 camas de solteiro"] },
+      { name: "Quarto Triplo Standard", capacity: 3, beds: ["1 cama de solteiro e 1 cama de casal"] },
+      { name: "Chalé", beds: ["1 cama de casal extragrande"] },
+    ]);
+  });
+  it("regras da casa em campos: horários, crianças, berço, idade, festas e pets", () => {
+    expect(bookingHouseRules(casaRules)).toEqual({
+      checkIn: { from: "14:00", until: "18:00" },
+      checkOut: { from: "08:00", until: "10:00" },
+      children: { welcome: "all" },
+      cribs: "unavailable",
+      extraBeds: "unavailable",
+      checkInMinAge: 0,
+      parties: "not_allowed",
+      pets: { policy: "not_allowed" },
+    });
+    // Hotel Serra Vista e Chalé Monte Lumier (28/12/2026).
+    const serra = bookingHouseRules([
+      "Entrada", "A partir de 14:00", "Saída", "Até 12:00", "Crianças de qualquer idade são bem-vindas.",
+      "Crianças a partir de 6 anos serão cobradas como adultos nesta acomodação.", "Políticas para berços e camas extras", "6 anos de idade ou mais",
+      "Cama extra mediante pedido", "R$ 80 por pessoa, por diária", "Não há berços disponíveis nesta acomodação.", "Pets", "Pets permitidos. Custos adicionais podem ser aplicados.",
+    ]);
+    expect(serra).toEqual({
+      checkIn: { from: "14:00" },
+      checkOut: { until: "12:00" },
+      children: { welcome: "all", chargedAsAdultsFrom: 6 },
+      cribs: "unavailable",
+      extraBeds: "on_request",
+      pets: { policy: "allowed", fee: "may_apply" },
+    });
+    const chale = bookingHouseRules([
+      "Entrada", "Das 14:00 às 23:30", "Saída", "Até 11:00", "Crianças maiores de 1 ano são bem-vindas.", "Fumantes", "Não é permitido fumar.",
+      "Pets", "Grátis!Pets permitidos. Sem custos adicionais.", "Pets permitidos mediante pedido. Custos adicionais podem ser aplicados.",
+    ]);
+    expect(chale).toMatchObject({ children: { welcome: "older_than", olderThan: 1 }, smoking: "not_allowed", pets: { policy: "allowed", fee: "free" } });
+    expect(bookingHouseRules(["Pets", "Pets permitidos mediante pedido. Custos adicionais podem ser aplicados."])).toEqual({ pets: { policy: "on_request", fee: "may_apply" } });
+    // Bloco sem nada reconhecível (layout novo) não afirma nada.
+    expect(bookingHouseRules(["Regras da casa", "Cancelamento/ pré-pagamento"])).toBeUndefined();
+    expect(bookingHouseRules(undefined)).toBeUndefined();
+  });
+  it("registro da unidade inteira: tamanho, capacidade, camas e regras; pousada fica sem tamanho", () => {
+    const casa = bookingRecord("casa-da-praca-43", { ...detail, name: "Casa da Praça 43", highlights: casaHighlights, roomRows: casaRooms, houseRules: casaRules }, { landings: [], inArea: true }, asOf);
+    expect(casa.fields.listing).toMatchObject({ wholeUnit: true, bedrooms: 3, bathrooms: 4, areaM2: 134, capacity: 6, units: [{ name: "Casa de 3 Quartos", capacity: 6 }] });
+    expect(casa.fields.houseRules?.pets).toEqual({ policy: "not_allowed" });
+    const pousada = bookingRecord("pousada-do-largo", { ...detail, highlights: ["Café da manhã"], roomRows: [casaRooms[0]!, { ...casaRooms[0]!, name: "Suíte" }] }, { landings: [], inArea: true }, asOf);
+    expect(pousada.fields.listing).not.toHaveProperty("wholeUnit");
+    expect(pousada.fields.listing).not.toHaveProperty("capacity");
+    expect(pousada.fields.listing?.units).toHaveLength(2);
+    // Leitura anterior a esta extração: nada de novo, e o registro continua igual.
+    expect(bookingRecord("pousada-do-largo", detail, { landings: [], inArea: true }, asOf).fields.listing).toEqual({ verifiedAt: "2026-12-19" });
   });
   // Lista real do cache de Tiradentes (innerText do bloco de comodidades, uma linha por item).
   const facilities = [
@@ -250,6 +343,22 @@ describe("Airbnb", () => {
       sharingConfig: { propertyType: "Quarto em pousada" },
       location: { isExactLocation: false },
     },
+  });
+  it("quartos, camas e banheiros do resumo da página; o registro só os leva no espaço inteiro", () => {
+    // Resumo real do anúncio 981561 (28/12/2026) e de um quarto privativo (5369473).
+    const whole = { ...node("981561"), id: b64("StayListing:981561"), spaceType: "ENTIRE_HOME", personCapacity: 6 };
+    whole.pdpPresentation = { ...whole.pdpPresentation, overview: { items: ["6 hóspedes", "2 quartos", "4 camas", "2 banheiros"] } } as typeof whole.pdpPresentation;
+    expect(airbnbSize(whole as never)).toEqual({ bedrooms: 2, beds: 4, bathrooms: 2 });
+    expect(airbnbSize({ pdpPresentation: { overview: { items: ["1 cama de casal", "Banheiro privativo no quarto"] } } } as never)).toEqual({});
+    expect(airbnbSize({ pdpPresentation: { overview: { items: ["Estúdio", "1,5 banheiro"] } } } as never)).toEqual({ bathrooms: 1.5 });
+    const hit = { id: "981561", name: "Casa X", title: "", lat: -21.1, lng: -44.1 };
+    const d = { ...parseListingDetail("981561", page("981561", whole)), fetchedAt: "2026-12-20" };
+    expect(airbnbRecord(hit, d, true, asOf).fields.listing).toMatchObject({ wholeUnit: true, capacity: 6, bedrooms: 2, bathrooms: 2 });
+    const room = { ...parseListingDetail("123", page("123", node("123"))), fetchedAt: "2026-12-20", bedrooms: 1, bathrooms: 1 };
+    const roomRecord = airbnbRecord({ ...hit, id: "123" }, room, true, asOf).fields.listing;
+    expect(roomRecord).toMatchObject({ roomListing: true, capacity: 2 });
+    expect(roomRecord).not.toHaveProperty("bedrooms");
+    expect(roomRecord).not.toHaveProperty("wholeUnit");
   });
   it("lê comodidades, anfitrião, fotos e tipo do JSON embutido", () => {
     const d = parseListingDetail("123", page("123", node("123")));

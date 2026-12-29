@@ -10,6 +10,8 @@ import { hasProfileData, NEAR_MIN, profileScores } from "./listing";
 export interface Side {
   name: string;
   properties?: Property[];
+  /** Vila de município vizinho (ADR-0003): sem tempo a pé, que não é falta de medição. */
+  neighbor?: boolean;
 }
 
 export interface CompareRow {
@@ -43,7 +45,10 @@ const BEST = 4;
 
 /** Linhas calculadas da tabela lado a lado. `anchors`: pontos até onde se mede a caminhada. */
 export function sideBySide(sides: Side[], anchors: Place[]): CompareRow[] {
-  const row = (label: string, value: (props: Property[]) => string): CompareRow => ({ label, values: sides.map((s) => (s.properties ? value(s.properties) : OUTSIDE)) });
+  const row = (label: string, value: (props: Property[]) => string, neighbor?: string): CompareRow => ({
+    label,
+    values: sides.map((s) => (!s.properties ? OUTSIDE : s.neighbor && neighbor ? neighbor : value(s.properties))),
+  });
   const walks = (props: Property[], a: Place) => props.flatMap((p) => walkSeconds(p, a.slug) ?? []);
   const main = anchors[0];
   const confirmed = (key: string, value?: string) => (props: Property[]) => {
@@ -57,18 +62,18 @@ export function sideBySide(sides: Side[], anchors: Place[]): CompareRow[] {
       row(`Caminhada ${ateLugar(a)}`, (ps) => {
         const w = walks(ps, a);
         return w.length === 0 ? "A confirmar: só têm localização aproximada" : `${minutes(median(w)!)} min no meio (de ${minutes(Math.min(...w))} a ${minutes(Math.max(...w))})`;
-      }),
+      }, "Longe para ir a pé: fica em outro município"),
     ),
     ...(main
       ? [
           row(`A até ${NEAR_MIN} min a pé ${deLugar(main)}`, (ps) => {
             const w = walks(ps, main);
             return w.length === 0 ? "A confirmar" : `${w.filter((s) => minutes(s) <= NEAR_MIN).length} de ${w.length} medidas`;
-          }),
+          }, "Não se aplica"),
           row("Caminho plano", (ps) => {
             const slopes = ps.flatMap((p) => effectiveMeasurement(p, { place: main.slug }, "walk")?.slopeClass ?? []);
             return slopes.length === 0 ? "A confirmar" : `${slopes.filter((s) => s === "flat").length} de ${slopes.length} medidas`;
-          }),
+          }, "Não se aplica"),
         ]
       : []),
     row("Vaga na propriedade", confirmed("estacionamento", "na_propriedade")),

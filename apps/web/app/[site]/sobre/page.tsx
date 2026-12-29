@@ -95,17 +95,27 @@ export default async function About() {
           <li>Média das notas de sites diferentes como se fosse uma nota dos hóspedes: a de cada site aparece separada.</li>
           <li>Texto de avaliação de hóspede copiado de outro site.</li>
         </ul>
+        <h2 id="cookies">Cookies e medição de visitas</h2>
+        <p>
+          Usamos o PostHog para contar visitas e saber quais páginas, filtros e links ajudam. Ele recebe a página aberta, de onde
+          você veio, o tipo de aparelho e o endereço IP, sem nome nem e-mail. Sem o seu aceite, contamos a visita sem gravar
+          nada no seu aparelho para isso: ao recarregar a página, você conta como uma visita nova.
+          {site.googleTagId && (
+            <>
+              {" "}
+              Com o seu aceite, guardamos no navegador um código aleatório do PostHog, para reconhecer que é o mesmo aparelho na
+              próxima visita.
+            </>
+          )}
+        </p>
         {site.googleTagId && (
-          <>
-            <h2 id="cookies">Cookies</h2>
-            <p>
-              Com o seu aceite, usamos o Google Analytics para contar visitas e saber quais páginas ajudam. Ele grava cookies
-              (“_ga”) no seu navegador e envia ao Google dados da visita, como a página aberta e o tipo de aparelho. Não usamos
-              esses dados para publicidade. Se você recusar, nada é enviado ao Google. Para mudar a escolha, use “Preferências
-              de cookies”, no rodapé.
-            </p>
-          </>
+          <p>
+            Também com o seu aceite, usamos o Google Analytics. Ele grava cookies (“_ga”) no seu navegador e envia ao Google dados
+            da visita, como a página aberta e o tipo de aparelho. Se você recusar, nada é enviado ao Google. Para mudar a escolha,
+            use “Preferências de cookies”, no rodapé: ao retirar o aceite, apagamos o código e os cookies.
+          </p>
         )}
+        <p>Não usamos esses dados para publicidade.</p>
         <h2>Contato</h2>
         <p>
           Encontrou um erro, tem uma hospedagem no guia ou quer falar com a gente? Escreva para{" "}

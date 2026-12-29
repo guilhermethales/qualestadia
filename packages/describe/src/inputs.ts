@@ -1,8 +1,8 @@
 import { eq, sql } from "drizzle-orm";
-import { loadAttributeDefinitions, loadDestinationGeography } from "@qe/content";
+import { amenityAttributes, loadAmenityMap, loadAttributeDefinitions, loadDestinationGeography, type AmenityMap } from "@qe/content";
 import { schema, type AnyDatabase } from "@qe/db";
-import { mainAnchor, minutes, type AttributeDefinition, type AttributeMap, type DestinationConfig, type Property } from "@qe/domain";
-import { assembleDestination } from "@qe/publish";
+import { isBookingUnitSlug, mainAnchor, minutes, neighborMunicipality, type AttributeDefinition, type AttributeMap, type DestinationConfig, type Property } from "@qe/domain";
+import { assembleDestination, evidenceLabel } from "@qe/publish";
 import { findCaveats } from "./caveats";
 import { normalize, plainText } from "./text";
 import type { DescribeInput, Fact, ListingInput } from "./types";
@@ -33,19 +33,49 @@ const rowsOf = <T>(r: unknown): T[] => (Array.isArray(r) ? (r as T[]) : ((r as {
 /** Nome do atributo para o texto: o curto do catálogo (`na_descricao.nome`) ou o rótulo. */
 const writingName = (def: AttributeDefinition | undefined, key: string) => def?.writing?.name ?? def?.label ?? key;
 
-function facts(map: AttributeMap, defs: Map<string, AttributeDefinition>): Fact[] {
+/**
+ * O que a leitura do anúncio passou a trazer com o ADR-0039 entra nas entradas como entrava antes: a
+ * descrição aprovada não é refeita só por causa desses dados (decisão de 28/12/2026).
+ * - Tamanho da unidade (`hospedes_max`, `quartos`, `banheiros`, `area_m2`, os atributos numéricos): fora.
+ * - Vaga privativa perto: entra como "na rua ou nas proximidades", o valor que a mesma frase do Booking dava.
+ * - Pets lido só nas regras da casa do Booking (sem a comodidade na lista): fora (`petsFromHouseRules`).
+ * - Categoria da unidade inteira do Booking, com as camas de cada quarto: fora (`isBookingUnitSlug`).
+ */
+const PRE_ADR_0039_VALUE: Record<string, Record<string, string>> = { estacionamento: { privativo_proximo: "rua_ou_proximidades" } };
+
+/**
+ * O `aceita_pets` publicado veio só das regras da casa do Booking (ADR-0039). O "não" do Booking só
+ * existe nas regras (antes, ele nunca dizia "não"). O "sim" vem das regras quando a lista de
+ * comodidades do mesmo anúncio não fala de pets.
+ */
+export function petsFromHouseRules(doc: Pick<Property, "attributes" | "links" | "listingRules" | "listingAmenities">, amenityMap: AmenityMap): boolean {
+  const v = doc.attributes.aceita_pets;
+  if (!v || v.evidence !== evidenceLabel("booking_coleta", null)) return false;
+  if (v.state === "no") return true;
+  if (v.state !== "yes") return false;
+  const booking = new Set(doc.links.filter((l) => l.channel === "booking").map((l) => l.id));
+  if (!(doc.listingRules ?? []).some((r) => booking.has(r.linkId) && r.pets)) return false;
+  const lists = (doc.listingAmenities ?? []).filter((a) => booking.has(a.linkId));
+  if (!lists.length) return false;
+  return !amenityAttributes(amenityMap, lists.flatMap((a) => a.groups.flatMap((g) => g.items))).has("aceita_pets");
+}
+
+function facts(map: AttributeMap, defs: Map<string, AttributeDefinition>, omit: ReadonlySet<string> = new Set()): Fact[] {
   const out: Fact[] = [];
   for (const [key, v] of Object.entries(map)) {
     if (v.state !== "yes" && v.state !== "no") continue;
+    if (omit.has(key)) continue;
     const def = defs.get(key);
+    if (def?.valueType === "number") continue;
     const f: Fact = { key, label: writingName(def, key), state: v.state };
     const note = v.state === "yes" ? def?.writing?.yes : def?.writing?.no;
     if (note) f.note = note;
     const single = v.state === "yes" ? def?.writing?.singleRoom?.yes : def?.writing?.singleRoom?.no;
     if (single) f.singleRoomNote = single;
     if (v.state === "yes" && v.value !== undefined) {
-      const option = def?.enumValues?.find((e) => e.value === v.value);
-      f.value = option?.label ?? String(v.value);
+      const value = PRE_ADR_0039_VALUE[key]?.[String(v.value)] ?? v.value;
+      const option = def?.enumValues?.find((e) => e.value === value);
+      f.value = option?.label ?? String(value);
       // A forma da opção vale mais que a do atributo: é a do valor que a hospedagem tem.
       if (option?.writing) f.note = option.writing;
     }
@@ -100,13 +130,17 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
   // Endereço fictício da mídia: as fotos não entram nas entradas.
   const asm = await db.transaction((tx) => assembleDestination(tx, { destinationId: dest.id, config, now, mediaBaseUrl: "https://media.invalid" }));
   const defs = new Map(loadAttributeDefinitions().map((d) => [d.key, d]));
+  const amenityMap = loadAmenityMap();
   const regions = new Map(asm.regions.map((r) => [r.slug, r]));
   const places = new Map(asm.places.map((p) => [p.slug, p]));
   const main = mainAnchor(config);
-  const city = config.municipalities.length === 1 ? config.municipalities[0]!.name : config.name;
+  const towns = config.municipalities.filter((m) => !m.region);
+  const mainCity = towns.length === 1 ? towns[0]!.name : config.name;
+  // Região de município vizinho: a cidade da hospedagem é a do município, não a do guia.
+  const cityOf = (region: string) => neighborMunicipality(config, region)?.name ?? mainCity;
   // A frase da região só vale se trouxer a cidade da hospedagem ("na zona rural de Tiradentes").
   const phrases = new Map(
-    (loadDestinationGeography(destination)?.regions ?? []).filter((r) => r.phrase && normalize(r.phrase).includes(normalize(city))).map((r) => [r.slug, r.phrase!]),
+    (loadDestinationGeography(destination)?.regions ?? []).filter((r) => r.phrase && normalize(r.phrase).includes(normalize(cityOf(r.slug)))).map((r) => [r.slug, r.phrase!]),
   );
 
   const docs = [...asm.docs.values()];
@@ -151,10 +185,10 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
         name: doc.name,
         kind: KIND_TEXT[doc.kind],
         ...(region ? { region: { slug: region.slug, name: region.name, kind: region.kind, ...(phrases.has(region.slug) ? { phrase: phrases.get(region.slug)! } : {}) } } : {}),
-        city,
+        city: cityOf(doc.region),
         locationPrecision: doc.locationPrecision,
-        facts: facts(doc.attributes, defs),
-        rooms: doc.rooms.map((r) => ({
+        facts: facts(doc.attributes, defs, petsFromHouseRules(doc, amenityMap) ? new Set(["aceita_pets"]) : undefined),
+        rooms: doc.rooms.filter((r) => !isBookingUnitSlug(r.slug)).map((r) => ({
           name: r.name,
           ...(r.capacityAdults !== undefined ? { capacityAdults: r.capacityAdults } : {}),
           ...(r.beds ? { beds: r.beds } : {}),
@@ -173,7 +207,8 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
   return {
     destinationId: dest.id,
     candidates,
-    regionNames: asm.regions.map((r) => r.name),
+    // Sem as vizinhas: o texto de uma hospedagem da cidade pode citar a vila ("no caminho de Bichinho").
+    regionNames: asm.regions.filter((r) => !neighborMunicipality(config, r.slug)).map((r) => r.name),
     placeNames: asm.places.map((p) => p.name),
     catalog: [...defs.values()].filter((d) => d.scope === "property" || d.scope === "room_type" || d.scope === "location").map((d) => ({ key: d.key, label: writingName(d, d.key) })),
   };

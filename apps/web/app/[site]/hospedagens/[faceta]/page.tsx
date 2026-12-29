@@ -6,7 +6,7 @@ import { loadDestinationConfig } from "@qe/content";
 import { Track } from "@/components/analytics";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getLanding, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
+import { getLanding, getStaysBundle, guidesWithStays, listCityStays, staysParams } from "@/lib/data";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -31,7 +31,7 @@ export async function generateMetadata(props: PageProps<"/[site]/hospedagens/[fa
 export default async function FacetPage(props: PageProps<"/[site]/hospedagens/[faceta]">) {
   const site = requireGuide(await siteParam());
   const { faceta } = await props.params;
-  const [data, bundle, all] = await Promise.all([getLanding(site.destination, faceta), getStaysBundle(site.destination), listProperties(site.destination)]);
+  const [data, bundle, all] = await Promise.all([getLanding(site.destination, faceta), getStaysBundle(site.destination), listCityStays(site.destination)]);
   if (!data) notFound();
   const anchorSlug = mainAnchor(bundle.config);
   const anchor = bundle.places.find((p) => p.slug === anchorSlug);

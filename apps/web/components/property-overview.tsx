@@ -18,17 +18,47 @@ import { confirmedFilters } from "@/lib/listing";
 const PARKING_KEY = "estacionamento";
 const MAX_HIGHLIGHTS = 3;
 
+/** Número de um atributo `number` confirmado; ausente ou "a confirmar" = undefined (nunca zero). */
+function numberOf(p: Property, key: string): number | undefined {
+  const v = p.attributes[key];
+  return v?.state === "yes" && typeof v.value === "number" && v.value > 0 ? v.value : undefined;
+}
+
+const decimal = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
 /**
- * "Casa inteira · Canjica · até 4 adultos": capacidade só dos anúncios, nunca estimada. Só a casa ou o chalé com
- * anúncio da casa toda leva "até N"; com anúncio só de quarto, é a capacidade do quarto.
+ * "Casa inteira · Centro Histórico · até 6 hóspedes · 3 quartos · 4 banheiros · 134 m²": capacidade e
+ * tamanho só dos anúncios (`hospedes_max`, `quartos`, `banheiros`, `area_m2`), nunca estimados; o que
+ * o anúncio não diz fica de fora. Sem `hospedes_max`, a capacidade é a do maior quarto do anúncio. Só a
+ * casa ou o chalé com anúncio da casa toda leva "até N" e o tamanho; com anúncio só de quarto, é a
+ * capacidade do quarto.
  */
 export function overviewLine(p: Property, region: Region | undefined): string {
-  const capacity = Math.max(0, ...p.rooms.map((r) => r.capacityAdults ?? 0));
   const whole = (p.kind === "casa" || p.kind === "chale") && !isPrivateRoomOnly(p);
+  const capacity = Math.max(0, ...p.rooms.map((r) => r.capacityAdults ?? 0));
+  const guests = whole ? numberOf(p, "hospedes_max") : undefined;
   const adults = `${capacity} ${capacity === 1 ? "adulto" : "adultos"}`;
   const rooms = p.rooms.length === 1 ? "quarto" : "quartos";
-  const people = capacity > 0 ? (whole ? `até ${adults}` : `${rooms} para até ${adults}`) : undefined;
-  return [kindLabel(p), region?.name, people].filter(Boolean).join(" · ");
+  const people = guests
+    ? `até ${guests} ${guests === 1 ? "hóspede" : "hóspedes"}`
+    : capacity > 0
+      ? whole
+        ? `até ${adults}`
+        : `${rooms} para até ${adults}`
+      : undefined;
+  const bedrooms = whole ? numberOf(p, "quartos") : undefined;
+  const bathrooms = whole ? numberOf(p, "banheiros") : undefined;
+  const area = whole ? numberOf(p, "area_m2") : undefined;
+  return [
+    kindLabel(p),
+    region?.name,
+    people,
+    bedrooms && `${decimal(bedrooms)} ${bedrooms === 1 ? "quarto" : "quartos"}`,
+    bathrooms && `${decimal(bathrooms)} ${bathrooms === 1 ? "banheiro" : "banheiros"}`,
+    area && `${decimal(area)} m²`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 interface Highlight {
@@ -39,11 +69,12 @@ interface Highlight {
 }
 
 /**
- * Até 3 destaques, só do que está nos dados: os da curadoria, o tempo a pé medido até a âncora principal,
+ * Até 3 destaques, só do que está nos dados: o tempo a pé medido até a âncora principal, os da curadoria,
  * o estacionamento e os filtros confirmados. Nada escrito à mão.
  */
 export function highlightsOf(p: Property, ctx: { anchor?: Place; config: DestinationConfig; attributes: AttributeDefinition[] }): Highlight[] {
-  const out: Highlight[] = p.highlights.map((h, i) => ({ key: `h${i}`, icon: Sparkles, label: h.label, ...(h.detail ? { detail: h.detail } : {}) }));
+  // O tempo a pé medido até a âncora principal vem primeiro: é a pergunta do guia.
+  const out: Highlight[] = [];
   const m = ctx.anchor && effectiveMeasurement(p, { place: ctx.anchor.slug }, "walk");
   if (ctx.anchor && m?.durationS !== undefined)
     out.push({
@@ -52,6 +83,7 @@ export function highlightsOf(p: Property, ctx: { anchor?: Place; config: Destina
       label: `${minutes(m.durationS)} min a pé ${ateLugar(ctx.anchor)}`,
       detail: ["Trajeto medido pelas ruas", ...(m.slopeClass ? [SLOPE_LABEL[m.slopeClass]] : [])].join(" · "),
     });
+  out.push(...p.highlights.map((h, i) => ({ key: `h${i}`, icon: Sparkles, label: h.label, ...(h.detail ? { detail: h.detail } : {}) })));
   const parking = p.attributes[PARKING_KEY];
   const def = ctx.attributes.find((d) => d.key === PARKING_KEY);
   const parkingLabel = parking?.state === "yes" ? def?.enumValues?.find((e) => e.value === parking.value)?.label : undefined;

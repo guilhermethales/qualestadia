@@ -9,7 +9,7 @@ import {
 } from "@qe/domain";
 import { descriptionParagraphs } from "@/lib/description";
 import { formatDate, formatDay, plural } from "@/lib/format";
-import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, LEVEL_TEXT, levelOf, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, levelOf, levelText, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
 import Link from "next/link";
 import { GROUP_TEXT, RANKING_MIN, formatGuideScore, guidePartLabel, guidePartText, guidePosition } from "@/lib/guide-score";
 import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, ThumbsUp, TriangleAlert, Waves, Wifi, X, type LucideIcon } from "lucide-react";
@@ -42,7 +42,10 @@ export function staySources(property: Property): string | undefined {
   return names.length ? names.join(" e o ") : undefined;
 }
 
-/** Nota e preço logo abaixo do nome, com fonte e data: o que decide se vale continuar na ficha. */
+/**
+ * Nota e preço logo abaixo do nome, com a fonte: o que decide se vale continuar na ficha. A data da
+ * leitura e a da coleta ficam nas seções de notas e de preço da mesma página (ADR-0041).
+ */
 export function StaySummary({ property }: { property: Property }) {
   const ratings = cardRatings(property);
   const price = cardPrice(property);
@@ -55,27 +58,28 @@ export function StaySummary({ property }: { property: Property }) {
           <a href="#nota-do-guia" className="text-muted underline">Nota do guia</a> <span className="text-lg font-semibold text-ink">{formatGuideScore(guideScore.score)}</span>
           <span className="text-muted">/10</span>
           <span className="block text-xs text-muted">{guideScore.position}º de {guideScore.ranked} no ranking de {GROUP_TEXT[guideScore.group]}</span>
+          <span className="block text-xs text-muted">É a posição na cidade, não a nota dos hóspedes.</span>
         </p>
       )}
       {ratings?.items.map((r) => (
         <p key={r.key}>
           <span className="text-muted">{r.label}</span> <span className="text-lg font-semibold text-ink">{r.score}</span>
           <span className="text-muted">/{r.scale}</span>
-          <span className="block text-xs text-muted">{r.reviews} · nota lida até {formatDate(ratings.readDay)}</span>
+          <span className="block text-xs text-muted">{r.reviews}</span>
         </p>
       ))}
       {google && (
         <p>
           <span className="text-muted">Google Maps</span> <span className="text-lg font-semibold text-ink">{formatScore({ score: google.score, scale: 5 })}</span>
           <span className="text-muted">/5</span>
-          <span className="block text-xs text-muted">{reviewCount(google.reviewCount)} · nota lida em {formatDate(google.observedAt)}</span>
+          <span className="block text-xs text-muted">{reviewCount(google.reviewCount)}</span>
         </p>
       )}
       {price && (
         <p className="col-span-2">
           <span className="text-muted">Fim de semana a partir de</span> <span className="text-lg font-semibold text-ink">{price.from}</span>
           <span className="text-muted">/noite no {price.source}</span>
-          <span className="block text-xs text-muted">{price.occupancy} · coletado até {formatDay(price.collectedDay)}</span>
+          <span className="block text-xs text-muted">{price.occupancy}</span>
         </p>
       )}
     </div>
@@ -373,10 +377,12 @@ function FactItem({ fact }: { fact: FactRow }) {
  * filtros), o que tem primeiro e o que falta confirmar no fim; embaixo, a lista dos anúncios somada
  * (ADR-0017), que não é fato conferido.
  */
-export function FacilitiesSection({ property, facts }: { property: Property; facts: FactRow[] }) {
+export function FacilitiesSection({ property, facts, shown = [] }: { property: Property; facts: FactRow[]; shown?: string[] }) {
   const summary = amenitySummaryOf(property);
   if (!facts.length && !summary) return null;
-  const main = summary ? keyAmenities(summary) : [];
+  // O que já está nos destaques do topo ou nos fatos confirmados logo acima não se repete em "Principais".
+  const above = [...shown, ...facts.filter((f) => f.state === "yes").map((f) => f.label)];
+  const main = summary ? keyAmenities(summary, above) : [];
   const sorted = [...facts].sort((a, b) => FACT_ORDER[a.state] - FACT_ORDER[b.state]);
   return (
     <section className="space-y-3">
@@ -435,7 +441,7 @@ function orderedRanges(property: Property) {
  * juntando Booking e Airbnb. Fim de semana no topo quando houver; dia de semana numa linha embaixo; o
  * nível como etiqueta. A fonte e a coleta ficam na nota do card (`PriceNotes`).
  */
-export function PriceSummary({ property, destinationName }: { property: Property; destinationName: string }) {
+export function PriceSummary({ property, destinationName, neighbor }: { property: Property; destinationName: string; /** Hospedagem de região vizinha: não fica na cidade. */ neighbor: boolean }) {
   const rs = orderedRanges(property);
   if (!rs.length) return null;
   return (
@@ -458,7 +464,7 @@ export function PriceSummary({ property, destinationName }: { property: Property
             )}
             {level && (
               <p className="mt-1.5 inline-block rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-ink">
-                {LEVEL_TEXT[level]} em {destinationName}
+                {levelText(level, destinationName, neighbor)}
               </p>
             )}
           </div>

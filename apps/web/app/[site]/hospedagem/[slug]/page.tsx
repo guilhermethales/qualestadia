@@ -16,6 +16,7 @@ import {
   type AttributeDefinition,
   type AttributeValue,
   type Property,
+  neighborMunicipality,
 } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { PhotoGallery } from "@/components/gallery";
@@ -24,8 +25,10 @@ import { Breadcrumbs, JsonLd } from "@/components/layout";
 import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, PriceNotes, PriceSummary, PropertyDescription, RatingsSection, ReviewSummarySection, StaySummary, staySources } from "@/components/property";
 import { PriceSection } from "@/components/price-section";
 import { StayDates } from "@/components/stay-dates";
-import { StayOverview } from "@/components/property-overview";
+import { HouseRulesSection } from "@/components/house-rules";
+import { highlightsOf, StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
+import { ShareButton } from "@/components/share";
 import { StayRow } from "@/components/stays";
 import { type Bundle, getPriceBenchmarks, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { descriptionParagraphs, metaDescription } from "@/lib/description";
@@ -73,6 +76,7 @@ function valueLabel(def: AttributeDefinition | undefined, v: AttributeValue): st
   if (v.state === "not_applicable") return "Não se aplica";
   if (v.state === "unknown") return "Não informado";
   if (def?.valueType === "enum") return def.enumValues?.find((e) => e.value === v.value)?.label ?? String(v.value);
+  if (def?.valueType === "number" && typeof v.value === "number") return v.value.toLocaleString("pt-BR");
   return "Sim";
 }
 
@@ -85,6 +89,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const [similar, benchmarks] = await Promise.all([getSimilarStays(site.destination, slug), getPriceBenchmarks(site.destination)]);
   const mainPlace = bundle.places.find((pl) => pl.slug === mainAnchor(bundle.config));
   const region = bundle.regions.find((r) => r.slug === p.region);
+  const neighbor = neighborMunicipality(bundle.config, p.region);
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
   const enabled = new Set(bundle.config.filters.map((f) => f.key));
   const exact = hasExactLocation(p);
@@ -96,7 +101,10 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const credits = [...new Set(p.media.flatMap((m) => m.credit ?? []))];
   const roomAttrKeys = [...new Set(p.rooms.flatMap((r) => Object.keys(r.attributes)))];
   // Fatos exibidos: atributos de propriedade/entorno; "não informado" só para os habilitados no destino.
-  const facts = Object.entries(p.attributes).filter(([k, v]) => v.state !== "unknown" || enabled.has(k));
+  // Números (hóspedes, quartos, banheiros, área) ficam na linha do resumo, não na lista.
+  const facts = Object.entries(p.attributes).filter(([k, v]) => defs.get(k)?.valueType !== "number" && (v.state !== "unknown" || enabled.has(k)));
+  // O que os destaques do topo já mostram não se repete na linha "Principais".
+  const shown = highlightsOf(p, { anchor: mainPlace, config: bundle.config, attributes: bundle.attributes }).flatMap((h) => [h.label, h.detail ?? ""]);
 
   return (
     <article className="space-y-8">
@@ -109,9 +117,12 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             { label: p.name },
           ]}
         />
-        <h1 className="font-serif text-4xl font-semibold">{p.name}</h1>
+        <div className="flex items-start justify-between gap-4">
+          <h1 className="font-serif text-4xl font-semibold">{p.name}</h1>
+          <ShareButton title={p.name.trim()} propertyId={p.id} slug={p.slug} />
+        </div>
         <p className="text-muted">
-          {region?.name} · {bundle.config.name}
+          {region?.name} · {neighbor?.name ?? bundle.config.name}
           {!hasExactLocation(p) && " · localização aproximada"}
           {p.sponsored && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Patrocinado</span>}
         </p>
@@ -119,14 +130,40 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
       </div>
 
       <div className="space-y-2">
-        <PhotoGallery photos={photos.map((m) => ({ src: m.src, alt: m.alt }))} name={p.name} />
+        <PhotoGallery photos={photos.map((m) => ({ src: m.src, alt: m.alt, ...(m.credit ? { credit: m.credit } : {}) }))} name={p.name} />
         {credits.length > 0 && <p className="text-xs text-muted">{credits.join(" · ")}</p>}
       </div>
 
+      {/*
+        Uma grade só, na ordem de leitura do celular: resumo, "Onde reservar" e o resto da ficha. No
+        computador, o card vai para a coluna da direita e acompanha a rolagem. Um card só na página: as
+        datas e os botões de saída não se repetem.
+      */}
       <div className="grid grid-cols-1 gap-8 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-8">
+        <div className="lg:col-start-1 lg:row-start-1">
           <StayOverview property={p} region={region} anchor={mainPlace} config={bundle.config} attributes={bundle.attributes} />
-          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} regionName={region?.name} pageType="property" />}
+        </div>
+
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+          <div className="rounded-xl border border-line bg-paper p-4">
+            <h2 className="mb-3 font-semibold">Onde reservar</h2>
+            {isBookable(p) ? (
+              <div className="space-y-4">
+                <PriceSummary property={p} destinationName={bundle.config.name} neighbor={!!neighbor} />
+                {rangesOf(p).length > 0 && <p><a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a></p>}
+                {staySources(p) && <StayDates />}
+                <ChannelButtons property={p} pageType="property" />
+                <PriceNotes property={p} sources={staySources(p)} />
+              </div>
+            ) : (
+              <p className="text-sm text-muted">Reserva indisponível no momento.</p>
+            )}
+          </div>
+          <p className="text-xs text-muted">Atualizado em {formatDate(p.updatedAt)}.</p>
+        </aside>
+
+        <div className="space-y-8 lg:col-start-1 lg:row-start-2">
+          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} neighbor={!!neighbor} regionName={region?.name} pageType="property" />}
           <PropertyDescription property={p} />
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
@@ -135,7 +172,13 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             </section>
           )}
 
-          <section className="space-y-3">
+          {neighbor ? region?.description && (
+            <section className="space-y-3">
+              <h2 className="font-serif text-2xl font-semibold">Distância até {bundle.config.name}</h2>
+              <p>{region.description}</p>
+              <p className="text-sm"><Link href={`/regioes/${region.slug}`} className="underline">Hospedagens em {region.name}</Link></p>
+            </section>
+          ) : <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Caminhada</h2>
             {exact ? (
               <ul className="space-y-2">
@@ -161,7 +204,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             <p className="text-xs text-muted">
               Tempo pelo trajeto a pé nas ruas, não em linha reta, a 4,5 km/h. <Link href="/como-medimos" className="underline">Como medimos</Link>
             </p>
-          </section>
+          </section>}
 
           {(exact || area) && (
             <section className="space-y-3">
@@ -182,6 +225,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 
           <FacilitiesSection
             property={p}
+            shown={shown}
             facts={facts.map(([k, v]) => ({
               key: k,
               label: defs.get(k)?.label ?? k,
@@ -189,6 +233,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
               ...(v.state === "yes" && defs.get(k)?.valueType === "enum" ? { value: valueLabel(defs.get(k), v) } : {}),
             }))}
           />
+          <HouseRulesSection property={p} />
 
           {p.rooms.length > 0 && <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Quartos</h2>
@@ -200,8 +245,14 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
               {p.rooms.map((r) => (
                 <li key={r.slug} className="rounded-xl border border-line bg-paper p-4">
                   <p className="font-semibold">{r.name}</p>
-                  {(r.capacityAdults || r.beds) && (
-                    <p className="text-sm text-muted">{[r.capacityAdults ? plural(r.capacityAdults, "adulto", "adultos") : undefined, r.beds].filter(Boolean).join(" · ")}</p>
+                  {r.capacityAdults ? <p className="text-sm text-muted">{plural(r.capacityAdults, "adulto", "adultos")}</p> : null}
+                  {/* Camas: um quarto por trecho ("Quarto 1: 2 camas de solteiro; Quarto 2: …"). */}
+                  {r.beds && (
+                    <ul className="mt-1 text-sm text-muted">
+                      {r.beds.split("; ").map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
+                    </ul>
                   )}
                   {r.access && <p className="text-sm text-muted">Acesso: {r.access}</p>}
                   <ul className="mt-2 text-sm">
@@ -229,24 +280,6 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
             </section>
           )}
         </div>
-
-        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-          <div className="rounded-xl border border-line bg-paper p-4">
-            <h2 className="mb-3 font-semibold">Onde reservar</h2>
-            {isBookable(p) ? (
-              <div className="space-y-4">
-                <PriceSummary property={p} destinationName={bundle.config.name} />
-                {rangesOf(p).length > 0 && <p><a href="#quanto-custa" className="text-sm underline">Ver por data e comparar</a></p>}
-                {staySources(p) && <StayDates />}
-                <ChannelButtons property={p} pageType="property" />
-                <PriceNotes property={p} sources={staySources(p)} />
-              </div>
-            ) : (
-              <p className="text-sm text-muted">Reserva indisponível no momento.</p>
-            )}
-          </div>
-          <p className="text-xs text-muted">Atualizado em {formatDate(p.updatedAt)}.</p>
-        </aside>
       </div>
 
       {similar.length > 0 && (
@@ -265,7 +298,8 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 /** Metadados da ficha sem resumo nem descrição: tipo, região e destino. */
 function fallbackDescription(p: Property, bundle: Bundle): string {
   const region = bundle.regions.find((r) => r.slug === p.region);
-  const where = region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
+  const neighbor = neighborMunicipality(bundle.config, p.region);
+  const where = region && neighbor ? `${region.name}, ${neighbor.name}, perto de ${bundle.config.name}` : region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;
   return `${kindLabel(p)} em ${where}: localização, estrutura, quartos e onde reservar.`;
 }
 
@@ -274,7 +308,8 @@ function fallbackDescription(p: Property, bundle: Bundle): string {
  * "sim" com evidência; sem AggregateRating e sem Offer (ADR-0020/0027).
  */
 function lodgingJsonLd(p: Property, bundle: Bundle, abs: (path: string) => string, defs: Map<string, AttributeDefinition>) {
-  const towns = bundle.config.municipalities;
+  const neighbor = neighborMunicipality(bundle.config, p.region);
+  const towns = neighbor ? [neighbor] : bundle.config.municipalities.filter((m) => !m.region);
   const ufs = [...new Set(towns.map((m) => m.uf))];
   const description = p.summary ?? (p.description && descriptionParagraphs(p.description.text).join(" "));
   return {
@@ -295,6 +330,6 @@ function lodgingJsonLd(p: Property, bundle: Bundle, abs: (path: string) => strin
     ...(p.media.length ? { image: p.media.map((m) => (m.src.startsWith("/") ? abs(m.src) : m.src)) } : {}),
     amenityFeature: Object.entries(p.attributes)
       .filter(([, v]) => v.state === "yes" && v.evidence)
-      .map(([k]) => ({ "@type": "LocationFeatureSpecification", name: defs.get(k)?.label ?? k, value: true })),
+      .map(([k, v]) => ({ "@type": "LocationFeatureSpecification", name: defs.get(k)?.label ?? k, value: defs.get(k)?.valueType === "number" && typeof v.value === "number" ? v.value : true })),
   };
 }

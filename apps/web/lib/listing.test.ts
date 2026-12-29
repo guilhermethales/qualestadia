@@ -43,6 +43,13 @@ describe("páginas de lista", () => {
     expect(score(profileScores(all, all, anchor.slug), "Grupo de amigos").score).toBe(3);
   });
 
+  it("sem âncora (região vizinha), os perfis que dependem de caminhada saem da tabela", () => {
+    const profiles = profileScores([prop("a", 1), prop("b", 2), prop("c", 3)], [], undefined).map((r) => r.profile);
+    expect(profiles).toContain("Quem quer descansar");
+    expect(profiles).not.toContain("Quem está a pé");
+    expect(profiles).not.toContain("Casal");
+  });
+
   it("luxo e economia nunca ganham nota: nem toda hospedagem tem preço, e não há categoria", () => {
     const rows = profileScores([prop("a", 1), prop("b", 2), prop("c", 3)], [], anchor.slug);
     expect(rows.slice(-2).map((r) => r.score)).toEqual([undefined, undefined]);
@@ -114,6 +121,14 @@ describe("cartão das listas: notas e preço", () => {
     const c = cardData(p, { anchor: "largo-das-forras", regions: demo.regions, config });
     expect(c.approx).toBe(true);
     expect(c).not.toHaveProperty("walk");
+  });
+
+  it("região vizinha: sem linha de caminhada, que pareceria falta de medição", () => {
+    const p = { ...find("pousada-quintal-da-serra"), locationPrecision: "listing" as const, measurements: [] };
+    expect(cardData(p, { anchor: "largo-das-forras", regions: demo.regions, config }).walk).toBe("Caminhada não medida");
+    const c = cardData({ ...p, region: "bichinho" }, { anchor: "largo-das-forras", regions: demo.regions, config });
+    expect(c).not.toHaveProperty("walk");
+    expect(c).not.toHaveProperty("approx");
   });
 });
 

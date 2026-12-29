@@ -231,8 +231,8 @@ describe("publishDestination", () => {
     expect(await current()).toBe(live);
   });
 
-  it("fotos: ordem da precedência, sem a mesma foto de outra fonte e no máximo 15", async () => {
-    await addPhotos("hotel-serra-azul", 14, { from: 3 });
+  it("fotos: ordem da precedência, sem a mesma foto de outra fonte e no máximo 30", async () => {
+    await addPhotos("hotel-serra-azul", 29, { from: 3 });
     const serra = await prop("hotel-serra-azul");
     const site = await sourceId("site_oficial");
     const airbnb = await sourceId("airbnb_coleta");
@@ -247,7 +247,7 @@ describe("publishDestination", () => {
     expect(r.counts.diff).toMatchObject({ added: [], removed: [], addedTotal: 0, removedTotal: 0, changed: 1, unchanged: 2 });
     const d = await docs();
     const media = d.get("hotel-serra-azul")!.media;
-    expect(media).toHaveLength(15);
+    expect(media).toHaveLength(30);
     expect(media[0]).toMatchObject({ src: `${MEDIA}/tiradentes/hotel-serra-azul/site.jpg`, credit: "Hotel Serra Azul", license: "owner_granted" });
     expect(media.some((m) => m.src.endsWith("airbnb.jpg"))).toBe(false);
     expect(d.get("hotel-serra-azul")!.updatedAt).toBe("2026-12-22");
@@ -536,6 +536,36 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
     expect((await docs()).get("pousada-do-largo-2")!.listingAmenities).toBeUndefined();
   });
 
+  it("regras da casa e atributo numérico: publicados com o link, com a validade da lista; releitura igual não muda a ficha (ADR-0039)", async () => {
+    const p = await prop("pousada-do-largo-2");
+    const [link] = await db
+      .select({ id: schema.bookingLink.id, externalRefId: schema.bookingLink.externalRefId })
+      .from(schema.bookingLink)
+      .where(and(eq(schema.bookingLink.propertyId, p.id), eq(schema.bookingLink.status, "ok")));
+    const ref = link!.externalRefId!;
+    const houseRules = { checkIn: { from: "14:00", until: "18:00" }, checkOut: { from: "08:00", until: "10:00" }, pets: { policy: "not_allowed" as const }, checkInMinAge: 0 };
+    await db.update(schema.listingAmenities).set({ houseRules, observedAt: at(28) }).where(eq(schema.listingAmenities.externalRefId, ref));
+    // Número do anúncio ("3 quartos"): o resolvido sai como número na ficha.
+    const [piscina] = await db
+      .select({ claimId: schema.attributeValue.claimId })
+      .from(schema.attributeValue)
+      .innerJoin(schema.attributeDefinition, eq(schema.attributeDefinition.id, schema.attributeValue.attributeId))
+      .where(and(eq(schema.attributeValue.propertyId, p.id), eq(schema.attributeDefinition.key, "piscina")));
+    const [quartos] = await db.select({ id: schema.attributeDefinition.id }).from(schema.attributeDefinition).where(eq(schema.attributeDefinition.key, "quartos"));
+    await db.insert(schema.attributeValue).values({ attributeId: quartos!.id, propertyId: p.id, state: "yes", valueNum: "3", claimId: piscina!.claimId, updatedAt: at(28) });
+    await run({ now: at(28, 16), force: true });
+    const doc = (await docs()).get("pousada-do-largo-2")!;
+    expect(doc.listingRules).toEqual([{ linkId: link!.id, channel: "booking", ...houseRules, observedAt: "2026-12-28" }]);
+    expect(doc.attributes.quartos).toMatchObject({ state: "yes", value: 3 });
+
+    await db.update(schema.listingAmenities).set({ observedAt: at(29) }).where(eq(schema.listingAmenities.externalRefId, ref));
+    expect((await run({ now: at(29, 16), force: true })).counts.diff.changed).toBe(0);
+
+    await db.update(schema.listingAmenities).set({ observedAt: at(10) }).where(eq(schema.listingAmenities.externalRefId, ref));
+    await run({ now: at(29, 17), force: true });
+    expect((await docs()).get("pousada-do-largo-2")!.listingRules).toBeUndefined();
+  });
+
   it("Google Maps: nota com qualquer resumo, texto só do aprovado, validade de 35 dias; nova leitura igual não muda a ficha (ADR-0033)", async () => {
     const p = await prop("pousada-do-largo-2");
     const [ref] = await db
@@ -583,6 +613,23 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
     expect((await docs()).get("pousada-do-largo-2")!.google).toBeUndefined();
   });
 
+  it("região de município vizinho: o tempo a pé até as âncoras não é publicado (ADR-0003)", async () => {
+    const p = await prop("pousada-do-largo-2");
+    const [region] = await db.select().from(schema.region).where(eq(schema.region.id, p.regionId!));
+    const [anchor] = await db.select().from(schema.place).where(eq(schema.place.slug, "largo-das-forras"));
+    await db.insert(schema.measurement).values({
+      propertyId: p.id, targetPlaceId: anchor!.id, mode: "walk", method: "route_osm", state: "yes",
+      fromLocation: p.location!, toLocation: anchor!.location, distanceM: 8600, durationS: 6880, computedAt: at(29),
+    });
+    const walks = async () => (await docs()).get("pousada-do-largo-2")!.measurements.filter((m) => m.mode === "walk");
+    await run({ now: at(29, 21), force: true });
+    expect(await walks()).toHaveLength(1);
+
+    const municipalities = [...config.municipalities, { uf: "MG", name: "Vizinho", region: region!.slug }];
+    await run({ now: at(29, 22), force: true, config: { ...config, municipalities } });
+    expect(await walks()).toEqual([]);
+  });
+
   it("nota do guia: a régua é a cidade inteira, mas no piloto só quem foi procurada no Google a mostra (ADR-0034)", () => {
     const stays = () =>
       Array.from({ length: 30 }, (_, i) => ({
@@ -604,5 +651,70 @@ describe("dados dos anúncios e descrição (ADR-0015, ADR-0017, ADR-0027, ADR-0
     applyGuideScores(all, { ...config, guideScore: { ...config.guideScore!, scope: "all" } }, reviews);
     expect(all.every((p) => p.guideScore)).toBe(true);
     expect(all[3]!.guideScore).toEqual(pilot[3]!.guideScore);
+
+    // Região de município vizinho: sem nota, e a régua da cidade não muda.
+    const vila = stays().map((p) => ({ ...p, id: `v-${p.id}`, region: "vila" }));
+    const mixed = [...stays(), ...vila];
+    const municipalities = [...config.municipalities, { uf: "MG", name: "Vizinho", region: "vila" }];
+    applyGuideScores(mixed, { ...config, municipalities, guideScore: { ...config.guideScore!, scope: "all" } }, reviews);
+    expect(mixed.filter((p) => p.region === "vila").some((p) => p.guideScore)).toBe(false);
+    expect(mixed[3]!.guideScore).toEqual(all[3]!.guideScore);
+  });
+});
+
+describe("slug com sufixo de colisão (ADR-0029)", () => {
+  const ABSORBED = "pousada-do-beco";
+  const SURVIVOR = "pousada-do-beco-2";
+
+  it("a mesma pousada por duas fontes: o `-2` fica enquanto a duplicata é rascunho", async () => {
+    const [dest] = await db.select({ id: schema.destination.id }).from(schema.destination).where(eq(schema.destination.slug, "tiradentes"));
+    // Registro de outra fonte (Cadastur, Overture), sem anúncio, que chegou antes com o nome da pousada.
+    await db.insert(schema.property).values({ destinationId: dest!.id, slug: ABSORBED, name: "Pousada do Beco", kind: "pousada" });
+    const r = await importBatch(db, {
+      batch: {
+        ...batch([
+          booking("pousada-do-largo", "Pousada do Largo", 150),
+          booking("hotel-serra-azul", "Hotel Serra Azul", 350),
+          booking("pousada-ouro-velho", "Pousada Ouro Velho", 550),
+          booking("pousada-do-beco", "Pousada do Beco", 250),
+        ]),
+        revision: "2026-12-30T09:00:00.000Z",
+        collectedAt: "2026-12-30T09:00:00.000Z",
+      },
+      destinationName: "Tiradentes",
+      amenities: loadAmenityMap(),
+      now: at(30, 9),
+    });
+    expect(r.status).toBe("promoted");
+    await addPhotos(SURVIVOR, 3);
+    const pub = await run({ now: at(30, 10) });
+    expect(pub.status).toBe("published");
+    expect(pub.counts.diff.added).toContain(SURVIVOR);
+    expect(pub.counts.renamed.map((x) => x.from)).not.toContain(SURVIVOR);
+    expect((await prop(ABSORBED)).status).toBe("draft");
+  });
+
+  it("depois da junção, a sobrevivente volta ao slug sem número e o `-2` vira 301", async () => {
+    const survivor = await prop(SURVIVOR);
+    const absorbed = await prop(ABSORBED);
+    await db.update(schema.property).set({ status: "merged", mergedIntoId: survivor.id }).where(eq(schema.property.id, absorbed.id));
+    const r = await run({ now: at(30, 11) });
+    expect(r.status).toBe("published");
+    expect(r.counts.renamed).toContainEqual({ from: SURVIVOR, to: ABSORBED, public: true });
+    const [released] = await db.select({ slug: schema.property.slug }).from(schema.property).where(eq(schema.property.id, absorbed.id));
+    expect(released!.slug).toBe(`merged-${absorbed.id}`);
+    expect((await prop(ABSORBED)).id).toBe(survivor.id);
+    expect((await docs()).has(ABSORBED)).toBe(true);
+    expect(await redirects()).toMatchObject({ [`/hospedagem/${SURVIVOR}`]: `/hospedagem/${ABSORBED}` });
+  });
+
+  it("desfazer a junção: a absorvida volta a rascunho e ganha um slug do nome, sem tirar o da sobrevivente", async () => {
+    const survivor = await prop(ABSORBED);
+    const [absorbed] = await db.select().from(schema.property).where(eq(schema.property.mergedIntoId, survivor.id));
+    await db.update(schema.property).set({ status: "draft", mergedIntoId: null }).where(eq(schema.property.id, absorbed!.id));
+    const r = await run({ now: at(30, 12) });
+    // O `-2` já foi público da sobrevivente: a absorvida fica com o próximo número livre.
+    expect(r.counts.renamed).toContainEqual({ from: `merged-${absorbed!.id}`, to: "pousada-do-beco-3", public: false });
+    expect((await prop(ABSORBED)).id).toBe(survivor.id);
   });
 });

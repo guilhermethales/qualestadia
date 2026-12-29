@@ -95,6 +95,36 @@ const listingAmenities = z
   })
   .strict();
 
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "horário HH:MM");
+const timeWindow = z.object({ from: clock.optional(), until: clock.optional() }).strict();
+const availability = z.enum(["available", "on_request", "unavailable"]);
+
+/** Regras da casa do anúncio (ADR-0039): campos, nunca o texto do anúncio. */
+const listingRules = z
+  .object({
+    linkId: z.uuid(),
+    channel: listingChannel,
+    checkIn: timeWindow.optional(),
+    checkOut: timeWindow.optional(),
+    children: z
+      .object({
+        welcome: z.enum(["all", "older_than", "none"]),
+        olderThan: z.number().int().nonnegative().optional(),
+        chargedAsAdultsFrom: z.number().int().nonnegative().optional(),
+      })
+      .strict()
+      .optional(),
+    cribs: availability.optional(),
+    extraBeds: availability.optional(),
+    pets: z.object({ policy: z.enum(["allowed", "on_request", "not_allowed"]), fee: z.enum(["free", "may_apply"]).optional() }).strict().optional(),
+    parties: z.enum(["allowed", "not_allowed"]).optional(),
+    smoking: z.enum(["allowed", "not_allowed"]).optional(),
+    checkInMinAge: z.number().int().nonnegative().optional(),
+    quietHours: z.object({ from: clock, until: clock }).strict().optional(),
+    observedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "dia da leitura (AAAA-MM-DD)"),
+  })
+  .strict();
+
 const stayDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "data AAAA-MM-DD");
 
 const priceSample = z
@@ -206,6 +236,7 @@ export const propertySchema = z
     media: z.array(media),
     ratings: z.array(rating).min(1).optional(),
     listingAmenities: z.array(listingAmenities).min(1).optional(),
+    listingRules: z.array(listingRules).min(1).optional(),
     priceSamples: z.array(priceSample).min(1).optional(),
     priceLevels: z.array(priceLevel).min(1).optional(),
     google: google.optional(),
@@ -216,8 +247,8 @@ export const propertySchema = z
   .strict()
   .refine((p) => !(p.summary && p.description), "summary da curadoria e descrição gerada juntas: a curadoria vence")
   .refine(
-    (p) => [...(p.ratings ?? []), ...(p.listingAmenities ?? []), ...(p.priceSamples ?? [])].every((x) => p.links.some((l) => l.id === x.linkId && l.channel === x.channel)),
-    { message: "nota, lista de comodidades ou amostra de preço de um anúncio sem link publicado do mesmo canal" },
+    (p) => [...(p.ratings ?? []), ...(p.listingAmenities ?? []), ...(p.listingRules ?? []), ...(p.priceSamples ?? [])].every((x) => p.links.some((l) => l.id === x.linkId && l.channel === x.channel)),
+    { message: "nota, lista de comodidades, regras da casa ou amostra de preço de um anúncio sem link publicado do mesmo canal" },
   )
   .refine((p) => (p.priceLevels ?? []).every((x) => p.links.some((l) => l.id === x.linkId)), {
     message: "nível de preço de um anúncio sem link publicado",
@@ -345,7 +376,22 @@ export const destinationFileSchema = z
   .object({
     destino: slug,
     nome: z.string(),
-    municipios: z.array(z.object({ uf: z.string().length(2), nome: z.string(), ibge: z.number().int().optional() }).strict()).min(1),
+    municipios: z
+      .array(
+        z
+          .object({
+            uf: z.string().length(2),
+            nome: z.string(),
+            ibge: z.number().int().optional(),
+            /** Só o que fica a até `raio_m` do ponto entra no destino. */
+            recorte: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), raio_m: z.number().int().positive() }).strict().optional(),
+            /** Município vizinho que entra como esta região do `geografia.yaml`, fora das listas "em <cidade>". */
+            regiao: slug.optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .refine((ms) => !ms[0]?.regiao, "o primeiro município é a própria cidade: não leva regiao"),
     inclinacao: z.object({ plano_ate_pct: z.number(), leve_ate_pct: z.number() }),
     ancoras: z.array(slug),
     filtros: z.array(
@@ -480,7 +526,13 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
   return {
     slug: raw.destino,
     name: raw.nome,
-    municipalities: raw.municipios.map((m) => ({ uf: m.uf, name: m.nome, ibge: m.ibge })),
+    municipalities: raw.municipios.map((m) => ({
+      uf: m.uf,
+      name: m.nome,
+      ibge: m.ibge,
+      ...(m.recorte ? { clip: { lat: m.recorte.lat, lng: m.recorte.lng, radiusM: m.recorte.raio_m } } : {}),
+      ...(m.regiao ? { region: m.regiao } : {}),
+    })),
     slope: { flatMaxPct: raw.inclinacao.plano_ate_pct, gentleMaxPct: raw.inclinacao.leve_ate_pct },
     anchors: raw.ancoras,
     filters: raw.filtros.map((f) =>

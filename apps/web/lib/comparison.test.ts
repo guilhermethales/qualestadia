@@ -30,6 +30,16 @@ describe("comparações", () => {
     expect(outside.every((r) => r.values[1] === "Fora do guia")).toBe(true);
   });
 
+  it("vila de município vizinho: longe para ir a pé, e não “a confirmar”", () => {
+    const rows = sideBySide([{ name: "Cidade", properties: near }, { name: "Vila", properties: houses, neighbor: true }], [anchor]);
+    expect(value(rows, "Caminhada até o Largo das Forras")).toEqual(["6 min no meio (de 2 a 12)", "Longe para ir a pé: fica em outro município"]);
+    expect(value(rows, "A até 10 min a pé do Largo das Forras")).toEqual(["2 de 3 medidas", "Não se aplica"]);
+    expect(value(rows, "Caminho plano")).toEqual(["3 de 3 medidas", "Não se aplica"]);
+    expect(value(rows, "Hospedagens no guia")).toEqual(["3", "3"]);
+    // Sem âncora, os perfis de caminhada saem do duelo.
+    expect(profileDuel(near, houses, [...near, ...houses], undefined).map((d) => d.profile)).not.toContain("Quem está a pé");
+  });
+
   it("só há vencedor quando os dois lados têm nota", () => {
     const duel = profileDuel(near, houses, [...near, ...houses], anchor.slug);
     expect(duel.find((d) => d.profile === "Quem está a pé")).toMatchObject({ scores: [7, undefined] });

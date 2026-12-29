@@ -1,9 +1,9 @@
-import { median, PRICE_LEVEL_MIN_LISTINGS, rangeStays, type PriceRange, type Property, type StayKind } from "@qe/domain";
+import { cityStays, median, PRICE_LEVEL_MIN_LISTINGS, rangeStays, type DestinationConfig, type PriceRange, type Property, type StayKind } from "@qe/domain";
 import { rangesOf } from "./listing-facts";
 import { kindLabel } from "./format";
 
 /**
- * Comparação do preço de um anúncio com os outros do destino (ADR-0027): sempre na mesma fonte, com a
+ * Comparação do preço de um anúncio com os da cidade (ADR-0027): sempre na mesma fonte, com a
  * mesma ocupação e o mesmo tipo de dia. O número de cada anúncio é a mediana das suas datas, a mesma
  * conta do nível de preço. Regras puras.
  */
@@ -17,9 +17,10 @@ export interface PriceGroup {
 }
 
 export interface PriceBenchmark {
-  /** Mediana de cada anúncio do destino, em ordem crescente. */
+  /** Mediana de cada anúncio da cidade, em ordem crescente (sem os de região vizinha, ADR-0003). */
   all: number[];
   byKind: Record<string, PriceGroup>;
+  /** Todas as regiões, a vizinha também. */
   byRegion: Record<string, PriceGroup>;
 }
 
@@ -31,15 +32,16 @@ export function typicalPrice(property: Property, range: PriceRange, kind: StayKi
   return nights.length > 0 ? Math.round(median(nights)) : undefined;
 }
 
-export function priceBenchmarks(properties: Property[]): Record<string, PriceBenchmark> {
-  const rows = new Map<string, { price: number; kind: string; region: string }[]>();
+export function priceBenchmarks(properties: Property[], config: Pick<DestinationConfig, "municipalities">): Record<string, PriceBenchmark> {
+  const city = new Set(cityStays(properties, config));
+  const rows = new Map<string, { price: number; kind: string; region: string; city: boolean }[]>();
   for (const p of properties)
     for (const { range } of rangesOf(p))
       for (const kind of ["weekend", "weekday"] as const) {
         const price = range[kind] && typicalPrice(p, range, kind);
         if (price === undefined) continue;
         const key = keyOf(range, kind);
-        rows.set(key, [...(rows.get(key) ?? []), { price, kind: kindLabel(p), region: p.region }]);
+        rows.set(key, [...(rows.get(key) ?? []), { price, kind: kindLabel(p), region: p.region, city: city.has(p) }]);
       }
   const group = (items: { price: number; name: string }[]) => {
     const names = [...new Set(items.map((i) => i.name))];
@@ -52,12 +54,13 @@ export function priceBenchmarks(properties: Property[]): Record<string, PriceBen
   };
   return Object.fromEntries(
     [...rows]
-      .filter(([, items]) => items.length >= PRICE_LEVEL_MIN_LISTINGS)
-      .map(([key, items]) => [
+      .map(([key, items]) => ({ key, items, inCity: items.filter((i) => i.city) }))
+      .filter(({ inCity }) => inCity.length >= PRICE_LEVEL_MIN_LISTINGS)
+      .map(({ key, items, inCity }) => [
         key,
         {
-          all: items.map((i) => i.price).sort((a, b) => a - b),
-          byKind: group(items.map((i) => ({ price: i.price, name: i.kind }))),
+          all: inCity.map((i) => i.price).sort((a, b) => a - b),
+          byKind: group(inCity.map((i) => ({ price: i.price, name: i.kind }))),
           byRegion: group(items.map((i) => ({ price: i.price, name: i.region }))),
         },
       ]),
@@ -79,7 +82,8 @@ const BINS_COVER = 0.85;
 
 /** Anúncios por faixa de preço. A última faixa é aberta, para um preço fora da curva não achatar as outras. */
 export function priceBins(all: number[], own: number): PriceBin[] {
-  const low = all[0]!;
+  // O próprio preço pode não estar em `all` (região vizinha): a primeira faixa ainda precisa contê-lo.
+  const low = Math.min(all[0]!, own);
   const high = all[Math.round(BINS_COVER * (all.length - 1))]!;
   const step = STEPS.find((s) => (high - low) / s <= BINS - 1) ?? STEPS.at(-1)!;
   const start = Math.floor(low / step) * step;
@@ -96,7 +100,7 @@ export interface PriceComparison {
   kind: StayKind;
   own: number;
   city: PriceGroup;
-  /** Outros anúncios mais caros e mais baratos que este. */
+  /** Outros anúncios da cidade, mais caros e mais baratos que este. */
   pricier: number;
   cheaper: number;
   others: number;
@@ -105,7 +109,7 @@ export interface PriceComparison {
   bins: PriceBin[];
 }
 
-export function comparePrice(property: Property, range: PriceRange, kind: StayKind, benchmarks: Record<string, PriceBenchmark>): PriceComparison | undefined {
+export function comparePrice(property: Property, range: PriceRange, kind: StayKind, benchmarks: Record<string, PriceBenchmark>, neighbor = false): PriceComparison | undefined {
   const b = benchmarks[keyOf(range, kind)];
   const own = range[kind] && typicalPrice(property, range, kind);
   if (!b || own === undefined) return undefined;
@@ -117,7 +121,8 @@ export function comparePrice(property: Property, range: PriceRange, kind: StayKi
     city: { median: Math.round(median(b.all)), count: b.all.length },
     pricier: b.all.filter((x) => x > own).length,
     cheaper: b.all.filter((x) => x < own).length,
-    others: b.all.length - 1,
+    // O anúncio de região vizinha não está entre os da cidade.
+    others: neighbor ? b.all.length : b.all.length - 1,
     ...(sameKind ? { sameKind } : {}),
     ...(sameRegion ? { sameRegion } : {}),
     bins: priceBins(b.all, own),

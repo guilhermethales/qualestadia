@@ -611,7 +611,7 @@ describe("jobs do worker em banco efêmero", () => {
 
     it("sem a chave recusa; com a chave, mudança no destino pede a descrição, que escreve e pede publicação", async () => {
       reset();
-      await expect(new DescribeService(database(), base, deps(), followUps(base)).run({ destination: "tiradentes" })).rejects.toThrow(/OPENROUTER_API_KEY/);
+      await expect(new DescribeService(database(), base, deps(), followUps(base), new AlertService(database(), asQueue(fakeQueue()))).run({ destination: "tiradentes" })).rejects.toThrow(/OPENROUTER_API_KEY/);
       await followUps(base).afterChange("tiradentes", "links", { media: false });
       expect(queues.describe.added).toEqual([]);
       // Sem coleta (staging), não escreve: as descrições chegam pela cópia do banco da produção.
@@ -631,7 +631,7 @@ describe("jobs do worker em banco efêmero", () => {
       // Só quem está no ar ganha descrição (ADR-0036).
       await db.update(schema.property).set({ status: "published" });
       reset();
-      const service = new DescribeService(database(), keyed, deps({ describer: () => describer }), followUps(keyed));
+      const service = new DescribeService(database(), keyed, deps({ describer: () => describer }), followUps(keyed), new AlertService(database(), asQueue(fakeQueue())));
       const r = await service.run({ destination: "tiradentes" });
       expect(r.approved).toBeGreaterThan(0);
       expect(requested().publish).toEqual(["descricoes"]);
@@ -643,10 +643,27 @@ describe("jobs do worker em banco efêmero", () => {
       expect(requested().publish).toEqual([]);
     });
 
+    it("reprovadas: um alerta só, com o resumo da rodada; cada reprovação fica como registro (info)", async () => {
+      reset();
+      const strict: Describer = { ...describer, judge: async () => ({ answers: [1, 2, 3, 4].map((n) => ({ n, sim: false, motivo: "inventou" })), scores: [], improvement: "", usage: { promptTokens: 1, completionTokens: 1, costUsd: 0.001 } }) };
+      await db.delete(schema.propertyDescription);
+      await db.delete(schema.opsAlert);
+      const before = Math.max(0, ...(await db.select({ id: schema.jobEvent.id }).from(schema.jobEvent)).map((e) => e.id));
+      const r = await new DescribeService(database(), keyed, deps({ describer: () => strict }), followUps(keyed), new AlertService(database(), asQueue(fakeQueue()))).run({ destination: "tiradentes" });
+      expect(r.rejected).toBeGreaterThan(0);
+      const alerts = await db.select().from(schema.opsAlert);
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatchObject({ level: "warn", title: `Descrição por IA: ${r.rejected} reprovada(s) e 0 aprovada(s)` });
+      expect(alerts[0]!.body).toMatch(/Ficam sem descrição: /);
+      const events = (await db.select().from(schema.jobEvent)).filter((e) => e.id > before && e.job === "describe.property");
+      expect(events).toHaveLength(r.rejected);
+      expect(events.every((e) => e.level === "info")).toBe(true);
+    });
+
     it("todas falham: o job falha (tenta de novo e alerta)", async () => {
       reset();
       const failing: Describer = { ...describer, write: async () => Promise.reject(new ProviderError("OpenRouter HTTP 503")) };
-      const service = new DescribeService(database(), keyed, deps({ describer: () => failing }), followUps(keyed));
+      const service = new DescribeService(database(), keyed, deps({ describer: () => failing }), followUps(keyed), new AlertService(database(), asQueue(fakeQueue())));
       await db.delete(schema.propertyDescription);
       await expect(service.run({ destination: "tiradentes" })).rejects.toThrow(/parou: all \d+ descriptions failed/);
     });
