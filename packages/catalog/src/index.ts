@@ -18,6 +18,7 @@ import { DbClickRecorder, type ClickRecorder } from "./clicks";
 import { loadDemoProperties } from "./demo";
 import { DbCatalogReader } from "./db";
 import { isProductionEnv } from "./env";
+import { deepFreeze } from "./freeze";
 import type { CatalogRouting, ClosedProperty } from "./routing";
 
 export { isProductionEnv };
@@ -71,7 +72,8 @@ export class JsonCatalogReader implements CatalogReader {
   /** Destino sem JSON fictício = sem versão publicada: listas e fichas vazias, como no leitor do banco. */
   private published(dest: string) {
     if (!existsSync(demoCatalogPath(dest))) return [];
-    return loadDemoProperties(dest).filter((p) => p.status === "published");
+    // Congelado como no leitor do banco: código que altera a lista falha já nos testes com o JSON.
+    return loadDemoProperties(dest).filter((p) => p.status === "published").map(deepFreeze);
   }
 
   /** Listas, contagens e sitemap: só hospedagens publicadas e reserváveis agora (ADR-0020). */

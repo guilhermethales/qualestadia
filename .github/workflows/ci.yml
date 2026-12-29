@@ -42,6 +42,37 @@ jobs:
             echo "validate deveria falhar com dados fictícios em produção"; exit 1
           fi
 
+  # Quanto cada página lê do banco: o tráfego de saída do Postgres é pago, e reler o catálogo inteiro a
+  # cada página já custou caro. Banco descartável, com dados fictícios.
+  db-reads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: qe
+          POSTGRES_PASSWORD: qe
+          POSTGRES_DB: qe
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U qe -h 127.0.0.1" --health-interval 2s --health-retries 30
+    env:
+      QE_ENV: development
+      DATABASE_URL: postgres://qe:qe@127.0.0.1:5432/qe
+      DEMO_VOLUME: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qe/db db:migrate
+      - run: pnpm qe demo:generate tiradentes 600
+      - run: pnpm qe demo:load
+      - run: node apps/web/scripts/check-db-reads.mjs
+
   # Páginas contra a versão publicada da produção (ADR-0025): critérios, mínimos e cada
   # <Hospedagem slug> citado precisam existir no que está no ar. Sem o secret (produção ainda não
   # existe, ou PR de fork), só avisa.

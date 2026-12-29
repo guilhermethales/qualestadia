@@ -170,7 +170,7 @@ O banco da produção começou como uma cópia dos dados do staging (2026-12-23)
 - [ ] `publish:undo` e rollback da Vercel testados uma vez.
 - [ ] Alertas de lote, portão e revalidação chegando no grupo; Healthchecks.io avisando com o worker parado.
 - [ ] Core Web Vitals bons no p75 (LCP < 2,5 s, INP < 200 ms, CLS < 0,1) na ficha, na seleção e no catálogo.
-- [ ] `robots.txt`, canonical e sitemaps com os domínios finais; combinações `?f=` com `noindex`.
+- [ ] `robots.txt`, canonical e sitemaps com os domínios finais; combinações de filtro com `noindex` e barradas no `robots.txt` (ADR-0052).
 - [ ] Recomendado: conferir no mapa algumas rotas de ladeira de Tiradentes, já que a classe aparece no site.
 
 ## 10. Abertura

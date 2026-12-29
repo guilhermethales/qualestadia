@@ -21,7 +21,7 @@
 | [0017](0017-booking-airbnb-coleta.md) | Booking e Airbnb: coleta para achar anúncio, verificar link e publicar quartos, comodidades e notas | Aceita; "não" do Booking e dados publicados do anúncio substituídos em parte pelo [0039](0039-dados-do-anuncio.md) |
 | [0018](0018-politica-de-uso-por-fonte.md) | Política de uso por fonte; coleta ligada para Booking e Airbnb | Aceita; regra sobre trechos de anúncios substituída em parte pelo [0036](0036-descricao-por-ia.md); políticas de três fontes removidas pelo [0045](0045-so-booking-e-airbnb-como-fontes.md) |
 | [0019](0019-portoes-de-publicacao.md) | Três portões de publicação | Aceita; conflito de localização removido pelo [0045](0045-so-booking-e-airbnb-como-fontes.md) |
-| [0020](0020-urls-e-indexacao.md) | Padrão de URLs e indexação de filtros | Aceita; encerramento automático removido pelo [0045](0045-so-booking-e-airbnb-como-fontes.md) |
+| [0020](0020-urls-e-indexacao.md) | Padrão de URLs e indexação de filtros | Aceita; encerramento automático removido pelo [0045](0045-so-booking-e-airbnb-como-fontes.md); filtros no `robots.txt` substituído pelo [0052](0052-robos-fora-dos-filtros.md) |
 | [0021](0021-renderizacao-isr-tags.md) | ISR com revalidação do destino inteiro | Aceita |
 | [0022](0022-clique-de-saida.md) | Clique de saída registrado no servidor | Aceita |
 | [0023](0023-analytics-posthog.md) | Analytics no PostHog | Aceita; substituída em parte pelo [0042](0042-posthog-em-producao.md) (envio) e pelo [0043](0043-saida-exige-id-do-visitante.md) (saída válida) |
@@ -48,3 +48,4 @@
 | [0045](0045-so-booking-e-airbnb-como-fontes.md) | Só Booking e Airbnb como fontes de hospedagens | Aceita |
 | [0046](0046-primeira-publicacao-manual.md) | Primeira publicação manual, retirada do ar e coleta por cidade | Aceita |
 | [0047](0047-regiao-pela-praia-mais-proxima.md) | Em destino de praia, a região é a praia mais próxima | Aceita |
+| [0052](0052-robos-fora-dos-filtros.md) | Robôs fora das combinações de filtro | Aceita |
