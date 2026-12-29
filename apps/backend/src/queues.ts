@@ -1,4 +1,4 @@
-import type { Job, JobsOptions } from "bullmq";
+import { UnrecoverableError, type Job, type JobsOptions } from "bullmq";
 import type { PublicationReason } from "@qe/db/schema";
 import type { VerifiableSource } from "@qe/ingest";
 import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
@@ -85,9 +85,28 @@ export interface NewsJobData {
   catchUp?: boolean;
 }
 
+/**
+ * Motivos de uma publicação pedida pelo worker. `manual` é só da CLI, a única que faz a primeira
+ * (ADR-0046); `demo`, só da carga dos dados fictícios.
+ */
+export const AUTOMATIC_REASONS = ["coleta", "curadoria", "links", "fotos", "medicoes", "precos", "avaliacoes", "descricoes", "rotina"] as const satisfies readonly PublicationReason[];
+export type AutomaticReason = (typeof AUTOMATIC_REASONS)[number];
+
 export interface PublishJobData {
   destination: string;
-  reason: PublicationReason;
+  reason: AutomaticReason;
+}
+
+/**
+ * Confere o que veio do Redis antes de publicar: o tipo não vale em execução, e um job de outra versão
+ * do worker ou posto à mão pode vir sem motivo ou com `manual`. Tentar de novo não muda o job.
+ */
+export function parsePublishJob(data: unknown): PublishJobData {
+  const d = (data ?? {}) as Partial<Record<keyof PublishJobData, unknown>>;
+  if (typeof d.destination !== "string" || !d.destination) throw new UnrecoverableError("publish.destination job without destination");
+  const reason = AUTOMATIC_REASONS.find((r) => r === d.reason);
+  if (!reason) throw new UnrecoverableError(`publish.destination job for ${d.destination} with invalid reason: ${JSON.stringify(d.reason)}`);
+  return { destination: d.destination, reason };
 }
 
 export const TIMEZONE = "America/Sao_Paulo";
@@ -237,7 +256,7 @@ export const describeJob = (destination: string, delayMs = FOLLOW_UP_DELAY_MS) =
  * seguintes caem no mesmo job (deduplicação). Se chegar mudança com a publicação rodando, sai mais
  * uma no fim dela (`keepLastIfActive`): nunca duas ao mesmo tempo, nenhuma mudança esquecida.
  */
-export function publishJob(destination: string, reason: PublicationReason, delayMs: number) {
+export function publishJob(destination: string, reason: AutomaticReason, delayMs: number) {
   return {
     name: JOBS.publishDestination,
     data: { destination, reason } satisfies PublishJobData,

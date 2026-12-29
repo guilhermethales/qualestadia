@@ -28,7 +28,7 @@ import { contentHash, type ExternalRecord, type NormalizedFields, type SourceBat
 import { priceSampleValidUntil, type Property } from "@qe/domain";
 import { applyGuideScores, assembleDestination } from "./assemble";
 import { publishDestination, type PublishDestinationInput } from "./publish";
-import { listPublications, undoPublication } from "./undo";
+import { listPublications, undoPublication, withdrawPublication } from "./undo";
 import { sendPendingRevalidations } from "./revalidate";
 import { lostPublishRequests, requestPublication } from "./requests";
 
@@ -758,5 +758,96 @@ describe("várias casas numa ficha (ADR-0029)", () => {
     await db.update(schema.bookingLink).set({ status: "broken" }).where(eq(schema.bookingLink.id, two));
     await run({ now: at(28, 22) });
     expect(await units()).toEqual([[one, "Casa 1"]]);
+  });
+});
+
+describe("retirar do ar e primeira publicação (ADR-0046)", () => {
+  const live = async () => (await db.select({ id: schema.destination.currentPublicationId }).from(schema.destination).where(eq(schema.destination.slug, "tiradentes")))[0]!.id;
+  const published = () => db.select({ id: schema.property.id }).from(schema.property).where(eq(schema.property.status, "published"));
+
+  it("retirada: sem versão no ar, hospedagens em rascunho, versões guardadas e revalidação pendente", async () => {
+    const from = (await run({ now: at(30), reason: "manual", force: true })).publicationId!;
+    const versions = (await listPublications(db, "tiradentes")).length;
+    await sendPendingRevalidations(db, { endpoint: "https://x/api/revalidate", secret: "s", ignoreBackoff: true, fetch: async () => new Response("{}") });
+    expect(await withdrawPublication(db, "tiradentes")).toEqual({ from });
+    expect(await live()).toBeNull();
+    expect(await published()).toEqual([]);
+    const list = await listPublications(db, "tiradentes");
+    expect(list).toHaveLength(versions);
+    expect(list.some((v) => v.isCurrent)).toBe(false);
+    const [pending] = await db.select().from(schema.pendingRevalidation).where(eq(schema.pendingRevalidation.publicationId, from));
+    expect(pending).toMatchObject({ tags: ["destination:tiradentes"], attempts: 0, confirmedAt: null });
+    await expect(withdrawPublication(db, "tiradentes")).rejects.toThrow(/nenhuma versão no ar/);
+  });
+
+  it("retirada durante um envio: o envio antigo não confirma o pedido novo", async () => {
+    const from = (await run({ now: at(30, 12), reason: "manual" })).publicationId!;
+    const send = (doFetch: () => Promise<Response>, hour: number) =>
+      sendPendingRevalidations(db, { endpoint: "https://x/api/revalidate", secret: "s", ignoreBackoff: true, now: at(30, hour), fetch: doFetch });
+    const during = await send(async () => (await withdrawPublication(db, "tiradentes"), new Response("{}")), 12);
+    expect(during.attempted).toBe(1);
+    expect(during.confirmed).not.toContain(from);
+    expect((await send(async () => new Response("{}"), 13)).confirmed).toEqual([from]);
+  });
+
+  it("dois envios no mesmo milissegundo: o sucesso atrasado não confirma o pedido que o outro não entregou", async () => {
+    const from = (await run({ now: at(30, 12), reason: "manual" })).publicationId!;
+    const now = at(30, 14);
+    const send = (doFetch: () => Promise<Response>) => sendPendingRevalidations(db, { endpoint: "https://x/api/revalidate", secret: "s", ignoreBackoff: true, now, fetch: doFetch });
+    const late = await send(async () => {
+      await withdrawPublication(db, "tiradentes");
+      expect((await send(async () => new Response("", { status: 503 }))).failed[0]!.publicationIds).toContain(from);
+      return new Response("{}");
+    });
+    expect(late.confirmed).not.toContain(from);
+    const [row] = await db.select().from(schema.pendingRevalidation).where(eq(schema.pendingRevalidation.publicationId, from));
+    expect(row).toMatchObject({ attempts: 1, confirmedAt: null });
+    expect((await send(async () => new Response("{}"))).confirmed).toContain(from);
+  });
+
+  it("sem motivo, recusa e não publica", async () => {
+    await expect(run({ now: at(30, 14), reason: undefined })).rejects.toThrow(/sem motivo/);
+    expect(await live()).toBeNull();
+  });
+
+  it("sem versão no ar, nenhum motivo automático publica, nem com `force`; o pedido fica atendido", async () => {
+    await requestPublication(db, "tiradentes", at(30, 13));
+    for (const reason of ["coleta", "curadoria", "links", "fotos", "medicoes", "precos", "rotina", "descricoes", "avaliacoes"] as const) {
+      const r = await run({ now: at(30, 14), reason });
+      expect([reason, r.status, r.publicationId]).toEqual([reason, "awaiting_first", null]);
+    }
+    expect((await run({ now: at(30, 14), reason: "rotina", force: true })).status).toBe("awaiting_first");
+    expect(await live()).toBeNull();
+    expect(await published()).toEqual([]);
+    expect(await lostPublishRequests(db, { now: at(31), olderThanMs: 60_000 })).toEqual([]);
+  });
+
+  it("a manual publica sem `force`; depois dela, a automática volta a valer", async () => {
+    const preview = await run({ now: at(30, 15), reason: "manual", dryRun: true });
+    expect(preview.status).toBe("published");
+    expect(await live()).toBeNull();
+    const first = await run({ now: at(30, 15), reason: "manual" });
+    expect(first.status).toBe("published");
+    expect(await live()).toBe(first.publicationId);
+    expect(await published()).toHaveLength(first.counts.published);
+    expect((await run({ now: at(30, 16), reason: "rotina" })).status).toBe("unchanged");
+  });
+
+  it("retirar e publicar de novo: quem estava no ar sem link válido fica de fora, e o relatório diz quantas", async () => {
+    const slug = [...(await docs()).keys()][0]!;
+    const p = await prop(slug);
+    const links = await db.select().from(schema.bookingLink).where(eq(schema.bookingLink.propertyId, p.id));
+    await db.update(schema.bookingLink).set({ status: "broken" }).where(eq(schema.bookingLink.propertyId, p.id));
+    // No ar, perder o link não tira a ficha (ADR-0020).
+    const kept = await run({ now: at(30, 17), reason: "manual" });
+    expect((await docs()).has(slug)).toBe(true);
+    expect(kept.lostWithoutLink).toEqual([]);
+
+    await withdrawPublication(db, "tiradentes");
+    const back = await run({ now: at(30, 18), reason: "manual" });
+    expect(back.status).toBe("published");
+    expect(back.lostWithoutLink).toEqual([slug]);
+    expect((await docs()).has(slug)).toBe(false);
+    for (const l of links) await db.update(schema.bookingLink).set({ status: l.status }).where(eq(schema.bookingLink.id, l.id));
   });
 });

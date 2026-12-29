@@ -45,6 +45,9 @@
  *                                    se REVALIDATE_URL e REVALIDATE_SECRET estiverem definidos
  *   pnpm qe publish:undo <destino> [versão]
  *                                    volta a versão no ar para a anterior (ou para a indicada)
+ *   pnpm qe publish:withdraw <destino> [--confirm <destino>]
+ *                                    tira as hospedagens do ar: o guia volta a ser só conteúdo até o
+ *                                    próximo `publish` (ADR-0046); sem --confirm, só mostra a prévia
  *   pnpm qe publish:list <destino>   versões guardadas, a no ar e o estado da revalidação
  *   pnpm qe publish:revalidate       reenvia ao site as revalidações pendentes
  *   pnpm qe indexnow [--state <arquivo>] [--dry-run]
@@ -91,7 +94,7 @@ import { newsCommand, newsWithdrawCommand } from "./news";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
 import { proposalsRenderCommand } from "./proposals";
 import { geoRegionsCommand } from "./geo";
-import { publishCommand, publishListCommand, publishRevalidateCommand, publishUndoCommand } from "./publish";
+import { publishCommand, publishListCommand, publishRevalidateCommand, publishUndoCommand, publishWithdrawCommand } from "./publish";
 import {
   allMdxFiles,
   checkAmenityMap,
@@ -969,8 +972,9 @@ else if (cmd === "news:withdraw") await newsWithdrawCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
 else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
+else if (cmd === "publish:withdraw") await publishWithdrawCommand(args);
 else if (cmd === "publish:list") await publishListCommand(args);
-else if (cmd === "publish:revalidate") await publishRevalidateCommand();
+else if (cmd === "publish:revalidate") await publishRevalidateCommand(args);
 else if (cmd === "indexnow") await indexNowCommand(args);
 else if (cmd === "warm") await warmCommand(args);
 else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
@@ -979,7 +983,7 @@ else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
 else if (cmd === "proposals:render") await proposalsRenderCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | news <destino> [--dry-run] | news:withdraw <destino> <slug> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | news <destino> [--dry-run] | news:withdraw <destino> <slug> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:withdraw <destino> [--confirm <destino>] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
   );
   process.exit(cmd ? 1 : 0);
 }

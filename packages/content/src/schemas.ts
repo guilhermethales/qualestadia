@@ -455,6 +455,11 @@ export const destinationFileSchema = z
       canais: z.number().int().nonnegative(),
       atributos_obrigatorios: z.array(z.string()).default([]),
     }),
+    /**
+     * Coleta da cidade (ADR-0046). `desligada`: o worker não busca, relê, fotografa, mede, descreve nem
+     * escreve notícia desta cidade; só mantém a publicação.
+     */
+    coleta: z.enum(["ligada", "desligada"]).default("ligada"),
     /** Ocupações cotadas pela coleta de preço (ADR-0027); a primeira é a do nível de preço. */
     precos: z
       .object({
@@ -531,6 +536,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
   return {
     slug: raw.destino,
     name: raw.nome,
+    ...(raw.coleta === "desligada" ? { collectionOff: true } : {}),
     municipalities: raw.municipios.map((m) => ({
       uf: m.uf,
       name: m.nome,
