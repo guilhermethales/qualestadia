@@ -37,7 +37,7 @@
 | [0033](0033-google-maps-coleta-e-resumo.md) | Google Maps: nota, contagem e resumo dos comentários por IA | Aceita |
 | [0034](0034-nota-do-guia.md) | Nota do guia, com régua por cidade | Aceita |
 | [0035](0035-ga4-com-consentimento.md) | Google Analytics 4, só com consentimento | Aceita |
-| [0036](0036-descricao-por-ia.md) | Descrição da hospedagem por IA, com conferência automática | Aceita |
+| [0036](0036-descricao-por-ia.md) | Descrição da hospedagem por IA, com conferência automática | Aceita; escrita só nos destinos que mostram a descrição, pelo [0054](0054-descricao-so-onde-aparece.md) |
 | [0037](0037-build-de-producao-no-actions.md) | Build de produção no GitHub Actions e prévias só quando o site muda | Aceita; abertura das fichas depois do deploy removida pelo [0053](0053-deploy-sem-abrir-fichas.md) |
 | [0038](0038-noticias-do-dia.md) | Notícia do dia, escrita por IA e publicada sem aprovação | Aceita |
 | [0039](0039-dados-do-anuncio.md) | Dados do anúncio: vaga perto, tamanho da unidade, regras da casa e até 30 fotos | Aceita |
@@ -51,3 +51,4 @@
 | [0051](0051-fotos-editoriais-em-versoes.md) | Fotos editoriais em versões prontas, geradas no build, sem o otimizador da Vercel | Aceita |
 | [0052](0052-robos-fora-dos-filtros.md) | Robôs fora das combinações de filtro | Aceita |
 | [0053](0053-deploy-sem-abrir-fichas.md) | O deploy não abre mais as fichas | Aceita |
+| [0054](0054-descricao-so-onde-aparece.md) | Descrição por IA só nos destinos que a mostram | Aceita |

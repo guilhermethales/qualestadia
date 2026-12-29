@@ -18,7 +18,7 @@ Rode `pnpm validate` depois de mudar qualquer arquivo daqui.
   - `precos.ocupacoes` (ADR-0027; padrão: 2 adultos);
   - `avaliacoes_google` (ADR-0033; `limite` = piloto);
   - `nota_do_guia` (ADR-0034; `alcance: avaliacoes` ou `todas`);
-  - `descricao.publicar` (ADR-0036; só depois de ler a amostra do destino);
+  - `descricao.publicar` (ADR-0036; só depois de ler a amostra do destino): sem `true`, o worker não escreve as descrições e o site não as mostra (ADR-0054). Destino que já tem descrições gravadas: rode `pnpm qe describe <destino>` antes de ligar;
   - `noticias.buscas` (ADR-0038); `noticias.intervalo_dias` espaça mais (padrão 2, dia sim, dia não; 3 = uma a cada três dias). O worker não a escreve com `QE_COLLECT=off`;
   - `coleta: desligada` (ADR-0046) pausa a coleta da cidade, por PR e promoção; o worker só mantém a publicação. Com 14 dias sem releitura, as hospedagens perdem o botão de reserva e saem das listas.
 - **Página da cidade no Booking:** a coleta e os preços abrem `booking.com/city/br/<nome-do-municipio>`. Se o endereço for outro (Porto de Pedras é `porto-de-pedras-br`), informe em `municipios › booking`.
@@ -33,7 +33,7 @@ Rode `pnpm validate` depois de mudar qualquer arquivo daqui.
 
 ## IA e nota
 
-- **`ia/`:** guia e modelos de cada uso (descrição, avaliações, notícias). Mudar o guia, os exemplos ou a configuração da descrição faz o worker reescrever todas, com custo: leia `.agents/skills/operar-dados/references/descricao-ia.md` antes.
+- **`ia/`:** guia e modelos de cada uso (descrição, avaliações, notícias). Mudar o guia, os exemplos ou a configuração da descrição faz o worker reescrever todas as dos destinos com `descricao.publicar: true`, com custo: leia `.agents/skills/operar-dados/references/descricao-ia.md` antes.
 - **`nota.yaml`:** pesos e comodidades da nota do guia, iguais para toda cidade. Comodidade que vem de atributo de lista (como `estacionamento`) leva `valores` com as opções que contam. A régua sai dos dados de cada uma, na publicação, e a nota só ordena `/ranking`.
 
 ## Hospedagens

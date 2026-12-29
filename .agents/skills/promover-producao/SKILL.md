@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 A Action confere que o commit está na `main`, que a CI passou (ou a do PR, se o merge tem os mesmos arquivos) e que é fast-forward; faz o build, avança a `production` e publica na Vercel. Cada ficha é gerada na primeira visita depois do deploy (ADR-0053). O worker de produção sobe com o novo commit, e o `curation:sync` roda lá. Correção urgente segue o mesmo caminho: entra pela `main`.
 
-1. **O que entra:** `git fetch origin main production` e `git log --oneline origin/production..origin/main`. Destaque migração nova (`git diff --name-only origin/production origin/main -- packages/db/migrations`), mudança em `data/ia/` (reescreve as descrições, com custo) e em `apps/backend`.
+1. **O que entra:** `git fetch origin main production` e `git log --oneline origin/production..origin/main`. Destaque migração nova (`git diff --name-only origin/production origin/main -- packages/db/migrations`), mudança em `data/ia/` (reescreve as descrições dos destinos que as publicam, com custo), `descricao.publicar` ligado num `destino.yaml` (escreve as que faltam, com custo) e em `apps/backend`.
 2. **CI e staging:** `gh run list --workflow ci.yml --branch main --limit 3`. Pergunte se o staging já foi conferido; prefira não promover das 02:00 às 05:00, durante a coleta.
 3. **Confirme** com o usuário o commit exato.
 4. **Dispare:** anote o ID da última promoção (`gh run list --workflow promote.yml --limit 1`) e rode, numa linha só, `gh workflow run promote.yml -f sha=<commit>`.

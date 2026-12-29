@@ -39,7 +39,7 @@ O staging roda com `QE_COLLECT=off` e recebe cópias do banco da produção: o q
 | Tempo a pé | `measure <destino>` | Exige `ORS_API_KEY`; mede par novo ou coordenada que mudou > 25 m. Rota absurda e par sem rota ficam em `job_event` |
 | Google Maps | `reviews <destino>` | Pago; `--fast` leva minutos em vez de até 45, pelo dobro do preço. Teto de US$ 1 de IA por cidade e rodada |
 | Lugar do Google incerto | `reviews:match <destino> [<slug> sim\|nao]` | Sem slug, lista |
-| Descrição por IA | `describe <destino>` | Pago, também com `--dry-run`; `--plan` só conta. Leia antes `references/descricao-ia.md` |
+| Descrição por IA | `describe <destino>` | Pago, também com `--dry-run` e com `descricao.publicar` desligado; `--plan` só conta. O worker só escreve nos destinos com a chave ligada (ADR-0054). Leia antes `references/descricao-ia.md` |
 | Notícia do dia | `news <destino>` | Pago, também com `--dry-run`. Publica sem aprovação. `news:withdraw <destino> <slug>` tira do ar; com `REVALIDATE_URL` e `REVALIDATE_SECRET`, na hora |
 | Regra nova de resolução | `resolve <destino>` | O sweeper faz sozinho |
 | Levar a curadoria | `curation:sync <sha> <destino>` | Lê o commit, não a pasta. A Action já faz no merge e na promoção |
