@@ -680,7 +680,7 @@ export const selectionFrontmatter = z
   .strict();
 
 /** Foto da cidade em `apps/web/public/fotos/<destino>/`, sempre com autor, licença e página de origem. */
-const cityPhoto = z
+export const cityPhoto = z
   .object({
     arquivo: z.string().regex(/^\/fotos\/[a-z0-9-]+\/[a-z0-9-]+\.(jpg|webp)$/, "/fotos/<destino>/<arquivo>.jpg"),
     alt: z.string().min(10),

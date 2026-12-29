@@ -1189,6 +1189,8 @@ PostHog, com um projeto para todos os sites, só na produção (ADR-0042). Todo 
 | `stay_dates_set` | `nights`, `adults` | Quantas pessoas escolhem datas na ficha antes de sair |
 | `property_shared` | `method` (`native`: painel do sistema; `copy`: copiar o link; `whatsapp`), `property_id` | Quantas pessoas mandam a ficha para alguém, e por onde |
 | `property_shared` | `property_id`, `method` | Fichas compartilhadas e por onde |
+| `quiz_started`, `quiz_finished`, `quiz_unlocked`, `quiz_trip_viewed` | dias, quem vai e quantas cartas aceitas; nunca o e-mail nem o telefone | Onde as pessoas param no quiz (ADR-0048) |
+| `quiz_trip_shared` | `method` | Roteiros do quiz compartilhados e por onde |
 | `tour_viewed`, `itineraries_viewed`, `itinerary_viewed`, `season_viewed`, `arrival_viewed` | — | Uso do conteúdo da cidade |
 | `broken_link_reported` (não implementado) | `booking_link_id` | Qualidade dos links |
 
