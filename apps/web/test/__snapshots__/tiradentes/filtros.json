@@ -1,0 +1,385 @@
+[
+ {
+  "quick": [
+   {
+    "key": "ate-5",
+    "label": "Até 5 min a pé",
+    "href": "/hospedagens?ate=5",
+    "on": false,
+    "count": 3
+   },
+   {
+    "key": "ate-10",
+    "label": "Até 10 min a pé",
+    "href": "/hospedagens?ate=10",
+    "on": false,
+    "count": 6
+   },
+   {
+    "key": "ate-15",
+    "label": "Até 15 min a pé",
+    "href": "/hospedagens?ate=15",
+    "on": false,
+    "count": 7
+   },
+   {
+    "key": "pousada",
+    "label": "Pousada",
+    "href": "/hospedagens?f=pousada",
+    "on": false,
+    "count": 7
+   },
+   {
+    "key": "vaga-no-local",
+    "label": "Vaga no local",
+    "href": "/hospedagens?f=vaga-no-local",
+    "on": false,
+    "count": 5
+   },
+   {
+    "key": "piscina",
+    "label": "Piscina",
+    "href": "/hospedagens?f=piscina",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "sem-degraus",
+    "label": "Quarto sem degraus",
+    "href": "/hospedagens?f=sem-degraus",
+    "on": false,
+    "count": 1
+   },
+   {
+    "key": "aceita-pets",
+    "label": "Aceita pets",
+    "href": "/hospedagens?f=aceita-pets",
+    "on": false,
+    "count": 1
+   },
+   {
+    "key": "lareira",
+    "label": "Lareira",
+    "href": "/hospedagens?f=lareira",
+    "on": false,
+    "count": 1
+   }
+  ],
+  "bar": [
+   "[#todos-os-filtros] Todos os filtros",
+   "[/hospedagens?ate=5] Até 5 min a pé 3",
+   "[/hospedagens?ate=10] Até 10 min a pé 6",
+   "[/hospedagens?ate=15] Até 15 min a pé 7",
+   "[/hospedagens?f=pousada] Pousada 7",
+   "[/hospedagens?f=vaga-no-local] Vaga no local 5",
+   "[/hospedagens?f=piscina] Piscina 4",
+   "[/hospedagens?f=sem-degraus] Quarto sem degraus 1",
+   "[/hospedagens?f=aceita-pets] Aceita pets 1",
+   "[/hospedagens?f=lareira] Lareira 1"
+  ],
+  "panel": [
+   "Filtros",
+   "[/hospedagens] Limpar",
+   "Distância a pé até o Largo das Forras",
+   "Qualquer",
+   "Até 5 min",
+   "Até 10 min",
+   "Até 15 min",
+   "Tipo",
+   "Pousada",
+   "Hotel",
+   "Casa inteira",
+   "Chalé",
+   "Hostel",
+   "Quarto privativo",
+   "Chegada de carro",
+   "Vaga no local",
+   "Fácil estacionar na rua",
+   "Quarto",
+   "Hidro no quarto",
+   "Quarto sem degraus",
+   "Estrutura",
+   "Piscina",
+   "Piscina aquecida",
+   "Sauna",
+   "Café da manhã incluso",
+   "Aceita pets",
+   "Lareira",
+   "Ar-condicionado",
+   "Cozinha",
+   "Churrasqueira",
+   "Jardim",
+   "Acessível para cadeirantes",
+   "Estilo",
+   "Casarão colonial",
+   "Imóvel tombado",
+   "Vista para a Serra de São José",
+   "Cachoeira na propriedade",
+   "Localização",
+   "No centro histórico",
+   "Ver hospedagens"
+  ]
+ },
+ {
+  "quick": [
+   {
+    "key": "ate-10",
+    "label": "Até 10 min a pé",
+    "href": "/hospedagens?f=piscina&ate=10",
+    "on": false,
+    "count": 3
+   },
+   {
+    "key": "ate-15",
+    "label": "Até 15 min a pé",
+    "href": "/hospedagens?f=piscina&ate=15",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "pousada",
+    "label": "Pousada",
+    "href": "/hospedagens?f=piscina%2Cpousada",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "vaga-no-local",
+    "label": "Vaga no local",
+    "href": "/hospedagens?f=piscina%2Cvaga-no-local",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "piscina",
+    "label": "Piscina",
+    "href": "/hospedagens",
+    "on": true
+   },
+   {
+    "key": "sem-degraus",
+    "label": "Quarto sem degraus",
+    "href": "/hospedagens?f=piscina%2Csem-degraus",
+    "on": false,
+    "count": 1
+   },
+   {
+    "key": "aceita-pets",
+    "label": "Aceita pets",
+    "href": "/hospedagens?f=aceita-pets%2Cpiscina",
+    "on": false,
+    "count": 1
+   }
+  ],
+  "bar": [
+   "[#todos-os-filtros] Todos os filtros (1)",
+   "[/hospedagens?f=piscina&ate=10] Até 10 min a pé 3",
+   "[/hospedagens?f=piscina&ate=15] Até 15 min a pé 4",
+   "[/hospedagens?f=piscina%2Cpousada] Pousada 4",
+   "[/hospedagens?f=piscina%2Cvaga-no-local] Vaga no local 4",
+   "[/hospedagens] Piscina",
+   "[/hospedagens?f=piscina%2Csem-degraus] Quarto sem degraus 1",
+   "[/hospedagens?f=aceita-pets%2Cpiscina] Aceita pets 1",
+   "Filtros ligados:",
+   "[/hospedagens] Piscina × (tirar)",
+   "[/hospedagens] Limpar"
+  ],
+  "panel": [
+   "Filtros",
+   "[/hospedagens] Limpar",
+   "Distância a pé até o Largo das Forras",
+   "Qualquer",
+   "Até 5 min",
+   "Até 10 min",
+   "Até 15 min",
+   "Tipo",
+   "Pousada",
+   "Hotel",
+   "Casa inteira",
+   "Chalé",
+   "Hostel",
+   "Quarto privativo",
+   "Chegada de carro",
+   "Vaga no local",
+   "Fácil estacionar na rua",
+   "Quarto",
+   "Hidro no quarto",
+   "Quarto sem degraus",
+   "Estrutura",
+   "Piscina",
+   "Piscina aquecida",
+   "Sauna",
+   "Café da manhã incluso",
+   "Aceita pets",
+   "Lareira",
+   "Ar-condicionado",
+   "Cozinha",
+   "Churrasqueira",
+   "Jardim",
+   "Acessível para cadeirantes",
+   "Estilo",
+   "Casarão colonial",
+   "Imóvel tombado",
+   "Vista para a Serra de São José",
+   "Cachoeira na propriedade",
+   "Localização",
+   "No centro histórico",
+   "Ver hospedagens"
+  ]
+ },
+ {
+  "quick": [
+   {
+    "key": "ate-5",
+    "label": "Até 5 min a pé",
+    "href": "/hospedagens?f=pousada%2Cvaga-no-local&ate=5",
+    "on": false,
+    "count": 1
+   },
+   {
+    "key": "ate-10",
+    "label": "Até 10 min a pé",
+    "href": "/hospedagens?f=pousada%2Cvaga-no-local",
+    "on": true
+   },
+   {
+    "key": "ate-15",
+    "label": "Até 15 min a pé",
+    "href": "/hospedagens?f=pousada%2Cvaga-no-local&ate=15",
+    "on": false,
+    "count": 5
+   },
+   {
+    "key": "pousada",
+    "label": "Pousada",
+    "href": "/hospedagens?f=vaga-no-local&ate=10",
+    "on": true
+   },
+   {
+    "key": "hotel",
+    "label": "Hotel",
+    "href": "/hospedagens?f=hotel%2Cpousada%2Cvaga-no-local&ate=10",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "casa-inteira",
+    "label": "Casa inteira",
+    "href": "/hospedagens?f=casa-inteira%2Cpousada%2Cvaga-no-local&ate=10",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "chale",
+    "label": "Chalé",
+    "href": "/hospedagens?f=chale%2Cpousada%2Cvaga-no-local&ate=10",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "hostel",
+    "label": "Hostel",
+    "href": "/hospedagens?f=hostel%2Cpousada%2Cvaga-no-local&ate=10",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "quarto-privativo",
+    "label": "Quarto privativo",
+    "href": "/hospedagens?f=pousada%2Cquarto-privativo%2Cvaga-no-local&ate=10",
+    "on": false,
+    "count": 4
+   },
+   {
+    "key": "vaga-no-local",
+    "label": "Vaga no local",
+    "href": "/hospedagens?f=pousada&ate=10",
+    "on": true
+   },
+   {
+    "key": "piscina",
+    "label": "Piscina",
+    "href": "/hospedagens?f=piscina%2Cpousada%2Cvaga-no-local&ate=10",
+    "on": false,
+    "count": 3
+   },
+   {
+    "key": "sem-degraus",
+    "label": "Quarto sem degraus",
+    "href": "/hospedagens?f=pousada%2Csem-degraus%2Cvaga-no-local&ate=10",
+    "on": false,
+    "count": 1
+   },
+   {
+    "key": "aceita-pets",
+    "label": "Aceita pets",
+    "href": "/hospedagens?f=aceita-pets%2Cpousada%2Cvaga-no-local&ate=10",
+    "on": false,
+    "count": 1
+   }
+  ],
+  "bar": [
+   "[#todos-os-filtros] Todos os filtros (3)",
+   "[/hospedagens?f=pousada%2Cvaga-no-local&ate=5] Até 5 min a pé 1",
+   "[/hospedagens?f=pousada%2Cvaga-no-local] Até 10 min a pé",
+   "[/hospedagens?f=pousada%2Cvaga-no-local&ate=15] Até 15 min a pé 5",
+   "[/hospedagens?f=vaga-no-local&ate=10] Pousada",
+   "[/hospedagens?f=hotel%2Cpousada%2Cvaga-no-local&ate=10] Hotel 4",
+   "[/hospedagens?f=casa-inteira%2Cpousada%2Cvaga-no-local&ate=10] Casa inteira 4",
+   "[/hospedagens?f=chale%2Cpousada%2Cvaga-no-local&ate=10] Chalé 4",
+   "[/hospedagens?f=hostel%2Cpousada%2Cvaga-no-local&ate=10] Hostel 4",
+   "[/hospedagens?f=pousada%2Cquarto-privativo%2Cvaga-no-local&ate=10] Quarto privativo 4",
+   "[/hospedagens?f=pousada&ate=10] Vaga no local",
+   "[/hospedagens?f=piscina%2Cpousada%2Cvaga-no-local&ate=10] Piscina 3",
+   "[/hospedagens?f=pousada%2Csem-degraus%2Cvaga-no-local&ate=10] Quarto sem degraus 1",
+   "[/hospedagens?f=aceita-pets%2Cpousada%2Cvaga-no-local&ate=10] Aceita pets 1",
+   "Filtros ligados:",
+   "[/hospedagens?f=pousada%2Cvaga-no-local] Até 10 min a pé × (tirar)",
+   "[/hospedagens?f=vaga-no-local&ate=10] Pousada × (tirar)",
+   "[/hospedagens?f=pousada&ate=10] Vaga no local × (tirar)",
+   "[/hospedagens] Limpar"
+  ],
+  "panel": [
+   "Filtros",
+   "[/hospedagens] Limpar",
+   "Distância a pé até o Largo das Forras",
+   "Qualquer",
+   "Até 5 min",
+   "Até 10 min",
+   "Até 15 min",
+   "Tipo",
+   "Pousada",
+   "Hotel",
+   "Casa inteira",
+   "Chalé",
+   "Hostel",
+   "Quarto privativo",
+   "Chegada de carro",
+   "Vaga no local",
+   "Fácil estacionar na rua",
+   "Quarto",
+   "Hidro no quarto",
+   "Quarto sem degraus",
+   "Estrutura",
+   "Piscina",
+   "Piscina aquecida",
+   "Sauna",
+   "Café da manhã incluso",
+   "Aceita pets",
+   "Lareira",
+   "Ar-condicionado",
+   "Cozinha",
+   "Churrasqueira",
+   "Jardim",
+   "Acessível para cadeirantes",
+   "Estilo",
+   "Casarão colonial",
+   "Imóvel tombado",
+   "Vista para a Serra de São José",
+   "Cachoeira na propriedade",
+   "Localização",
+   "No centro histórico",
+   "Ver hospedagens"
+  ]
+ }
+]

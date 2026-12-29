@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pointInPolygon } from "@qe/domain";
+import { nearestBeach, pointInPolygon } from "@qe/domain";
 import { areaKey, beachStripPolygons, destinationArea, inArea, type DestinationArea } from "./area";
 import { buildBeachAreas } from "./regions";
 
@@ -32,6 +32,25 @@ describe("faixa das praias", () => {
     expect(at(0.005, 0.0201)).toEqual(["norte"]);
     expect(at(-0.045, 0.0201)).toEqual(["norte"]); // interior
     expect(at(0.02, 0.02)).toEqual([]); // mar, além da faixa
+  });
+
+  it("com segundo ponto, o contorno segue a mesma conta do site; sem ele, nada muda", () => {
+    const polygons = [...[box(-0.05, 0, 0, 0.04)], ...beachStripPolygons(strip, [])];
+    const area: DestinationArea = { destination: "teste", municipalities: [], polygons, bbox: { minLng: -0.05, minLat: -0.01, maxLng: 0.02, maxLat: 0.05 } };
+    const plain = [{ region: "sul", ...strip.line[0]! }, { region: "norte", ...strip.line[1]! }];
+    const moved = [{ ...plain[0]!, secondPoint: { lat: 0.025, lng: 0 } }, plain[1]!];
+    const contours = (line: typeof moved) => {
+      const areas = buildBeachAreas(area, line);
+      expect(areas.map((a) => a.slug)).toEqual(["sul", "norte"]); // uma região por praia, mesmo com dois pontos
+      return (p: { lat: number; lng: number }) => areas.filter((a) => inside(a.coordinates, p.lng, p.lat)).map((a) => a.slug);
+    };
+    for (const line of [plain, moved]) {
+      const at = contours(line as typeof moved);
+      for (let lat = 0.0011; lat < 0.04; lat += 0.0017)
+        for (let lng = -0.049; lng < 0.011; lng += 0.0031) expect(at({ lat, lng }), `${lat},${lng}`).toEqual([nearestBeach({ lat, lng }, line)!.beach.region]);
+    }
+    expect(contours(plain as typeof moved)({ lat: 0.026, lng: 0.005 })).toEqual(["norte"]);
+    expect(contours(moved)({ lat: 0.026, lng: 0.005 })).toEqual(["sul"]);
   });
 
   it("a área guardada não vale quando a linha das praias muda", () => {

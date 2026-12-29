@@ -12,13 +12,14 @@ import {
   type Property,
   type Region,
 } from "@qe/domain";
+import { beachLabel, type BeachGuide } from "./beach";
 import { kindLabel } from "./format";
 import { confirmedFilters, NEAR_MIN, nearby } from "./listing";
 import { walkSeconds } from "./guide-overview";
 
 /**
  * Hospedagens sugeridas nas páginas de conteúdo e no fim da ficha. Funções puras, iguais para todos os
- * destinos. A ordem é sempre a do guia (tempo a pé): nota, preço, comissão e patrocínio não mudam nada.
+ * destinos. A ordem é sempre a do guia (tempo a pé ou, sem âncora, ficha mais completa): nota, preço, comissão e patrocínio não mudam nada.
  */
 
 export const STAY_CARDS = 4;
@@ -85,14 +86,14 @@ const CLOSE_WALK_S = 300;
  * até a âncora principal). Empate segue a ordem recebida. Dado ausente não conta como igual nem
  * diferente. Sai o destino inteiro de uma vez: cada ficha lê só a sua linha, sem reler o catálogo.
  */
-export function similarIndex(all: Property[], ctx: { config: DestinationConfig; regions: Region[] }): Record<string, SimilarStay[]> {
+export function similarIndex(all: Property[], ctx: { config: DestinationConfig; regions: Region[]; beach?: BeachGuide }): Record<string, SimilarStay[]> {
   const anchor = mainAnchor(ctx.config);
   const regions = new Map(ctx.regions.filter((r) => r.kind !== "municipio").map((r) => [r.slug, r.name]));
   const items = all.map((p) => ({
     slug: p.slug,
     name: nameKey(p),
     kind: kindLabel(p),
-    region: p.region ? regions.get(p.region) : undefined,
+    region: beachLabel(p, ctx.beach) ?? (p.region ? regions.get(p.region) : undefined),
     filters: confirmedFilters(p, ctx.config),
     walk: anchor ? walkSeconds(p, anchor) : undefined,
     hasPhoto: p.media.length > 0,

@@ -158,6 +158,7 @@ import {
 import {
   applyCriteria,
   cityStays,
+  beachFilter,
   isAttributeFilter,
   effectiveMeasurement,
   criteriaReferences,
@@ -299,6 +300,15 @@ async function validateDestination(slug: string, defs: Map<string, AttributeDefi
   }
   for (const a of config.anchors) if (!places.has(a)) err(where, `âncora "${a}" não existe nos lugares`);
   for (const w of config.walkFilters) if (!places.has(w.anchor)) err(where, `filtro de tempo usa âncora inexistente "${w.anchor}"`);
+  // As regiões reais vêm do geografia.yaml; sem ele, do catálogo.
+  const regions = (geography ?? view).regions.map((r) => r.slug);
+  for (const f of config.filters) {
+    if (f.kind !== "region") continue;
+    const options = (f.options ?? []).map((o) => o.value);
+    for (const o of options) if (!regions.includes(o)) err(where, `filtro "${f.slug}": região desconhecida "${o}"`);
+    // Destino sem âncora: o nome da praia no site é o rótulo da opção.
+    if (f === beachFilter(config)) for (const r of regions) if (!options.includes(r)) err(where, `filtro "${f.slug}": falta a região "${r}"`);
+  }
   validateContent(slug, config, view);
   return view;
 }
@@ -366,6 +376,8 @@ function validateGuideHome(
   // As regiões reais vêm do geografia.yaml; o catálogo fictício pode ter outras.
   const geo = loadDestinationGeography(slug);
   const regions = geo ? new Set(geo.regions.map((r) => r.slug)) : known.regions;
+  const { lugar } = home.frontmatter;
+  if (lugar && !(geo ? geo.places.some((p) => p.slug === lugar) : known.places.has(lugar))) err(w, `lugar desconhecido "${lugar}"`);
   for (const r of home.frontmatter.regioes) if (!regions.has(r.slug)) err(w, `região desconhecida "${r.slug}"`);
   for (const f of home.frontmatter.fotos)
     if (!existsSync(path.join(repoRoot(), "apps/web/public", f.arquivo))) err(w, `foto não encontrada: apps/web/public${f.arquivo}`);

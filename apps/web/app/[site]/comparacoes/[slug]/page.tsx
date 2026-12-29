@@ -16,7 +16,7 @@ import { StayPicksSection, StayRow } from "@/components/stays";
 import { bestOfEach, comparisonLabel, groupedPoints, profileDuel, sharedIds, sideBySide } from "@/lib/comparison";
 import { getBundle, getComparison, getGuideHome, getMentionedStays, listCityStays, publishedGuides } from "@/lib/data";
 import { plural } from "@/lib/format";
-import { cityEntity } from "@/lib/entities";
+import { cityEntity, cityPlace } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -51,6 +51,8 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
   const sideAnchors = c.sides.map((s) => place(s.criteria && criteriaReferences(s.criteria).places[0]));
   const anchor = place(mainAnchor(config));
   const anchors = [...new Set([anchor, ...sideAnchors])].filter((p) => p !== undefined);
+  // No dado estruturado, destino sem âncora a pé leva o lugar que situa a cidade.
+  const about = [...new Set([cityPlace(places, config, home), ...anchors])].filter((p) => p !== undefined);
   const names = c.sides.map((s) => s.name);
   const either = comparisonLabel(names, fm.assunto);
   const both = comparisonLabel(names, fm.assunto, "e");
@@ -129,7 +131,7 @@ export default async function ComparisonPage(props: PageProps<"/[site]/comparaco
           "@context": "https://schema.org",
           "@graph": articleGraph(site, path, {
             title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions, opinion: true,
-            about: [cityEntity(site, config.name, home?.frontmatter.mesmo_que), ...anchors.map((p) => ({ "@type": "Place", name: p.name, geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } }))],
+            about: [cityEntity(site, config.name, home?.frontmatter.mesmo_que), ...about.map((p) => ({ "@type": "Place", name: p.name, geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } }))],
           }),
         }}
       />

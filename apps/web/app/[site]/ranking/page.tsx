@@ -5,7 +5,8 @@ import { site as siteParam } from "next/root-params";
 import type { Property } from "@qe/domain";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd, PageHeader } from "@/components/layout";
-import { getOpenSections, getRanking, getStaysBundle, latest } from "@/lib/data";
+import { whereText } from "@/lib/beach";
+import { type Bundle, getOpenSections, getRanking, getStaysBundle, latest } from "@/lib/data";
 import { formatDate, kindLabel } from "@/lib/format";
 import { formatGuideScore, GROUP_TEXT, GROUP_TITLE, guideWeights, rankingTitle } from "@/lib/guide-score";
 import { cardPrice, formatScore, ratingsOf } from "@/lib/listing-facts";
@@ -33,7 +34,6 @@ export default async function Ranking() {
   const [bundle, groups] = await Promise.all([getStaysBundle(site.destination), getRanking(site.destination)]);
   const { config } = bundle;
   if (!groups.length || !config.guideScore) notFound();
-  const regions = new Map(bundle.regions.map((r) => [r.slug, r.name]));
   const title = rankingTitle(groups, config.name);
   const updated = latest(...groups.flatMap((g) => g.properties.map((p) => p.updatedAt)));
   return (
@@ -46,7 +46,7 @@ export default async function Ranking() {
           <p>
             {list(properties.slice(0, 3).map((p) => `${p.name.trim()} (${formatGuideScore(p.guideScore!.score)})`))} ocupam as três primeiras posições entre as {properties.length} {GROUP_TEXT[group]} de {config.name} com nota do guia.
           </p>
-          <RankingTable properties={properties} regions={regions} />
+          <RankingTable properties={properties} bundle={bundle} />
         </Section>
       ))}
       <Section id="como-funciona" title="Como o ranking funciona">
@@ -82,7 +82,7 @@ export default async function Ranking() {
 }
 
 /** Uma linha por hospedagem. No celular ficam a colocação, o nome e a nota; as fontes vão abaixo do nome. */
-function RankingTable({ properties, regions }: { properties: Property[]; regions: Map<string, string> }) {
+function RankingTable({ properties, bundle }: { properties: Property[]; bundle: Pick<Bundle, "regions" | "beach"> }) {
   return (
     <div className="rounded-xl border border-line bg-paper">
       <table className="w-full text-left text-sm">
@@ -107,7 +107,7 @@ function RankingTable({ properties, regions }: { properties: Property[]; regions
                 <td className="px-3 py-3 align-top text-base font-semibold tabular-nums sm:px-5">{p.guideScore!.position}º</td>
                 <td className="px-2 py-3 align-top">
                   <Link href={`/hospedagem/${p.slug}`} className="font-medium text-ink underline">{p.name.trim()}</Link>
-                  <span className="block text-xs text-muted">{[kindLabel(p), regions.get(p.region)].filter(Boolean).join(" · ")}</span>
+                  <span className="block text-xs text-muted">{[kindLabel(p), whereText(p, bundle)].filter(Boolean).join(" · ")}</span>
                   <span className="block text-xs text-muted md:hidden">{ratings}</span>
                 </td>
                 <td className="hidden px-2 py-3 align-top text-muted md:table-cell">{ratings}</td>

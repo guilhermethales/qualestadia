@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { comparisonFrontmatter } from "./schemas";
 import { readComparison, readMdx, repoRoot } from "./loaders";
-import { arrivalFrontmatter, articleFrontmatter, itineraryFrontmatter, itineraryHubFrontmatter, seasonFrontmatter, tourFrontmatter } from "./schemas";
+import { arrivalFrontmatter, articleFrontmatter, destinationFileSchema, itineraryFrontmatter, itineraryHubFrontmatter, seasonFrontmatter, tourFrontmatter } from "./schemas";
 
+const readYaml = <T>(slug: string) => parse(readFileSync(path.join(repoRoot(), "data/destinos", slug, "destino.yaml"), "utf8")) as T;
 const template = (name: string) => path.join(repoRoot(), "templates", name);
 
 describe("comparações e passeios", () => {
@@ -109,5 +112,18 @@ describe("comparação com três lados ou mais", () => {
     expect(ok({ lados, linhas: rows(2), assunto: "Praias da cidade" })).toBe(false);
     expect(ok({ lados: [side("Praia A", { criterios: { region: "centro" } }), ...lados.slice(1)], linhas: rows(3), assunto: "Praias da cidade" })).toBe(false);
     expect(ok({ lados: lados.slice(0, 2), linhas: rows(2) })).toBe(true);
+  });
+});
+
+describe("destino de praia", () => {
+  const raw = readYaml<{ filtros: { tipo?: string; opcoes?: { texto?: string; texto_longe?: string }[] }[] }>("sao-miguel-dos-milagres");
+
+  it("texto e texto_longe de uma região andam juntos: um vale perto, o outro a mais de 1.500 m", () => {
+    expect(destinationFileSchema.safeParse(raw).success).toBe(true);
+    for (const key of ["texto", "texto_longe"] as const) {
+      const copy = structuredClone(raw);
+      delete copy.filtros.find((f) => f.tipo === "region")!.opcoes!.find((o) => o.texto)![key];
+      expect(destinationFileSchema.safeParse(copy).success, key).toBe(false);
+    }
   });
 });

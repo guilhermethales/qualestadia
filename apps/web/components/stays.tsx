@@ -11,14 +11,14 @@ import type { ListPageType } from "./property";
 /** Até 4 hospedagens em uma linha: quatro colunas no computador; no celular, a linha rola para o lado. */
 export function StayRow({ properties, bundle, anchor, pageType, note, common }: {
   properties: Property[];
-  bundle: Pick<Bundle, "regions" | "config">;
+  bundle: Pick<Bundle, "regions" | "config" | "beach">;
   anchor?: Place;
   pageType: ListPageType;
   note?: (p: Property) => string | undefined;
   /** Etiquetas "Em comum" (Parecidas com esta). */
   common?: (p: Property) => string[];
 }) {
-  const cards = properties.map((p) => cardData(p, { anchor: anchor?.slug, regions: bundle.regions, config: bundle.config, note: note?.(p), common: common?.(p) }));
+  const cards = properties.map((p) => cardData(p, { anchor: anchor?.slug, regions: bundle.regions, config: bundle.config, beach: bundle.beach, note: note?.(p), common: common?.(p) }));
   // Ocupação e datas de notas e preços: uma vez só para a linha, como nas listas (ADR-0027).
   const sources = sourcesNote(properties);
   return (

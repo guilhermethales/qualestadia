@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BEACH_STRIP_M, pointInPolygon, type DestinationConfig, type Place, type Region } from "@qe/domain";
+import { BEACH_STRIP_M, nearestBeach, pointInPolygon, type DestinationConfig, type Place, type Region } from "@qe/domain";
 
 /**
  * Geografia de um destino: regiões e lugares (`data/destinos/<slug>/geografia.yaml`) e os contornos
@@ -43,6 +43,11 @@ export const geographyFileSchema = z
             bairros_osm: z.array(z.string().min(1)).default([]),
             /** Slug em `lugares`: a região é a área mais próxima deste ponto (ADR-0047). Se uma tem, todas têm. */
             lugar: slug.optional(),
+            /**
+             * Segundo ponto da mesma praia, só na conta da praia mais próxima: move a divisa com a vizinha sem
+             * mexer no ponto do lugar nem nas distâncias. Fica entre as praias vizinhas, na ordem da costa.
+             */
+            segundo_ponto: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict().optional(),
             /** Fica com o que sobra do município. Exatamente uma região tem `resto: true`. */
             resto: z.boolean().default(false),
           })
@@ -118,6 +123,8 @@ export interface GeographyRegion extends Region {
   rest: boolean;
   /** Lugar que define a região num destino de praia (ADR-0047). */
   place?: string;
+  /** Segundo ponto da praia, só na conta da praia mais próxima. */
+  secondPoint?: { lat: number; lng: number };
 }
 
 export interface DestinationGeography {
@@ -143,6 +150,7 @@ export function toGeography(destination: string, raw: GeographyFile, areas: Regi
       osmNeighbourhoods: r.bairros_osm,
       rest: r.resto,
       ...(r.lugar ? { place: r.lugar } : {}),
+      ...(r.segundo_ponto ? { secondPoint: r.segundo_ponto } : {}),
     })),
     places: raw.lugares.map((l) => ({
       slug: l.slug,
@@ -170,10 +178,10 @@ export function neighborsOf(config: Pick<DestinationConfig, "municipalities">): 
  * Linha das praias (ADR-0047), na ordem do YAML, com a região de cada ponto: é o que `nearestBeach`
  * recebe. Vazia em destino que não é de praia.
  */
-export function beachLine(geo: DestinationGeography): (Place & { region: string })[] {
+export function beachLine(geo: DestinationGeography): (Place & { region: string; secondPoint?: { lat: number; lng: number } })[] {
   return geo.regions.flatMap((r) => {
     const place = r.place && geo.places.find((p) => p.slug === r.place);
-    return place ? [{ ...place, region: r.slug }] : [];
+    return place ? [{ ...place, region: r.slug, ...(r.secondPoint ? { secondPoint: r.secondPoint } : {}) }] : [];
   });
 }
 
@@ -184,7 +192,29 @@ export function clipsOf(config: Pick<DestinationConfig, "municipalities">): NonN
 
 /** Pontos da linha das praias no formato de `metadata.seeds`. */
 export function beachSeeds(geo: DestinationGeography): RegionAreasFile["metadata"]["seeds"] {
-  return beachLine(geo).map((p) => ({ name: p.name, osm: p.osmRef ?? "", lat: p.lat, lng: p.lng, region: p.region }));
+  return beachLine(geo).flatMap((p) => [
+    { name: p.name, osm: p.osmRef ?? "", lat: p.lat, lng: p.lng, region: p.region },
+    ...(p.secondPoint ? [{ name: `${p.name} (segundo ponto)`, osm: "", ...p.secondPoint, region: p.region }] : []),
+  ]);
+}
+
+/** Problemas dos segundos pontos: precisam ficar na faixa das praias, entre as duas vizinhas da praia deles. */
+export function checkSecondPoints(geo: DestinationGeography): string[] {
+  const line = beachLine(geo);
+  const out = geo.regions.filter((r) => r.secondPoint && !r.place).map((r) => `região "${r.slug}": segundo_ponto só vale com lugar, em destino de praia`);
+  line.forEach((b, i) => {
+    if (!b.secondPoint) return;
+    const at = `região "${b.region}": segundo_ponto`;
+    const { distanceM, position } = nearestBeach(b.secondPoint, line)!;
+    const taken = line.find((o) => o.lat === b.secondPoint!.lat && o.lng === b.secondPoint!.lng);
+    if (taken) out.push(`${at} repete o ponto do lugar "${taken.slug}"`);
+    else if (distanceM > geo.bufferM) out.push(`${at} fica a ${Math.round(distanceM)} m da linha das praias (máximo: ${geo.bufferM} m)`);
+    else if (position <= i - 1 || position >= i + 1) {
+      const [before, after] = [line[i - 1]?.name, line[i + 1]?.name];
+      out.push(`${at} fora da ordem da costa: precisa ficar ${before && after ? `entre ${before} e ${after}` : before ? `depois de ${before}` : `antes de ${after}`}`);
+    }
+  });
+  return out;
 }
 
 /** Contorno de cada região, por slug. */
@@ -250,6 +280,8 @@ export function checkGeography(geo: DestinationGeography, config: Pick<Destinati
     if (!beach && !r.rest && !isNeighbor(r.slug) && !r.osmNeighbourhoods.length) out.push(`região "${r.slug}": liste ao menos um bairro do OSM em bairros_osm`);
     if (config.description?.publish && !r.phrase) out.push(`região "${r.slug}": o destino publica descrições; diga em na_frase como a região entra numa frase ("na zona rural de …")`);
   }
+
+  out.push(...checkSecondPoints(geo));
 
   const places = new Map(geo.places.map((p) => [p.slug, p]));
   for (const a of config.anchors) {

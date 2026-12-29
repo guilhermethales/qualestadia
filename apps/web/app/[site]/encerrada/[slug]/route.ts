@@ -1,4 +1,5 @@
-import { CHANNEL_LABEL, orderedChannels, roomChannels, type Property } from "@qe/domain";
+import { CHANNEL_LABEL, orderedChannels, roomChannels } from "@qe/domain";
+import { whereText } from "@/lib/beach";
 import { findBundle, getClosedProperty } from "@/lib/data";
 import { formatDate, kindLabel } from "@/lib/format";
 import { requireGuide } from "@/lib/site";
@@ -8,7 +9,7 @@ import { requireGuide } from "@/lib/site";
  * para cá quando o slug está entre as encerradas da versão no ar. Página não pode mudar o status
  * da resposta; um route handler pode, por isso o HTML é montado aqui, enxuto e sem scripts.
  *
- * Mostra as 5 reserváveis mais perto (a linha reta só ordena; nenhuma distância ou tempo aparece)
+ * Mostra as 5 reserváveis mais perto (a linha reta só ordena; nenhum tempo aparece)
  * com o botão de reserva pelo `/ir/` (`page_type = closed`). Fora do índice e do sitemap.
  */
 export async function GET(_req: Request, ctx: RouteContext<"/[site]/encerrada/[slug]">) {
@@ -22,11 +23,10 @@ export async function GET(_req: Request, ctx: RouteContext<"/[site]/encerrada/[s
   };
   if (!closed || !bundle) return new Response("Página não encontrada.", { status: 404, headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" } });
 
-  const regionName = (p: Property) => bundle.regions.find((r) => r.slug === p.region)?.name;
   const items = closed.nearby
     .map((p, i) => {
       const link = orderedChannels(p)[0] ?? roomChannels(p)[0];
-      const where = [kindLabel(p), regionName(p)].filter(Boolean).join(" · ");
+      const where = [kindLabel(p), whereText(p, bundle)].filter(Boolean).join(" · ");
       const button = link ? `<a class="btn" rel="nofollow" href="/ir/${link.id}?p=closed&amp;pos=${i + 1}">${esc(CHANNEL_LABEL[link.channel])}</a>` : "";
       return `<li><div><a href="/hospedagem/${esc(p.slug)}">${esc(p.name)}</a><span>${esc(where)}</span></div>${button}</li>`;
     })

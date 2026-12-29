@@ -18,11 +18,11 @@ const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 /** Altura das colunas, em px. */
 const COLUMN_H = 112;
 
-export function PriceSection({ property, benchmarks, destinationName, neighbor, regionName, pageType }: { property: Property; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionName?: string; pageType: PageType }) {
+export function PriceSection({ property, benchmarks, destinationName, neighbor, regionLabel, pageType }: { property: Property; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionLabel?: string; pageType: PageType }) {
   const { main, units } = splitUnitRanges(property);
   if (!main.length && !units.length) return null;
   const block = ({ range, part, unit }: (typeof main)[number]) => (
-    <PriceBlock key={`${range.linkId}|${range.adults}|${range.children}`} property={property} range={range} part={part} unit={unit} benchmarks={benchmarks} destinationName={destinationName} neighbor={neighbor} regionName={regionName} pageType={pageType} />
+    <PriceBlock key={`${range.linkId}|${range.adults}|${range.children}`} property={property} range={range} part={part} unit={unit} benchmarks={benchmarks} destinationName={destinationName} neighbor={neighbor} regionLabel={regionLabel} pageType={pageType} />
   );
   return (
     <section id="quanto-custa" className="scroll-mt-6 space-y-3">
@@ -38,7 +38,7 @@ export function PriceSection({ property, benchmarks, destinationName, neighbor, 
   );
 }
 
-function PriceBlock({ property, range: r, part, unit, benchmarks, destinationName, neighbor, regionName, pageType }: { property: Property; range: PriceRange; part?: string; unit?: string; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionName?: string; pageType: PageType }) {
+function PriceBlock({ property, range: r, part, unit, benchmarks, destinationName, neighbor, regionLabel, pageType }: { property: Property; range: PriceRange; part?: string; unit?: string; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionLabel?: string; pageType: PageType }) {
   const source = SOURCE_NAME[r.channel];
   const [from, to] = [collectedDay(r.collected.from), collectedDay(r.collected.to)];
   const level = levelOf(property, r);
@@ -77,7 +77,7 @@ function PriceBlock({ property, range: r, part, unit, benchmarks, destinationNam
         })}
       </dl>
 
-      {comparison && <GroupBars c={comparison} own={unit ?? "Esta hospedagem"} property={property} destinationName={destinationName} regionName={regionName} />}
+      {comparison && <GroupBars c={comparison} own={unit ?? "Esta hospedagem"} property={property} destinationName={destinationName} regionLabel={regionLabel} />}
       {comparison && <Distribution c={comparison} destinationName={destinationName} neighbor={neighbor} />}
       <DateColumns stays={stays} />
 
@@ -111,12 +111,12 @@ function ChartTitle({ title, note }: { title: string; note: string }) {
   );
 }
 
-function GroupBars({ c, own, property, destinationName, regionName }: { c: PriceComparison; own: string; property: Property; destinationName: string; regionName?: string }) {
+function GroupBars({ c, own, property, destinationName, regionLabel }: { c: PriceComparison; own: string; property: Property; destinationName: string; regionLabel?: string }) {
   const kind = KIND_PLURAL[kindLabel(property)] ?? kindLabel(property);
   const rows = [
     { label: own, value: c.own, own: true },
     ...(c.sameKind ? [{ label: `${kind} em ${destinationName}`, value: c.sameKind.median, count: c.sameKind.count }] : []),
-    ...(c.sameRegion && regionName ? [{ label: `Região ${regionName}`, value: c.sameRegion.median, count: c.sameRegion.count }] : []),
+    ...(c.sameRegion && regionLabel ? [{ label: regionLabel, value: c.sameRegion.median, count: c.sameRegion.count }] : []),
     { label: `Toda ${destinationName}`, value: c.city.median, count: c.city.count },
   ];
   const max = Math.max(...rows.map((r) => r.value));
