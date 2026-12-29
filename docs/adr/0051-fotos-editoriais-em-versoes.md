@@ -11,7 +11,7 @@ Há outro limite por perto. O build de produção sobe pela CLI (ADR-0037), e a 
 
 ## Decisão
 - **Versões geradas antes de cada build** por `apps/web/scripts/photos.mts`, com o `sharp`, que já era dependência do projeto: 384, 640 e 1.280 px, em WebP, sem aumentar foto menor. Qualidade 75, a mesma do otimizador, e 65 na maior, que só telas densas ou grandes pedem.
-- **O `next/image` continua**, com um loader próprio (`apps/web/lib/images.ts`): mesmas proporções, corte, `sizes`, carregamento tardio e prioridade da primeira foto. O navegador escolhe a largura. Com loader próprio, `/_next/image` responde 404: nenhuma foto do site consegue usar a cota.
+- **O `next/image` continua**, com um loader próprio (`apps/web/lib/images.ts`): mesmas proporções, corte, `sizes`, carregamento tardio e prioridade da primeira foto. O navegador escolhe a largura. Com loader próprio, nenhuma página aponta para `/_next/image`, e `localPatterns` vazio recusa quem chamar esse endereço à mão.
 - **Originais em `apps/web/photos/`, fora do ar.** `public/fotos/` só tem versões geradas e não entra no git. No conteúdo, o campo `arquivo` continua `/fotos/<pasta>/<nome>.jpg`.
 - **Endereço que muda com a foto:** `/fotos/<pasta>/<nome>-640.webp?v=<hash>`, com cache de um ano. O hash cobre o original, as larguras e a qualidade. O caminho não muda, então uma página antiga ainda aberta não perde a foto depois de um deploy.
 - **Compartilhamento e schema.org** usam a versão de 1.280 px. O endereço antigo, `/fotos/….jpg`, redireciona (301) para ela, por causa dos buscadores e dos links já compartilhados.
@@ -35,7 +35,7 @@ Há outro limite por perto. O build de produção sobe pela CLI (ADR-0037), e a 
 ## Consequências
 - O peso para quem visita é praticamente o mesmo de quando o otimizador funcionava: no celular, a home de Tiradentes tem 1,09 MB de fotos antes e depois; a de Milagres, 0,92 e 0,94 MB, com a página rolada até o fim.
 - As fotos contam no tráfego da Vercel (100 GB e 1 milhão de requisições [por mês no plano gratuito](https://vercel.com/docs/plans/hobby)), como já contavam as otimizadas. A 1,1 MB por página vista inteira, 100 GB dão cerca de 90 mil páginas por mês.
-- As versões (41 MB) ocupam no envio quase o mesmo que os originais ocupavam (39 MB). O envio continua perto de 90 MB. Só em 29/12 ele subiu de 76 para 89 MB, com páginas e fotos novas: o limite de 100 MB fica perto com ou sem esta decisão.
+- As versões (41 MB) ocupam no envio quase o mesmo que os originais ocupavam (39 MB). O envio cresce cerca de 2 MB, para perto de 92 MB. Só em 29/12 ele subiu de 76 para 89 MB, com páginas e fotos novas: o limite de 100 MB fica perto com ou sem esta decisão.
 - O cartão de compartilhamento passa de JPG para WebP. Facebook, WhatsApp e X aceitam; a documentação do LinkedIn não cita o formato.
 - As sete fotos com mais de 1.280 px de largura perdem os pixels extras, que só apareciam em tela grande e densa.
 

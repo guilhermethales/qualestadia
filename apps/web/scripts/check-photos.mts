@@ -8,8 +8,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const web = fileURLToPath(new URL("..", import.meta.url));
-const pages = path.join(web, ".next/server/app");
-const files = readdirSync(pages, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".html"));
+const pages = path.join(web, ".next");
+// Na Vercel, o fim do `next build` tira as páginas de `server/app` e as põe no pacote de saída: procura em todo o `.next`.
+const files = readdirSync(pages, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".html") && !/^(cache|dev)\//.test(f));
 const problems = new Set<string>();
 const seen = new Map<string, boolean>();
 for (const f of files) {
@@ -23,7 +24,7 @@ for (const f of files) {
       if (!ok) problems.add(`${f}: ${address} não é uma versão gerada (use photoSrc ou sharedPhoto, em lib/photos.ts)`);
     }
 }
-if (!files.length || !seen.size) problems.add("nenhuma página com foto encontrada em .next/server/app: a conferência não viu nada");
+if (!files.length || !seen.size) problems.add(`nenhuma foto encontrada em ${files.length} página(s) de .next: a conferência não viu nada`);
 if (problems.size) {
   console.error(`Fotos: ${problems.size} problema(s)\n${[...problems].slice(0, 20).join("\n")}`);
   process.exit(1);

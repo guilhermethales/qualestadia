@@ -93,9 +93,10 @@ const nextConfig: NextConfig = {
     // Teto de 24 h para páginas de catálogo; correções chegam antes via revalidateTag (ADR-0021).
     catalog: { stale: 300, revalidate: 86_400, expire: 604_800 },
   },
-  // Sem o otimizador da Vercel (ADR-0051): com loader próprio, `/_next/image` nem existe. As fotos editoriais
-  // têm versões prontas nestas larguras; as do R2 vão direto do domínio de mídia (ADR-0031).
-  images: { loader: "custom", loaderFile: "./lib/images.ts", imageSizes: [PHOTO_WIDTHS[0]], deviceSizes: PHOTO_WIDTHS.slice(1) },
+  // Sem o otimizador da Vercel (ADR-0051): com loader próprio, nenhuma página usa `/_next/image`. As fotos
+  // editoriais têm versões prontas nestas larguras; as do R2 vão direto do domínio de mídia (ADR-0031).
+  // `localPatterns` vazio: quem chamar o otimizador à mão recebe erro, sem gastar a cota.
+  images: { loader: "custom", loaderFile: "./lib/images.ts", imageSizes: [PHOTO_WIDTHS[0]], deviceSizes: PHOTO_WIDTHS.slice(1), localPatterns: [] },
   turbopack: {
     root: repoRoot,
     rules: {
