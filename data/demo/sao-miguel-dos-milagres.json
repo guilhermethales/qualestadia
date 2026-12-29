@@ -9,8 +9,8 @@
       "kind": "bairro"
     },
     {
-      "slug": "praia-do-patacho",
-      "name": "Praia do Patacho",
+      "slug": "barra-de-camaragibe",
+      "name": "Barra de Camaragibe",
       "kind": "praia"
     },
     {
@@ -19,18 +19,8 @@
       "kind": "praia"
     },
     {
-      "slug": "praia-de-tatuamunha",
-      "name": "Praia de Tatuamunha",
-      "kind": "praia"
-    },
-    {
       "slug": "praia-de-porto-da-rua",
       "name": "Praia de Porto da Rua",
-      "kind": "praia"
-    },
-    {
-      "slug": "praia-do-toque",
-      "name": "Praia do Toque",
       "kind": "praia"
     },
     {
@@ -39,8 +29,8 @@
       "kind": "praia"
     },
     {
-      "slug": "praia-do-riacho",
-      "name": "Praia do Riacho",
+      "slug": "praia-de-tatuamunha",
+      "name": "Praia de Tatuamunha",
       "kind": "praia"
     },
     {
@@ -49,8 +39,18 @@
       "kind": "praia"
     },
     {
-      "slug": "barra-de-camaragibe",
-      "name": "Barra de Camaragibe",
+      "slug": "praia-do-patacho",
+      "name": "Praia do Patacho",
+      "kind": "praia"
+    },
+    {
+      "slug": "praia-do-riacho",
+      "name": "Praia do Riacho",
+      "kind": "praia"
+    },
+    {
+      "slug": "praia-do-toque",
+      "name": "Praia do Toque",
       "kind": "praia"
     }
   ],
@@ -70,10 +70,10 @@
       "slug": "praia-do-patacho",
       "name": "Praia do Patacho",
       "kind": "praia",
-      "lat": -9.176626,
-      "lng": -35.297947,
+      "lat": -9.186908,
+      "lng": -35.302323,
       "precision": "exact",
-      "osmRef": "way/356991501",
+      "osmRef": "way/356991503",
       "isAnchor": false,
       "article": "a",
       "attributes": {
@@ -108,8 +108,8 @@
       "slug": "praia-de-tatuamunha",
       "name": "Praia de Tatuamunha",
       "kind": "praia",
-      "lat": -9.226562,
-      "lng": -35.334929,
+      "lat": -9.221933,
+      "lng": -35.330113,
       "precision": "exact",
       "osmRef": "node/10302607464",
       "isAnchor": false,
@@ -280,8 +280,8 @@
       "region": "praia-do-patacho",
       "status": "published",
       "isDemo": true,
-      "lat": -9.174626,
-      "lng": -35.300947,
+      "lat": -9.184908,
+      "lng": -35.305323,
       "locationPrecision": "entrance",
       "summary": "Pousada pequena, com quartos em volta do jardim.",
       "highlights": [],
@@ -382,8 +382,8 @@
       "region": "praia-do-patacho",
       "status": "published",
       "isDemo": true,
-      "lat": -9.179626,
-      "lng": -35.301947,
+      "lat": -9.189908,
+      "lng": -35.306323,
       "locationPrecision": "entrance",
       "summary": "Pousada de oito quartos, com café servido na varanda.",
       "highlights": [],
@@ -459,8 +459,8 @@
       "region": "praia-do-patacho",
       "status": "published",
       "isDemo": true,
-      "lat": -9.172626,
-      "lng": -35.302947,
+      "lat": -9.182908,
+      "lng": -35.307323,
       "locationPrecision": "approx",
       "highlights": [],
       "attributes": {
@@ -527,8 +527,8 @@
       "region": "praia-do-patacho",
       "status": "published",
       "isDemo": true,
-      "lat": -9.171326,
-      "lng": -35.319147,
+      "lat": -9.181608,
+      "lng": -35.323523,
       "locationPrecision": "entrance",
       "summary": "Chalés num sítio, cercados de pomar.",
       "highlights": [],
@@ -598,8 +598,8 @@
       "region": "praia-de-tatuamunha",
       "status": "published",
       "isDemo": true,
-      "lat": -9.224562,
-      "lng": -35.338929,
+      "lat": -9.219933,
+      "lng": -35.334113,
       "locationPrecision": "entrance",
       "summary": "Pousada familiar de seis quartos.",
       "highlights": [],
@@ -1353,6 +1353,84 @@
       ]
     },
     {
+      "id": "2f1bf824-5373-558d-b56d-2052fd01f96d",
+      "slug": "sitio-dos-cajueiros",
+      "name": "Sítio dos Cajueiros",
+      "kind": "chale",
+      "region": "porto-de-pedras",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.149026,
+      "lng": -35.326987,
+      "locationPrecision": "entrance",
+      "summary": "Chalés num sítio, com horta e redário.",
+      "highlights": [],
+      "attributes": {
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "82779726-6f07-5241-b6ce-4f2cc692b8b2",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/sitio-dos-cajueiros",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Sítio dos Cajueiros — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Sítio dos Cajueiros — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Sítio dos Cajueiros — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "82779726-6f07-5241-b6ce-4f2cc692b8b2",
+          "channel": "booking",
+          "score": 8.7,
+          "scale": 10,
+          "reviewCount": 128,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
       "id": "37524b33-9f21-5dc9-a441-4dc500270d72",
       "slug": "casa-da-ladeira",
       "name": "Casa da Ladeira",
@@ -1383,7 +1461,7 @@
       ],
       "media": [
         {
-          "src": "/demo/casarao.svg",
+          "src": "/demo/praia.svg",
           "alt": "Casa da Ladeira — imagem ilustrativa 1",
           "width": 1200,
           "height": 800,
@@ -1391,7 +1469,7 @@
           "credit": "Ilustração de demonstração"
         },
         {
-          "src": "/demo/quarto.svg",
+          "src": "/demo/jardim.svg",
           "alt": "Casa da Ladeira — imagem ilustrativa 2",
           "width": 1200,
           "height": 800,
@@ -1399,7 +1477,7 @@
           "credit": "Ilustração de demonstração"
         },
         {
-          "src": "/demo/varanda.svg",
+          "src": "/demo/quarto.svg",
           "alt": "Casa da Ladeira — imagem ilustrativa 3",
           "width": 1200,
           "height": 800,
@@ -1407,17 +1485,7 @@
           "credit": "Ilustração de demonstração"
         }
       ],
-      "updatedAt": "2026-12-10",
-      "ratings": [
-        {
-          "linkId": "98dd55b6-0921-5ca3-99f7-5b5374ff9b35",
-          "channel": "airbnb",
-          "score": 4.81,
-          "scale": 5,
-          "reviewCount": 128,
-          "observedAt": "2026-12-10"
-        }
-      ]
+      "updatedAt": "2026-12-10"
     }
   ]
 }

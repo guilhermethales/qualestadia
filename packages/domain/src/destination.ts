@@ -1,6 +1,6 @@
 import { criteriaReferences, type Criterion, type SortSpec } from "./criteria";
 import type { GuideScoreConfig } from "./guide-score";
-import type { MeasurementMode, PlaceKind, TriState } from "./types";
+import type { MeasurementMode, PlaceKind, Region, TriState } from "./types";
 
 /** Filtro habilitado num destino (vem de data/destinos/<slug>/destino.yaml). */
 export interface DestinationFilter {
@@ -29,6 +29,8 @@ export interface FilterOption {
   slug: string;
   /** Filtro por região: como o site diz onde a hospedagem fica ("Perto da vila de X"), quando não é a frase padrão. */
   text?: string;
+  /** O mesmo para quem está longe, antes da distância ("Vila mais próxima: X"). Vem sempre com `text`. */
+  farText?: string;
 }
 
 /** Chave do filtro por tipo de hospedagem (não é atributo do catálogo). */
@@ -137,6 +139,13 @@ export function cityStays<T extends { region: string }>(properties: T[], config:
 /** Âncora principal do destino: a do primeiro filtro de tempo a pé, senão a primeira âncora. */
 export function mainAnchor(config: Pick<DestinationConfig, "walkFilters" | "anchors">): string | undefined {
   return config.walkFilters[0]?.anchor ?? config.anchors[0];
+}
+
+const REGION_KIND_ORDER: Record<Region["kind"], number> = { centro_historico: 0, bairro: 1, praia: 2, municipio: 3, arredores: 4 };
+
+/** Ordem das regiões na versão publicada: por tipo e, dentro dele, por nome. A ordem da costa é do site (`beachLine`). */
+export function comparePublishedRegions(a: Region, b: Region): number {
+  return REGION_KIND_ORDER[a.kind] - REGION_KIND_ORDER[b.kind] || a.name.localeCompare(b.name, "pt-BR");
 }
 
 /**

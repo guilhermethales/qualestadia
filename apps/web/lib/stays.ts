@@ -12,7 +12,7 @@ import {
   type Property,
   type Region,
 } from "@qe/domain";
-import type { BeachGuide } from "./beach";
+import { beachLabel, type BeachGuide } from "./beach";
 import { kindLabel } from "./format";
 import { confirmedFilters, NEAR_MIN, nearby } from "./listing";
 import { walkSeconds } from "./guide-overview";
@@ -93,7 +93,7 @@ export function similarIndex(all: Property[], ctx: { config: DestinationConfig; 
     slug: p.slug,
     name: nameKey(p),
     kind: kindLabel(p),
-    region: ctx.beach?.regions[p.region]?.text ?? (p.region ? regions.get(p.region) : undefined),
+    region: beachLabel(p, ctx.beach) ?? (p.region ? regions.get(p.region) : undefined),
     filters: confirmedFilters(p, ctx.config),
     walk: anchor ? walkSeconds(p, anchor) : undefined,
     hasPhoto: p.media.length > 0,

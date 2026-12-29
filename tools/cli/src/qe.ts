@@ -376,6 +376,8 @@ function validateGuideHome(
   // As regiões reais vêm do geografia.yaml; o catálogo fictício pode ter outras.
   const geo = loadDestinationGeography(slug);
   const regions = geo ? new Set(geo.regions.map((r) => r.slug)) : known.regions;
+  const { lugar } = home.frontmatter;
+  if (lugar && !(geo ? geo.places.some((p) => p.slug === lugar) : known.places.has(lugar))) err(w, `lugar desconhecido "${lugar}"`);
   for (const r of home.frontmatter.regioes) if (!regions.has(r.slug)) err(w, `região desconhecida "${r.slug}"`);
   for (const f of home.frontmatter.fotos)
     if (!existsSync(path.join(repoRoot(), "apps/web/public", f.arquivo))) err(w, `foto não encontrada: apps/web/public${f.arquivo}`);

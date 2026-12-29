@@ -101,7 +101,7 @@ export default async function TripPage(props: Props) {
           <ol className="grid gap-6 md:grid-cols-3">
             {stays.map(({ property, wishes }, i) => (
               <li key={property.slug} className="flex flex-col gap-3">
-                <div className="flex-1"><ListingCard card={cardData(property, { anchor: anchor?.slug, regions: bundle.regions, config })} position={i + 1} pageType="collection" anchorLabel={anchor && ateLugar(anchor)} eager={false} /></div>
+                <div className="flex-1"><ListingCard card={cardData(property, { anchor: anchor?.slug, regions: bundle.regions, config, beach: bundle.beach })} position={i + 1} pageType="collection" anchorLabel={anchor && ateLugar(anchor)} eager={false} /></div>
                 <WishList wishes={wishes} />
               </li>
             ))}

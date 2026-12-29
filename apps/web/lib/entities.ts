@@ -1,3 +1,4 @@
+import { mainAnchor, type DestinationConfig, type Place } from "@qe/domain";
 import { CONTACT_EMAIL, portal, team, type GuideSite, type Site, type TeamMember } from "@qe/sites";
 import { absoluteUrl, originOf } from "./site";
 
@@ -49,6 +50,12 @@ export function websiteEntity(site: Site) {
     inLanguage: "pt-BR",
     publisher: { "@id": publisherEntity(site)["@id"] },
   };
+}
+
+/** Lugar que situa a cidade: a âncora principal ou, em destino sem âncora a pé, o `lugar` do `home.mdx`. */
+export function cityPlace(places: Place[], config: DestinationConfig, home: { frontmatter: { lugar?: string } } | null): Place | undefined {
+  const slug = mainAnchor(config) ?? home?.frontmatter.lugar;
+  return places.find((p) => p.slug === slug);
 }
 
 /** A cidade do guia. `sameAs` (Wikidata, Wikipédia) vem do `mesmo_que` do `home.mdx`. */

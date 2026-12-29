@@ -3,6 +3,7 @@ import { schema, type AnyDatabase } from "@qe/db";
 import {
   channelUrlProblem,
   cityStays,
+  comparePublishedRegions,
   ENABLED_CHANNELS,
   guideScores,
   isGoogleShown,
@@ -126,8 +127,6 @@ export function evidenceLabel(sourceKey: string, evidenceKind: string | null): s
   };
   return bySource[sourceKey];
 }
-
-const REGION_ORDER: Record<Region["kind"], number> = { centro_historico: 0, bairro: 1, praia: 2, municipio: 3, arredores: 4 };
 
 export async function assembleDestination(tx: Tx, input: AssembleInput): Promise<Assembled> {
   const { destinationId, config, now } = input;
@@ -420,7 +419,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 
   const outRegions: Region[] = regions
     .map((r) => ({ slug: r.slug, name: r.name, kind: r.kind, ...(r.description ? { description: r.description } : {}) }))
-    .sort((a, b) => REGION_ORDER[a.kind] - REGION_ORDER[b.kind] || a.name.localeCompare(b.name, "pt-BR"));
+    .sort(comparePublishedRegions);
 
   // Quartos publicados (os que a fonte ainda lista), por hospedagem.
   const roomById = new Map(rooms.map((r) => [r.id, r]));

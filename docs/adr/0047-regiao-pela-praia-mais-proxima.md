@@ -13,9 +13,9 @@ A malha do IBGE também corta a areia. Quatro pontos de praia ficavam fora de qu
 1. **Cada região aponta para um lugar** (`regioes › lugar` no `geografia.yaml`), na ordem da costa. Se uma região tem `lugar`, todas têm, sem `bairros_osm` nem `resto`.
 2. **A região da hospedagem é a do ponto mais próximo**, também no interior dos municípios. Não há "entre X e Y" nem região para o que sobra.
 3. **A linha das praias** liga esses pontos. Uma faixa de 1.500 m de cada lado dela (`BEACH_STRIP_M`) entra no destino mesmo fora da malha do IBGE, nos contornos e na coleta. Município de fora do destino não entra, nem dentro da faixa: do outro lado do rio Manguaba é Japaratinga.
-4. **A distância é até a linha, em linha reta** (`nearestBeach`, em `@qe/domain`). A mais de 1.500 m, o texto traz a distância, de 0,5 em 0,5 km. Ela nunca vira minutos nem "pé na areia". Nenhum texto diz que a hospedagem fica "na praia": é "Praia mais próxima: Patacho".
+4. **A distância é até a linha, em linha reta** (`nearestBeach`, em `@qe/domain`). A mais de 1.500 m, o texto traz a distância, de 0,5 em 0,5 km. Ela nunca vira minutos nem "pé na areia". Nenhum texto diz que a hospedagem fica "na praia": é "Praia mais próxima: Patacho". Na vila, "Perto da vila de Porto de Pedras" até 1.500 m e, acima disso, "Vila mais próxima: Porto de Pedras, a cerca de 22 km".
 5. **Contorno e conta usam a mesma projeção.** O banco decide pelo contorno (`regioes.geojson`) e o site calcula a distância pela função; um teste percorre a costa e exige a mesma praia nos dois.
-6. **A vila de Porto de Pedras entra como região**, embora não seja praia. Sem ela, quem fica na vila apareceria como Patacho, a cerca de 2 km.
+6. **A vila de Porto de Pedras entra como região**, embora não seja praia. Sem ela, quem fica na vila apareceria como Patacho, a cerca de 3 km.
 7. **Passo de Camaragibe entra só pelo litoral** (recorte de 2 km). A sede fica a 12 km do mar.
 
 ## Alternativas consideradas
@@ -24,7 +24,7 @@ A malha do IBGE também corta a areia. Quatro pontos de praia ficavam fora de qu
 - Distância até o ponto de cada praia: as praias têm até 5 km, e quem está na areia longe do ponto apareceria a quilômetros dela.
 
 ## Consequências
-- O ponto de cada praia precisa ficar no meio da areia: perto de uma ponta, a outra ponta cai na praia vizinha.
+- O ponto de cada praia precisa ficar no meio da areia: perto de uma ponta, a outra ponta cai na praia vizinha. O de Tatuamunha é uma estimativa: o OpenStreetMap só tem um ponto, já perto da foz, e o guia usa o meio da costa entre o fim da Lage e a foz.
 - Rio não conta: perto de uma foz, uma casa pode receber a praia da outra margem. Se isso importar para alguma hospedagem, corrige-se a coordenada na curadoria.
 - No Airbnb, o ponto é aproximado. Na simulação com desvio de até 180 m, 3% a 4% das hospedagens a até 1 km do mar trocariam de praia, quase sempre pela vizinha.
 - A Praia dos Morros fica do outro lado do rio Camaragibe e não é uma região: hospedagem de lá cai em Barra de Camaragibe.

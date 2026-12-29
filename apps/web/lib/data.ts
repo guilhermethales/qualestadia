@@ -50,7 +50,7 @@ import {
   type SortSpec,
 } from "@qe/domain";
 
-import { beachGuide, type BeachGuide } from "./beach";
+import { beachGuide, coastOrder, type BeachGuide } from "./beach";
 import { amenityBars, bestPicks, defaultPicks, kindBars, type MapPoint, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
 import { brasiliaDay, mergeNews, type NewsItem } from "./news";
@@ -97,26 +97,27 @@ export async function findBundle(dest: string): Promise<Bundle | null> {
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
   const b = await getCatalogReader().destination(dest);
-  if (b) return { ...b, hasStays: true, attributes: [...b.attributes.values()], ...beachOf(b.config) };
+  if (b) return { ...b, hasStays: true, attributes: [...b.attributes.values()], ...beachOf(b.config, b.regions) };
   if (!hasCityContent(dest)) return null;
   const geo = loadDestinationGeography(dest);
   const config = loadDestinationConfig(dest);
   return {
     config,
-    ...beachOf(config),
     hasStays: false,
     isDemo: false,
     regions: geo?.regions ?? [],
+    ...beachOf(config, geo?.regions ?? []),
     places: geo?.places ?? [],
     attributes: loadAttributeDefinitions(),
   };
 }
 
-function beachOf(config: DestinationConfig): { beach?: BeachGuide } {
+/** Destino de praia: as praias e as regiões na ordem da costa, em todo lugar que as lista. */
+function beachOf(config: DestinationConfig, regions: Region[]): Partial<Pick<Bundle, "beach" | "regions">> {
   // Destino com âncora não lê o `geografia.yaml` aqui: nada nele depende das praias.
   const geo = beachFilter(config) && loadDestinationGeography(config.slug);
   const beach = geo && beachGuide(config, beachLine(geo));
-  return beach ? { beach } : {};
+  return beach ? { beach, regions: coastOrder(regions, beach) } : {};
 }
 
 /**

@@ -4,7 +4,7 @@
 # Japaratinga e Maragogi ficam fora do destino.
 
 # De norte para sul, na ordem da costa: a linha que liga estes pontos é a linha das praias.
-# Sem a vila de Porto de Pedras, quem fica nela apareceria como Patacho, a cerca de 2 km.
+# Sem a vila de Porto de Pedras, quem fica nela apareceria como Patacho, a cerca de 3 km.
 regioes:
   - { slug: porto-de-pedras, nome: Porto de Pedras (vila), tipo: bairro, lugar: porto-de-pedras }
   - { slug: praia-do-patacho, nome: Praia do Patacho, tipo: praia, lugar: praia-do-patacho }
@@ -25,7 +25,7 @@ lugares:
   - { slug: praia-do-riacho, nome: Praia do Riacho, tipo: praia, lat: -9.2831598, lng: -35.3833077, precisao: exact, osm: way/296968683, artigo: a }
   - { slug: praia-de-sao-miguel, nome: Praia de São Miguel dos Milagres, tipo: praia, lat: -9.2702377, lng: -35.3678879, precisao: exact, osm: way/295862222, artigo: a }
   - { slug: praia-de-porto-da-rua, nome: Praia de Porto da Rua, tipo: praia, lat: -9.2407795, lng: -35.3447459, precisao: exact, osm: way/1126592298, artigo: a }
-  # O OSM só tem um ponto, já perto da foz. Este é o meio da costa entre o fim da Lage e a foz do Tatuamunha.
+  # O OSM só tem um ponto, já perto da foz. Este é uma estimativa do guia: o meio da costa entre o fim da Lage e a foz.
   - { slug: praia-de-tatuamunha, nome: Praia de Tatuamunha, tipo: praia, lat: -9.221933, lng: -35.330113, precisao: exact, osm: node/10302607464, artigo: a }
   - { slug: praia-da-lage, nome: Praia da Lage, tipo: praia, lat: -9.2035133, lng: -35.3226095, precisao: exact, osm: way/1569142296, artigo: a }
   # Três trechos seguidos no OSM (356991501, 356991502 e 356991503): este é o meio dos três.

@@ -16,7 +16,7 @@ import { YearChart } from "@/components/season";
 import { TourCards } from "@/components/tour";
 import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getItinerariesIndex, getItineraryHub, getLanding, getOpenSections, getRaioX, getSeason, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
 import { formatDate, plural, staysSoonText } from "@/lib/format";
-import { cityEntity, imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
+import { cityEntity, cityPlace, imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireSite } from "@/lib/site";
 import { isEvent } from "@/lib/tours";
@@ -304,7 +304,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
               ...(updated ? { dateModified: updated } : {}),
               ...(heroPhoto ? { primaryImageOfPage: imageEntity(site, heroPhoto) } : {}),
               about: {
-                ...cityEntity(site, config.name, fm?.mesmo_que, anchor),
+                ...cityEntity(site, config.name, fm?.mesmo_que, cityPlace(bundle.places, config, home)),
                 // Bate-volta fica em outra cidade.
                 ...(tours.length > 0
                   ? { includesAttraction: tours.filter((t) => t.tipo !== "bate_volta" && !isEvent(t)).map((t) => ({ "@type": "TouristAttraction", name: t.nome, url: absoluteUrl(site, `/o-que-fazer/${t.slug}`), ...(t.mesmo_que.length > 0 ? { sameAs: t.mesmo_que } : {}) })) }

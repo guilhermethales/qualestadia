@@ -31,7 +31,7 @@ import { highlightsOf, PARKING_KEY, StayOverview } from "@/components/property-o
 import { PropertyMap } from "@/components/property-map";
 import { ShareButton } from "@/components/share";
 import { StayRow } from "@/components/stays";
-import { beachText, upperFirst } from "@/lib/beach";
+import { beachCrumb, beachText } from "@/lib/beach";
 import { type Bundle, getGuideHome, getPriceBenchmarks, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { descriptionParagraphs, metaDescription } from "@/lib/description";
 import { coverPhoto } from "@/lib/guide-overview";
@@ -122,7 +122,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
           items={[
             { href: "/", label: bundle.config.name },
             { href: "/hospedagens", label: "Hospedagens" },
-            ...(region ? [{ href: `/regioes/${region.slug}`, label: beachRegion ? upperFirst(beachRegion.phrase) : region.name }] : []),
+            ...(region ? [{ href: `/regioes/${region.slug}`, label: beachCrumb(p, beach) ?? region.name }] : []),
             { label: p.name },
           ]}
         />
@@ -172,7 +172,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
         </aside>
 
         <div className="space-y-8 lg:col-start-1 lg:row-start-2">
-          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} neighbor={!!neighbor} regionLabel={beachRegion ? upperFirst(beachRegion.phrase) : region && `Região ${region.name}`} pageType="property" />}
+          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} neighbor={!!neighbor} regionLabel={beachCrumb(p, beach) ?? (region && `Região ${region.name}`)} pageType="property" />}
           <PropertyDescription property={p} />
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">

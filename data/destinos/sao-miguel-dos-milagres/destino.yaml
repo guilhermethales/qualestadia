@@ -12,9 +12,10 @@ ancoras: []
 
 filtros:
   # Uma opção por região do geografia.yaml, de norte a sul. O rótulo é o nome da praia no site inteiro
-  # ("Praia mais próxima: Patacho"); `texto` troca a frase quando a região não é uma praia.
+  # ("Praia mais próxima: Patacho"); quando a região não é uma praia, `texto` troca a frase e
+  # `texto_longe` vale a mais de 1.500 m, com a distância.
   - { slug: praia, rotulo: "Praia mais próxima", grupo: "Praia mais próxima", tipo: region,
-      opcoes: [ { valor: porto-de-pedras, rotulo: "Porto de Pedras (vila)", slug: porto-de-pedras, texto: "Perto da vila de Porto de Pedras" },
+      opcoes: [ { valor: porto-de-pedras, rotulo: "Porto de Pedras (vila)", slug: porto-de-pedras, texto: "Perto da vila de Porto de Pedras", texto_longe: "Vila mais próxima: Porto de Pedras" },
                 { valor: praia-do-patacho, rotulo: "Patacho", slug: patacho },
                 { valor: praia-da-lage, rotulo: "Lage", slug: lage },
                 { valor: praia-de-tatuamunha, rotulo: "Tatuamunha", slug: tatuamunha },

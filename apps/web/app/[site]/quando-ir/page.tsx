@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
-import { mainAnchor } from "@qe/domain";
 import { Track } from "@/components/analytics";
 import { Answer, articleGraph, LeadPhoto, SourceList } from "@/components/editorial";
 import { QuestionList, Section, toQuestions } from "@/components/guide-home";
@@ -13,7 +12,7 @@ import { BestFor, EventTable, MonthCards, MonthTable, YearChart } from "@/compon
 import { getBundle, getGuideHome, getSeason } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { eventGraph, seasonQuestions } from "@/lib/season";
-import { cityEntity } from "@/lib/entities";
+import { cityEntity, cityPlace } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -37,7 +36,6 @@ export default async function SeasonPage() {
   if (!doc) notFound();
   const { config, places } = bundle;
   const fm = doc.frontmatter;
-  const anchor = places.find((p) => p.slug === mainAnchor(config));
   const questions = [...toQuestions(fm.perguntas), ...seasonQuestions(fm.meses, config.name)];
 
   return (
@@ -84,7 +82,7 @@ export default async function SeasonPage() {
           "@context": "https://schema.org",
           "@graph": [...eventGraph(fm.eventos, config.name), ...articleGraph(site, PATH, {
             title: fm.title, description: fm.description, updated: fm.updated, photo: fm.foto, sources: fm.fontes, questions,
-            about: cityEntity(site, config.name, home?.frontmatter.mesmo_que, anchor),
+            about: cityEntity(site, config.name, home?.frontmatter.mesmo_que, cityPlace(places, config, home)),
           })],
         }}
       />

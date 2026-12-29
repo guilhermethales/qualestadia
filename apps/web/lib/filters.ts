@@ -11,7 +11,7 @@ import {
 
 /**
  * Filtros rápidos das listas: cada um com quantas hospedagens ficam se for marcado, contadas no servidor
- * sobre a lista inteira com os filtros já ligados. Funções puras.
+ * sobre a lista inteira com os filtros já ligados (praia: só a dela, sem as outras praias). Funções puras.
  */
 
 export interface QuickFilter {
@@ -19,7 +19,10 @@ export interface QuickFilter {
   label: string;
   href: string;
   on: boolean;
-  /** Quantas ficam com este filtro somado aos ligados (sem sentido para um já ligado). */
+  /**
+   * Quantas ficam com este filtro somado aos ligados (sem sentido para um já ligado). Praia é diferente:
+   * marcadas juntas, elas somam (OU), e a contagem é só a da própria praia, com os outros filtros ligados.
+   */
   count?: number;
 }
 
@@ -57,7 +60,7 @@ export function quickFilters(all: Property[], config: DestinationConfig, state: 
   const tokenChips: QuickFilter[] = [...new Set([...regions, ...choices("property_kind"), ...config.landings.map((l) => l.filter)])].map((t) => {
     const on = state.tokens.includes(t);
     const next = { tokens: on ? state.tokens.filter((x) => x !== t) : [...state.tokens, t], walkMax: state.walkMax };
-    // Praias somam (OU): a contagem é a da própria praia, senão praia sem hospedagem mostraria as das outras.
+    // Sem isto, praia sem hospedagem mostraria a contagem das outras ligadas.
     const counted = regions.includes(t) ? { ...next, tokens: [...state.tokens.filter((x) => !regions.includes(x)), t] } : next;
     return { key: t, label: tokenLabel(config, t), href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, counted) }) };
   });
