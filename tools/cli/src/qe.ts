@@ -69,6 +69,11 @@
  *   pnpm qe ops:check [destino]      o que o sweeper.reconcile abriria como alerta de estado agora e os
  *                                    pedidos de publicação sem atendimento, no banco de DATABASE_URL
  *                                    (só lê; qe_readonly serve). A fila parada só o worker confere
+ *   pnpm qe backup:run               copia o banco de DATABASE_URL (qe_backup) para o bucket privado, confere
+ *                                    restaurando num Postgres descartável e limpa as vencidas (ADR-0050);
+ *                                    exige Docker e BACKUP_R2_*
+ *   pnpm qe backup:list | backup:verify [id] | backup:download <id> <pasta>
+ *                                    cópias no bucket · restaura e confere uma · baixa para recuperar
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -84,6 +89,7 @@ import { syncMergeDecisions } from "@qe/ingest";
 import { requestPublication } from "@qe/publish";
 import { importCommand, pricesCommand, promoteCommand, resolveCommand, retireCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { amenitiesSurveyCommand } from "./amenities";
+import { backupDownloadCommand, backupListCommand, backupRunCommand, backupVerifyCommand } from "./backup";
 import { mediaIngestCommand } from "./media";
 import { describeCommand, describeCompareCommand } from "./describe";
 import { indexNowCommand } from "./indexnow";
@@ -979,11 +985,15 @@ else if (cmd === "indexnow") await indexNowCommand(args);
 else if (cmd === "warm") await warmCommand(args);
 else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
 else if (cmd === "ops:check") await opsCheckCommand(args);
+else if (cmd === "backup:run") await backupRunCommand();
+else if (cmd === "backup:list") await backupListCommand();
+else if (cmd === "backup:verify") await backupVerifyCommand(args);
+else if (cmd === "backup:download") await backupDownloadCommand(args);
 else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
 else if (cmd === "proposals:render") await proposalsRenderCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | news <destino> [--dry-run] | news:withdraw <destino> <slug> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:withdraw <destino> [--confirm <destino>] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | news <destino> [--dry-run] | news:withdraw <destino> <slug> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:withdraw <destino> [--confirm <destino>] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | backup:run | backup:list | backup:verify [id] | backup:download <id> <pasta> | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
   );
   process.exit(cmd ? 1 : 0);
 }

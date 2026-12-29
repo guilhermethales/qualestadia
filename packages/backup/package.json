@@ -1,0 +1,26 @@
+{
+  "name": "@qe/backup",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Backup do banco (ADR-0050): pg_dump num snapshot → bucket privado do R2 → restauração num Postgres descartável, comparada com a origem → retenção",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "BACKUP_E2E=1 vitest run src/e2e.test.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "postgres": "^3.4.11"
+  },
+  "devDependencies": {
+    "@qe/db": "workspace:*",
+    "@types/node": "^22",
+    "drizzle-orm": "^0.45.4",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
+}

@@ -1,0 +1,27 @@
+# Teste do backup de ponta a ponta (ADR-0050), só em PR que mexe nele: Postgres provisionado e migrado
+# como o da produção, com dados de teste, e um armazenamento S3 local. Sem secret e sem acesso à produção.
+name: Teste do backup
+on:
+  pull_request:
+    paths:
+      - "packages/backup/**"
+      - "packages/db/scripts/provision.sql"
+      - "packages/db/migrations/**"
+      - ".github/workflows/backup*.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qe/backup test:e2e

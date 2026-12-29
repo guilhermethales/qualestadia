@@ -26,7 +26,7 @@
 | [0022](0022-clique-de-saida.md) | Clique de saída registrado no servidor | Aceita |
 | [0023](0023-analytics-posthog.md) | Analytics no PostHog | Aceita; substituída em parte pelo [0042](0042-posthog-em-producao.md) (envio) e pelo [0043](0043-saida-exige-id-do-visitante.md) (saída válida) |
 | [0024](0024-observabilidade.md) | Observabilidade sem painel próprio | Aceita |
-| [0025](0025-ci-codeowners-ambientes.md) | CI por tipo de PR, CODEOWNERS e ambientes | Aceita; regra de coleta por ambiente substituída em parte pelo [0036](0036-descricao-por-ia.md); build de produção substituído pelo [0037](0037-build-de-producao-no-actions.md); coleta também se desliga por cidade ([0046](0046-primeira-publicacao-manual.md)) |
+| [0025](0025-ci-codeowners-ambientes.md) | CI por tipo de PR, CODEOWNERS e ambientes | Aceita; regra de coleta por ambiente substituída em parte pelo [0036](0036-descricao-por-ia.md); build de produção substituído pelo [0037](0037-build-de-producao-no-actions.md); coleta também se desliga por cidade ([0046](0046-primeira-publicacao-manual.md)); teste de restauração substituído pelo [0050](0050-backup-diario-do-banco.md) |
 | [0026](0026-dados-ficticios-json.md) | Dados fictícios em JSON atrás do CatalogReader | Aceita |
 | [0027](0027-preco.md) | Preço: faixa por noite a partir de datas coletadas, sempre com fonte e período | Aceita |
 | [0028](0028-saida-so-booking-e-airbnb.md) | Saída para reserva: só Booking e Airbnb no lançamento | Aceita |
@@ -47,3 +47,4 @@
 | [0048](0048-quiz-de-viagem.md) | Quiz de viagem, com roteiro e hospedagens pelas respostas | Aceita |
 | [0045](0045-so-booking-e-airbnb-como-fontes.md) | Só Booking e Airbnb como fontes de hospedagens | Aceita |
 | [0046](0046-primeira-publicacao-manual.md) | Primeira publicação manual, retirada do ar e coleta por cidade | Aceita |
+| [0050](0050-backup-diario-do-banco.md) | Backup diário do banco, com restauração conferida | Aceita |

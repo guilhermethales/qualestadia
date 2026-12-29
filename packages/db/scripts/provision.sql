@@ -20,3 +20,16 @@ BEGIN
   EXECUTE format('ALTER DATABASE %I OWNER TO qe_migrate', current_database());
 END
 $$;
+
+-- Backup diário (ADR-0050): lê o banco inteiro, inclusive `raw`, `drizzle` e as sequências, e não
+-- grava. Fica aqui, e não numa migração, porque só superusuário concede `pg_read_all_data`. Sem login
+-- até alguém definir a senha: ALTER ROLE qe_backup LOGIN PASSWORD '…'.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qe_backup') THEN
+    CREATE ROLE qe_backup NOLOGIN;
+  END IF;
+  GRANT pg_read_all_data TO qe_backup;
+  ALTER ROLE qe_backup SET default_transaction_read_only = on;
+END
+$$;
