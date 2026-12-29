@@ -163,7 +163,7 @@ export async function loadDestinationInputs(db: AnyDatabase, { destination, conf
         if (!text && !amenities.length) continue;
         const room = l.roomType ? doc.rooms.find((r) => r.slug === l.roomType)?.name : undefined;
         const amenityGroups = groups.filter((g) => g.items.length).map((g) => ({ ...(g.name ? { name: g.name } : {}), items: [...new Set(g.items)] }));
-        listings.push({ channel: l.channel, ...(room ? { room } : {}), ...(text ? { text } : {}), amenities: [...new Set(amenities)], amenityGroups });
+        listings.push({ channel: l.channel, ...(room ? { room } : {}), ...(l.unit ? { unit: l.unit } : {}), ...(text ? { text } : {}), amenities: [...new Set(amenities)], amenityGroups });
       }
       const region = regions.get(doc.region);
       const walks = doc.measurements
@@ -236,7 +236,7 @@ function canonicalInput(input: DescribeInput) {
         amenities: sorted(l.amenities),
         ...(l.amenityGroups ? { amenityGroups: l.amenityGroups.map((g) => ({ ...g, items: sorted(g.items) })).sort((a, b) => byText(a.name ?? "", b.name ?? "")) } : {}),
       }))
-      .sort((a, b) => byText(`${a.channel}/${a.room ?? ""}`, `${b.channel}/${b.room ?? ""}`)),
+      .sort((a, b) => byText(`${a.channel}/${a.room ?? ""}/${a.unit ?? ""}`, `${b.channel}/${b.room ?? ""}/${b.unit ?? ""}`)),
     ...(input.caveats ? { caveats: [...input.caveats].sort((a, b) => byText(`${a.channel}/${a.source}/${a.quote}`, `${b.channel}/${b.source}/${b.quote}`)) } : {}),
   };
 }

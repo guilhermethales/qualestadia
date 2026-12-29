@@ -13,9 +13,10 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`);
  * resultado sem que as fontes mudem (revisão 1: tipo pelo nome publicado e rótulos genéricos que não
  * informam, ADR-0032). O `sweeper.reconcile` refaz as afirmações pelo bruto e resolve de novo as
  * hospedagens com revisão menor (`property.resolver_revision`, `reprocessDestination` no `@qe/ingest`),
- * com ou sem coleta. Hospedagem criada depois já nasce na revisão atual.
+ * com ou sem coleta. Hospedagem criada depois já nasce na revisão atual. Revisão 2: um link por
+ * anúncio, para as casas juntadas numa ficha (ADR-0029).
  */
-export const RESOLVER_REVISION = 1;
+export const RESOLVER_REVISION = 2;
 
 /**
  * Resolve uma hospedagem a partir das observações vigentes e aceitas de todas as fontes: a fonte
@@ -160,53 +161,65 @@ export async function resolveProperty(
   }
   await Promise.all(writes);
 
-  // Links: um por (canal, quarto). Mantém o id quando só a URL muda (analytics e /ir/ usam o id).
+  // Links: um por anúncio em cada (canal, quarto). Com várias casas juntadas numa ficha, cada uma fica
+  // com o seu (ADR-0029). Mantém o id quando só a URL muda (analytics e /ir/ usam o id).
   const roomBySlug = new Map(rooms.map((r) => [r.slug, r.id]));
   const linkFields = [...groups.values()].filter((g) => g[0]!.fieldKey.startsWith("link:") && g[0]!.subjectType === "property");
   const keptLinks = new Set<string>();
   for (const g of linkFields) {
-    const w = pickWinner(g);
-    if (!w) continue;
-    const [, channel, roomSlug] = w.fieldKey.split(":") as [string, "booking", string | undefined];
+    const wanted = linkClaims(g);
+    if (!wanted.length) continue;
+    const [, channel, roomSlug] = wanted[0]!.fieldKey.split(":") as [string, "booking", string | undefined];
     const roomTypeId = roomSlug ? (roomBySlug.get(roomSlug) ?? null) : null;
-    const v = w.value as { url: string; verifiedAt: string; utm?: boolean };
-    const verified = day(v.verifiedAt);
-    // Depois de uma junção há vários links do mesmo canal aqui: vale o que já tem a URL.
     const same = links.filter((x) => x.channel === channel && x.roomTypeId === roomTypeId);
-    const cur = same.find((x) => x.url === v.url) ?? same[0];
-    // Mesma URL com checagem mais recente (ex.: ota.verify marcou quebrado depois): vale a checagem
-    // mais recente, não a data da observação (ADR-0017). URL nova: vale a verificação da observação.
-    const newer = cur && cur.url === v.url && cur.checkedAt && cur.checkedAt >= verified;
-    const row = {
-      url: v.url,
-      utm: v.utm ?? false,
-      claimId: w.id,
-      externalRefId: w.externalRefId,
-      updatedAt: now,
-      ...(newer
-        ? {}
-        : {
-            status: "ok" as const,
-            verifiedAt: cur?.url === v.url && cur.verifiedAt && cur.verifiedAt > verified ? cur.verifiedAt : verified,
-            checkedAt: verified,
-          }),
-    };
-    // O anúncio (external_ref) é de um link só: se ele estava noutro link desta hospedagem, solta lá.
-    if (w.externalRefId)
-      for (const other of links)
-        if (other.externalRefId === w.externalRefId && other.id !== cur?.id) {
-          await tx.update(bl).set({ externalRefId: null }).where(eq(bl.id, other.id));
-          other.externalRefId = null;
-        }
-    if (cur) {
-      await tx.update(bl).set(row).where(eq(bl.id, cur.id));
-      keptLinks.add(cur.id);
-    } else {
-      const [ins] = await tx
-        .insert(bl)
-        .values({ propertyId, channel, roomTypeId, status: "ok", verifiedAt: verified, checkedAt: verified, ...row })
-        .returning({ id: bl.id });
-      keptLinks.add(ins!.id);
+    // Primeiro quem já tem link (pela URL ou pelo anúncio), para ninguém ficar com o link de outro.
+    const own = new Map<string, (typeof links)[number]>();
+    for (const w of wanted) {
+      const url = (w.value as { url: string }).url;
+      const hit = same.find((x) => x.url === url) ?? (w.externalRefId ? same.find((x) => x.externalRefId === w.externalRefId) : undefined);
+      if (hit && ![...own.values()].includes(hit)) own.set(w.id, hit);
+    }
+    for (const w of wanted) {
+      const v = w.value as { url: string; verifiedAt: string; utm?: boolean };
+      const verified = day(v.verifiedAt);
+      const restoredId = !own.has(w.id) && w.externalRefId ? await removedLinkId(tx, propertyId, w.externalRefId) : undefined;
+      // Um anúncio só: a URL nova fica no link que já existe.
+      const cur = own.get(w.id) ?? (wanted.length === 1 && !restoredId ? same[0] : undefined);
+      // Mesma URL com checagem mais recente (ex.: ota.verify marcou quebrado depois): vale a checagem
+      // mais recente, não a data da observação (ADR-0017). URL nova: vale a verificação da observação.
+      const newer = cur && cur.url === v.url && cur.checkedAt && cur.checkedAt >= verified;
+      const row = {
+        url: v.url,
+        utm: v.utm ?? false,
+        claimId: w.id,
+        externalRefId: w.externalRefId,
+        updatedAt: now,
+        ...(newer
+          ? {}
+          : {
+              status: "ok" as const,
+              verifiedAt: cur?.url === v.url && cur.verifiedAt && cur.verifiedAt > verified ? cur.verifiedAt : verified,
+              checkedAt: verified,
+            }),
+      };
+      // O anúncio (external_ref) é de um link só: se ele estava noutro link desta hospedagem, solta lá.
+      if (w.externalRefId)
+        for (const other of links)
+          if (other.externalRefId === w.externalRefId && other.id !== cur?.id) {
+            await tx.update(bl).set({ externalRefId: null }).where(eq(bl.id, other.id));
+            other.externalRefId = null;
+          }
+      if (cur) {
+        await tx.update(bl).set(row).where(eq(bl.id, cur.id));
+        keptLinks.add(cur.id);
+      } else {
+        const [ins] = await tx
+          .insert(bl)
+          .values({ ...(restoredId ? { id: restoredId } : {}), propertyId, channel, roomTypeId, status: "ok", verifiedAt: verified, checkedAt: verified, ...row })
+          .returning({ id: bl.id });
+        keptLinks.add(ins!.id);
+        bump(restoredId ? "links_restored" : "links_added");
+      }
     }
   }
   for (const x of links)
@@ -214,6 +227,42 @@ export async function resolveProperty(
       await tx.delete(bl).where(eq(bl.id, x.id));
       bump("links_removed");
     }
+}
+
+/**
+ * Observações que viram link num (canal, quarto): a de cada anúncio, uma por URL. A curadoria (sem
+ * `external_ref`) vence como nos outros campos: no lugar do anúncio, se há um só; ao lado, se há vários,
+ * porque ela não diz qual deles substitui.
+ */
+function linkClaims<T extends { sourceKey: string; fieldKey: string; observedAt: Date; externalRefId: string | null; value: unknown }>(claims: T[]): T[] {
+  const first = pickWinner(claims);
+  if (!first) return [];
+  const listings = claims.filter((x) => x.externalRefId && pickWinner([x]));
+  if (!first.externalRefId && listings.length < 2) return [first];
+  const byUrl = new Map<string, T>();
+  for (const x of [first, ...listings]) {
+    const { url } = x.value as { url: string };
+    if (!byUrl.has(url)) byUrl.set(url, x);
+  }
+  return [...byUrl.values()];
+}
+
+/**
+ * Id do link que uma rodada anterior apagou, para o anúncio voltar com ele: a junção guarda os ids que
+ * moveu (`property_merge.moved`). Vale a menor junção que trouxe o anúncio, e só se falta um link nela
+ * (com mais de um, não dá para saber qual era o dele).
+ */
+async function removedLinkId(tx: Tx | AnyDatabase, propertyId: string, externalRefId: string): Promise<string | undefined> {
+  const m = schema.propertyMerge;
+  const merges = await tx
+    .select({ moved: m.moved })
+    .from(m)
+    .where(and(or(eq(m.survivorId, propertyId), eq(m.absorbedId, propertyId)), sql`${m.moved}->'external_ref' @> ${JSON.stringify([externalRefId])}::jsonb`));
+  const ids = merges.map((x) => (x.moved as { booking_link?: string[] }).booking_link ?? []).sort((a, b) => a.length - b.length)[0];
+  if (!ids?.length) return undefined;
+  const alive = new Set((await tx.select({ id: schema.bookingLink.id }).from(schema.bookingLink).where(inArray(schema.bookingLink.id, ids))).map((x) => x.id));
+  const missing = ids.filter((id) => !alive.has(id));
+  return missing.length === 1 ? missing[0] : undefined;
 }
 
 /**

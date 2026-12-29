@@ -735,3 +735,28 @@ describe("slug com sufixo de colisão (ADR-0029)", () => {
     expect((await prop(ABSORBED)).id).toBe(survivor.id);
   });
 });
+
+describe("várias casas numa ficha (ADR-0029)", () => {
+  it("cada anúncio leva o rótulo da casa; um que sai do ar não muda o dos outros", async () => {
+    const p = await prop(CURATED);
+    const src = await sourceId("airbnb_coleta");
+    const add = async (id: string, name: string) => {
+      const [ref] = await db.insert(schema.externalRef).values({ sourceId: src, externalId: id, propertyId: p.id, signals: { name } }).returning();
+      const [link] = await db
+        .insert(schema.bookingLink)
+        .values({ propertyId: p.id, channel: "airbnb", url: `https://www.airbnb.com.br/rooms/${id}`, externalRefId: ref!.id, status: "ok", verifiedAt: at(28), checkedAt: at(28) })
+        .returning();
+      return link!.id;
+    };
+    const units = async () => ((await docs()).get(CURATED)!.links.filter((l) => l.channel === "airbnb").map((l) => [l.id, l.unit]));
+    const one = await add("9001", `${p.name} - Casa 1`);
+    await run({ now: at(28, 20) });
+    expect(await units()).toEqual([[one, undefined]]);
+    const two = await add("9002", `${p.name} - casa 2`);
+    await run({ now: at(28, 21) });
+    expect(new Map(await units() as [string, string][])).toEqual(new Map([[one, "Casa 1"], [two, "Casa 2"]]));
+    await db.update(schema.bookingLink).set({ status: "broken" }).where(eq(schema.bookingLink.id, two));
+    await run({ now: at(28, 22) });
+    expect(await units()).toEqual([[one, "Casa 1"]]);
+  });
+});

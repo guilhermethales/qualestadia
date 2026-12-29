@@ -503,6 +503,11 @@ describe("link só por quarto", () => {
     expect(publishGate(p, config)).toEqual([]);
     expect(orderedChannels(p)).toEqual([]);
     expect(roomChannels(p).map((l) => l.id)).toEqual(["lnk_luxo"]);
+    // Casa com anúncio próprio também não é botão principal; vem antes dos quartos, na ordem do número.
+    const houses = ["Casa 10", "Casa 2"].map((unit) => ({ ...roomLink, id: unit, roomType: undefined, unit }));
+    const withHouses = { ...p, links: [...p.links, ...houses] };
+    expect(orderedChannels(withHouses)).toEqual([]);
+    expect(roomChannels(withHouses).map((l) => l.id)).toEqual(["Casa 2", "Casa 10", "lnk_luxo"]);
   });
 });
 

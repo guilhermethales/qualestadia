@@ -1,6 +1,6 @@
 import { type PageType, type PriceRange, type Property, rangeStays, type StayPrice } from "@qe/domain";
 import { formatBRL, formatDay, kindLabel, plural } from "@/lib/format";
-import { bandText, collectedDay, levelOf, levelText, occupancyLabel, rangesOf, SOURCE_NAME, TAXES_TEXT } from "@/lib/listing-facts";
+import { bandText, collectedDay, levelOf, levelText, occupancyLabel, SOURCE_NAME, splitUnitRanges, TAXES_TEXT } from "@/lib/listing-facts";
 import { comparePrice, gapText, typicalPrice, type PriceBenchmark, type PriceComparison } from "@/lib/price-comparison";
 import { OutboundLink } from "./analytics";
 
@@ -19,19 +19,26 @@ const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const COLUMN_H = 112;
 
 export function PriceSection({ property, benchmarks, destinationName, neighbor, regionName, pageType }: { property: Property; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionName?: string; pageType: PageType }) {
-  const ranges = rangesOf(property);
-  if (!ranges.length) return null;
+  const { main, units } = splitUnitRanges(property);
+  if (!main.length && !units.length) return null;
+  const block = ({ range, part, unit }: (typeof main)[number]) => (
+    <PriceBlock key={`${range.linkId}|${range.adults}|${range.children}`} property={property} range={range} part={part} unit={unit} benchmarks={benchmarks} destinationName={destinationName} neighbor={neighbor} regionName={regionName} pageType={pageType} />
+  );
   return (
     <section id="quanto-custa" className="scroll-mt-6 space-y-3">
       <h2 className="font-serif text-2xl font-semibold">Quanto custa uma noite?</h2>
-      {ranges.map(({ range, roomName }) => (
-        <PriceBlock key={`${range.linkId}|${range.adults}|${range.children}`} property={property} range={range} roomName={roomName} benchmarks={benchmarks} destinationName={destinationName} neighbor={neighbor} regionName={regionName} pageType={pageType} />
-      ))}
+      {main.map(block)}
+      {units.length > 0 && (
+        <details>
+          <summary className="cursor-pointer py-2 font-semibold underline">Preço de cada unidade</summary>
+          <div className="space-y-3">{units.map(block)}</div>
+        </details>
+      )}
     </section>
   );
 }
 
-function PriceBlock({ property, range: r, roomName, benchmarks, destinationName, neighbor, regionName, pageType }: { property: Property; range: PriceRange; roomName?: string; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionName?: string; pageType: PageType }) {
+function PriceBlock({ property, range: r, part, unit, benchmarks, destinationName, neighbor, regionName, pageType }: { property: Property; range: PriceRange; part?: string; unit?: string; benchmarks: Record<string, PriceBenchmark>; destinationName: string; neighbor: boolean; regionName?: string; pageType: PageType }) {
   const source = SOURCE_NAME[r.channel];
   const [from, to] = [collectedDay(r.collected.from), collectedDay(r.collected.to)];
   const level = levelOf(property, r);
@@ -45,9 +52,9 @@ function PriceBlock({ property, range: r, roomName, benchmarks, destinationName,
       <div className="space-y-1">
         <h3 className="font-semibold">
           No {source}
-          {roomName && `, quarto ${roomName}`}, para {occupancyLabel(r)}
+          {part && `, ${part}`}, para {occupancyLabel(r)}
         </h3>
-        <p>{summaryText(property, r, comparison, destinationName, source)}</p>
+        <p>{summaryText(unit ? `${property.name.trim()} (${unit})` : property.name.trim(), r, comparison, destinationName, source)}</p>
       </div>
 
       <dl className="grid gap-3 sm:grid-cols-2">
@@ -70,7 +77,7 @@ function PriceBlock({ property, range: r, roomName, benchmarks, destinationName,
         })}
       </dl>
 
-      {comparison && <GroupBars c={comparison} property={property} destinationName={destinationName} regionName={regionName} />}
+      {comparison && <GroupBars c={comparison} own={unit ?? "Esta hospedagem"} property={property} destinationName={destinationName} regionName={regionName} />}
       {comparison && <Distribution c={comparison} destinationName={destinationName} neighbor={neighbor} />}
       <DateColumns stays={stays} />
 
@@ -88,9 +95,9 @@ function PriceBlock({ property, range: r, roomName, benchmarks, destinationName,
 }
 
 /** A resposta em texto corrido, com fonte, ocupação e data: o trecho que uma IA consegue citar sozinho. */
-function summaryText(property: Property, r: PriceRange, c: PriceComparison | undefined, city: string, source: string): string {
+function summaryText(name: string, r: PriceRange, c: PriceComparison | undefined, city: string, source: string): string {
   const parts = (["weekend", "weekday"] as const).flatMap((k) => (r[k] ? [`${KIND_WHEN[k]}, ${bandText(r[k])}`] : []));
-  const price = `Uma noite em ${property.name.trim()} para ${occupancyLabel(r)} custa, ${parts.join("; ")}, no ${source}.`;
+  const price = `Uma noite em ${name} para ${occupancyLabel(r)} custa, ${parts.join("; ")}, no ${source}.`;
   if (!c) return price;
   return `${price} O valor típico dela ${KIND_WHEN[c.kind]} é ${formatBRL(c.own)}, e o de ${city} é ${formatBRL(c.city.median)}.`;
 }
@@ -104,10 +111,10 @@ function ChartTitle({ title, note }: { title: string; note: string }) {
   );
 }
 
-function GroupBars({ c, property, destinationName, regionName }: { c: PriceComparison; property: Property; destinationName: string; regionName?: string }) {
+function GroupBars({ c, own, property, destinationName, regionName }: { c: PriceComparison; own: string; property: Property; destinationName: string; regionName?: string }) {
   const kind = KIND_PLURAL[kindLabel(property)] ?? kindLabel(property);
   const rows = [
-    { label: "Esta hospedagem", value: c.own, own: true },
+    { label: own, value: c.own, own: true },
     ...(c.sameKind ? [{ label: `${kind} em ${destinationName}`, value: c.sameKind.median, count: c.sameKind.count }] : []),
     ...(c.sameRegion && regionName ? [{ label: `Região ${regionName}`, value: c.sameRegion.median, count: c.sameRegion.count }] : []),
     { label: `Toda ${destinationName}`, value: c.city.median, count: c.city.count },

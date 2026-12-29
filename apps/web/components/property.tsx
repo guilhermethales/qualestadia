@@ -1,5 +1,6 @@
 import {
   CHANNEL_LABEL,
+  isPartialListing,
   orderedChannels,
   roomChannels,
   type AttributeValue,
@@ -9,7 +10,7 @@ import {
 } from "@qe/domain";
 import { descriptionParagraphs } from "@/lib/description";
 import { formatDate, formatDay, plural } from "@/lib/format";
-import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, levelOf, levelText, occupancyLabel, rangesOf, ratingsOf } from "@/lib/listing-facts";
+import { SOURCE_NAME, TAXES_TEXT, bandText, cardPrice, cardRatings, collectedDay, formatScore, levelOf, levelText, occupancyLabel, ratingsOf, splitUnitRanges } from "@/lib/listing-facts";
 import Link from "next/link";
 import { GROUP_TEXT, RANKING_MIN, formatGuideScore, guidePartLabel, guidePartText, guidePosition } from "@/lib/guide-score";
 import { AirVent, Check, CircleHelp, Coffee, CookingPot, SquareParking, ThumbsUp, TriangleAlert, Waves, Wifi, X, type LucideIcon } from "lucide-react";
@@ -23,7 +24,7 @@ const reviewCount = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "av
 /** Tipo de página da lista, enviado ao /ir/ e ao PostHog (`page_type`). */
 export type ListPageType = Exclude<PageType, "property" | "unknown">;
 
-/** Links de saída de uma hospedagem: gerais (Booking > Airbnb); só por quarto quando não há geral. */
+/** Links de saída de uma hospedagem: gerais (Booking > Airbnb); só por quarto ou por casa quando não há geral. */
 function outboundLinks(property: Property) {
   const general = orderedChannels(property);
   const perRoom = roomChannels(property);
@@ -95,7 +96,7 @@ export function BookingBar({ property, pageType }: { property: Property; pageTyp
   if (!link) return null;
   const source = CHANNEL_LABEL[link.channel].replace(/^Ver no /, "");
   const price = cardPrice(property);
-  const shown = price?.source === source && !link.roomType ? price : undefined;
+  const shown = price?.source === source && !isPartialListing(link) ? price : undefined;
   const sources = staySources(property);
   return (
     <div className="sticky bottom-0 z-20 -mx-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-paper px-5 py-3 lg:hidden">
@@ -108,6 +109,7 @@ export function BookingBar({ property, pageType }: { property: Property; pageTyp
       )}
       <OutboundLink href={`/ir/${link.id}?p=${pageType}&pos=bar`} className="flex-1 rounded-lg bg-accent px-4 py-3 text-center font-medium text-accent-ink">
         Ver datas no {source}
+        {link.unit && `: ${link.unit}`}
       </OutboundLink>
     </div>
   );
@@ -120,14 +122,17 @@ function roomLabel(property: Property, l: BookingLink) {
 /**
  * Bloco "Onde reservar": Booking > Airbnb (ADR-0028). Todo clique passa por /ir/.
  * Se a hospedagem só tem anúncio por quarto, ele vira o botão principal, com o quarto no rótulo.
+ * Várias casas com anúncio próprio (ADR-0029) ficam juntas embaixo dos botões, só com o nome de cada uma.
  */
 export function ChannelButtons({ property, pageType }: { property: Property; pageType: PageType }) {
-  const { primary, secondary } = outboundLinks(property);
-  if (primary.length === 0) return null;
+  const all = outboundLinks(property);
+  if (all.primary.length === 0) return null;
+  const [primary, secondary] = [all.primary.filter((l) => !l.unit), all.secondary.filter((l) => !l.unit)];
+  const units = [...all.primary, ...all.secondary].filter((l) => l.unit);
   const roomName = (l: BookingLink) => roomLabel(property, l);
   return (
     <div className="space-y-3">
-      <ul className="space-y-2">
+      {primary.length > 0 && <ul className="space-y-2">
         {primary.map((l, i) => (
           <li key={l.id}>
             <OutboundLink
@@ -143,7 +148,22 @@ export function ChannelButtons({ property, pageType }: { property: Property; pag
             </OutboundLink>
           </li>
         ))}
-      </ul>
+      </ul>}
+      {[...new Set(units.map((l) => l.channel))].map((channel) => (
+        <div key={channel}>
+          <p className="text-sm text-muted" id={`unidades-${channel}`}>{CHANNEL_LABEL[channel]}, por unidade:</p>
+          <ul className="mt-2 grid grid-cols-2 gap-2 text-sm" aria-labelledby={`unidades-${channel}`}>
+            {units.filter((l) => l.channel === channel).map((l) => (
+              <li key={l.id}>
+                <OutboundLink href={`/ir/${l.id}?p=${pageType}&pos=room`} className="flex min-h-11 items-center justify-center rounded-lg border border-line bg-paper px-2 py-2 text-center text-ink underline">
+                  <span className="sr-only">{CHANNEL_LABEL[channel]}: </span>
+                  {l.unit}
+                </OutboundLink>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
       {secondary.length > 0 && (
         <ul className="space-y-1 text-sm">
           {secondary.map((l) => (
@@ -429,10 +449,13 @@ function dayRange(from: string, to: string): string {
   return m1 === m2 ? `${d1} a ${d2}/${m2}` : `${from} a ${to}`;
 }
 
-/** Faixas na ordem de exibição: primeiro a da hospedagem inteira com fim de semana (a do topo do card). */
+/**
+ * Faixas na ordem de exibição: primeiro a da hospedagem inteira com fim de semana (a do topo do card). As
+ * das casas com anúncio próprio ficam em "Quanto custa" (`splitUnitRanges`).
+ */
 function orderedRanges(property: Property) {
-  const all = rangesOf(property);
-  const first = all.find(({ range, room }) => !room && range.weekend) ?? all.find(({ range }) => range.weekend ?? range.weekday);
+  const all = splitUnitRanges(property).main;
+  const first = all.find(({ range, part }) => !part && range.weekend) ?? all.find(({ range }) => range.weekend ?? range.weekday);
   return first ? [first, ...all.filter((x) => x !== first)] : [];
 }
 
@@ -446,10 +469,10 @@ export function PriceSummary({ property, destinationName, neighbor }: { property
   if (!rs.length) return null;
   return (
     <div className="space-y-3">
-      {rs.map(({ range: r, roomName }, i) => {
+      {rs.map(({ range: r, part }, i) => {
         const band = r.weekend ?? r.weekday!;
         const level = levelOf(property, r);
-        const what = `${r.weekend ? "Fim de semana" : "Dia de semana"} no ${SOURCE_NAME[r.channel]}${roomName ? `, quarto ${roomName}` : ""} · ${occupancyLabel(r)}`;
+        const what = `${r.weekend ? "Fim de semana" : "Dia de semana"} no ${SOURCE_NAME[r.channel]}${part ? `, ${part}` : ""} · ${occupancyLabel(r)}`;
         return (
           <div key={`${r.linkId}|${r.adults}|${r.children}`} className={i > 0 ? "border-t border-line pt-3" : ""}>
             <p>
@@ -483,9 +506,9 @@ export function PriceNotes({ property, sources }: { property: Property; sources?
   const many = rs.length > 1;
   return (
     <div className="space-y-1 text-xs text-muted">
-      {rs.map(({ range: r, roomName }) => {
+      {rs.map(({ range: r, part }) => {
         const collected = dayRange(collectedDay(r.collected.from), collectedDay(r.collected.to));
-        const prefix = many ? `${SOURCE_NAME[r.channel]}${roomName ? `, quarto ${roomName}` : ""}, ${occupancyLabel(r)}: ` : "";
+        const prefix = many ? `${SOURCE_NAME[r.channel]}${part ? `, ${part}` : ""}, ${occupancyLabel(r)}: ` : "";
         return (
           <p key={`${r.linkId}|${r.adults}|${r.children}`}>
             {prefix}
