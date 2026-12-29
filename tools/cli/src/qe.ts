@@ -381,6 +381,7 @@ function validateComparisons(
   slug: string,
   known: { places: Set<string>; regions: Set<string>; attrs: Set<string>; rules: Set<string> },
   published: PublishedView["properties"],
+  config: DestinationConfig,
 ) {
   const { places, regions } = geographyOr(slug, known);
   for (const c of attempt(`content/${slug}/comparacoes`, () => listComparisons(slug)) ?? []) {
@@ -393,7 +394,7 @@ function validateComparisons(
       for (const p of refs.places) if (!places.has(p)) err(w, `lado "${side.name}": lugar desconhecido "${p}"`);
       for (const r of refs.rules) if (!known.rules.has(r)) err(w, `lado "${side.name}": regra desconhecida "${r}"`);
       for (const r of refs.regions) if (!regions.has(r)) err(w, `lado "${side.name}": região desconhecida "${r}"`);
-      const n = applyCriteria(published, side.criteria).length;
+      const n = applyCriteria(cityStays(published, config, side.criteria), side.criteria).length;
       if (n < c.frontmatter.min_results)
         warn(w, `lado "${side.name}": ${n} resultado(s) < min_results ${c.frontmatter.min_results}: a página sai como noindex e fora do sitemap`);
     }
@@ -545,7 +546,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
     if (n < s.frontmatter.min_results)
       warn(w, `${n} resultado(s) < min_results ${s.frontmatter.min_results}: a página sai como noindex e fora do sitemap`);
   }
-  validateComparisons(slug, { places, regions, attrs, rules }, published);
+  validateComparisons(slug, { places, regions, attrs, rules }, published, config);
   validateTours(slug, places);
   validateItineraries(slug);
   validateStaysBlocks(slug, config, published);
