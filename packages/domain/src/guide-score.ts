@@ -129,7 +129,8 @@ interface AmenityView {
 
 /**
  * Comodidades: quanto mais hospedagens da cidade têm a comodidade, mais ela pesa. Faltar piscina onde
- * 90% têm custa muito; onde 10% têm, quase nada. Só entra quem tem a lista do anúncio lida. O que o
+ * 90% têm custa muito; onde 10% têm, quase nada. Só entra quem tem a lista do anúncio lida: o atributo
+ * sozinho não basta, porque sem a lista não se sabe o que mais falta, e a parte sai da conta. O que o
  * anúncio não lista conta como não oferecido só aqui: na ficha continua "não informa" (regra 2).
  */
 function rankAmenities(group: Property[], amenities: GuideAmenity[]): AmenityView {

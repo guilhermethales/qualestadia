@@ -8,7 +8,7 @@ const config: Pick<GuideScoreConfig, "weights" | "amenities"> = {
     { key: "wifi", label: "Wi-Fi", pattern: "wi-?fi" },
     { key: "piscina", label: "Piscina", attribute: "piscina" },
     { key: "sauna", label: "Sauna", pattern: "sauna" },
-    { key: "vaga", label: "Estacionamento", attribute: "estacionamento", values: ["na_propriedade", "privativo_proximo", "pago_proximo"], pattern: "estacionamento|garagem" },
+    { key: "vaga", label: "Estacionamento", attribute: "estacionamento", values: ["na_propriedade", "privativo_proximo", "pago_proximo"], pattern: "^(?!.*(na rua|fora da propriedade|publico|sem estacionamento)).*(estacionamento|garagem)" },
   ],
 };
 const occupancy = { adults: 2, children: 0 };
@@ -111,6 +111,30 @@ describe("nota do guia", () => {
     expect(score(parking({ parking: "privativo_proximo" })).get("x")!.missing).toBeUndefined();
     expect(score(parking({ parking: "rua_ou_proximidades" })).get("x")!.missing).toEqual(["Estacionamento"]);
     expect(part(parking({ parking: "na_propriedade" }), "x", "amenities")).toBeGreaterThan(part(parking({}), "x", "amenities"));
+  });
+
+  it("vaga na rua não conta nem pela frase da lista; a palavra sozinha, sem atributo, conta", () => {
+    const parking = (x: Opts) => [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, items: ["Wi-Fi gratuito", "Estacionamento gratuito no local"] })), stay("x", { score: 8.5, ...x })];
+    // Airbnb: "Estacionamento gratuito na rua" e o atributo de rua.
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito na rua"], parking: "rua_ou_proximidades" })).get("x")!.missing).toEqual(["Estacionamento"]);
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento pago fora da propriedade"] })).get("x")!.missing).toEqual(["Estacionamento"]);
+    // Booking: "Estacionamento gratuito", sem o atributo.
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito"] })).get("x")!.missing).toBeUndefined();
+    // As duas frases no mesmo anúncio: a vaga no local conta.
+    expect(score(parking({ items: ["Wi-Fi gratuito", "Estacionamento gratuito na rua", "Garagem"] })).get("x")!.missing).toBeUndefined();
+  });
+
+  it("comodidades só com a lista do anúncio: sem ela, o atributo de vaga não basta e a parte sai da conta", () => {
+    const ps = [...Array.from({ length: 39 }, (_, i) => stay(`p${i}`, { score: 8 + (i % 10) / 10, items: ["Wi-Fi gratuito", "Estacionamento gratuito"] })), { ...stay("x", { score: 8.5, parking: "na_propriedade" }), listingAmenities: undefined }];
+    // Com os comentários, a nota de "x" fica com mais da metade do peso mesmo sem as comodidades.
+    const sentiment = new Map(ps.map((p, i) => [p.id, i / ps.length]));
+    const x = score(ps, sentiment).get("x")!;
+    expect(x.parts.map((p) => p.key)).not.toContain("amenities");
+    expect(x.missing).toBeUndefined();
+    // Com a lista (sem a palavra), o atributo conta.
+    const withList = score([...ps.slice(0, 39), stay("x", { score: 8.5, parking: "na_propriedade", items: ["Wi-Fi gratuito"] })], sentiment).get("x")!;
+    expect(withList.parts.map((p) => p.key)).toContain("amenities");
+    expect(withList.missing).toBeUndefined();
   });
 
   it("colocação: cada grupo tem o seu ranking, da maior nota para a menor; empate divide o lugar", () => {

@@ -13,11 +13,14 @@ pesos:
 # Comodidades que contam. O peso de cada uma é a fração das hospedagens da cidade que a tem:
 # faltar o que quase todas têm custa mais. `atributo` vem de data/atributos.yaml; num atributo de lista,
 # `valores` diz quais opções contam ("na rua" não é vaga). `expressao` procura na lista de comodidades do
-# anúncio (minúsculas, sem acento). Basta um dos dois dizer que tem.
+# anúncio (minúsculas, sem acento). Basta um dos dois dizer que tem. Só entra nas comodidades quem tem a
+# lista do anúncio lida: o atributo sozinho não basta, porque sem a lista não se sabe o que mais falta.
 comodidades:
   - { chave: wifi, rotulo: "Wi-Fi", expressao: "wi-?fi" }
   - { chave: cafe_da_manha, rotulo: "Café da manhã", atributo: cafe_da_manha_incluso, expressao: "cafe da manha" }
-  - { chave: vaga, rotulo: "Estacionamento", atributo: estacionamento, valores: [na_propriedade, privativo_proximo, pago_proximo], expressao: "estacionamento|garagem" }
+  # A frase segue a leitura do estacionamento nos adaptadores: "na rua", "fora da propriedade" e "público"
+  # não são vaga da hospedagem ("Estacionamento gratuito na rua", do Airbnb), nem "sem estacionamento".
+  - { chave: vaga, rotulo: "Estacionamento", atributo: estacionamento, valores: [na_propriedade, privativo_proximo, pago_proximo], expressao: "^(?!.*(na rua|fora da propriedade|publico|sem estacionamento)).*(estacionamento|garagem)" }
   - { chave: ar_condicionado, rotulo: "Ar-condicionado", atributo: ar_condicionado }
   - { chave: piscina, rotulo: "Piscina", atributo: piscina }
   - { chave: piscina_aquecida, rotulo: "Piscina aquecida", atributo: piscina_aquecida }
