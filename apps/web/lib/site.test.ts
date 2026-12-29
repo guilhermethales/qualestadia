@@ -29,7 +29,8 @@ describe("crossSiteUrl: links entre o portal e os guias", () => {
     expect(crossSiteUrl(tiradentes, "/", {})).toBe("https://ondeficaremtiradentes.com.br/");
     expect(crossSiteUrl(getSite("paraty")!, "/", {})).toBe("https://ondeficaremparaty.com.br/");
     expect(crossSiteUrl(getSite("gramado")!, "/", {})).toBe("https://ondeficaremgramado.com.br/");
+    expect(crossSiteUrl(getSite("sao-miguel-dos-milagres")!, "/", {})).toBe("https://ondeficaremmilagres.com.br/");
     // Cidade que ainda não abriu na produção: sem endereço.
-    expect(crossSiteUrl(getSite("sao-miguel-dos-milagres")!, "/", {})).toBeUndefined();
+    expect(crossSiteUrl(getSite("ouro-preto")!, "/", {})).toBeUndefined();
   });
 });
