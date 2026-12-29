@@ -233,7 +233,7 @@ export REVALIDATE_URL=https://qualestadia.com.br/api/revalidate REVALIDATE_SECRE
 2. [ ] `pnpm qe publish <destino> --dry-run`: revisar publicadas, rascunhos por motivo e listas abaixo do mínimo. Numa cidade retirada, veja também quantas “já estiveram no ar e ficam de fora por falta de link válido”: elas só voltam com o link lido de novo (`pnpm qe verify <destino>`).
 3. [ ] `pnpm qe publish <destino>`. A partir daqui, a publicação automática vale para a cidade.
 4. [ ] Abrir a home, uma lista, uma ficha e um botão de reserva. Se a revalidação falhar, o worker a reenvia; à mão, `pnpm qe publish:revalidate`.
-5. [ ] Descrições por IA: a publicação pela CLI não as pede. Com `descricao.publicar: true` no `destino.yaml`, o worker as escreve na rodada das 06:00 e publica; para não esperar, `OPENROUTER_API_KEY=… pnpm qe describe <destino>` e, depois, `pnpm qe publish <destino>`. Sem a chave, o worker não escreve nenhuma. Ligar depois é por PR e promoção: o worker escreve as que faltam ao subir.
+5. [ ] Descrições por IA: a publicação pela CLI não as pede. Com `descricao.publicar: true` no `destino.yaml`, o worker as escreve na rodada das 06:00 e publica; para não esperar, `OPENROUTER_API_KEY=… pnpm qe describe <destino>` e, depois, `pnpm qe publish <destino>`. Sem a chave, o worker não escreve nenhuma (ADR-0054). Ligar depois é por PR e promoção: o worker escreve as que faltam ao subir ou, se o worker anterior ainda pegar esse job, na próxima mudança do destino ou na rodada das 06:00. Se o destino já tem descrições gravadas, rode o `pnpm qe describe <destino>` antes de ligar, para não mostrar texto antigo.
 
 **Retirar do ar**
 

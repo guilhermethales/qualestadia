@@ -29,7 +29,7 @@ Também não havia como parar a coleta de uma cidade só. O `QE_COLLECT=off` des
 - Banco recriado sem a versão no ar também espera a publicação manual. A cópia semanal da produção para o staging traz a versão junto.
 - Retirar e publicar de novo não traz de volta quem estava no ar sem link válido: sem versão no ar, a exceção do ADR-0020 não vale. O relatório da publicação diz quantas ficaram de fora por isso.
 - Depois da retirada, a primeira visita a cada página ainda pode mostrar a versão antiga, com botão de reserva que já responde 404. Os redirects têm cache próprio, de um minuto.
-- A primeira publicação sai pela CLI, que não pede as descrições por IA. Elas vêm na rodada diária das 06:00 ou à mão (runbook, seção 13).
+- A primeira publicação sai pela CLI, que não pede as descrições por IA. Com `descricao.publicar: true` no `destino.yaml`, elas vêm na rodada diária das 06:00 ou à mão (runbook, seção 13); sem a chave, o worker não as escreve ([ADR-0054](0054-descricao-so-onde-aparece.md)).
 - Na retirada, as fichas respondem 404, como em toda cidade só com conteúdo. Ao voltar, todas ganham a data de atualização do dia, porque não há versão no ar com que comparar.
 - Com a coleta desligada, os links envelhecem: 14 dias depois da última leitura, a hospedagem perde o botão de reserva e sai das listas e do sitemap (ADR-0017, ADR-0020). Numa pausa longa, o catálogo da cidade esvazia. Os alertas de link envelhecendo continuam, de propósito.
 - Notícia com data marcada (MDX) entra no ar pela rodada diária de notícias. Com a coleta desligada, ela espera a próxima revalidação, em até 24 h.
