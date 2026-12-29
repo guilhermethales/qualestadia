@@ -38,11 +38,12 @@ jobs:
       - name: número de ADR não se repete
         run: test -z "$(ls docs/adr | grep -oE '^[0-9]{4}' | sort | uniq -d | tee /dev/stderr)"
       # Compara com a main do merge testado, não com a de agora, que pode já ter outra migração. O diff fica
-      # fora do teste para que um erro do git também reprove.
+      # fora do teste para que um erro do git também reprove. `a` minúsculo = tudo menos arquivo novo: alterada,
+      # apagada ou trocada por link simbólico.
       - name: migração que já está na main não muda
         if: github.event_name == 'pull_request'
         run: |
-          changed=$(git diff --name-only --no-renames --diff-filter=MD HEAD^1 HEAD -- 'packages/db/migrations/*.sql')
+          changed=$(git diff --name-only --no-renames --diff-filter=a HEAD^1 HEAD -- 'packages/db/migrations/*.sql')
           echo "$changed"
           test -z "$changed"
       - name: guarda dos agentes

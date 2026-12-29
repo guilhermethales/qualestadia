@@ -65,19 +65,52 @@ cases("produção na Vercel só pela Action", 2, [
   ["vercel deploy --target production"],
   ["vercel deploy --environment=production"],
   ["vercel --cwd apps/web deploy --target=production"],
+  // Valor de opção com nome de comando, e opção não global antes do comando: a CLI faz deploy.
+  ["vercel --cwd build --prod"],
+  ["vercel --cwd=build --prod"],
+  ["vercel --cwd list --prod"],
+  ["vercel -S build --prod"],
+  ["vercel --project build --prod"],
+  ["vercel --project=pull --target=production"],
+  ["vercel --prod build"],
+  ["vercel --environment production build"],
+  ["vercel --cwd build promote abc"],
+  ["vercel --scope status promote abc"],
   ["vercel promote abc"],
   ["vercel rollback abc"],
   ["vercel redeploy abc"],
+  ["vercel redeploy abc -e production"],
 ]);
 cases("consulta, build local e prévia na Vercel passam", 0, [
   ['grep -rn "vercel --prod" docs'],
   ["vercel deploy"],
   ["vercel deploy --target=preview"],
   ["vercel redeploy abc --target=preview"],
+  ["vercel redeploy abc -e preview"],
+  ["vercel redeploy abc --environment preview"],
+  ["vercel --cwd build"],
+  ["vercel --cwd deploy build --prod"],
+  ["vercel --cwd=apps/web --debug pull --environment=production"],
+  ["vercel -S time promote status"],
   ["vercel promote status"],
   ["vercel rollback status"],
   ["vercel pull --environment=production"],
   ["vercel build --prod"],
+]);
+cases("gh workflow run com opção antes do run escaparia da confirmação", 2, [
+  ["gh -R o/r workflow run promote.yml"],
+  ["gh -Ro/r workflow run promote.yml"],
+  ["gh --repo=o/r workflow run promote.yml"],
+  ["gh workflow -R o/r run promote.yml"],
+  ["gh workflow --ref main run promote.yml"],
+  ["gh -f sha=abc workflow run promote.yml"],
+]);
+cases("o resto do gh passa", 0, [
+  ["gh workflow run -R o/r promote.yml"], // quem pede a confirmação é a regra de cada agente
+  ["gh -R o/r workflow list"],
+  ["gh workflow -R o/r view promote.yml"],
+  ["gh run list --workflow promote.yml"],
+  ['gh pr comment 1 --body "gh -R o/r workflow run x"'],
 ]);
 cases("bloqueia arquivo gerado e migração que já está na main", 2, [
   [{ file_path: path.join(onBranch, "packages/db/migrations/0001_old.sql") }],

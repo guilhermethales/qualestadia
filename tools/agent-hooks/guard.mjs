@@ -51,21 +51,43 @@ function checkCommand(command) {
     while (/^\w+=/.test(w[0] ?? "")) w.shift();
     if (w[0] === "cd" && w[1]) dir = path.resolve(dir, w[1].replace(/^~(?=\/|$)/, process.env.HOME ?? "~"));
     if (w[0] === "git") checkGit(w.slice(1), dir);
+    if (w[0] === "gh") checkGh(w.slice(1));
     const vercel = w.findIndex((x) => /^(vercel|vc)(@.+)?$/.test(x));
     if (vercel >= 0 && vercel <= 2) checkVercel(w.slice(vercel + 1));
   }
 }
 
 function checkVercel(args) {
-  const sub = args.find((a) => /^(deploy|promote|rollback|redeploy|build|pull|env|list|ls|inspect|logs)$/.test(a)) ?? "deploy";
-  // `--target` e `--environment` aceitam o valor junto ("=production") ou na palavra seguinte.
-  const target = args.join(" ").match(/(?:^| )--(?:target|environment)[= ](\S+)/)?.[1];
+  // A CLI só reconhece o comando se antes dele houver apenas opções globais. Com outra opção ali, ou só um
+  // caminho, ela faz deploy: `--cwd build --prod` e `--prod build` publicam; `--cwd x build --prod`, não.
+  let i = 0;
+  while (/^-/.test(args[i] ?? "")) {
+    if (/^(--(cwd|local-config|global-config|scope|token|team|api)|-[AQStT])$/.test(args[i])) i += 2;
+    else if (/^(--(cwd|local-config|global-config|scope|token|team|api)=|--(debug|no-color|no-retry|non-interactive)$|-d$|-[AQStT].)/.test(args[i])) i++;
+    else break;
+  }
+  const sub = /^(promote|rollback|redeploy|build|pull|env|list|ls|inspect|logs)$/.test(args[i] ?? "") ? args[i] : "deploy";
+  // O valor vem junto ("=production") ou na palavra seguinte. `-e` só é o ambiente no redeploy: no deploy da
+  // CLI 59 é uma variável (`-e CHAVE=valor`).
+  const target = args.join(" ").match(sub === "redeploy" ? /(?:^| )(?:--(?:target|environment)|-e)[= ](\S+)/ : /(?:^| )--(?:target|environment)[= ](\S+)/)?.[1];
   const production =
     (sub === "deploy" && (args.some((a) => /^--prod(=|$)/.test(a)) || target === "production")) ||
-    (/^(promote|rollback)$/.test(sub) && args[args.indexOf(sub) + 1] !== "status") ||
+    (/^(promote|rollback)$/.test(sub) && args[i + 1] !== "status") ||
     // Sem destino, o redeploy repete o do deploy original, que pode ser o de produção.
     (sub === "redeploy" && target !== "preview");
   if (production) block("O site de produção só muda pela Action promote.yml (ADR-0037).");
+}
+
+// A confirmação do Claude Code e a do Codex reconhecem só o começo "gh workflow run", mas o gh aceita opções
+// antes do `run`. Opção sem "=" leva a palavra seguinte.
+function checkGh(args) {
+  const names = [];
+  for (let i = 0; i < args.length && names.length < 2; i++) {
+    if (!args[i].startsWith("-")) names.push(args[i]);
+    else if (/^(--[^=]+|-\w)$/.test(args[i])) i++;
+  }
+  if (names.join(" ") === "workflow run" && args.slice(0, 2).join(" ") !== "workflow run")
+    block('Escreva "gh workflow run" primeiro e as opções (-R, --ref, -f) depois: só assim a confirmação aparece.');
 }
 
 function checkGit(args, base) {

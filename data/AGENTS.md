@@ -26,7 +26,7 @@ Rode `pnpm validate` depois de mudar qualquer arquivo daqui.
 ## IA e nota
 
 - **`ia/`:** guia e modelos de cada uso (descrição, avaliações, notícias). Mudar o guia, os exemplos ou a configuração da descrição faz o worker reescrever todas, com custo: leia `.agents/skills/operar-dados/references/descricao-ia.md` antes.
-- **`nota.yaml`:** pesos e comodidades da nota do guia, iguais para toda cidade. A régua sai dos dados de cada uma, na publicação, e a nota só ordena `/ranking`.
+- **`nota.yaml`:** pesos e comodidades da nota do guia, iguais para toda cidade. Comodidade que vem de atributo de lista (como `estacionamento`) leva `valores` com as opções que contam. A régua sai dos dados de cada uma, na publicação, e a nota só ordena `/ranking`.
 
 ## Hospedagens
 

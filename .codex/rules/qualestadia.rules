@@ -1,5 +1,6 @@
 # Conferir: codex execpolicy check --pretty --rules .codex/rules/qualestadia.rules -- gh workflow run promote.yml
 # Vale para toda Action: o gh aceita arquivo, nome ou ID, e listar as formas da promoção deixaria alguma de fora.
+# Com opção antes do "run" (gh -R o/r workflow run), quem barra é o tools/agent-hooks/guard.mjs.
 prefix_rule(
     pattern = ["gh", "workflow", "run"],
     decision = "prompt",
