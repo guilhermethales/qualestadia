@@ -21,6 +21,7 @@ import {
   loadItinerary,
   loadItineraryHub,
   loadPortalDestination,
+  loadQuiz,
   loadSelection,
   loadTour,
   MIN_SECTION_PAGES,
@@ -56,6 +57,8 @@ import { walkSurvey } from "./survey";
 import { cityEvents, isAttraction, isTrail } from "./tours";
 import { extraCardPhotos, nearby } from "./listing";
 import type { CardPhotos } from "./cards";
+import { decodeTrip } from "./quiz";
+import { matchStays, stayRows, type StayMatch } from "./quiz-stays";
 import { similarIndex, stayPicks, type SimilarStay, type StayPicks } from "./stays";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
@@ -456,6 +459,34 @@ export async function getSeason(dest: string) {
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
   return loadSeason(dest);
+}
+
+/** Quiz de viagem do destino; `null` = a cidade ainda não tem `quiz.yaml`. */
+export async function getQuiz(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadQuiz(dest);
+}
+
+/** Uma linha por hospedagem: o catálogo inteiro não entra no cache de cada roteiro. */
+async function getQuizRows(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const [quiz, b] = await Promise.all([getQuiz(dest), findBundle(dest)]);
+  if (!quiz || !b?.hasStays) return [];
+  return stayRows(cityStays(await getCatalogReader().listProperties(dest), b.config), quiz.hospedagem, b.config);
+}
+
+/** As hospedagens que mais atendem às respostas de um roteiro do quiz. */
+export async function getQuizStays(dest: string, code: string): Promise<{ property: Property; wishes: StayMatch["wishes"] }[]> {
+  const quiz = await getQuiz(dest);
+  const trip = quiz && decodeTrip(code, quiz.cartas);
+  if (!trip) return [];
+  const found = matchStays(await getQuizRows(dest), quiz.hospedagem, trip.setup, trip.likes);
+  const stays = await Promise.all(found.map(async (m) => ({ property: await getProperty(dest, m.slug), wishes: m.wishes })));
+  return stays.flatMap(({ property, wishes }) => (property && isBookable(property) ? [{ property, wishes }] : []));
 }
 
 /** Página "Roteiros" (quantos dias ficar). Só existe se houver algum roteiro para mostrar. */

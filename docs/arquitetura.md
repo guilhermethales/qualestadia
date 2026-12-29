@@ -508,7 +508,7 @@ CREATE TABLE pending_revalidation (
 );
 ```
 
-Ficam guardadas as **últimas 10 publicações** por destino; as mais antigas são apagadas. Desfazer = apontar `current_publication_id` para uma anterior e registrar nova revalidação (`pnpm qe publish:undo`). `publication.content_hash` guarda o hash do conteúdo: conteúdo igual ao da versão no ar não cria versão nova.
+Ficam guardadas as **últimas 10 publicações** por destino; as mais antigas são apagadas. Desfazer = apontar `current_publication_id` para uma anterior e registrar nova revalidação (`pnpm qe publish:undo`). Retirar do ar = deixar o ponteiro vazio (`pnpm qe publish:withdraw`): o guia volta a ser só conteúdo. Sem versão no ar, só a publicação manual põe as hospedagens no site (ADR-0046). `publication.content_hash` guarda o hash do conteúdo: conteúdo igual ao da versão no ar não cria versão nova.
 
 Os nomes das tabelas e colunas acima são a referência inicial; o schema real fica em `packages/db` e evolui por migração revisada em PR.
 
@@ -988,7 +988,7 @@ Preço não muda a ordem das listas. Nenhum preço vai para `schema.org/Offer` e
 | `media.ingest` | Importação promovida (hospedagem ou anúncio novo; junção zera a espera); diário às 05:00; ativo novo no YAML | Por evento + diário; quem teve anúncio lido e continua abaixo do mínimo espera 7 dias (`property.media_checked_at`); depois delas, até 100 por rodada que já têm o mínimo e não têm o teto de 30, com 30 dias de espera (ADR-0039) | Fila do Booking (abre o Chrome); 4 hospedagens simultâneas; páginas de uma fonte uma por vez | Ativo só é gravado aprovado ou oculto (repetido, pequeno); falha de leitura ou download não grava nada e tenta na próxima rodada |
 | `media.license_expiry` | Agendado | Diário | — | Ativo vencido sai da página |
 | `places.observation_expiry` | Agendado | Diário | — | Observação vencida some |
-| `publish.destination` | Mudanças pendentes no destino; conferência diária às 06:30 | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
+| `publish.destination` | Mudanças pendentes no destino; conferência diária às 06:30. A primeira do destino é manual (ADR-0046) | No máximo a cada 15 min por destino | Lock por destino | Transação inteira desfeita; versão atual mantida; alerta |
 | `publish.revalidate` | `pending_revalidation` sem confirmação | Logo após cada publicação; reenvio com backoff | Singleton | Reenvia até confirmar; teto ISR de 24 h garante convergência |
 | `publish.prune` | Agendado | Diário | — | Mantém as últimas 10 publicações por destino |
 | `ops.notify` | Alerta novo; a cada 1 min e na subida | Por evento + 1 min | Fila `ops`, um job por vez | O alerta continua pendente no banco e vai no envio seguinte; a falha do próprio envio não vira alerta (laço) |
@@ -1137,9 +1137,9 @@ Teto de revalidação por tempo: 24 h em todas as ISR, como rede de segurança. 
 6. **Desfazer**: voltar o ponteiro para uma das 10 versões anteriores e revalidar. Serve de proteção se uma coleta com defeito passar pelo portão de lote. Enquanto a versão no ar não for a mais nova, a publicação automática fica segura (senão publicaria de novo o que foi desfeito): a próxima exige `--force`, depois de corrigir os dados.
 
 **Implementação** (`@qe/publish`, chamado pela CLI e, depois, pelo worker):
-- `publishDestination` faz os passos 3–5 numa transação com o destino bloqueado (a mesma trava do importador e do `curation.sync`): troca de slug, montagem (`assembleDestination`: atributos e quartos com a evidência em texto público, medições efetivas, links verificados de canal habilitado, fotos pela precedência, sem a mesma foto de outra fonte e no máximo 30, ADR-0039), portões, `status` e `published_at` de volta na hospedagem, histórico de slugs, encerradas, redirects e portão por lista. Conteúdo igual ao da versão no ar não cria versão (`unchanged`); nenhuma hospedagem aprovada não publica (`empty`). `--dry-run` faz tudo e desfaz.
+- `publishDestination` faz os passos 3–5 numa transação com o destino bloqueado (a mesma trava do importador e do `curation.sync`): troca de slug, montagem (`assembleDestination`: atributos e quartos com a evidência em texto público, medições efetivas, links verificados de canal habilitado, fotos pela precedência, sem a mesma foto de outra fonte e no máximo 30, ADR-0039), portões, `status` e `published_at` de volta na hospedagem, histórico de slugs, encerradas, redirects e portão por lista. Conteúdo igual ao da versão no ar não cria versão (`unchanged`); nenhuma hospedagem aprovada não publica (`empty`); destino sem versão no ar só publica com motivo `manual` (`awaiting_first`, ADR-0046). `--dry-run` faz tudo e desfaz.
 - `sendPendingRevalidations` envia `POST /api/revalidate {tags}` com `Authorization: Bearer`, uma chamada por conjunto de tags, e reenvia com espera crescente (1, 2, 4… até 60 min) até o site confirmar. `/api/revalidate` dispensa a senha do staging.
-- CLI: `pnpm qe publish <destino> [--dry-run] [--force]`, `publish:undo <destino> [versão]`, `publish:list <destino>`, `publish:revalidate`. Variáveis: `DATABASE_URL` (`qe_worker`), `R2_MEDIA_PUBLIC_URL`, `REVALIDATE_URL` e `REVALIDATE_SECRET`.
+- CLI: `pnpm qe publish <destino> [--dry-run] [--force]`, `publish:undo <destino> [versão]`, `publish:withdraw <destino> [--confirm <destino>]`, `publish:list <destino>`, `publish:revalidate`. Variáveis: `DATABASE_URL` (`qe_worker`), `R2_MEDIA_PUBLIC_URL`, `REVALIDATE_URL` e `REVALIDATE_SECRET`.
 
 Invalidar o destino inteiro é simples e cobre qualquer mudança no cartão (foto, link, tempo a pé). Com 100–600 hospedagens por destino, as páginas se regeneram sob demanda. Granularidade por página fica para quando a medição mostrar necessidade.
 
@@ -1189,6 +1189,8 @@ PostHog, com um projeto para todos os sites, só na produção (ADR-0042). Todo 
 | `stay_dates_set` | `nights`, `adults` | Quantas pessoas escolhem datas na ficha antes de sair |
 | `property_shared` | `method` (`native`: painel do sistema; `copy`: copiar o link; `whatsapp`), `property_id` | Quantas pessoas mandam a ficha para alguém, e por onde |
 | `property_shared` | `property_id`, `method` | Fichas compartilhadas e por onde |
+| `quiz_started`, `quiz_finished`, `quiz_unlocked`, `quiz_trip_viewed` | dias, quem vai e quantas cartas aceitas; nunca o e-mail nem o telefone | Onde as pessoas param no quiz (ADR-0048) |
+| `quiz_trip_shared` | `method` | Roteiros do quiz compartilhados e por onde |
 | `tour_viewed`, `itineraries_viewed`, `itinerary_viewed`, `season_viewed`, `arrival_viewed` | — | Uso do conteúdo da cidade |
 | `broken_link_reported` (não implementado) | `booking_link_id` | Qualidade dos links |
 

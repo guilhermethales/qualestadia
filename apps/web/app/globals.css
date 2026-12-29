@@ -52,3 +52,8 @@ html:has(dialog.qe-viewer[open]) { overflow: hidden; }
   .qe-table tr + tr > *, .qe-table tbody tr > * { border-top: 1px solid var(--qe-border); }
   :where(.qe-prose a):not(:where(.not-prose, .not-prose *)) { text-decoration: underline; color: var(--qe-accent); }
 }
+
+/* Quiz de viagem (components/quiz/). */
+@keyframes quiz-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes quiz-pop { 40% { transform: scale(1.5); } }
+@keyframes quiz-deal { from { opacity: 0; transform: translateY(80px) scale(0.8); } }

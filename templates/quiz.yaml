@@ -1,0 +1,104 @@
+# Modelo do quiz de viagem (/quiz, ADR-0048). Copie para data/destinos/<slug>/quiz.yaml.
+# A página só existe na cidade que tem o arquivo. Rode `pnpm validate`.
+#
+# Como funciona: a pessoa diz quem vai, quantos dias e o dia da chegada; depois responde sim ou não às
+# cartas, na ordem do arquivo. `quando` decide se uma carta aparece, com base nas anteriores.
+#   sim: [a, b]   disse sim a todas          nao: [a]      disse não, ou a carta nem apareceu
+#   quem: [casal, familia, amigos, sozinho]  dias_min: 2   inclui: [sexta]  a viagem passa por um desses dias
+#   Uma lista de condições vale se qualquer uma valer.
+#
+# Os textos das paradas são fatos: só o que está nas fichas dos passeios e nos artigos, com fonte lá.
+titulo: "Monte seu roteiro em Cidade em 2 minutos"
+descricao: "Diga sim ou não para cada passeio e receba um roteiro de Cidade dia a dia, com 3 hospedagens que combinam com você."
+chamada: "Sua Cidade em 2 minutos"
+intro: "Deslize as cartas: sim ou não. No fim, você recebe um roteiro dia a dia e 3 lugares para ficar."
+foto:
+  arquivo: /fotos/cidade/vista-da-cidade.jpg
+  alt: Vista da cidade com a serra ao fundo
+  largura: 1400
+  altura: 1050
+  credito: Autor da foto
+  licenca: CC BY-SA 4.0
+  fonte: https://commons.wikimedia.org/wiki/File:Exemplo.jpg
+
+cartas:
+  # fase: jeito, passeios ou dormir, nessa ordem. id: só letras, porque entra no endereço do roteiro.
+  - id: carro
+    fase: jeito
+    pergunta: "Vai de carro?"
+    reacao: "Anotado: vamos procurar vaga na hospedagem."   # opcional: aparece depois do sim
+    cena: carro            # ilustração pronta (lista em packages/content/src/quiz.ts)
+  - id: igreja
+    fase: passeios
+    pergunta: "Ver a igreja mais bonita da cidade?"
+    apoio: "Uma frase curta que ajude a decidir."
+    foto_de: igreja-matriz # ou a foto da ficha do passeio; ou `foto`, com autor e licença
+  - id: concerto
+    fase: passeios
+    pergunta: "E voltar à noite para um concerto?"
+    quando: { sim: [igreja], inclui: [sexta, sabado] }
+    cena: orgao
+  - id: perto
+    fase: dormir
+    pergunta: "Dormir pertinho do centro?"
+    cena: casa
+  - id: piscina
+    fase: dormir
+    pergunta: "Faz questão de piscina?"
+    cena: piscina
+
+paradas:
+  # Cada período (manha, tarde, noite) comporta 2. tamanho: 1 ou 2; emenda: quanto avança no seguinte.
+  # peso: o que fica quando não cabe tudo (padrão 10). prefere: dias melhores. evita: não no mesmo dia.
+  - id: centro
+    passeio: centro-a-pe
+    abre: { manha: todos, tarde: todos }
+    peso: 40
+    texto: "O que fazer, em uma ou duas frases."
+  - id: igreja
+    passeio: igreja-matriz
+    quando: { sim: [igreja] }
+    abre: { manha: [quarta, quinta, sexta, sabado, domingo] }
+    texto: "O que fazer, em uma ou duas frases."
+    adendos:
+      - { dias: [domingo], texto: "No domingo ela fecha mais cedo." }
+  - id: concerto
+    passeio: igreja-matriz
+    cena: orgao
+    quando: { sim: [concerto] }
+    abre: { noite: [sexta, sabado] }
+    texto: "O que fazer, em uma ou duas frases."
+  - id: jantar
+    titulo: "Jantar no centro"   # parada sem ficha própria
+    link: /guia/onde-comer
+    abre: { noite: todos }
+    preenche: true               # só ocupa período vazio
+    texto: "Onde e o que pedir, em uma frase."
+
+livre: "Sem compromisso: durma até mais tarde ou volte ao lugar de que mais gostou."
+
+hospedagem:
+  # aceita: basta um. filtros (slugs de destino.yaml), a_pe_min, regioes, comodidade (expressão regular
+  # na lista do anúncio) ou diaria_baixa. essencial: vem antes de tudo, e quem diz "não" fica de fora.
+  - id: vaga
+    quando: { sim: [carro] }
+    rotulo: "Vaga no local"
+    peso: 2
+    aceita: { filtros: [vaga-no-local] }
+  - id: perto
+    quando: { sim: [perto] }
+    rotulo: "Até 10 min a pé do centro"
+    peso: 3
+    aceita: { a_pe_min: 10 }
+  - id: piscina
+    quando: { sim: [piscina] }
+    rotulo: "Piscina"
+    aceita: { filtros: [piscina] }
+
+perfis:
+  - nome: "Caçador de Histórias"
+    frase: "Uma frase simpática sobre quem escolhe essas cartas."
+    cartas: [igreja, concerto]
+  - nome: "Viajante Sem Pressa"
+    frase: "O perfil de quem não se encaixou em nenhum outro."
+    cartas: []                   # obrigatório: é o padrão
