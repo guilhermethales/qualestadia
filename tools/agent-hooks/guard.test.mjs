@@ -105,6 +105,44 @@ cases("gh workflow run com opção antes do run escaparia da confirmação", 2, 
   ["gh workflow --ref main run promote.yml"],
   ["gh -f sha=abc workflow run promote.yml"],
 ]);
+cases("comando quebrado em linhas é lido inteiro", 2, [
+  ["git push origin \\\n  main"],
+  ["git push \\\n  origin HEAD:production"],
+  ["git \\\n  push origin main"],
+  ["git push \\\n  --force \\\n  origin +feature:main"],
+  ["git push origin \\\r\n  main"],
+  ["git push origin ma\\\nin"], // o shell junta sem espaço
+  ["git \\\n  commit -m x", onMain],
+  ["cd /tmp && \\\n  git push origin main"],
+  ["vercel \\\n  --prod"],
+  ["vercel deploy \\\n  --prod"],
+  ["vercel deploy --prebuilt \\\n  --target \\\n  production"],
+  ["pnpm dlx vercel@69 deploy \\\n  --prod"],
+  ["vercel \\\n  promote abc"],
+  // Não se sabe se a confirmação reconhece a forma quebrada: a guarda pede uma linha só.
+  ["gh workflow \\\n  run promote.yml"],
+  ["gh \\\n  workflow run promote.yml"],
+  ["gh workflow run \\\n  promote.yml"],
+  ["gh workflow run promote.yml \\\n  -f sha=abc"],
+  ["gh -R o/r \\\n  workflow run promote.yml"],
+]);
+cases("comando normal quebrado em linhas passa", 0, [
+  ["git push \\\n  -u origin feature"],
+  ["git commit \\\n  -m x"],
+  ["git add a \\\n  b && \\\n  git commit -m x"],
+  ["vercel build \\\n  --prod"],
+  ["vercel deploy \\\n  --target=preview"],
+  ["gh pr create \\\n  --title x \\\n  --body-file b.md"],
+  ["gh run list \\\n  --workflow promote.yml"],
+  ["git fetch origin main && \\\n  gh workflow run promote.yml"], // a emenda fica fora do comando do gh
+  ["gh workflow run promote.yml \\\n  && gh run list"],
+  ["pnpm qe publish tiradentes \\\n  --dry-run"],
+  ["git log \\\n  main"],
+  ["echo 'fim \\\\'\ngit status"], // barra dupla não continua a linha
+]);
+test("barra dupla no fim da linha não junta: o push seguinte é outro comando", () => {
+  assert.equal(run({ command: "echo fim \\\\\ngit push origin main" }), 2);
+});
 cases("o resto do gh passa", 0, [
   ["gh workflow run -R o/r promote.yml"], // quem pede a confirmação é a regra de cada agente
   ["gh -R o/r workflow list"],

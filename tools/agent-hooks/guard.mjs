@@ -46,12 +46,15 @@ const words = (s) => (s.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replac
 
 function checkCommand(command) {
   let dir = cwd;
-  for (const part of command.split(/&&|\|\||[;|&\n]/)) {
-    const w = words(part.replace(/^[\s({]+/, ""));
+  // Barra invertida no fim da linha continua o comando na linha seguinte: junta como o shell faz. O \0 marca a emenda.
+  const joined = command.replace(/(?<!\\)((?:\\\\)*)\\\r?\n/g, "$1\0");
+  for (const piece of joined.split(/&&|\|\||[;|&\n]/)) {
+    const part = piece.replace(/^[\s\0({]+|[\s\0]+$/g, "");
+    const w = words(part.replace(/\0/g, ""));
     while (/^\w+=/.test(w[0] ?? "")) w.shift();
     if (w[0] === "cd" && w[1]) dir = path.resolve(dir, w[1].replace(/^~(?=\/|$)/, process.env.HOME ?? "~"));
     if (w[0] === "git") checkGit(w.slice(1), dir);
-    if (w[0] === "gh") checkGh(w.slice(1));
+    if (w[0] === "gh") checkGh(w.slice(1), part.includes("\0"));
     const vercel = w.findIndex((x) => /^(vercel|vc)(@.+)?$/.test(x));
     if (vercel >= 0 && vercel <= 2) checkVercel(w.slice(vercel + 1));
   }
@@ -79,15 +82,15 @@ function checkVercel(args) {
 }
 
 // A confirmação do Claude Code e a do Codex reconhecem só o começo "gh workflow run", mas o gh aceita opções
-// antes do `run`. Opção sem "=" leva a palavra seguinte.
-function checkGh(args) {
+// antes do `run`, e o comando pode vir quebrado em linhas. Opção sem "=" leva a palavra seguinte.
+function checkGh(args, broken) {
   const names = [];
   for (let i = 0; i < args.length && names.length < 2; i++) {
     if (!args[i].startsWith("-")) names.push(args[i]);
     else if (/^(--[^=]+|-\w)$/.test(args[i])) i++;
   }
-  if (names.join(" ") === "workflow run" && args.slice(0, 2).join(" ") !== "workflow run")
-    block('Escreva "gh workflow run" primeiro e as opções (-R, --ref, -f) depois: só assim a confirmação aparece.');
+  if (names.join(" ") === "workflow run" && (broken || args.slice(0, 2).join(" ") !== "workflow run"))
+    block('Escreva numa linha só, com "gh workflow run" primeiro e as opções (-R, --ref, -f) depois: só assim a confirmação aparece.');
 }
 
 function checkGit(args, base) {

@@ -29,7 +29,7 @@ Na produção, siga `docs/runbooks/producao.md` §13, que traz a ordem e os coma
 2. Importar Booking e Airbnb, as únicas fontes (ADR-0045); medir; coletar fotos e preços.
 3. `pnpm qe publish <slug> --dry-run` e revisar rascunhos por motivo e listas abaixo do mínimo.
 4. Decidir as junções e curar os fatos que faltam (`data/curadoria/AGENTS.md`).
-5. Repetir a prévia e rodar `pnpm qe publish <slug>`: a primeira publicação é sempre manual. Até ela, o worker coleta e não publica; depois, publica sozinho (ADR-0046).
+5. Repetir a prévia e rodar `pnpm qe publish <slug>`: a primeira publicação é sempre manual. Até ela, o worker da produção coleta e não publica; depois, publica sozinho (ADR-0046). No staging (`QE_COLLECT=off`), ele não coleta.
 6. Descrição por IA, Google Maps, nota do guia e notícias ligam no `destino.yaml`, um de cada vez, depois de ler a amostra.
 
 ## 3. Abertura ao público

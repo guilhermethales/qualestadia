@@ -42,14 +42,16 @@
  *   pnpm qe reviews:match <destino> [<slug> sim|nao]
  *                                    lugares do Google a confirmar: lista ou decide
  *   pnpm qe news <destino> [--dry-run]
- *                                    notícia do dia (ADR-0038); exige OPENROUTER_API_KEY
+ *                                    notícia do dia (ADR-0038); exige OPENROUTER_API_KEY. --dry-run chama
+ *                                    a IA, paga, e não grava
  *   pnpm qe news:withdraw <destino> <slug>
  *                                    tira do ar uma notícia do dia
  *   pnpm qe describe <destino> [--limit n] [--slug s …] [--all] [--dry-run] [--plan] [--out amostra.md]
  *                                    descrição das hospedagens por IA pelo guia data/ia/descricao/
  *                                    (ADR-0036); exige OPENROUTER_API_KEY (MARITACA_API_KEY se a
- *                                    configuração usa a Maritaca); --dry-run não grava
- *   pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--seed n] --out <pasta>  (ou --referencia r.yaml)
+ *                                    configuração usa a Maritaca). --plan só conta; --dry-run chama a IA,
+ *                                    paga, e não grava
+ *   pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--slugs s1,s2] [--seed n] --out <pasta>  (ou --referencia r.yaml)
  *                                    teste comparativo dos modelos, às cegas, sem gravar
  *   pnpm qe geo:regions <destino>    gera data/destinos/<destino>/regioes.geojson (contornos das
  *                                    regiões) a partir dos bairros do OSM listados no geografia.yaml

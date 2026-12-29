@@ -19,7 +19,7 @@ Rode `pnpm validate` depois de mudar qualquer arquivo daqui.
   - `avaliacoes_google` (ADR-0033; `limite` = piloto);
   - `nota_do_guia` (ADR-0034; `alcance: avaliacoes` ou `todas`);
   - `descricao.publicar` (ADR-0036; só depois de ler a amostra do destino);
-  - `noticias.buscas` (ADR-0038); `noticias.intervalo_dias` espaça mais (padrão 2, dia sim, dia não; 3 = uma a cada três dias);
+  - `noticias.buscas` (ADR-0038); `noticias.intervalo_dias` espaça mais (padrão 2, dia sim, dia não; 3 = uma a cada três dias). O worker não a escreve com `QE_COLLECT=off`;
   - `coleta: desligada` (ADR-0046) pausa a coleta da cidade, por PR e promoção; o worker só mantém a publicação. Com 14 dias sem releitura, as hospedagens perdem o botão de reserva e saem das listas.
 - **Página da cidade no Booking:** a coleta e os preços abrem `booking.com/city/br/<nome-do-municipio>`. Se o endereço for outro (Porto de Pedras é `porto-de-pedras-br`), informe em `municipios › booking`.
 - **`destinos/<slug>/geografia.yaml`:** cada região lista bairros do OSM; o contorno é gerado. Mudou bairro ou raio: `pnpm qe geo:regions <slug>` e suba o `regioes.geojson` junto. `na_frase` diz como a região entra numa frase ("na zona rural de Tiradentes") e é exigida quando o destino publica descrições.

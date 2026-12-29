@@ -14,8 +14,9 @@ O worker faz quase tudo sozinho (`apps/backend/README.md`). Isto é para adianta
 2. **Carregue a credencial sem mostrar o conteúdo** e rode tudo na mesma chamada:
    - Staging: `set -a && source .env.staging.local && set +a && DATABASE_URL=$STAGING_WORKER_URL QE_ENV=staging pnpm qe …`
    - Produção: `set -a && source .env.production.local && set +a && DATABASE_URL=$PROD_WORKER_URL QE_ENV=production pnpm qe …`
+   - Para mudar o que está no ar na produção, acrescente, antes do `pnpm qe`, `R2_MEDIA_PUBLIC_URL` (no `publish`), `REVALIDATE_URL` e `REVALIDATE_SECRET` (em `publish`, `publish:undo`, `publish:withdraw`, `publish:revalidate`, `news` e `news:withdraw`). No `.env.production.local`, duas têm outro nome: `PROD_R2_MEDIA_PUBLIC_URL` e `PROD_REVALIDATE_SECRET`. O bloco pronto está em `docs/runbooks/producao.md` §13, "Prepare o terminal". Sem a primeira, o `publish` para. Sem as outras, o comando não avisa o site: na publicação, o worker reenvia o aviso; na notícia, não, e ela pode ficar até 24 h no ar mesmo depois de retirada.
    - Só leitura na produção (`ops:check`, `publish:list`): `PROD_READONLY_URL`.
-3. **Simule** com `--dry-run`, quando o comando tiver, e mostre o que mudaria.
+3. **Simule** com `--dry-run`, quando o comando tiver, e mostre o que mudaria. **Exceção: `describe` e `news`.** Neles, o `--dry-run` chama a IA paga e só não grava: peça confirmação antes, em qualquer ambiente. Em `describe`, simule com `--plan`, que só conta e não gasta.
 4. **Na produção, peça confirmação** com o comando exato. Uma confirmação vale para um comando.
 5. **Execute** e mostre o resultado, inclusive lote retido ou falha parcial.
 6. **Confira:** `pnpm qe ops:check <destino>`. Se a cidade já tem versão no ar, o worker publica sozinho em até 15 min; para já, `pnpm qe publish <destino>`.
@@ -38,8 +39,8 @@ O staging roda com `QE_COLLECT=off` e recebe cópias do banco da produção: o q
 | Tempo a pé | `measure <destino>` | Exige `ORS_API_KEY`; mede par novo ou coordenada que mudou > 25 m. Rota absurda e par sem rota ficam em `job_event` |
 | Google Maps | `reviews <destino>` | Pago; `--fast` leva minutos em vez de até 45, pelo dobro do preço. Teto de US$ 1 de IA por cidade e rodada |
 | Lugar do Google incerto | `reviews:match <destino> [<slug> sim\|nao]` | Sem slug, lista |
-| Descrição por IA | `describe <destino>` | Pago; leia antes `references/descricao-ia.md` |
-| Notícia do dia | `news <destino>` | Publica sem aprovação. `news:withdraw <destino> <slug>` tira do ar; com `REVALIDATE_URL` e `REVALIDATE_SECRET`, na hora |
+| Descrição por IA | `describe <destino>` | Pago, também com `--dry-run`; `--plan` só conta. Leia antes `references/descricao-ia.md` |
+| Notícia do dia | `news <destino>` | Pago, também com `--dry-run`. Publica sem aprovação. `news:withdraw <destino> <slug>` tira do ar; com `REVALIDATE_URL` e `REVALIDATE_SECRET`, na hora |
 | Regra nova de resolução | `resolve <destino>` | O sweeper faz sozinho |
 | Levar a curadoria | `curation:sync <sha> <destino>` | Lê o commit, não a pasta. A Action já faz no merge e na promoção |
 | Propostas de junção | `proposals:render <destino>` | Só lê; o robô já abre o PR todo dia |
