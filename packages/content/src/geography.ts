@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pointInPolygon, type DestinationConfig, type Place, type Region } from "@qe/domain";
+import { BEACH_STRIP_M, pointInPolygon, type DestinationConfig, type Place, type Region } from "@qe/domain";
 
 /**
  * Geografia de um destino: regiões e lugares (`data/destinos/<slug>/geografia.yaml`) e os contornos
@@ -9,6 +9,10 @@ import { pointInPolygon, type DestinationConfig, type Place, type Region } from 
  * a cada bairro a área mais próxima do ponto dele (até `contorno_raio_m`), dentro do município. A
  * região marcada com `resto` fica com o que sobra do município. O resolvedor põe cada hospedagem
  * na região que contém a coordenada dela.
+ *
+ * Destino de praia (ADR-0047): cada região aponta para um lugar (`lugar`), na ordem da costa, e fica
+ * com tudo o que está mais perto dele do que dos outros, no município e na faixa ao longo da linha
+ * que liga os lugares. Não há `resto`: a região da hospedagem é a praia mais próxima.
  */
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug em kebab-case");
@@ -37,6 +41,8 @@ export const geographyFileSchema = z
              * referência (`node/<id>`) quando dois bairros do destino têm o mesmo nome.
              */
             bairros_osm: z.array(z.string().min(1)).default([]),
+            /** Slug em `lugares`: a região é a área mais próxima deste ponto (ADR-0047). Se uma tem, todas têm. */
+            lugar: slug.optional(),
             /** Fica com o que sobra do município. Exatamente uma região tem `resto: true`. */
             resto: z.boolean().default(false),
           })
@@ -85,7 +91,9 @@ export const regionAreasFileSchema = z.object({
       neighbors: z
         .array(z.object({ name: z.string(), region: slug, clip: z.object({ lat: z.number(), lng: z.number(), radiusM: z.number() }).strict().optional() }).strict())
         .optional(),
-      /** Pontos de bairro usados, com a região de cada um (`null` = foi para a região `resto`). */
+      /** Recortes de município usados num destino de praia: mudou no `destino.yaml`, o contorno está velho. */
+      clips: z.array(z.object({ name: z.string(), lat: z.number(), lng: z.number(), radiusM: z.number() }).strict()).optional(),
+      /** Pontos usados (bairros do OSM ou praias), com a região de cada um (`null` = foi para a região `resto`). */
       seeds: z.array(
         z.object({ name: z.string(), osm: z.string(), lat: z.number(), lng: z.number(), region: slug.nullable() }).strict(),
       ),
@@ -108,10 +116,13 @@ export interface GeographyRegion extends Region {
   phrase?: string;
   osmNeighbourhoods: string[];
   rest: boolean;
+  /** Lugar que define a região num destino de praia (ADR-0047). */
+  place?: string;
 }
 
 export interface DestinationGeography {
   destination: string;
+  /** Raio em volta de cada bairro ou, num destino de praia, largura da faixa de cada lado da linha das praias. */
   bufferM: number;
   regions: GeographyRegion[];
   places: Place[];
@@ -122,7 +133,7 @@ export interface DestinationGeography {
 export function toGeography(destination: string, raw: GeographyFile, areas: RegionAreasFile | null): DestinationGeography {
   return {
     destination,
-    bufferM: raw.contorno_raio_m,
+    bufferM: raw.regioes.some((r) => r.lugar) ? BEACH_STRIP_M : raw.contorno_raio_m,
     regions: raw.regioes.map((r) => ({
       slug: r.slug,
       name: r.nome,
@@ -131,6 +142,7 @@ export function toGeography(destination: string, raw: GeographyFile, areas: Regi
       ...(r.na_frase ? { phrase: r.na_frase } : {}),
       osmNeighbourhoods: r.bairros_osm,
       rest: r.resto,
+      ...(r.lugar ? { place: r.lugar } : {}),
     })),
     places: raw.lugares.map((l) => ({
       slug: l.slug,
@@ -152,6 +164,27 @@ export function toGeography(destination: string, raw: GeographyFile, areas: Regi
 /** Municípios vizinhos do destino no formato gravado em `regioes.geojson`. */
 export function neighborsOf(config: Pick<DestinationConfig, "municipalities">): NonNullable<RegionAreasFile["metadata"]["neighbors"]> {
   return config.municipalities.flatMap((m) => (m.region ? [{ name: m.name, region: m.region, ...(m.clip ? { clip: m.clip } : {}) }] : []));
+}
+
+/**
+ * Linha das praias (ADR-0047), na ordem do YAML, com a região de cada ponto: é o que `nearestBeach`
+ * recebe. Vazia em destino que não é de praia.
+ */
+export function beachLine(geo: DestinationGeography): (Place & { region: string })[] {
+  return geo.regions.flatMap((r) => {
+    const place = r.place && geo.places.find((p) => p.slug === r.place);
+    return place ? [{ ...place, region: r.slug }] : [];
+  });
+}
+
+/** Recortes de município de um destino de praia, no formato gravado em `regioes.geojson`. */
+export function clipsOf(config: Pick<DestinationConfig, "municipalities">): NonNullable<RegionAreasFile["metadata"]["clips"]> {
+  return config.municipalities.flatMap((m) => (m.clip ? [{ name: m.name, ...m.clip }] : []));
+}
+
+/** Pontos da linha das praias no formato de `metadata.seeds`. */
+export function beachSeeds(geo: DestinationGeography): RegionAreasFile["metadata"]["seeds"] {
+  return beachLine(geo).map((p) => ({ name: p.name, osm: p.osmRef ?? "", lat: p.lat, lng: p.lng, region: p.region }));
 }
 
 /** Contorno de cada região, por slug. */
@@ -199,13 +232,22 @@ export function checkGeography(geo: DestinationGeography, config: Pick<Destinati
   for (const s of dup(geo.regions.map((r) => r.slug))) out.push(`região repetida "${s}"`);
   for (const s of dup(geo.places.map((p) => p.slug))) out.push(`lugar repetido "${s}"`);
   for (const b of dup(geo.regions.flatMap((r) => r.osmNeighbourhoods))) out.push(`bairro "${b}" em mais de uma região`);
+  const beach = geo.regions.some((r) => r.place);
   const rest = geo.regions.filter((r) => r.rest);
-  if (rest.length !== 1) out.push(`exatamente uma região precisa de "resto: true" (há ${rest.length})`);
+  if (!beach && rest.length !== 1) out.push(`exatamente uma região precisa de "resto: true" (há ${rest.length})`);
   for (const n of neighbors) if (!geo.regions.some((r) => r.slug === n.region)) out.push(`município ${n.name}: a região "${n.region}" do destino.yaml não está em regioes`);
+  if (beach && neighbors.length) out.push("destino de praia não aceita município com regiao no destino.yaml: use só o recorte");
   for (const r of geo.regions) {
+    if (beach) {
+      const place = geo.places.find((p) => p.slug === r.place);
+      if (!r.place) out.push(`região "${r.slug}": falta o lugar (se uma região tem lugar, todas têm)`);
+      else if (!place) out.push(`região "${r.slug}": o lugar "${r.place}" não está em lugares`);
+      else if (place.precision !== "exact") out.push(`região "${r.slug}": o lugar "${r.place}" precisa de coordenada exata`);
+      if (r.rest || r.osmNeighbourhoods.length) out.push(`região "${r.slug}": destino de praia não leva bairros_osm nem resto`);
+    }
     if (isNeighbor(r.slug) && (r.rest || r.osmNeighbourhoods.length)) out.push(`região "${r.slug}": é um município vizinho inteiro, não leva bairros_osm nem resto`);
     if (r.rest && r.osmNeighbourhoods.length) out.push(`região "${r.slug}": a região resto não lista bairros`);
-    if (!r.rest && !isNeighbor(r.slug) && !r.osmNeighbourhoods.length) out.push(`região "${r.slug}": liste ao menos um bairro do OSM em bairros_osm`);
+    if (!beach && !r.rest && !isNeighbor(r.slug) && !r.osmNeighbourhoods.length) out.push(`região "${r.slug}": liste ao menos um bairro do OSM em bairros_osm`);
     if (config.description?.publish && !r.phrase) out.push(`região "${r.slug}": o destino publica descrições; diga em na_frase como a região entra numa frase ("na zona rural de …")`);
   }
 
@@ -215,6 +257,7 @@ export function checkGeography(geo: DestinationGeography, config: Pick<Destinati
     if (!p) out.push(`âncora "${a}" do destino.yaml não está em lugares`);
     else if (!p.isAnchor) out.push(`lugar "${a}" é âncora no destino.yaml: marque "ancora: true"`);
   }
+  for (const s of dup(geo.regions.flatMap((r) => r.place ?? []))) out.push(`lugar "${s}" em mais de uma região`);
   for (const w of config.walkFilters) if (!places.has(w.anchor)) out.push(`filtro de tempo usa lugar inexistente "${w.anchor}"`);
   for (const p of geo.places) if (p.isAnchor && !config.anchors.includes(p.slug)) out.push(`lugar "${p.slug}" tem "ancora: true" mas não está em ancoras do destino.yaml`);
 
@@ -227,7 +270,12 @@ export function checkGeography(geo: DestinationGeography, config: Pick<Destinati
   const declared = geo.regions.map((r) => r.slug);
   if (featured.slice().sort().join() !== declared.slice().sort().join())
     out.push(`regioes.geojson não tem as mesmas regiões do geografia.yaml: ${regen}`);
-  else {
+  else if (beach) {
+    const { bufferM, seeds, clips } = geo.areas.metadata;
+    const used = JSON.stringify([bufferM, seeds.map((s) => [s.region, s.lat, s.lng]), clips ?? []]);
+    const wanted = JSON.stringify([geo.bufferM, beachSeeds(geo).map((s) => [s.region, s.lat, s.lng]), clipsOf({ municipalities: config.municipalities ?? [] })]);
+    if (used !== wanted) out.push(`regioes.geojson desatualizado (praias, faixa ou recorte mudaram): ${regen}`);
+  } else {
     const byRef = new Set(geo.regions.flatMap((r) => r.osmNeighbourhoods));
     const fromSeeds = (slug: string) =>
       geo.areas!.metadata.seeds.filter((s) => s.region === slug).map((s) => (byRef.has(s.osm) ? s.osm : s.name));

@@ -48,3 +48,4 @@
 | [0045](0045-so-booking-e-airbnb-como-fontes.md) | Só Booking e Airbnb como fontes de hospedagens | Aceita |
 | [0046](0046-primeira-publicacao-manual.md) | Primeira publicação manual, retirada do ar e coleta por cidade | Aceita |
 | [0050](0050-backup-diario-do-banco.md) | Backup diário do banco, com restauração conferida | Aceita |
+| [0047](0047-regiao-pela-praia-mais-proxima.md) | Em destino de praia, a região é a praia mais próxima | Aceita |
