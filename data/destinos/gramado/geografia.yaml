@@ -69,3 +69,15 @@ lugares:
   - { slug: linha-bella, nome: Linha Bella, tipo: outro, lat: -29.343832, lng: -50.921708, precisao: exact, osm: node/11231029353, artigo: a }
   - { slug: linha-bonita, nome: Linha Bonita, tipo: outro, lat: -29.343534, lng: -50.926194, precisao: exact, osm: node/4705219502, artigo: a }
   - { slug: casa-centenaria, nome: Casa Centenária, tipo: outro, lat: -29.348791, lng: -50.913478, precisao: exact, osm: node/9095030061, artigo: a }
+  - { slug: praca-major-nicoletti, nome: Praça Major Nicoletti, tipo: praca, lat: -29.379214, lng: -50.873113, precisao: exact, osm: way/228463133, artigo: a }
+  - { slug: igreja-do-relogio, nome: Igreja do Relógio, tipo: igreja, lat: -29.381109, lng: -50.874674, precisao: exact, osm: way/476754095, artigo: a }
+  - { slug: gramado-zoo, nome: Gramado Zoo, tipo: outro, lat: -29.431262, lng: -50.852924, precisao: exact, osm: way/477050902, artigo: o }
+  - { slug: le-jardin, nome: Le Jardin Parque de Lavanda, tipo: outro, lat: -29.415444, lng: -50.870864, precisao: exact, osm: way/476937267, artigo: o }
+  - { slug: parque-olivas, nome: Olivas de Gramado, tipo: outro, lat: -29.311935, lng: -50.930772, precisao: exact, osm: node/8267914078, artigo: a }
+  - { slug: vinicola-ravanello, nome: Vinícola Ravanello, tipo: outro, lat: -29.396835, lng: -50.9232, precisao: exact, osm: way/486240975, artigo: a }
+  - { slug: alpen-park, nome: Alpen Park, tipo: outro, lat: -29.361471, lng: -50.785321, precisao: exact, osm: way/311194060, artigo: o }
+  - { slug: parque-do-lago-de-canela, nome: Parque do Lago, tipo: outro, lat: -29.365437, lng: -50.802498, precisao: exact, osm: way/287411862, artigo: o }
+  - { slug: vale-da-ferradura, nome: Vale da Ferradura, tipo: mirante, lat: -29.270951, lng: -50.849018, precisao: exact, osm: node/4730543851, artigo: o }
+  - { slug: laje-de-pedra, nome: Laje de Pedra, tipo: mirante, lat: -29.376715, lng: -50.830678, precisao: exact, osm: node/5276525204, artigo: a }
+  - { slug: morro-pelado, nome: Morro Pelado, tipo: mirante, lat: -29.388058, lng: -50.774326, precisao: exact, osm: node/5240031255, artigo: o }
+  - { slug: parque-de-rodeios-do-saiqui, nome: Parque de Rodeios do Saiqui, tipo: outro, lat: -29.325083, lng: -50.776793, precisao: exact, osm: way/609742781, artigo: o }

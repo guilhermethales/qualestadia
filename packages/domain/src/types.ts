@@ -140,6 +140,8 @@ export interface BookingLink {
   url: string;
   /** Link específico de uma categoria (ex.: anúncio do Airbnb por quarto). */
   roomType?: string;
+  /** Qual casa é ("Casa 1"), quando a hospedagem tem vários anúncios de casa inteira no canal (`unitLabels`, ADR-0029). */
+  unit?: string;
   /** Data da última verificação bem-sucedida (ISO). */
   verifiedAt: string;
   /** `expired` é calculado na leitura: `ok` com verificação fora da validade (ver withCurrentListingData). */

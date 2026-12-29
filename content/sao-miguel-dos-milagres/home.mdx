@@ -1,7 +1,7 @@
 ---
 title: "Onde ficar em São Miguel dos Milagres: qual praia escolher"
 description: Onde ficar em São Miguel dos Milagres, praia por praia, com quando ir, como funciona a maré e o que muda de uma para outra.
-updated: 2026-12-22
+updated: 2026-12-29
 headline: Onde ficar em São Miguel dos Milagres
 intro: Escolha primeiro a praia e depois a pousada. Aqui você vê o que muda de uma para outra, e quando ir.
 resposta: Para a primeira viagem, fique entre as praias do Toque e de Porto da Rua, no meio da região, ou no Riacho, se quer sossego e areia mesmo na maré alta. Para jantar fora sem ir longe, escolha o Marceneiro. O Patacho e a Lage, em Porto de Pedras, são para quem quer praia bonita e aceita ficar mais longe das vilas. Vá de setembro a fevereiro.
@@ -63,7 +63,7 @@ dados:
     valor: "Cerca de 95 km, 1h40 de dia"
     fonte: { titulo: "Viaje na Viagem", url: "https://www.viajenaviagem.com/destino/sao-miguel-dos-milagres/como-chegar/" }
   - rotulo: "Do Marceneiro ao Patacho"
-    valor: "18,8 km por estrada, uns 22 minutos sem trânsito"
+    valor: "17,4 km por estrada, uns 21 minutos sem trânsito"
     fonte: { titulo: "OpenStreetMap, rota de carro calculada pelo guia", url: "https://www.openstreetmap.org/" }
   - rotulo: "Mês mais seco e mês mais chuvoso"
     valor: "Novembro, com 32,5 mm, e junho, com 305,7 mm"
@@ -89,11 +89,47 @@ perguntas:
   - pergunta: Tem algas em São Miguel dos Milagres?
     resposta: Pode ter, em qualquer praia da região. Não achamos um registro mês a mês confiável. Pergunte à hospedagem como a praia está na semana da viagem.
   - pergunta: "Qual é a distância entre as praias de São Miguel dos Milagres?"
-    resposta: "Do Marceneiro, no sul, ao Patacho, no norte, são 18,8 km de estrada, uns 22 minutos de carro sem trânsito. Do Toque a Porto da Rua são 3,7 km."
+    resposta: "Do Marceneiro, no sul, ao Patacho, no norte, são 17,4 km de estrada, uns 21 minutos de carro sem trânsito. Do Toque a Porto da Rua são 3,7 km."
     fonte: { titulo: "OpenStreetMap, rota de carro calculada pelo guia", url: "https://www.openstreetmap.org/" }
   - pergunta: "A praia de São Miguel dos Milagres é uma das melhores do mundo?"
     resposta: "Uma lista internacional de 2026, a Best Beaches in the World, pôs a praia de São Miguel em 85º lugar. É um ranking de gosto. Para a sua viagem, acesso, maré e distância pesam mais."
     fonte: { titulo: "Tribuna Hoje", url: "https://tribunahoje.com/noticias/turismo/2026/06/11/186906-sao-miguel-dos-milagres-tem-praia-entre-as-100-mais-belas-do-mundo" }
+
+# Situa a cidade no dado estruturado: o meio da região. Não é âncora: nenhuma caminhada é medida até ele.
+lugar: praia-do-toque
+
+# Para quem é cada praia: aparece na home, na ficha e na página da praia. Fale da praia, nunca da hospedagem.
+regioes:
+  - slug: porto-de-pedras
+    para_quem: quem vai cruzar de balsa ou quer uma cidade perto do Patacho
+    texto: Fica na foz do Rio Manguaba, no fim da Rota Ecológica.
+  - slug: praia-do-patacho
+    para_quem: quem quer enseada, coqueiros e acesso organizado
+    texto: Fica na ponta norte, longe do Marceneiro.
+  - slug: praia-da-lage
+    para_quem: quem quer banho de mar também na maré baixa
+    texto: Tem pouca estrutura.
+  - slug: praia-de-tatuamunha
+    para_quem: quem quer andar em praia vazia
+    texto: A água é um pouco turva perto do rio.
+  - slug: praia-de-porto-da-rua
+    para_quem: quem quer vila e praia juntas
+    texto: Tem barcos na água e mais movimento.
+  - slug: praia-do-toque
+    para_quem: quem quer silêncio no meio da região
+    texto: Quase não há acesso para quem vem de fora.
+  - slug: praia-de-sao-miguel
+    para_quem: quem quer clima de morador
+    texto: Pode ter som alto, principalmente em dia de folga.
+  - slug: praia-do-riacho
+    para_quem: quem quer passar o dia na areia, com qualquer maré
+    texto: Tem um acesso público só.
+  - slug: praia-do-marceneiro
+    para_quem: quem quer restaurantes e lojas à noite
+    texto: Recebe a festa de Réveillon.
+  - slug: barra-de-camaragibe
+    para_quem: quem quer rio e mar no mesmo lugar
+    texto: É uma vila de pescador, com pouco turista.
 
 perguntas_passeios:
   - pergunta: "O que não pode faltar em São Miguel dos Milagres?"
@@ -137,6 +173,10 @@ fontes:
     url: "https://www.tnh1.com.br/noticia/nid/mpf-obtem-liminar-para-proteger-acessos-publicos-a-praia-do-toque-em-sao-miguel-dos-milagres/"
   - titulo: "Lua e Maré, previsão para o porto de Maceió em 2027"
     url: "https://luaemare.com.br/mare/maceio/2027/"
+  - titulo: "Viagens e Caminhos, Barra de Camaragibe"
+    url: "https://www.viagensecaminhos.com/barra-de-camaragibe-al/"
+  - titulo: "Viagens Cinematográficas, Porto de Pedras"
+    url: "https://www.viagenscinematograficas.com.br/2024/10/porto-de-pedras-alagoas-praia-do-patacho.html"
   - titulo: "OpenStreetMap, mapa usado nas distâncias"
     url: "https://www.openstreetmap.org/"
 ---
@@ -157,7 +197,7 @@ De sul para norte:
 |---|---|---|
 | [Marceneiro](/o-que-fazer/praia-do-marceneiro-e-capela) | Quem quer restaurantes e lojas à noite | Recebe a festa de Réveillon |
 | [Riacho](/o-que-fazer/praia-do-riacho) | Quem quer passar o dia na areia, com qualquer maré | Um acesso público só |
-| São Miguel | Quem quer preço menor e clima de morador | Som alto, principalmente em dia de folga |
+| [São Miguel](/o-que-fazer/praia-de-sao-miguel-e-fonte-milagrosa) | Quem quer preço menor e clima de morador | Som alto, principalmente em dia de folga |
 | [Toque](/o-que-fazer/praia-do-toque) | Quem quer silêncio no meio da região | Quase sem acesso para quem vem de fora |
 | [Porto da Rua](/o-que-fazer/porto-da-rua-e-foz-do-tatuamunha) | Quem quer vila e praia juntas | Barcos na água e mais movimento |
 | Tatuamunha | Quem quer andar em praia vazia | Água um pouco turva perto do rio |
@@ -173,13 +213,13 @@ As praias são parecidas no que mais importa, o mar. Escolha pelo que há em vol
 | Marceneiro | Riacho | 3,1 km | 5 min |
 | Marceneiro | Toque | 7,7 km | 11 min |
 | Marceneiro | Porto da Rua | 9,8 km | 13 min |
-| Marceneiro | Patacho | 18,8 km | 22 min |
+| Marceneiro | Patacho | 17,4 km | 21 min |
 | Toque | Porto da Rua | 3,7 km | 7 min |
 | Toque | Peixe-boi, em Tatuamunha | 6 km | 8 min |
-| Toque | Patacho | 12,7 km | 16 min |
+| Toque | Patacho | 11,3 km | 15 min |
 | Peixe-boi, em Tatuamunha | Lage | 2,7 km | 4 min |
-| Lage | Patacho | 5,7 km | 9 min |
-| Patacho | Farol de Porto de Pedras | 2,7 km | 4 min |
+| Lage | Patacho | 4,3 km | 7 min |
+| Patacho | Farol de Porto de Pedras | 4,8 km | 7 min |
 
 As rotas foram calculadas no OpenStreetMap, de acesso a acesso. Em feriado e no fim do ano, conte com bem mais tempo.
 
@@ -196,4 +236,17 @@ A maré muda a viagem mais do que o mês:
 - **Lua cheia ou nova:** a maré seca muito, e as [piscinas naturais](/o-que-fazer/piscinas-naturais) aparecem. Em compensação, o mar pode ficar longe por 2 ou 3 horas e cobrir a areia mais tarde.
 - **Lua crescente ou minguante:** a praia muda pouco, e dá para tomar banho o dia todo. Não é época de piscina natural.
 
-As melhores datas de 2027, mês a mês, estão em [Quando ir](/quando-ir). Para decidir entre Toque, Riacho e as outras, veja [qual é a melhor piscina natural](/comparacoes/melhor-piscina-natural).
+As melhores datas de 2027, dia a dia, estão na [tábua de marés](/guia/mare-em-sao-miguel-dos-milagres-2027), e o clima, em [Quando ir](/quando-ir). Para decidir entre Toque, Riacho e as outras, veja [qual é a melhor piscina natural](/comparacoes/melhor-piscina-natural).
+
+## Para montar a viagem
+
+| Sua dúvida | Onde está a resposta |
+|---|---|
+| O que acontece em 2027 | [Calendário de eventos](/guia/eventos-em-sao-miguel-dos-milagres-2027) |
+| Onde jantar em cada praia | [Onde comer](/guia/onde-comer-em-sao-miguel-dos-milagres) |
+| Quanto a viagem pesa no bolso | [Milagres é caro?](/guia/sao-miguel-dos-milagres-e-caro) |
+| Como fazer sem carro | [Milagres sem carro](/guia/sao-miguel-dos-milagres-sem-carro) |
+| O que muda com crianças | [Milagres com crianças](/guia/sao-miguel-dos-milagres-com-criancas) |
+| O que fazer se chover | [Milagres com chuva](/guia/sao-miguel-dos-milagres-com-chuva) |
+| Onde há banco, farmácia e posto | [Serviços](/guia/servicos-em-sao-miguel-dos-milagres) |
+| O que pular | [O que não vale a pena](/guia/o-que-nao-vale-a-pena-em-sao-miguel-dos-milagres) |

@@ -4,7 +4,6 @@ import { Queue, type JobsOptions, type RepeatOptions } from "bullmq";
 import { and, desc, eq, notLike } from "drizzle-orm";
 import { listDestinationSlugs, loadAmenityMap, loadDescriptionGuide, loadDestinationConfig, type DescriptionGuide } from "@qe/content";
 import { createDb, schema, type AnyDatabase } from "@qe/db";
-import type { PublicationReason } from "@qe/db/schema";
 import { collectPrices, importBatch, pricesCollectedToday, reprocessDestination, staleDestinations, verifyListings, type ImportReport, type PriceCollectReport, type VerifiableSource, type VerifyReport } from "@qe/ingest";
 import { createDescriber, describeDestination, usageLine, type DescribeReport, type Describer } from "@qe/describe";
 import { createLlmClient, type LlmClient, type ProviderKeys } from "@qe/llm";
@@ -31,9 +30,7 @@ import { lostPublishRequests, publishDestination, requestPublication, sendPendin
 import { ADAPTERS, VERIFY_REVISION_PREFIX, airbnb, booking, type CollectContext, type ListingReader, type PriceReader, type SourceBatch } from "@qe/sources";
 import { sourceCacheDir, type WorkerConfig } from "./config";
 import {
-  DATASETS_CRON,
   DESCRIBE_CRON,
-  DATASET_SOURCES,
   DISCOVER_CRON,
   DISCOVER_EVERY_DAYS,
   COLLECT_JOB_OPTS,
@@ -63,8 +60,6 @@ import {
   VERIFIABLE_SOURCES,
   VERIFY_CRON,
   VERIFY_JOB_OPTS,
-  datasetCatchUpId,
-  datasetSchedulerId,
   describeJob,
   describeSchedulerId,
   discoverCatchUpId,
@@ -87,8 +82,7 @@ import {
   sweeperJob,
   verifyCatchUpId,
   verifySchedulerId,
-  type DatasetJobData,
-  type DatasetSource,
+  type AutomaticReason,
   type DescribeJobData,
   type NewsJobData,
   type DestinationJobData,
@@ -109,7 +103,7 @@ type Log = (line: string) => void;
  * O que o worker usa de fora (páginas das fontes, R2, ORS). Nos testes, falsos.
  *
  * - `listings`: leitor de anúncios do `ota.verify`; `prices`: busca com datas do `price.collect`.
- * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
+ * - `collect`: descoberta de uma fonte.
  * - `media`: leitores de fotos e o R2; `router`: o ORS; `describer`: o OpenRouter ou a Maritaca (descrição por IA).
  * - `reviews`: Google Maps (DataForSEO) e a IA do resumo.
  * - `news`: busca e leitura das páginas e a IA da notícia do dia.
@@ -119,8 +113,7 @@ type Log = (line: string) => void;
 export interface WorkerDeps {
   listings(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<ListingReader>;
   prices(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<PriceReader>;
-  collect(source: VerifiableSource | DatasetSource, destination: string, ctx: CollectContext): Promise<SourceBatch>;
-  latestRevision(source: DatasetSource): Promise<string>;
+  collect(source: VerifiableSource, destination: string, ctx: CollectContext): Promise<SourceBatch>;
   media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
   router(apiKey: string, log: Log): Router;
   describer(keys: ProviderKeys, guide: DescriptionGuide, log: Log): Describer;
@@ -130,29 +123,18 @@ export interface WorkerDeps {
   heartbeat(url: string, status: "ok" | "fail", body: string): Promise<{ ok: boolean; error?: string }>;
 }
 
-const adapter = (source: string) => {
-  const a = ADAPTERS[source as keyof typeof ADAPTERS];
-  if (!a) throw new Error(`no adapter for ${source}`);
-  return a;
-};
-
 export const realDeps: WorkerDeps = {
   listings(source, destination, ctx) {
-    const a = adapter(source);
+    const a = ADAPTERS[source];
     if (!a.listings) throw new Error(`source ${source} does not re-read listings`);
     return a.listings(destination, ctx);
   },
   prices(source, destination, ctx) {
-    const a = adapter(source);
+    const a = ADAPTERS[source];
     if (!a.prices) throw new Error(`source ${source} has no dated search`);
     return a.prices(destination, ctx);
   },
-  collect: (source, destination, ctx) => adapter(source).collect(destination, ctx, undefined),
-  latestRevision(source) {
-    const a = adapter(source);
-    if (!a.latestRevision) throw new Error(`source ${source} has no revision probe`);
-    return a.latestRevision();
-  },
+  collect: (source, destination, ctx) => ADAPTERS[source].collect(destination, ctx),
   media(config, log) {
     if (!config.r2) throw new Error("media.ingest without R2 configuration (R2_*)");
     return { store: r2Store(config.r2), readers: { booking_coleta: () => booking.media!({ log }), airbnb_coleta: () => airbnb.media!({ log }) } };
@@ -167,6 +149,9 @@ export const realDeps: WorkerDeps = {
 
 /** A descrição por IA liga com a chave de um provedor; a configuração diz qual delas cada passada usa. */
 const hasDescribeKey = (config: WorkerConfig) => !!(config.llmKeys.openrouter || config.llmKeys.maritaca);
+
+/** `coleta: desligada` no destino.yaml (ADR-0046): só a publicação da cidade continua. */
+export const collectionOff = (destination: string) => !!loadDestinationConfig(destination).collectionOff;
 
 /** Banco do worker (`qe_worker`), conexão direta com prepared statements (ver `createDb`). */
 @Injectable()
@@ -251,7 +236,7 @@ export class FollowUpService {
     @InjectQueue(QUEUES.describe) private readonly describeQueue: Queue,
   ) {}
 
-  async afterChange(destination: string, reason: PublicationReason, { measure = true, media = true }: { measure?: boolean; media?: boolean } = {}) {
+  async afterChange(destination: string, reason: AutomaticReason, { measure = true, media = true }: { measure?: boolean; media?: boolean } = {}) {
     if (measure && this.config.orsApiKey) {
       const job = measureJob(destination);
       await this.measureQueue.add(job.name, job.data, job.opts);
@@ -266,11 +251,11 @@ export class FollowUpService {
   }
 
   /**
-   * Descrições do destino (ADR-0036), só com a coleta ligada e a chave de um provedor de modelo. Com
+   * Descrições do destino (ADR-0036), só com a coleta ligada (no ambiente e na cidade) e a chave de um provedor de modelo. Com
    * `QE_COLLECT=off` (staging), as descrições chegam pela cópia do banco da produção.
    */
   async describe(destination: string) {
-    if (!this.config.collect || !hasDescribeKey(this.config)) return;
+    if (!this.config.collect || !hasDescribeKey(this.config) || collectionOff(destination)) return;
     const job = describeJob(destination);
     await this.describeQueue.add(job.name, job.data, job.opts);
   }
@@ -279,7 +264,7 @@ export class FollowUpService {
    * O pedido fica gravado no banco antes de entrar na fila: se a fila falhar (Redis fora do ar), o
    * `sweeper.reconcile` encontra o pedido sem atendimento e pede de novo (`requestPublication`).
    */
-  async publish(destination: string, reason: PublicationReason) {
+  async publish(destination: string, reason: AutomaticReason) {
     await requestPublication(this.database.db, destination);
     const job = publishJob(destination, reason, this.config.publishDelayMs);
     await this.publishQueue.add(job.name, job.data, job.opts);
@@ -419,52 +404,6 @@ export class OtaDiscoverService {
     else this.logger.log(`${head} · ${Object.entries(r.counts).map(([k, v]) => `${k}=${v}`).join(" ")}`);
     if (r.status === "promoted") await this.followUps.afterChange(destination, "coleta");
     return { ...importSummary(r), records: batch.records.length, complete: batch.complete };
-  }
-}
-
-export type DatasetResult = { status: "current"; revision: string } | (ReturnType<typeof importSummary> & { revision: string; records: number });
-
-/**
- * `import.discover` do Cadastur e do Overture (listas completas): confere a revisão publicada (barato)
- * e só baixa e importa revisão que o destino ainda não tem (§4.9: arquivo trimestral, release mensal).
- */
-@Injectable()
-export class DatasetImportService {
-  private readonly logger = new Logger("import.discover");
-
-  constructor(
-    @Inject(DatabaseService) private readonly database: DatabaseService,
-    @Inject(CONFIG) private readonly config: WorkerConfig,
-    @Inject(DEPS) private readonly deps: WorkerDeps,
-    @Inject(FollowUpService) private readonly followUps: FollowUpService,
-  ) {}
-
-  async imported(source: DatasetSource, destination: string, revision: string): Promise<boolean> {
-    const [row] = await this.database.db
-      .select({ id: schema.importRun.id })
-      .from(schema.importRun)
-      .innerJoin(schema.source, eq(schema.source.id, schema.importRun.sourceId))
-      .innerJoin(schema.destination, eq(schema.destination.id, schema.importRun.destinationId))
-      .where(and(eq(schema.source.key, source), eq(schema.destination.slug, destination), eq(schema.importRun.sourceRevision, revision)))
-      .limit(1);
-    return !!row;
-  }
-
-  async run({ source, destination }: DatasetJobData, { retry = false }: { retry?: boolean } = {}): Promise<DatasetResult> {
-    const revision = await this.deps.latestRevision(source);
-    if (await this.imported(source, destination, revision)) {
-      if (retry) await this.followUps.afterChange(destination, "coleta");
-      return { status: "current", revision };
-    }
-    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
-    log(`${source}: revisão nova ${revision}`);
-    const batch = await this.deps.collect(source, destination, { cacheDir: sourceCacheDir(this.config, destination), log });
-    const r = await importBatch(this.database.db, { batch, destinationName: loadDestinationConfig(destination).name, amenities: loadAmenityMap() });
-    const head = `${source} ${batch.revision} em ${destination}: ${batch.records.length} registros, lote ${r.status}`;
-    if (r.status === "held") this.logger.warn(`${head}, retido por: ${r.gateFailures.join("; ")}. Depois de conferir: pnpm qe import:promote ${r.runId}`);
-    else this.logger.log(head);
-    if (r.status === "promoted") await this.followUps.afterChange(destination, "coleta");
-    return { ...importSummary(r), revision: batch.revision, records: batch.records.length };
   }
 }
 
@@ -702,6 +641,7 @@ export class PublishService {
     const d = r.counts.diff;
     const head = `${destination}: ${r.status}${r.publicationId ? ` → versão ${r.publicationId}` : ""}`;
     if (r.status === "held_after_undo") this.logger.warn(`${head}: a versão no ar foi desfeita; a publicação automática espera um publish --force`);
+    else if (r.status === "awaiting_first") this.logger.log(`${head}: sem versão no ar; a primeira publicação é manual (pnpm qe publish ${destination})`);
     else this.logger.log(`${head} · publicadas ${r.counts.published}, rascunhos ${r.counts.draftTotal} · +${d.addedTotal} −${d.removedTotal} ~${d.changed}`);
     if (r.status === "published") await this.revalidate();
     // A descrição por IA só é escrita para quem está no ar (ADR-0036): hospedagem que acabou de entrar pede a sua.
@@ -736,13 +676,13 @@ export interface SchedulePlan {
  * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2; descrição
  * por IA só com a chave de um provedor de modelo; Google Maps só nos destinos de `reviews` (os que o
  * ligam no destino.yaml, com as chaves configuradas). Sem coleta (`QE_COLLECT=off`), só a publicação de
- * conferência, a revalidação e os alertas.
+ * conferência, a revalidação e os alertas; `collectionOff` faz o mesmo só com as cidades listadas (ADR-0046).
  *
  * Recuperação na subida: `ota.verify` (só relê links vencendo), `ota.discover` (só coleta se a última
- * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
+ * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
-export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean; reviews?: string[]; news?: string[]; collect?: boolean }): SchedulePlan {
+export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean; reviews?: string[]; news?: string[]; collect?: boolean; collectionOff?: string[] }): SchedulePlan {
   const plan: SchedulePlan = { schedulers: {}, catchUps: {} };
   for (const q of Object.values(QUEUES)) {
     plan.schedulers[q] = [];
@@ -756,7 +696,7 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       repeat: cron(PUBLISH_DAILY_CRON),
       template: { name: JOBS.publishDestination, data: { destination, reason: "rotina" } satisfies PublishJobData, opts: PUBLISH_DAILY_OPTS },
     });
-    if (!collect) continue;
+    if (!collect || features.collectionOff?.includes(destination)) continue;
     for (const source of VERIFIABLE_SOURCES) {
       const q = SOURCE_QUEUE[source];
       const data: SourceJobData = { source, destination };
@@ -774,11 +714,6 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       const data: SourceJobData = { source, destination };
       plan.schedulers[q]!.push({ id: priceSchedulerId(source, destination), repeat: cron(PRICE_CRON), template: { name: JOBS.priceCollect, data, opts: VERIFY_JOB_OPTS } });
       plan.catchUps[q]!.push({ name: JOBS.priceCollect, data, opts: { ...VERIFY_JOB_OPTS, deduplication: { id: priceCatchUpId(source, destination) } } });
-    }
-    for (const source of DATASET_SOURCES) {
-      const data: DatasetJobData = { source, destination };
-      plan.schedulers[QUEUES.datasets]!.push({ id: datasetSchedulerId(source, destination), repeat: cron(DATASETS_CRON), template: { name: JOBS.importDiscover, data, opts: COLLECT_JOB_OPTS } });
-      plan.catchUps[QUEUES.datasets]!.push({ name: JOBS.importDiscover, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: datasetCatchUpId(source, destination) } } });
     }
     if (features.media) {
       const data: DestinationJobData = { destination };
@@ -852,7 +787,6 @@ export class SchedulesService implements OnApplicationBootstrap {
     @Inject(CONFIG) private readonly config: WorkerConfig,
     @InjectQueue(QUEUES.sourceBooking) sourceBooking: Queue,
     @InjectQueue(QUEUES.sourceAirbnb) sourceAirbnb: Queue,
-    @InjectQueue(QUEUES.datasets) datasets: Queue,
     @InjectQueue(QUEUES.measure) measure: Queue,
     @InjectQueue(QUEUES.describe) describe: Queue,
     @InjectQueue(QUEUES.reviews) reviews: Queue,
@@ -863,7 +797,6 @@ export class SchedulesService implements OnApplicationBootstrap {
     this.queues = {
       [QUEUES.sourceBooking]: sourceBooking,
       [QUEUES.sourceAirbnb]: sourceAirbnb,
-      [QUEUES.datasets]: datasets,
       [QUEUES.measure]: measure,
       [QUEUES.describe]: describe,
       [QUEUES.reviews]: reviews,
@@ -884,7 +817,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     const destinations = await this.destinations();
     const reviews = this.config.reviews ? destinations.filter((d) => loadDestinationConfig(d).googleReviews) : [];
     const news = this.config.llmKeys.openrouter ? destinations.filter((d) => loadDestinationConfig(d).news) : [];
-    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config), reviews, news, collect: this.config.collect });
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config), reviews, news, collect: this.config.collect, collectionOff: destinations.filter(collectionOff) });
     const report: ScheduleReport = { destinations, missing: {}, removed: {} };
     for (const [name, queue] of Object.entries(this.queues)) {
       await queue.setGlobalConcurrency(1);
@@ -910,7 +843,9 @@ export class SchedulesService implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     const { destinations } = await this.apply({ boot: true });
     this.ready = true;
+    const paused = destinations.filter(collectionOff);
     const off = [
+      paused.length && `coleta de ${paused.join(", ")} (coleta: desligada no destino.yaml)`,
       !this.config.collect && "coleta das fontes, fotos, medição, Google Maps, descrição por IA e notícias (QE_COLLECT=off)",
       this.config.collect && !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
       this.config.collect && !this.config.r2 && "fotos (sem as variáveis R2_*)",
@@ -1081,9 +1016,8 @@ export class SweeperService implements OnApplicationBootstrap, OnApplicationShut
 }
 
 /**
- * Esvazia as filas de antes da fila por fonte (`ota-verify-*`): tira os agendamentos e os jobs à
- * espera, que não têm mais consumidor. O job em andamento no contêiner antigo (deploy) termina lá.
- * Pode sair depois que o staging subir com esta versão (produção ainda não existe).
+ * Esvazia as filas que saíram de uso (`LEGACY_QUEUES`): tira os agendamentos e os jobs à espera, que
+ * não têm mais consumidor. O job em andamento no contêiner antigo (deploy) termina lá.
  */
 @Injectable()
 export class LegacyQueuesCleanup implements OnApplicationBootstrap {

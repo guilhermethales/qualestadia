@@ -3,6 +3,7 @@ import * as runtime from "react/jsx-runtime";
 import remarkGfm from "remark-gfm";
 import type { ComponentType, ReactNode } from "react";
 import { headingIds } from "@/lib/headings";
+import { BarChart } from "./bar-chart";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type MdxComponents = Record<string, ComponentType<any>>;
@@ -34,7 +35,7 @@ export async function Mdx({ source, components = {} }: { source: string; compone
   };
   return (
     <div className="qe-prose">
-      <Content components={{ table: ProseTable, ...headings, ...components }} />
+      <Content components={{ table: ProseTable, Grafico: BarChart, ...headings, ...components }} />
     </div>
   );
 }

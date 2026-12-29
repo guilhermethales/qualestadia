@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROPERTY_KIND_FILTER_KEY, type Criterion, type DestinationConfig, type GuideScoreConfig, type SortSpec } from "@qe/domain";
+import { PROPERTY_KIND_FILTER_KEY, REGION_FILTER_KEY, type Criterion, type DestinationConfig, type GuideScoreConfig, type SortSpec } from "@qe/domain";
 
 /* ------------------------------------------------------------------ */
 /* Catálogo publicado (data/demo/<slug>.json) — mesmo formato das views */
@@ -51,6 +51,7 @@ const bookingLink = z
     channel: z.enum(["booking", "airbnb", "official_site", "booking_engine"]),
     url: z.url(),
     roomType: slug.optional(),
+    unit: z.string().min(1).max(40).optional(),
     verifiedAt: isoDate,
     status: z.enum(["ok", "broken", "unknown"]),
     utm: z.boolean().optional(),
@@ -387,6 +388,8 @@ export const destinationFileSchema = z
             recorte: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), raio_m: z.number().int().positive() }).strict().optional(),
             /** Município vizinho que entra como esta região do `geografia.yaml`, fora das listas "em <cidade>". */
             regiao: slug.optional(),
+            /** Páginas de cidade no Booking (`/city/br/<slug>`), quando o endereço não é o nome do município. */
+            booking: z.array(slug).min(1).optional(),
           })
           .strict(),
       )
@@ -416,6 +419,27 @@ export const destinationFileSchema = z
             grupo: z.string(),
             tipo: z.literal("property_kind"),
             opcoes: z.array(z.object({ valor: lodgingType, rotulo: z.string(), slug }).strict()).min(1),
+          })
+          .strict(),
+        /**
+         * Região da hospedagem: `valor` é o slug do `geografia.yaml`. Em destino sem âncora, a região é a
+         * praia mais próxima, e o site escreve "Praia mais próxima: <rotulo>" ou o `texto` da opção.
+         * `texto_longe` é o `texto` de quem está a mais de 1.500 m, antes da distância ("Vila mais próxima: X").
+         */
+        z
+          .object({
+            slug,
+            rotulo: z.string(),
+            grupo: z.string(),
+            tipo: z.literal("region"),
+            opcoes: z
+              .array(
+                z
+                  .object({ valor: slug, rotulo: z.string(), slug, texto: z.string().min(3).optional(), texto_longe: z.string().min(3).optional() })
+                  .strict()
+                  .refine((o) => !o.texto === !o.texto_longe, "texto e texto_longe andam juntos: um vale perto, o outro a mais de 1.500 m"),
+              )
+              .min(1),
           })
           .strict(),
       ]),
@@ -454,6 +478,11 @@ export const destinationFileSchema = z
       canais: z.number().int().nonnegative(),
       atributos_obrigatorios: z.array(z.string()).default([]),
     }),
+    /**
+     * Coleta da cidade (ADR-0046). `desligada`: o worker não busca, relê, fotografa, mede, descreve nem
+     * escreve notícia desta cidade; só mantém a publicação.
+     */
+    coleta: z.enum(["ligada", "desligada"]).default("ligada"),
     /** Ocupações cotadas pela coleta de preço (ADR-0027); a primeira é a do nível de preço. */
     precos: z
       .object({
@@ -471,8 +500,8 @@ export const destinationFileSchema = z
     descricao: z.object({ publicar: z.boolean().default(false) }).strict().default({ publicar: false }),
     /** Google Maps (ADR-0033): sem a chave, desligado. `limite`: no máximo n hospedagens (piloto). */
     avaliacoes_google: z.object({ limite: z.number().int().positive().optional() }).strict().optional(),
-    /** Notícias do dia (ADR-0038): sem a chave, desligadas. `buscas`: o que procurar todo dia. */
-    noticias: z.object({ buscas: z.array(z.string().min(3).max(100)).min(1).max(8) }).strict().optional(),
+    /** Notícias do dia (ADR-0038): sem a chave, desligadas. `buscas`: o que procurar; `intervalo_dias`: 2 = dia sim, dia não. */
+    noticias: z.object({ buscas: z.array(z.string().min(3).max(100)).min(1).max(8), intervalo_dias: z.number().int().min(2).max(30).default(2) }).strict().optional(),
     /** Nota do guia (ADR-0034): sem a chave, desligada. `avaliacoes`: só as procuradas no Google Maps. */
     nota_do_guia: z.object({ alcance: z.enum(["avaliacoes", "todas"]).default("avaliacoes") }).strict().optional(),
   })
@@ -530,12 +559,14 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
   return {
     slug: raw.destino,
     name: raw.nome,
+    ...(raw.coleta === "desligada" ? { collectionOff: true } : {}),
     municipalities: raw.municipios.map((m) => ({
       uf: m.uf,
       name: m.nome,
       ibge: m.ibge,
       ...(m.recorte ? { clip: { lat: m.recorte.lat, lng: m.recorte.lng, radiusM: m.recorte.raio_m } } : {}),
       ...(m.regiao ? { region: m.regiao } : {}),
+      ...(m.booking ? { bookingCities: m.booking } : {}),
     })),
     slope: { flatMaxPct: raw.inclinacao.plano_ate_pct, gentleMaxPct: raw.inclinacao.leve_ate_pct },
     anchors: raw.ancoras,
@@ -549,6 +580,16 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
             scope: "property" as const,
             kind: f.tipo,
             options: f.opcoes.map((o) => ({ value: o.valor, label: o.rotulo, slug: o.slug })),
+          }
+        : f.tipo === "region"
+        ? {
+            key: REGION_FILTER_KEY,
+            slug: f.slug,
+            label: f.rotulo,
+            group: f.grupo,
+            scope: "location" as const,
+            kind: f.tipo,
+            options: f.opcoes.map((o) => ({ value: o.valor, label: o.rotulo, slug: o.slug, ...(o.texto ? { text: o.texto } : {}), ...(o.texto_longe ? { farText: o.texto_longe } : {}) })),
           }
         : {
             key: f.chave,
@@ -579,7 +620,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
     prices: { occupancies: raw.precos.ocupacoes.map((o) => ({ adults: o.adultos, children: o.criancas })) },
     description: { publish: raw.descricao.publicar },
     ...(raw.avaliacoes_google ? { googleReviews: raw.avaliacoes_google.limite ? { limit: raw.avaliacoes_google.limite } : {} } : {}),
-    ...(raw.noticias ? { news: { queries: raw.noticias.buscas } } : {}),
+    ...(raw.noticias ? { news: { queries: raw.noticias.buscas, everyDays: raw.noticias.intervalo_dias } } : {}),
     publishMinimum: {
       photos: raw.publicacao_minima.fotos,
       channels: raw.publicacao_minima.canais,
@@ -678,8 +719,8 @@ export const selectionFrontmatter = z
   })
   .strict();
 
-/** Foto da cidade em `apps/web/public/fotos/<destino>/`, sempre com autor, licença e página de origem. */
-const cityPhoto = z
+/** Foto da cidade: `/fotos/<destino>/<arquivo>.jpg` é `apps/web/photos/<destino>/<arquivo>.jpg` (ADR-0051), sempre com autor, licença e página de origem. */
+export const cityPhoto = z
   .object({
     arquivo: z.string().regex(/^\/fotos\/[a-z0-9-]+\/[a-z0-9-]+\.(jpg|webp)$/, "/fotos/<destino>/<arquivo>.jpg"),
     alt: z.string().min(10),
@@ -841,6 +882,8 @@ export const guideHomeFrontmatter = z
       .max(4)
       .optional(),
     regioes: z.array(z.object({ slug, para_quem: z.string(), texto: z.string() }).strict()).default([]),
+    /** Ponto que situa a cidade no schema.org, em destino sem âncora a pé (com âncora, vale a principal). Não mede caminhada. */
+    lugar: slug.optional(),
     /** A cidade em números, com a fonte de cada linha. */
     dados: facts.default([]),
     mesmo_que: sameAs.default([]),

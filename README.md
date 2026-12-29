@@ -30,4 +30,4 @@ Uma faixa no topo avisa que os dados são fictícios. A produção recusa `CATAL
 
 ## Estado
 
-No ar desde 2026-12-23: portal (qualestadia.com.br) e guia de Tiradentes (ondeficaremtiradentes.com.br), com o worker coletando e publicando sozinho. Os outros guias existem só com conteúdo, no staging. Ambientes e endereços: [`docs/runbooks/ambientes.md`](docs/runbooks/ambientes.md).
+No ar desde 2026-12-23: portal (qualestadia.com.br) e guia de Tiradentes (ondeficaremtiradentes.com.br), com o worker coletando e publicando sozinho. Paraty, Gramado e São Miguel dos Milagres também estão no ar, em domínio próprio; as hospedagens de cada cidade entram pela primeira publicação, que é manual (ADR-0046). Os demais guias só abrem no staging. Ambientes e endereços: [`docs/runbooks/ambientes.md`](docs/runbooks/ambientes.md).

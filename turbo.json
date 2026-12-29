@@ -4,9 +4,13 @@
   "globalPassThroughEnv": ["DATABASE_URL", "SITE_PASSWORD", "REVALIDATE_SECRET", "DEMO_VOLUME"],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "photos"],
       "inputs": ["$TURBO_DEFAULT$", "../../content/**", "../../data/**", "../../sites/**"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "photos": {
+      "inputs": ["photos/**", "!photos/versions.json*", "scripts/photos.mts", "lib/images.ts", "package.json"],
+      "outputs": ["public/fotos/**", "photos/versions.json"]
     },
     "dev": { "cache": false, "persistent": true },
     "typecheck": { "dependsOn": ["^typecheck"] },

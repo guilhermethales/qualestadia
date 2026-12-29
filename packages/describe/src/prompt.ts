@@ -167,7 +167,7 @@ export function inputsBlock(input: DescribeInput): string {
       lines.push(`- ${w.name}${w.main ? " (lugar de referência principal)" : ""} (\`medicao:${w.place}\`): ${w.minutes} min a pé`);
   } else lines.push("Medições: nenhuma. Não escreva tempo a pé nem \"perto\".");
   for (const l of input.listings) {
-    const name = `${l.channel === "booking" ? "Booking" : "Airbnb"}${l.room ? `, do quarto "${l.room}"` : ""}`;
+    const name = `${l.channel === "booking" ? "Booking" : "Airbnb"}${l.room ? `, do quarto "${l.room}"` : l.unit ? `, só da unidade "${l.unit}" (há outras; o que ele diz não vale para todas)` : ""}`;
     if (l.text) lines.push(`Anúncio do ${name} (\`anuncio:${l.channel}\`):\n<<<\n${l.text}\n>>>`);
     if (!l.amenities.length) continue;
     // Com os grupos da página, cada linha diz a que parte da hospedagem os itens se referem.

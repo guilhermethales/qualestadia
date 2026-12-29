@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "NestJS: worker BullMQ (descoberta, ota.verify, Cadastur e Overture, fotos, medi\u00e7\u00f5es, publica\u00e7\u00e3o e revalida\u00e7\u00e3o, alertas no Telegram). A API chega depois (ADR-0006).",
+  "description": "NestJS: worker BullMQ (descoberta, ota.verify, fotos, medi\u00e7\u00f5es, publica\u00e7\u00e3o e revalida\u00e7\u00e3o, alertas no Telegram). A API chega depois (ADR-0006).",
   "scripts": {
     "worker": "tsx src/main.worker.ts",
     "dev:worker": "tsx watch src/main.worker.ts",

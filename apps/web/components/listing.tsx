@@ -31,7 +31,7 @@ import { PropertyMap } from "./property-map";
 /** Lista em cartões, com a mesma aparência em todas as páginas. */
 export function PropertyGrid({ properties, bundle, anchor, pageType, columns = 4, note, sort }: {
   properties: Property[];
-  bundle: Pick<Bundle, "regions" | "config">;
+  bundle: Pick<Bundle, "regions" | "config" | "beach">;
   anchor?: Place;
   pageType: ListPageType;
   columns?: 3 | 4;
@@ -42,7 +42,7 @@ export function PropertyGrid({ properties, bundle, anchor, pageType, columns = 4
   // Só os primeiros cartões levam as 3 fotos no HTML; os outros, a capa (ver `lib/cards.ts`).
   const { base, cards } = stripPhotoBase(
     properties.map((p, i) => {
-      const c = cardData(p, { anchor: anchor?.slug, regions: bundle.regions, config: bundle.config, note: note?.(p) });
+      const c = cardData(p, { anchor: anchor?.slug, regions: bundle.regions, config: bundle.config, beach: bundle.beach, note: note?.(p) });
       return i < CARDS_STEP ? c : { ...c, photos: c.photos.slice(0, 1) };
     }),
   );
@@ -64,6 +64,7 @@ export function PropertyGrid({ properties, bundle, anchor, pageType, columns = 4
 /** Nome da ordem que a lista já tem, no seletor "Ordenar". */
 function sortLabel(sort: SortSpec | undefined, anchor: Place | undefined): string {
   if (sort === "name") return "Ordem alfabética";
+  if (sort === "complete") return "Fichas mais completas";
   if (typeof sort === "object" && "nearest" in sort) return "Ordem da seleção";
   return anchor ? `Mais perto ${deLugar(anchor)}` : "Ordem do guia";
 }
@@ -241,7 +242,7 @@ export async function ListingInsights(props: ListingProps) {
   const points = mapPoints(properties, anchor?.slug);
   const regions = anchor ? regionOverview(properties, bundle.regions, anchor.slug).filter((r) => r.medianMin !== undefined) : [];
   const amenities = amenityBars(properties, config);
-  const table = compareTable(properties, { anchor, regions: bundle.regions, config, attributes: bundle.attributes });
+  const table = compareTable(properties, { anchor, regions: bundle.regions, config, beach: bundle.beach, attributes: bundle.attributes });
   const questions = listingQuestions(properties, subject, anchor);
   const orderedAnchors = bundle.places.filter((p) => p.isAnchor).sort((a, b) => Number(b.slug === anchor?.slug) - Number(a.slug === anchor?.slug));
   const updated = latest(...properties.map((p) => p.updatedAt));
@@ -344,7 +345,7 @@ export async function RelatedPages({ bundle, dest, path }: { bundle: Bundle; des
   const links = [
     ...bundle.places.filter((p) => anchors.some((a) => a.slug === p.slug && a.indexable)).map((p) => ({ href: `/perto-de/${p.slug}`, label: `Hospedagens perto ${deLugar(p)}` })),
     ...landings.flatMap((l) => (l.indexable ? [{ href: `/hospedagens/${l.landing.slug}`, label: l.landing.title }] : [])),
-    ...bundle.regions.filter((r) => regions.some((x) => x.slug === r.slug && x.indexable)).map((r) => ({ href: `/regioes/${r.slug}`, label: `Região ${r.name}` })),
+    ...bundle.regions.filter((r) => regions.some((x) => x.slug === r.slug && x.indexable)).map((r) => ({ href: `/regioes/${r.slug}`, label: bundle.beach?.regions[r.slug] ? `Hospedagens ${bundle.beach.regions[r.slug]!.phrase}` : `Região ${r.name}` })),
     ...comparisons.filter((c) => c.indexable).map((c) => ({ href: `/comparacoes/${c.slug}`, label: c.label })),
     ...articles.map((a) => ({ href: `/guia/${a.slug}`, label: a.title })),
     ...(open.season ? [{ href: "/quando-ir", label: `Quando ir a ${config.name}` }] : []),

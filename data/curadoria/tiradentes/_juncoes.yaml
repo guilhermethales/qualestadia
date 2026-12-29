@@ -1,0 +1,393 @@
+# Decisões de junção da curadoria em Tiradentes (ADR-0029; regras em data/curadoria/AGENTS.md).
+# O robô de PR (pnpm qe proposals:render) acrescenta um item pendente por proposta aberta no banco.
+# Para decidir: troque decisao para juntar (mesma hospedagem) ou separar (não é) e preencha por e em.
+# Na dúvida, deixe pendente. Apagar uma decisão não desfaz junção (use pnpm qe import:undo-merge).
+juncoes:
+  - a: { fonte: airbnb_coleta, id: "1055837189878415581", nome: "5 min do centro: Aconchego familiar 2", url: "https://www.airbnb.com.br/rooms/1055837189878415581" }
+    b: { fonte: booking_coleta, id: "aconchego-familiar-tiradentes", nome: "Aconchego Familiar Apartamento a 3 min do Centro", url: "https://www.booking.com/hotel/br/aconchego-familiar-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.906
+    distancia_m: 64
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "592729567717495931", nome: "Aconchego Central", url: "https://www.airbnb.com.br/rooms/592729567717495931" }
+    b: { fonte: booking_coleta, id: "aconchego-central-tiradentes", nome: "Aconchego Central", url: "https://www.booking.com/hotel/br/aconchego-central-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 119
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "654222827837086002", nome: "Apartamento Bela Vista", url: "https://www.airbnb.com.br/rooms/654222827837086002" }
+    b: { fonte: booking_coleta, id: "casa-bela-vista-tiradentes1", nome: "Casa Bela Vista", url: "https://www.booking.com/hotel/br/casa-bela-vista-tiradentes1.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 87
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1040647297675398238", nome: "Apenas 3 min do centro: Aconchego Familiar", url: "https://www.airbnb.com.br/rooms/1040647297675398238" }
+    b: { fonte: booking_coleta, id: "aconchego-familiar-tiradentes", nome: "Aconchego Familiar Apartamento a 3 min do Centro", url: "https://www.booking.com/hotel/br/aconchego-familiar-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.862
+    distancia_m: 136
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "26050567", nome: "Casa Bela Vista", url: "https://www.airbnb.com.br/rooms/26050567" }
+    b: { fonte: booking_coleta, id: "casa-bela-vista-tiradentes1", nome: "Casa Bela Vista", url: "https://www.booking.com/hotel/br/casa-bela-vista-tiradentes1.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 102
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1186266178253164176", nome: "Casa Cor Tiradentes", url: "https://www.airbnb.com.br/rooms/1186266178253164176" }
+    b: { fonte: booking_coleta, id: "casa-cor-tiradentes", nome: "Casa Cor Tiradentes", url: "https://www.booking.com/hotel/br/casa-cor-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 49
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1386494029630652500", nome: "Casa em Tiradentes Centro", url: "https://www.airbnb.com.br/rooms/1386494029630652500" }
+    b: { fonte: booking_coleta, id: "casa-aconchegante-com-2-suites-300m-da-praca", nome: "Hospedagem Tiradentes - Centro", url: "https://www.booking.com/hotel/br/casa-aconchegante-com-2-suites-300m-da-praca.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 492
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "53199703", nome: "Casa FELIZ com piscina", url: "https://www.airbnb.com.br/rooms/53199703" }
+    b: { fonte: booking_coleta, id: "casa-feliz-tiradentes1", nome: "CASA FELIZ com PISCINA", url: "https://www.booking.com/hotel/br/casa-feliz-tiradentes1.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 16
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1169661003526459932", nome: "Casa Mirante da Serra Tiradentes -MG", url: "https://www.airbnb.com.br/rooms/1169661003526459932" }
+    b: { fonte: booking_coleta, id: "casa-mirante-da-serra-em-tiradentes-mg", nome: "Casa Mirante da Serra em Tiradentes - MG", url: "https://www.booking.com/hotel/br/casa-mirante-da-serra-em-tiradentes-mg.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 48
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1708901885992213543", nome: "Casa Tiradentes Centro - CASA 7", url: "https://www.airbnb.com.br/rooms/1708901885992213543" }
+    b: { fonte: booking_coleta, id: "casa-aconchegante-com-2-suites-300m-da-praca", nome: "Hospedagem Tiradentes - Centro", url: "https://www.booking.com/hotel/br/casa-aconchegante-com-2-suites-300m-da-praca.html" }
+    regra: "name_approx_distance"
+    score: 0.909
+    distancia_m: 324
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1606048367727462882", nome: "Casa Vila Carolla", url: "https://www.airbnb.com.br/rooms/1606048367727462882" }
+    b: { fonte: booking_coleta, id: "casa-ouro-branco-tiradentes", nome: "Casa vila carolla", url: "https://www.booking.com/hotel/br/casa-ouro-branco-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 91
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1605926674836520290", nome: "Casa vista para Serra 02", url: "https://www.airbnb.com.br/rooms/1605926674836520290" }
+    b: { fonte: booking_coleta, id: "casa-vista-para-serra-tiradentes1", nome: "Casa Vista para Serra", url: "https://www.booking.com/hotel/br/casa-vista-para-serra-tiradentes1.html" }
+    regra: "name_approx_distance"
+    score: 0.929
+    distancia_m: 138
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1158075364608139815", nome: "Chalé Alto Serra - 1", url: "https://www.airbnb.com.br/rooms/1158075364608139815" }
+    b: { fonte: booking_coleta, id: "chale-alto-serra", nome: "Chalé Alto Serra", url: "https://www.booking.com/hotel/br/chale-alto-serra.html" }
+    regra: "name_approx_distance"
+    score: 0.941
+    distancia_m: 10
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1158086998483509823", nome: "Chalé Alto Serra - 2", url: "https://www.airbnb.com.br/rooms/1158086998483509823" }
+    b: { fonte: booking_coleta, id: "chale-alto-serra", nome: "Chalé Alto Serra", url: "https://www.booking.com/hotel/br/chale-alto-serra.html" }
+    regra: "name_approx_distance"
+    score: 0.941
+    distancia_m: 89
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1158094784864653005", nome: "Chalé Alto Serra - 4", url: "https://www.airbnb.com.br/rooms/1158094784864653005" }
+    b: { fonte: booking_coleta, id: "chale-alto-serra", nome: "Chalé Alto Serra", url: "https://www.booking.com/hotel/br/chale-alto-serra.html" }
+    regra: "name_approx_distance"
+    score: 0.941
+    distancia_m: 165
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1126858982644823455", nome: "Chalé dos Bandeirantes", url: "https://www.airbnb.com.br/rooms/1126858982644823455" }
+    b: { fonte: booking_coleta, id: "flat-dos-bandeirantes-tiradentes", nome: "Flat dos Bandeirantes", url: "https://www.booking.com/hotel/br/flat-dos-bandeirantes-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 292
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1397402716140846608", nome: "Chalé Monte Lumier", url: "https://www.airbnb.com.br/rooms/1397402716140846608" }
+    b: { fonte: booking_coleta, id: "chale-monte-lumier", nome: "Chalé Monte Lumier", url: "https://www.booking.com/hotel/br/chale-monte-lumier.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 53
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1450662857739644430", nome: "Chalé vista da serra", url: "https://www.airbnb.com.br/rooms/1450662857739644430" }
+    b: { fonte: booking_coleta, id: "chale-vista-da-serra-tiradentes", nome: "Chalés Vista da Serra", url: "https://www.booking.com/hotel/br/chale-vista-da-serra-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 28
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "42356896", nome: "CHaLÉS DE SÃO JOSÉ - Casa 1", url: "https://www.airbnb.com.br/rooms/42356896" }
+    b: { fonte: booking_coleta, id: "chales-de-sao-jose", nome: "CHALÉS DE SÃO JoSÉ", url: "https://www.booking.com/hotel/br/chales-de-sao-jose.html" }
+    regra: "name_approx_distance"
+    score: 0.923
+    distancia_m: 142
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "42350884", nome: "CHALÉS DE SÃO JOSÉ - Casa 2", url: "https://www.airbnb.com.br/rooms/42350884" }
+    b: { fonte: booking_coleta, id: "chales-de-sao-jose", nome: "CHALÉS DE SÃO JoSÉ", url: "https://www.booking.com/hotel/br/chales-de-sao-jose.html" }
+    regra: "name_approx_distance"
+    score: 0.923
+    distancia_m: 82
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "42287902", nome: "CHALÉS DE SÃO JOSÉ - casa 3", url: "https://www.airbnb.com.br/rooms/42287902" }
+    b: { fonte: booking_coleta, id: "chales-de-sao-jose", nome: "CHALÉS DE SÃO JoSÉ", url: "https://www.booking.com/hotel/br/chales-de-sao-jose.html" }
+    regra: "name_approx_distance"
+    score: 0.923
+    distancia_m: 97
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "39688996", nome: "CHALÉS DE SÃO JOSÉ - Casa 4", url: "https://www.airbnb.com.br/rooms/39688996" }
+    b: { fonte: booking_coleta, id: "chales-de-sao-jose", nome: "CHALÉS DE SÃO JoSÉ", url: "https://www.booking.com/hotel/br/chales-de-sao-jose.html" }
+    regra: "name_approx_distance"
+    score: 0.923
+    distancia_m: 155
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "38875734", nome: "CHALÉS DE SÃO JOSÉ - casa 6", url: "https://www.airbnb.com.br/rooms/38875734" }
+    b: { fonte: booking_coleta, id: "chales-de-sao-jose", nome: "CHALÉS DE SÃO JoSÉ", url: "https://www.booking.com/hotel/br/chales-de-sao-jose.html" }
+    regra: "name_approx_distance"
+    score: 0.923
+    distancia_m: 83
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "52443217", nome: "CHALÉS DE SÃO JOSÉ - Casa 7", url: "https://www.airbnb.com.br/rooms/52443217" }
+    b: { fonte: booking_coleta, id: "chales-de-sao-jose", nome: "CHALÉS DE SÃO JoSÉ", url: "https://www.booking.com/hotel/br/chales-de-sao-jose.html" }
+    regra: "name_approx_distance"
+    score: 0.923
+    distancia_m: 123
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1589837199207822148", nome: "Contos de Alice", url: "https://www.airbnb.com.br/rooms/1589837199207822148" }
+    b: { fonte: booking_coleta, id: "contos-de-alice", nome: "Contos de Alice", url: "https://www.booking.com/hotel/br/contos-de-alice.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 22
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1623457524114673713", nome: "Contos de Alice", url: "https://www.airbnb.com.br/rooms/1623457524114673713" }
+    b: { fonte: booking_coleta, id: "contos-de-alice", nome: "Contos de Alice", url: "https://www.booking.com/hotel/br/contos-de-alice.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 330
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1797653702146394831", nome: "Contos de Alice 2", url: "https://www.airbnb.com.br/rooms/1797653702146394831" }
+    b: { fonte: booking_coleta, id: "contos-de-alice", nome: "Contos de Alice", url: "https://www.booking.com/hotel/br/contos-de-alice.html" }
+    regra: "name_approx_distance"
+    score: 0.952
+    distancia_m: 330
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1706105617468979675", nome: "Coração centro histórico - 3 quartos - garagem ", url: "https://www.airbnb.com.br/rooms/1706105617468979675" }
+    b: { fonte: booking_coleta, id: "coracao-centro-historico-3-quartos-com-garagem", nome: "Coração centro histórico - 3 quartos com garagem", url: "https://www.booking.com/hotel/br/coracao-centro-historico-3-quartos-com-garagem.html" }
+    regra: "name_approx_distance"
+    score: 0.933
+    distancia_m: 6
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1481884121753423328", nome: "Hospedagem da Dorinha", url: "https://www.airbnb.com.br/rooms/1481884121753423328" }
+    b: { fonte: booking_coleta, id: "hospedagem-da-dorinha", nome: "Hospedagem da Dorinha", url: "https://www.booking.com/hotel/br/hospedagem-da-dorinha.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 4
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1648024621454447773", nome: "Hospedagem Elisabete casa 2", url: "https://www.airbnb.com.br/rooms/1648024621454447773" }
+    b: { fonte: booking_coleta, id: "casinha-elisabete", nome: "Hospedagem Elisabete em Tiradentes", url: "https://www.booking.com/hotel/br/casinha-elisabete.html" }
+    regra: "name_approx_distance"
+    score: 0.941
+    distancia_m: 67
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "665827006625757495", nome: "Hospedagem Elisabete em Tiradentes", url: "https://www.airbnb.com.br/rooms/665827006625757495" }
+    b: { fonte: booking_coleta, id: "casinha-elisabete", nome: "Hospedagem Elisabete em Tiradentes", url: "https://www.booking.com/hotel/br/casinha-elisabete.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 7
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "789257478168887198", nome: "Jeitinho do Sô", url: "https://www.airbnb.com.br/rooms/789257478168887198" }
+    b: { fonte: booking_coleta, id: "cantinho-da-so", nome: "Jeitinho da Sô", url: "https://www.booking.com/hotel/br/cantinho-da-so.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 62
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1292264992201368490", nome: "Lar das Gerais", url: "https://www.airbnb.com.br/rooms/1292264992201368490" }
+    b: { fonte: booking_coleta, id: "lar-das-gerais", nome: "Lar das Gerais", url: "https://www.booking.com/hotel/br/lar-das-gerais.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 160
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1716766161422045575", nome: "Loft II: casal Tiradentes garagem bem localizado ", url: "https://www.airbnb.com.br/rooms/1716766161422045575" }
+    b: { fonte: booking_coleta, id: "chale-romantico-loft-ii-casal-tiradentes-garagem-bem-localizado", nome: "Chalé Romântico Loft II casal Tiradentes garagem bem localizado", url: "https://www.booking.com/hotel/br/chale-romantico-loft-ii-casal-tiradentes-garagem-bem-localizado.html" }
+    regra: "name_approx_distance"
+    score: 0.87
+    distancia_m: 5
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1210109369991596554", nome: "Mini Casa Tiradentes 1", url: "https://www.airbnb.com.br/rooms/1210109369991596554" }
+    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.857
+    distancia_m: 18
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1608217164631428955", nome: "Mini casa Tiradentes 2", url: "https://www.airbnb.com.br/rooms/1608217164631428955" }
+    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.857
+    distancia_m: 188
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1811903336035994761", nome: "Mini casa Tiradentes 3", url: "https://www.airbnb.com.br/rooms/1811903336035994761" }
+    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.857
+    distancia_m: 216
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1299573845221895714", nome: "Morada Houses | 2 suítes l Centro l Garagem", url: "https://www.airbnb.com.br/rooms/1299573845221895714" }
+    b: { fonte: booking_coleta, id: "conforto-no-centro-historico", nome: "MORADA Houses - SERRA l 2 Suítes l Centro l Garagem", url: "https://www.booking.com/hotel/br/conforto-no-centro-historico.html" }
+    regra: "name_approx_distance"
+    score: 0.867
+    distancia_m: 193
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1299573845221895714", nome: "Morada Houses | 2 suítes l Centro l Garagem", url: "https://www.airbnb.com.br/rooms/1299573845221895714" }
+    b: { fonte: booking_coleta, id: "serra-vale-casa-b-l-2-suites-l-centro-historico", nome: "MORADA Houses - CORES l 2 Suítes l Centro l Garagem", url: "https://www.booking.com/hotel/br/serra-vale-casa-b-l-2-suites-l-centro-historico.html" }
+    regra: "name_approx_distance"
+    score: 0.867
+    distancia_m: 142
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1617621463818976285", nome: "Pousada Vila Leopoldina", url: "https://www.airbnb.com.br/rooms/1617621463818976285" }
+    b: { fonte: booking_coleta, id: "pousada-vila-leopoldina", nome: "Pousada Vila Leopoldina", url: "https://www.booking.com/hotel/br/pousada-vila-leopoldina.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 128
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "46088347", nome: "Pouso Bela Vista- Casa de Temporada  Tiradentes-MG", url: "https://www.airbnb.com.br/rooms/46088347" }
+    b: { fonte: booking_coleta, id: "bela-vista-casa-inteira", nome: "Pouso Bela Vista - Casa de Temporada", url: "https://www.booking.com/hotel/br/bela-vista-casa-inteira.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 69
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "28555235", nome: "Pouso da Ju", url: "https://www.airbnb.com.br/rooms/28555235" }
+    b: { fonte: booking_coleta, id: "casa-da-juraci", nome: "Pouso da Ju", url: "https://www.booking.com/hotel/br/casa-da-juraci.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 15
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1696002665815433826", nome: "Recanto Santo Antônio ", url: "https://www.airbnb.com.br/rooms/1696002665815433826" }
+    b: { fonte: booking_coleta, id: "recanto-santo-antonio-tiradentes", nome: "Recanto Santo Antônio", url: "https://www.booking.com/hotel/br/recanto-santo-antonio-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 123
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1579007256208147719", nome: "Refúgio da Guta", url: "https://www.airbnb.com.br/rooms/1579007256208147719" }
+    b: { fonte: booking_coleta, id: "casa-da-guta", nome: "Refúgio da Guta", url: "https://www.booking.com/hotel/br/casa-da-guta.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 18
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "51235503", nome: "Residência São Miguel", url: "https://www.airbnb.com.br/rooms/51235503" }
+    b: { fonte: booking_coleta, id: "residencia-sao-miguel-tiradentes", nome: "Residencia Sao Miguel", url: "https://www.booking.com/hotel/br/residencia-sao-miguel-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 100
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1171191291482016343", nome: "Sobradinho Tiradentes 2", url: "https://www.airbnb.com.br/rooms/1171191291482016343" }
+    b: { fonte: booking_coleta, id: "sobradinho-tiradentes", nome: "Sobradinho Tiradentes", url: "https://www.booking.com/hotel/br/sobradinho-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.947
+    distancia_m: 3
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "783462335015636191", nome: "Sobrado da Prainha", url: "https://www.airbnb.com.br/rooms/783462335015636191" }
+    b: { fonte: booking_coleta, id: "sobrado-da-prainha", nome: "Sobrado da Prainha", url: "https://www.booking.com/hotel/br/sobrado-da-prainha.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 17
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "610167350106440875", nome: "Suite 1 Bela Vista", url: "https://www.airbnb.com.br/rooms/610167350106440875" }
+    b: { fonte: booking_coleta, id: "casa-bela-vista-tiradentes1", nome: "Casa Bela Vista", url: "https://www.booking.com/hotel/br/casa-bela-vista-tiradentes1.html" }
+    regra: "name_approx_distance"
+    score: 0.941
+    distancia_m: 177
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "627714682947660595", nome: "Suíte 2 Bela Vista", url: "https://www.airbnb.com.br/rooms/627714682947660595" }
+    b: { fonte: booking_coleta, id: "casa-bela-vista-tiradentes1", nome: "Casa Bela Vista", url: "https://www.booking.com/hotel/br/casa-bela-vista-tiradentes1.html" }
+    regra: "name_approx_distance"
+    score: 0.941
+    distancia_m: 84
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
+  - a: { fonte: airbnb_coleta, id: "1606077362553076340", nome: "suítes vila Carolla", url: "https://www.airbnb.com.br/rooms/1606077362553076340" }
+    b: { fonte: booking_coleta, id: "casa-ouro-branco-tiradentes", nome: "Casa vila carolla", url: "https://www.booking.com/hotel/br/casa-ouro-branco-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 128
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29

@@ -1,6 +1,6 @@
 # ADR-0018 — Política de uso por fonte
 
-- **Status:** Aceita; regra sobre trechos de anúncios substituída em parte pelo [ADR-0036](0036-descricao-por-ia.md)
+- **Status:** Aceita; regra sobre trechos de anúncios substituída em parte pelo [ADR-0036](0036-descricao-por-ia.md); políticas do Cadastur, do Overture e do site oficial removidas pelo [ADR-0045](0045-so-booking-e-airbnb-como-fontes.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

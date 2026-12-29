@@ -4,6 +4,7 @@ import { loadAttributeDefinitions, loadDestinationConfig } from "@qe/content";
 import { schema, type AnyDatabase } from "@qe/db";
 import { applyCriteria, catalogAsOf, isBookable, withCurrentListingData, type Criterion, type NewsStory, type Property, type SortSpec } from "@qe/domain";
 import { isProductionEnv } from "./env";
+import { deepFreeze } from "./freeze";
 import type { CatalogReader, DestinationBundle } from "./index";
 import { nearbyOf, type CatalogRouting, type ClosedProperty } from "./routing";
 
@@ -44,6 +45,13 @@ const undefinedTable = (e: unknown): boolean => e instanceof Error && ((e as { c
 
 export class DbCatalogReader implements CatalogReader {
   readonly source = "db" as const;
+  /**
+   * Documentos da versão no ar, um conjunto por destino (docs/arquitetura.md §3.3). Fica fora do cache do
+   * Next porque ele é ignorado quando a página é refeita por revalidação: só com ele, cada ficha refeita
+   * baixa o catálogo inteiro cinco vezes. A versão no ar é conferida no banco a cada leitura, e a validade
+   * de links, notas e preços é aplicada depois: nada disso fica preso aqui.
+   */
+  private readonly stored = new Map<string, { version: string; documents: Promise<Property[]> }>();
   private readonly now: () => Date;
   private readonly allowDemo: boolean;
 
@@ -94,11 +102,28 @@ export class DbCatalogReader implements CatalogReader {
   async allPublished(dest: string): Promise<Property[]> {
     const cur = await this.current(dest);
     if (!cur) return [];
-    const rows = await this.db
-      .select({ data: pubProperty.data })
-      .from(pubProperty)
-      .where(eq(pubProperty.publicationId, cur.publicationId));
-    return rows.map((r) => withCurrentListingData(r.data, cur.asOf));
+    return (await this.documents(dest, cur)).map((p) => withCurrentListingData(p, cur.asOf));
+  }
+
+  /** Lê o catálogo uma vez por versão; pedidos simultâneos esperam a mesma leitura. */
+  private documents(dest: string, cur: { publicationId: number; generatedAt: Date }): Promise<Property[]> {
+    // O horário entra porque o staging é trocado por uma cópia da produção: o número pode se repetir.
+    const version = `${cur.publicationId}@${cur.generatedAt.toISOString()}`;
+    const held = this.stored.get(dest);
+    if (held?.version === version) return held.documents;
+    const entry = { version, documents: this.readDocuments(cur.publicationId) };
+    this.stored.set(dest, entry);
+    const discard = () => {
+      if (this.stored.get(dest) === entry) this.stored.delete(dest);
+    };
+    // Falha não fica guardada, nem lista vazia (banco no meio de uma restauração).
+    entry.documents.then((all) => all.length === 0 && discard(), discard);
+    return entry.documents;
+  }
+
+  private async readDocuments(publicationId: number): Promise<Property[]> {
+    const rows = await this.db.select({ data: pubProperty.data }).from(pubProperty).where(eq(pubProperty.publicationId, publicationId));
+    return rows.map((r) => deepFreeze(r.data));
   }
 
   /** Listas, contagens e sitemap: só hospedagens publicadas e reserváveis agora (ADR-0020). */

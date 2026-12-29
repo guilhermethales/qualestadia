@@ -5,7 +5,7 @@ import type { AdapterKey, ExternalRecord } from "@qe/sources";
 
 /**
  * O que cada registro afirma, como observações (`claim`) por sujeito e campo (ADR-0015). Regra pura:
- * o importador grava. Campos de casamento (site, telefone, endereço, anfitrião) não viram fato:
+ * o importador grava. Campos só de casamento (endereço, anfitrião) não viram fato:
  * ficam em `external_ref.signals`.
  */
 
@@ -44,13 +44,9 @@ export function recordSignals(r: ExternalRecord): ExternalRefSignals {
   return {
     name: f.name,
     location: f.location,
-    website: f.website,
-    phone: f.phone,
-    cnpj: f.cnpj,
     address: f.address,
     roomListing: f.listing?.roomListing,
     hostId: f.listing?.hostId,
-    linksTo: f.linksTo,
   };
 }
 
@@ -58,14 +54,9 @@ export function recordFacts(source: AdapterKey, r: ExternalRecord, amenities: Am
   const f = r.fields;
   const out: Fact[] = [];
   const add = (fieldKey: string, value: Record<string, unknown>, subject: Fact["subject"] = "property") => out.push({ subject, fieldKey, value });
-  // O site oficial só sugere (ADR-0015): nenhum fato aceito.
-  if (source === "site_oficial") return out;
-
   if (f.name) add("core:name", { name: f.name });
   if (f.kind) add("core:kind", { kind: f.kind });
-  if (f.cnpj) add("core:cnpj", { cnpj: f.cnpj });
-  // Coordenada publicada: o pino do Booking (`listing`) ou a aproximada do Airbnb (`approx`). A do
-  // Overture só detecta conflito; o Cadastur não tem (ADR-0019).
+  // Coordenada publicada: o pino do Booking (`listing`) ou a aproximada do Airbnb (`approx`, ADR-0019).
   if (f.location && source === "booking_coleta" && f.location.precision === "exact")
     add("core:location", { lat: f.location.lat, lng: f.location.lng, precision: "listing" });
   if (f.location && source === "airbnb_coleta") add("core:location", { lat: f.location.lat, lng: f.location.lng, precision: "approx" });

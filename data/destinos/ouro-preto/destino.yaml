@@ -26,6 +26,16 @@ regras: []
 landings:
   - { slug: com-piscina, titulo: "Pousadas com piscina em Ouro Preto", descricao: "Pousadas com piscina em Ouro Preto, com a região e a caminhada até a Praça Tiradentes.", filtro: piscina }
 
+# Notícia a cada 3 dias (ADR-0038).
+noticias:
+  intervalo_dias: 3
+  buscas:
+    - 'Ouro Preto MG turismo'
+    - 'Prefeitura de Ouro Preto evento'
+    - 'Ouro Preto igreja museu restauração'
+    - 'Lavras Novas Ouro Preto'
+    - 'Ouro Preto Mariana BR-356 trânsito OR trem'
+
 publicacao_minima:
   fotos: 3
   canais: 1

@@ -60,11 +60,8 @@ export async function proposalsRenderCommand(args: string[]) {
 const SOURCE_LABEL: Record<string, string> = {
   booking_coleta: "Booking",
   airbnb_coleta: "Airbnb",
-  cadastur: "Cadastur",
-  overture: "Overture",
-  site_oficial: "Site oficial",
 };
-const STATUS_LABEL: Record<string, string> = { published: "publicada", draft: "rascunho", closed: "encerrada", merged: "juntada" };
+const STATUS_LABEL: Record<string, string> = { published: "publicada", draft: "rascunho", closed: "encerrada", merged: "juntada", hidden: "em revisão" };
 
 /** O GitHub recusa corpo de PR acima de 65.536 caracteres; a tabela é cortada antes. */
 const BODY_LIMIT = 60_000;

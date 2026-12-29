@@ -23,12 +23,12 @@ import {
 import { publishDemoCatalog, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
 import { syncCuration } from "@qe/curation";
-import { importBatch } from "@qe/ingest";
+import { importBatch, retireSources } from "@qe/ingest";
 import { contentHash, type ExternalRecord, type NormalizedFields, type SourceBatch } from "@qe/sources";
 import { priceSampleValidUntil, type Property } from "@qe/domain";
-import { applyGuideScores } from "./assemble";
+import { applyGuideScores, assembleDestination } from "./assemble";
 import { publishDestination, type PublishDestinationInput } from "./publish";
-import { listPublications, undoPublication } from "./undo";
+import { listPublications, undoPublication, withdrawPublication } from "./undo";
 import { sendPendingRevalidations } from "./revalidate";
 import { lostPublishRequests, requestPublication } from "./requests";
 
@@ -311,18 +311,21 @@ describe("publishDestination", () => {
     expect((await docs()).get(CURATED)!.links).toEqual([]);
   });
 
-  it("proposta de localização segura a hospedagem em rascunho", async () => {
-    const ouro = await prop("pousada-do-largo-2");
-    await addPhotos("pousada-do-largo-2", 1, { from: 2 });
-    const dest = (await db.select().from(schema.destination).where(eq(schema.destination.slug, "tiradentes")))[0]!;
-    await db.insert(schema.proposal).values({ destinationId: dest.id, kind: "location_conflict", dedupeKey: `location:${ouro.id}`, propertyId: ouro.id, payload: {} });
+  it("rascunho oculto pela revisão não entra no ar; liberado, passa pelo portão (ADR-0045)", async () => {
+    const slug = "pousada-do-largo-2";
+    const set = async (status: "hidden" | "draft") => db.update(schema.property).set({ status }).where(eq(schema.property.id, (await prop(slug)).id));
+    await addPhotos(slug, 1, { from: 2 });
+    await set("hidden");
     const r = await run({ now: at(26, 13) });
-    expect(r.drafts).toContainEqual({ slug: "pousada-do-largo-2", reasons: ["location_conflict"] });
-    await db.update(schema.proposal).set({ status: "rejected" }).where(eq(schema.proposal.propertyId, ouro.id));
-    const again = await run({ now: at(26, 14) });
-    expect(again.counts.diff.added).toEqual(["pousada-do-largo-2"]);
+    expect((await docs()).has(slug)).toBe(false);
+    // Fora do ar, mas ainda montada: a régua do nível de preço não muda com a revisão.
+    const { id, destinationId } = await prop(slug);
+    const asm = await db.transaction((tx) => assembleDestination(tx, { destinationId, config, now: at(26, 13), mediaBaseUrl: MEDIA }));
+    expect(asm.docs.has(id)).toBe(true);
+    expect(r.drafts.map((d) => d.slug)).not.toContain(slug);
+    await set("draft");
+    expect((await run({ now: at(26, 14) })).counts.diff.added).toEqual([slug]);
   });
-
 });
 
 describe("desfazer", () => {
@@ -668,8 +671,9 @@ describe("slug com sufixo de colisão (ADR-0029)", () => {
 
   it("a mesma pousada por duas fontes: o `-2` fica enquanto a duplicata é rascunho", async () => {
     const [dest] = await db.select({ id: schema.destination.id }).from(schema.destination).where(eq(schema.destination.slug, "tiradentes"));
-    // Registro de outra fonte (Cadastur, Overture), sem anúncio, que chegou antes com o nome da pousada.
-    await db.insert(schema.property).values({ destinationId: dest!.id, slug: ABSORBED, name: "Pousada do Beco", kind: "pousada" });
+    // Registro do Cadastur, sem anúncio, que chegou antes com o nome da pousada.
+    const [old] = await db.insert(schema.property).values({ destinationId: dest!.id, slug: ABSORBED, name: "Pousada do Beco", kind: "pousada" }).returning();
+    await db.insert(schema.externalRef).values({ sourceId: await sourceId("cadastur"), externalId: "cad-beco", propertyId: old!.id, signals: { name: "Pousada do Beco" } });
     const r = await importBatch(db, {
       batch: {
         ...batch([
@@ -694,6 +698,19 @@ describe("slug com sufixo de colisão (ADR-0029)", () => {
     expect((await prop(ABSORBED)).status).toBe("draft");
   });
 
+  it("a limpeza das fontes desligadas não muda endereço nem ficha no ar (ADR-0045)", async () => {
+    const before = await docs();
+    const { plan } = await retireSources(db, { destination: "tiradentes", now: at(30, 11) });
+    expect(plan.drafts.map((d) => d.slug)).toContain(ABSORBED);
+    expect((await prop(ABSORBED)).status).toBe("hidden");
+    const pub = await run({ now: at(30, 12) });
+    expect(pub.counts.renamed).toEqual([]);
+    expect(pub.counts.diff.added).toEqual([]);
+    expect(pub.counts.diff.removed).toEqual([]);
+    expect(await docs()).toEqual(before);
+    expect(before.has(SURVIVOR)).toBe(true);
+  });
+
   it("depois da junção, a sobrevivente volta ao slug sem número e o `-2` vira 301", async () => {
     const survivor = await prop(SURVIVOR);
     const absorbed = await prop(ABSORBED);
@@ -716,5 +733,121 @@ describe("slug com sufixo de colisão (ADR-0029)", () => {
     // O `-2` já foi público da sobrevivente: a absorvida fica com o próximo número livre.
     expect(r.counts.renamed).toContainEqual({ from: `merged-${absorbed!.id}`, to: "pousada-do-beco-3", public: false });
     expect((await prop(ABSORBED)).id).toBe(survivor.id);
+  });
+});
+
+describe("várias casas numa ficha (ADR-0029)", () => {
+  it("cada anúncio leva o rótulo da casa; um que sai do ar não muda o dos outros", async () => {
+    const p = await prop(CURATED);
+    const src = await sourceId("airbnb_coleta");
+    const add = async (id: string, name: string) => {
+      const [ref] = await db.insert(schema.externalRef).values({ sourceId: src, externalId: id, propertyId: p.id, signals: { name } }).returning();
+      const [link] = await db
+        .insert(schema.bookingLink)
+        .values({ propertyId: p.id, channel: "airbnb", url: `https://www.airbnb.com.br/rooms/${id}`, externalRefId: ref!.id, status: "ok", verifiedAt: at(28), checkedAt: at(28) })
+        .returning();
+      return link!.id;
+    };
+    const units = async () => ((await docs()).get(CURATED)!.links.filter((l) => l.channel === "airbnb").map((l) => [l.id, l.unit]));
+    const one = await add("9001", `${p.name} - Casa 1`);
+    await run({ now: at(28, 20) });
+    expect(await units()).toEqual([[one, undefined]]);
+    const two = await add("9002", `${p.name} - casa 2`);
+    await run({ now: at(28, 21) });
+    expect(new Map(await units() as [string, string][])).toEqual(new Map([[one, "Casa 1"], [two, "Casa 2"]]));
+    await db.update(schema.bookingLink).set({ status: "broken" }).where(eq(schema.bookingLink.id, two));
+    await run({ now: at(28, 22) });
+    expect(await units()).toEqual([[one, "Casa 1"]]);
+  });
+});
+
+describe("retirar do ar e primeira publicação (ADR-0046)", () => {
+  const live = async () => (await db.select({ id: schema.destination.currentPublicationId }).from(schema.destination).where(eq(schema.destination.slug, "tiradentes")))[0]!.id;
+  const published = () => db.select({ id: schema.property.id }).from(schema.property).where(eq(schema.property.status, "published"));
+
+  it("retirada: sem versão no ar, hospedagens em rascunho, versões guardadas e revalidação pendente", async () => {
+    const from = (await run({ now: at(30), reason: "manual", force: true })).publicationId!;
+    const versions = (await listPublications(db, "tiradentes")).length;
+    await sendPendingRevalidations(db, { endpoint: "https://x/api/revalidate", secret: "s", ignoreBackoff: true, fetch: async () => new Response("{}") });
+    expect(await withdrawPublication(db, "tiradentes")).toEqual({ from });
+    expect(await live()).toBeNull();
+    expect(await published()).toEqual([]);
+    const list = await listPublications(db, "tiradentes");
+    expect(list).toHaveLength(versions);
+    expect(list.some((v) => v.isCurrent)).toBe(false);
+    const [pending] = await db.select().from(schema.pendingRevalidation).where(eq(schema.pendingRevalidation.publicationId, from));
+    expect(pending).toMatchObject({ tags: ["destination:tiradentes"], attempts: 0, confirmedAt: null });
+    await expect(withdrawPublication(db, "tiradentes")).rejects.toThrow(/nenhuma versão no ar/);
+  });
+
+  it("retirada durante um envio: o envio antigo não confirma o pedido novo", async () => {
+    const from = (await run({ now: at(30, 12), reason: "manual" })).publicationId!;
+    const send = (doFetch: () => Promise<Response>, hour: number) =>
+      sendPendingRevalidations(db, { endpoint: "https://x/api/revalidate", secret: "s", ignoreBackoff: true, now: at(30, hour), fetch: doFetch });
+    const during = await send(async () => (await withdrawPublication(db, "tiradentes"), new Response("{}")), 12);
+    expect(during.attempted).toBe(1);
+    expect(during.confirmed).not.toContain(from);
+    expect((await send(async () => new Response("{}"), 13)).confirmed).toEqual([from]);
+  });
+
+  it("dois envios no mesmo milissegundo: o sucesso atrasado não confirma o pedido que o outro não entregou", async () => {
+    const from = (await run({ now: at(30, 12), reason: "manual" })).publicationId!;
+    const now = at(30, 14);
+    const send = (doFetch: () => Promise<Response>) => sendPendingRevalidations(db, { endpoint: "https://x/api/revalidate", secret: "s", ignoreBackoff: true, now, fetch: doFetch });
+    const late = await send(async () => {
+      await withdrawPublication(db, "tiradentes");
+      expect((await send(async () => new Response("", { status: 503 }))).failed[0]!.publicationIds).toContain(from);
+      return new Response("{}");
+    });
+    expect(late.confirmed).not.toContain(from);
+    const [row] = await db.select().from(schema.pendingRevalidation).where(eq(schema.pendingRevalidation.publicationId, from));
+    expect(row).toMatchObject({ attempts: 1, confirmedAt: null });
+    expect((await send(async () => new Response("{}"))).confirmed).toContain(from);
+  });
+
+  it("sem motivo, recusa e não publica", async () => {
+    await expect(run({ now: at(30, 14), reason: undefined })).rejects.toThrow(/sem motivo/);
+    expect(await live()).toBeNull();
+  });
+
+  it("sem versão no ar, nenhum motivo automático publica, nem com `force`; o pedido fica atendido", async () => {
+    await requestPublication(db, "tiradentes", at(30, 13));
+    for (const reason of ["coleta", "curadoria", "links", "fotos", "medicoes", "precos", "rotina", "descricoes", "avaliacoes"] as const) {
+      const r = await run({ now: at(30, 14), reason });
+      expect([reason, r.status, r.publicationId]).toEqual([reason, "awaiting_first", null]);
+    }
+    expect((await run({ now: at(30, 14), reason: "rotina", force: true })).status).toBe("awaiting_first");
+    expect(await live()).toBeNull();
+    expect(await published()).toEqual([]);
+    expect(await lostPublishRequests(db, { now: at(31), olderThanMs: 60_000 })).toEqual([]);
+  });
+
+  it("a manual publica sem `force`; depois dela, a automática volta a valer", async () => {
+    const preview = await run({ now: at(30, 15), reason: "manual", dryRun: true });
+    expect(preview.status).toBe("published");
+    expect(await live()).toBeNull();
+    const first = await run({ now: at(30, 15), reason: "manual" });
+    expect(first.status).toBe("published");
+    expect(await live()).toBe(first.publicationId);
+    expect(await published()).toHaveLength(first.counts.published);
+    expect((await run({ now: at(30, 16), reason: "rotina" })).status).toBe("unchanged");
+  });
+
+  it("retirar e publicar de novo: quem estava no ar sem link válido fica de fora, e o relatório diz quantas", async () => {
+    const slug = [...(await docs()).keys()][0]!;
+    const p = await prop(slug);
+    const links = await db.select().from(schema.bookingLink).where(eq(schema.bookingLink.propertyId, p.id));
+    await db.update(schema.bookingLink).set({ status: "broken" }).where(eq(schema.bookingLink.propertyId, p.id));
+    // No ar, perder o link não tira a ficha (ADR-0020).
+    const kept = await run({ now: at(30, 17), reason: "manual" });
+    expect((await docs()).has(slug)).toBe(true);
+    expect(kept.lostWithoutLink).toEqual([]);
+
+    await withdrawPublication(db, "tiradentes");
+    const back = await run({ now: at(30, 18), reason: "manual" });
+    expect(back.status).toBe("published");
+    expect(back.lostWithoutLink).toEqual([slug]);
+    expect((await docs()).has(slug)).toBe(false);
+    for (const l of links) await db.update(schema.bookingLink).set({ status: l.status }).where(eq(schema.bookingLink.id, l.id));
   });
 });

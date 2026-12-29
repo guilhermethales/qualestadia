@@ -15,17 +15,17 @@ juncoes:
     por: curadoria
     em: 2026-12-20
     nota: Mesmas fotos da fachada e do café; o Airbnb é o anúncio de um dos quartos.
-  - a: { fonte: cadastur, id: "00000000000100", nome: "POUSADA EXEMPLO LTDA" }
-    b: { fonte: overture, id: "08f-exemplo", nome: "Pousada Exemplo do Largo" }
+  - a: { fonte: airbnb_coleta, id: "11223344", nome: "Pousada Exemplo, casa do lago" }
+    b: { fonte: booking_coleta, id: "br/pousada-exemplo-do-largo", nome: "Pousada Exemplo do Largo" }
     regra: name
     score: 0.88
     distancia_m: null
     decisao: separar
     por: curadoria
     em: 2026-12-20
-    nota: Mesmo dono, hospedagens diferentes (endereços em ruas distintas).
+    nota: Nomes parecidos, hospedagens diferentes (fotos e regiões distintas).
   - a: { fonte: airbnb_coleta, id: "87654321", nome: "Chalé do Vale" }
-    b: { fonte: overture, id: "08f-chale", nome: "Chalés do Vale" }
+    b: { fonte: booking_coleta, id: "br/chales-do-vale", nome: "Chalés do Vale" }
     regra: name_approx_distance
     score: 0.86
     distancia_m: 410

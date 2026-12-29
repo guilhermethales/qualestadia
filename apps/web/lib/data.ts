@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getCatalogReader } from "@qe/catalog";
 import { guides, type GuideSite, type NavItem } from "@qe/sites";
 import {
+  beachLine,
   hasCityContent,
   listArticles,
   listComparisons,
@@ -21,6 +22,7 @@ import {
   loadItinerary,
   loadItineraryHub,
   loadPortalDestination,
+  loadQuiz,
   loadSelection,
   loadTour,
   MIN_SECTION_PAGES,
@@ -29,6 +31,7 @@ import {
 } from "@qe/content";
 import {
   applyCriteria,
+  beachFilter,
   cityStays,
   criteriaReferences,
   DEFAULT_MIN_RESULTS,
@@ -47,6 +50,7 @@ import {
   type SortSpec,
 } from "@qe/domain";
 
+import { beachGuide, coastOrder, type BeachGuide } from "./beach";
 import { amenityBars, bestPicks, defaultPicks, kindBars, type MapPoint, mapPoints, regionOverview, walkBands, walkSeconds } from "./guide-overview";
 import { comparisonLabel } from "./comparison";
 import { brasiliaDay, mergeNews, type NewsItem } from "./news";
@@ -56,6 +60,8 @@ import { walkSurvey } from "./survey";
 import { cityEvents, isAttraction, isTrail } from "./tours";
 import { extraCardPhotos, nearby } from "./listing";
 import type { CardPhotos } from "./cards";
+import { decodeTrip } from "./quiz";
+import { matchStays, stayRows, type StayMatch } from "./quiz-stays";
 import { similarIndex, stayPicks, type SimilarStay, type StayPicks } from "./stays";
 
 /** Data mais recente (AAAA-MM-DD) entre as dadas; `undefined` se nenhuma. */
@@ -77,6 +83,8 @@ export interface Bundle {
   regions: Region[];
   places: Place[];
   attributes: AttributeDefinition[];
+  /** Destino sem âncora a pé: a praia mais próxima no lugar da caminhada (`lib/beach.ts`). */
+  beach?: BeachGuide;
 }
 
 /**
@@ -89,17 +97,27 @@ export async function findBundle(dest: string): Promise<Bundle | null> {
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
   const b = await getCatalogReader().destination(dest);
-  if (b) return { ...b, hasStays: true, attributes: [...b.attributes.values()] };
+  if (b) return { ...b, hasStays: true, attributes: [...b.attributes.values()], ...beachOf(b.config, b.regions) };
   if (!hasCityContent(dest)) return null;
   const geo = loadDestinationGeography(dest);
+  const config = loadDestinationConfig(dest);
   return {
-    config: loadDestinationConfig(dest),
+    config,
     hasStays: false,
     isDemo: false,
     regions: geo?.regions ?? [],
+    ...beachOf(config, geo?.regions ?? []),
     places: geo?.places ?? [],
     attributes: loadAttributeDefinitions(),
   };
+}
+
+/** Destino de praia: as praias e as regiões na ordem da costa, em todo lugar que as lista. */
+function beachOf(config: DestinationConfig, regions: Region[]): Partial<Pick<Bundle, "beach" | "regions">> {
+  // Destino com âncora não lê o `geografia.yaml` aqui: nada nele depende das praias.
+  const geo = beachFilter(config) && loadDestinationGeography(config.slug);
+  const beach = geo && beachGuide(config, beachLine(geo));
+  return beach ? { beach, regions: coastOrder(regions, beach) } : {};
 }
 
 /**
@@ -188,8 +206,8 @@ export async function getProperty(dest: string, slug: string): Promise<Property 
 }
 
 /**
- * Leituras em andamento, por destino. O build gera dezenas de fichas ao mesmo tempo com o cache ainda
- * vazio: sem isto, cada uma baixaria o catálogo inteiro. Nada fica guardado aqui depois da resposta.
+ * Cálculos em andamento, por destino. O build gera dezenas de fichas ao mesmo tempo com o cache ainda
+ * vazio: sem isto, cada uma compararia o catálogo inteiro. Nada fica guardado aqui depois da resposta.
  */
 const similarInFlight = new Map<string, Promise<Record<string, SimilarStay[]>>>();
 
@@ -456,6 +474,34 @@ export async function getSeason(dest: string) {
   cacheLife("catalog");
   cacheTag(`destination:${dest}`);
   return loadSeason(dest);
+}
+
+/** Quiz de viagem do destino; `null` = a cidade ainda não tem `quiz.yaml`. */
+export async function getQuiz(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  return loadQuiz(dest);
+}
+
+/** Uma linha por hospedagem: o catálogo inteiro não entra no cache de cada roteiro. */
+async function getQuizRows(dest: string) {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(`destination:${dest}`);
+  const [quiz, b] = await Promise.all([getQuiz(dest), findBundle(dest)]);
+  if (!quiz || !b?.hasStays) return [];
+  return stayRows(cityStays(await getCatalogReader().listProperties(dest), b.config), quiz.hospedagem, b.config);
+}
+
+/** As hospedagens que mais atendem às respostas de um roteiro do quiz. */
+export async function getQuizStays(dest: string, code: string): Promise<{ property: Property; wishes: StayMatch["wishes"] }[]> {
+  const quiz = await getQuiz(dest);
+  const trip = quiz && decodeTrip(code, quiz.cartas);
+  if (!trip) return [];
+  const found = matchStays(await getQuizRows(dest), quiz.hospedagem, trip.setup, trip.likes);
+  const stays = await Promise.all(found.map(async (m) => ({ property: await getProperty(dest, m.slug), wishes: m.wishes })));
+  return stays.flatMap(({ property, wishes }) => (property && isBookable(property) ? [{ property, wishes }] : []));
 }
 
 /** Página "Roteiros" (quantos dias ficar). Só existe se houver algum roteiro para mostrar. */

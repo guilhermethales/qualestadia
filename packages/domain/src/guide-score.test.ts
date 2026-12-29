@@ -68,6 +68,16 @@ describe("nota do guia", () => {
     expect(score(rare).get("p0")!.uncommon).toEqual(["Piscina"]);
   });
 
+  it("várias casas com anúncio próprio: o que é de uma só não conta, se há anúncio da hospedagem toda", () => {
+    const x = stay("x", { score: 8.5, price: null });
+    const house = stay("h", { score: 5, items: ["Sauna"], price: 900 });
+    const own = [...x.listingAmenities!, ...house.listingAmenities!];
+    const both = (links: object[]) => ({ ...x, links, ratings: [...x.ratings!, ...house.ratings!], listingAmenities: own, priceSamples: house.priceSamples }) as unknown as Property;
+    const rest = city(4).slice(0, -1);
+    expect(score([...rest, both([{ id: "l-x" }, { id: "l-h", unit: "Casa 1" }])]).get("x")).toEqual(score([...rest, x]).get("x"));
+    expect(score([...rest, both([{ id: "l-x", unit: "Casa 2" }, { id: "l-h", unit: "Casa 1" }])]).get("x")!.uncommon).toContain("Sauna");
+  });
+
   it("a mesma hospedagem muda de nota conforme a cidade", () => {
     const strong = Array.from({ length: 30 }, (_, i) => stay(`s${i}`, { score: 9 + (i % 9) / 10 }));
     const weak = Array.from({ length: 30 }, (_, i) => stay(`w${i}`, { score: 7 + (i % 9) / 10 }));

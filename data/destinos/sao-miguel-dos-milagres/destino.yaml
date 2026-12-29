@@ -1,44 +1,38 @@
-# Conjunto pequeno para validar o modelo de lugares (praias, condições, regras "mais próximo").
 destino: sao-miguel-dos-milagres
 nome: São Miguel dos Milagres
 municipios:
   - { uf: AL, nome: São Miguel dos Milagres }
-  - { uf: AL, nome: Porto de Pedras }
-  - { uf: AL, nome: Passo de Camaragibe }
+  - { uf: AL, nome: Porto de Pedras, booking: [porto-de-pedras-br] }
+  # Só o litoral (Marceneiro e Barra de Camaragibe): a sede fica a 12 km do mar.
+  - { uf: AL, nome: Passo de Camaragibe, recorte: { lat: -9.3039, lng: -35.4034, raio_m: 2000 }, booking: [passo-de-camarajibe, barra-do-camaragibe] }
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
-ancoras: [praia-do-toque]
+# Praia primeiro: sem ponto de referência a pé, o site mostra a praia mais próxima e não mede caminhada.
+# Para medir minutos até a areia um dia, ligue uma âncora por praia; a atribuição da praia não muda.
+ancoras: []
 
 filtros:
-  - { chave: pe_na_areia, slug: pe-na-areia, rotulo: "Pé na areia", grupo: "Localização", escopo: location, tipo: toggle }
-  - { chave: estrutura_casamentos, slug: casamentos, rotulo: "Estrutura para casamentos", grupo: "Estrutura", escopo: property, tipo: toggle }
+  # Uma opção por região do geografia.yaml, de norte a sul. O rótulo é o nome da praia no site inteiro
+  # ("Praia mais próxima: Patacho"); quando a região não é uma praia, `texto` troca a frase e
+  # `texto_longe` vale a mais de 1.500 m, com a distância.
+  - { slug: praia, rotulo: "Praia mais próxima", grupo: "Praia mais próxima", tipo: region,
+      opcoes: [ { valor: porto-de-pedras, rotulo: "Porto de Pedras (vila)", slug: porto-de-pedras, texto: "Perto da vila de Porto de Pedras", texto_longe: "Vila mais próxima: Porto de Pedras" },
+                { valor: praia-do-patacho, rotulo: "Patacho", slug: patacho },
+                { valor: praia-da-lage, rotulo: "Lage", slug: lage },
+                { valor: praia-de-tatuamunha, rotulo: "Tatuamunha", slug: tatuamunha },
+                { valor: praia-de-porto-da-rua, rotulo: "Porto da Rua", slug: porto-da-rua },
+                { valor: praia-do-toque, rotulo: "Toque", slug: toque },
+                { valor: praia-de-sao-miguel, rotulo: "São Miguel", slug: sao-miguel },
+                { valor: praia-do-riacho, rotulo: "Riacho", slug: riacho },
+                { valor: praia-do-marceneiro, rotulo: "Marceneiro", slug: marceneiro },
+                { valor: barra-de-camaragibe, rotulo: "Barra de Camaragibe", slug: barra-de-camaragibe } ] }
   - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
-  - { chave: vista_mar, slug: vista-mar, rotulo: "Quarto com vista para o mar", grupo: "Quarto", escopo: room_type, tipo: toggle }
   - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
       opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
 
-filtros_tempo:
-  - { ancora: praia-do-toque, opcoes_min: [5, 10, 15] }
-
-regras:
-  - chave: praia_banho_mais_proxima
-    rotulo: "Praia de banho mais próxima"
-    tipo_lugar: praia
-    condicoes: [{ atributo: praia_de_banho, estado: yes }]
-    modo: walk
-  - chave: embarque_piscinas_mais_proximo
-    rotulo: "Embarque para as piscinas naturais mais próximo"
-    tipo_lugar: embarque
-    condicoes: [{ atributo: destino_passeio, estado: yes, valor: piscinas_naturais }]
-    modo: drive
-  - chave: supermercado_mais_proximo
-    rotulo: "Supermercado mais próximo"
-    tipo_lugar: supermercado
-    modo: drive
-
-landings:
-  - { slug: pe-na-areia, titulo: "Pousadas pé na areia em São Miguel dos Milagres", descricao: "Pousadas com acesso direto à praia em São Miguel dos Milagres, com a distância até o embarque para as piscinas naturais.", filtro: pe-na-areia }
+filtros_tempo: []
 
 publicacao_minima:
   fotos: 3
   canais: 1
-  atributos_obrigatorios: [estacionamento]
+  # Quem não informa estacionamento também publica: a ficha mostra "A confirmar".
+  atributos_obrigatorios: []

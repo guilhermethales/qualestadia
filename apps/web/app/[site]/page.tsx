@@ -16,7 +16,7 @@ import { YearChart } from "@/components/season";
 import { TourCards } from "@/components/tour";
 import { getArrival, getArticles, getBundle, getComparisonsIndex, getGuideHome, getGuideOverview, getItinerariesIndex, getItineraryHub, getLanding, getOpenSections, getRaioX, getSeason, getSelectionsIndex, getToursIndex, latest, publishedGuides } from "@/lib/data";
 import { formatDate, plural, staysSoonText } from "@/lib/format";
-import { cityEntity, imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
+import { cityEntity, cityPlace, imageEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { pageMetadata } from "@/lib/metadata";
 import { absoluteUrl, requireSite } from "@/lib/site";
 import { isEvent } from "@/lib/tours";
@@ -103,7 +103,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
     getItineraryHub(dest),
   ]);
   if (!overview) notFound();
-  const { config } = bundle;
+  const { config, beach } = bundle;
   const fm = home?.frontmatter;
   const anchors = bundle.places.filter((p) => p.isAnchor);
   const anchor = bundle.places.find((p) => p.slug === mainAnchor(config));
@@ -151,7 +151,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
       )}
 
       {bundle.hasStays && <Section id="encontre" title="Encontre uma hospedagem para sua viagem">
-        <Shortcuts config={config} anchors={orderedAnchors} landings={landings.map((l) => l.landing)} />
+        <Shortcuts config={config} anchors={orderedAnchors} landings={landings.map((l) => l.landing)} beaches={beach && overview.regions.flatMap((r) => (beach.regions[r.slug] ? [{ slug: r.slug, phrase: beach.regions[r.slug]!.phrase }] : []))} />
         {combined.length > 0 && (
           <div className="space-y-3 pt-2">
             <h3 className="font-semibold">Combinações mais procuradas</h3>
@@ -166,7 +166,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
           title={`Melhores hospedagens em ${config.name} para cada viagem`}
           intro={`Para cada perfil, a que atende ao critério com ${anchor ? `a menor caminhada ${ateLugar(anchor)}` : "os dados confirmados"}. Pagamento não muda a escolha.`}
         >
-          <BestStays picks={overview.picks} regions={bundle.regions} anchor={anchor} />
+          <BestStays picks={overview.picks} regions={bundle.regions} anchor={anchor} beach={beach} />
         </Section>
       )}
 
@@ -185,8 +185,8 @@ async function GuideHome({ site }: { site: GuideSite }) {
       )}
 
       {bundle.hasStays && overview.regions.length > 0 && (
-        <Section id="regioes" title={`Qual é a melhor região para ficar em ${config.name}?`} intro={anchor && timed.length > 0 ? `Da mais perto para a mais longe ${deLugar(anchor)}. O tempo é o do meio entre as hospedagens medidas em cada região.` : undefined}>
-          <RegionGuide regions={overview.regions} notes={fm?.regioes ?? []} published={bundle.regions} anchor={anchor} />
+        <Section id="regioes" title={beach ? `Em qual praia ficar em ${config.name}?` : `Qual é a melhor região para ficar em ${config.name}?`} intro={beach ? "De norte a sul. Cada hospedagem conta na praia mais próxima dela." : anchor && timed.length > 0 ? `Da mais perto para a mais longe ${deLugar(anchor)}. O tempo é o do meio entre as hospedagens medidas em cada região.` : undefined}>
+          <RegionGuide regions={overview.regions} notes={fm?.regioes ?? []} published={bundle.regions} anchor={anchor} beach={beach} />
         </Section>
       )}
 
@@ -197,7 +197,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
           intro={
             overview.points.length === overview.total
               ? "Todas têm localização exata."
-              : `${overview.points.length} de ${overview.total} hospedagens têm localização exata e aparecem no mapa. As outras têm só a localização aproximada; a ficha de cada uma mostra a região.`
+              : `${overview.points.length} de ${overview.total} hospedagens têm localização exata e aparecem no mapa. As outras têm só a localização aproximada; a ficha de cada uma mostra a ${beach ? "praia mais próxima" : "região"}.`
           }
         >
           <PropertyMap points={overview.points} anchors={orderedAnchors.map((a) => ({ name: a.name, kind: a.kind, lat: a.lat, lng: a.lng }))} label={`Mapa das hospedagens em ${config.name}`} />
@@ -304,7 +304,7 @@ async function GuideHome({ site }: { site: GuideSite }) {
               ...(updated ? { dateModified: updated } : {}),
               ...(heroPhoto ? { primaryImageOfPage: imageEntity(site, heroPhoto) } : {}),
               about: {
-                ...cityEntity(site, config.name, fm?.mesmo_que, anchor),
+                ...cityEntity(site, config.name, fm?.mesmo_que, cityPlace(bundle.places, config, home)),
                 // Bate-volta fica em outra cidade.
                 ...(tours.length > 0
                   ? { includesAttraction: tours.filter((t) => t.tipo !== "bate_volta" && !isEvent(t)).map((t) => ({ "@type": "TouristAttraction", name: t.nome, url: absoluteUrl(site, `/o-que-fazer/${t.slug}`), ...(t.mesmo_que.length > 0 ? { sameAs: t.mesmo_que } : {}) })) }

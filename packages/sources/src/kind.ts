@@ -1,6 +1,5 @@
 import type { PropertyKind } from "@qe/domain";
 import { bookingKind } from "./adapters/booking";
-import { overtureKind } from "./adapters/overture";
 import { kindFrom } from "./common";
 import type { AdapterKey } from "./contract";
 
@@ -11,7 +10,6 @@ import type { AdapterKey } from "./contract";
  */
 export function kindFromLabel(source: AdapterKey, label: string | null | undefined): PropertyKind | undefined {
   if (!label) return undefined;
-  if (source === "overture") return overtureKind(label);
   if (source === "booking_coleta") return bookingKind({ kind: label });
   return kindFrom(label);
 }

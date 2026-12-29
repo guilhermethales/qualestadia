@@ -43,6 +43,21 @@ describe("ficha: comodidades dos anúncios", () => {
     expect(shortRoomName("Pouso Nobre", "Chalé (térreo)")).toBe("Chalé (térreo)");
   });
 
+  it("várias casas com anúncio próprio: o item de uma só diz de qual é e não entra em Principais", () => {
+    const unit = (id: string, u: string) => ({ ...link(id, "airbnb"), unit: u });
+    const p = prop({
+      links: [link("b", "booking"), unit("c2", "Casa 2"), unit("c1", "Casa 1")],
+      listingAmenities: [list("b", "booking", { items: ["Wi-Fi"] }), list("c2", "airbnb", { items: ["Wi-Fi", "Berço"] }), list("c1", "airbnb", { items: ["Berço", "Piscina"] })],
+    });
+    const s = amenitySummaryOf(p)!;
+    expect(s.source).toBe("os anúncios do Booking e do Airbnb (2 anúncios)");
+    const items = new Map(s.categories.flatMap((c) => c.items).map((i) => [i.text, i]));
+    expect(items.get("Wi-Fi")).toEqual({ text: "Wi-Fi" });
+    expect(items.get("Piscina")).toEqual({ text: "Piscina", note: "só no anúncio Casa 1", where: "Airbnb, Casa 1" });
+    expect(items.get("Berço")).toEqual({ text: "Berço", note: "só em 2 anúncios", where: "Airbnb, Casa 1 e Airbnb, Casa 2" });
+    expect(keyAmenities(s).map((k) => k.key)).toEqual(["wifi"]);
+  });
+
   it("quartos do mesmo canal: uma lista só, sem repetir, com o quarto quando o item não está em todos", () => {
     const p = prop({
       rooms: ["verde", "jardim", "poente"].map((s) => ({ slug: s, name: `Pouso Nobre (Suíte ${s})` })) as Property["rooms"],

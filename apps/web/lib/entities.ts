@@ -1,4 +1,6 @@
+import { mainAnchor, type DestinationConfig, type Place } from "@qe/domain";
 import { CONTACT_EMAIL, portal, team, type GuideSite, type Site, type TeamMember } from "@qe/sites";
+import { photoUrl, sharedPhoto } from "./photos";
 import { absoluteUrl, originOf } from "./site";
 
 /** Entidades do schema.org repetidas entre páginas. O mesmo `@id` em todas diz ao robô que é a mesma coisa. */
@@ -30,7 +32,7 @@ export function personEntity(person: TeamMember, destination?: string) {
     jobTitle: person.role,
     url: absoluteUrl(portal, `/sobre#${person.slug}`),
     sameAs: [person.linkedin],
-    ...(person.photo ? { image: absoluteUrl(portal, person.photo) } : {}),
+    ...(person.photo ? { image: absoluteUrl(portal, photoUrl(person.photo)) } : {}),
     ...(experience ? { description: experience } : {}),
   };
 }
@@ -49,6 +51,12 @@ export function websiteEntity(site: Site) {
     inLanguage: "pt-BR",
     publisher: { "@id": publisherEntity(site)["@id"] },
   };
+}
+
+/** Lugar que situa a cidade: a âncora principal ou, em destino sem âncora a pé, o `lugar` do `home.mdx`. */
+export function cityPlace(places: Place[], config: DestinationConfig, home: { frontmatter: { lugar?: string } } | null): Place | undefined {
+  const slug = mainAnchor(config) ?? home?.frontmatter.lugar;
+  return places.find((p) => p.slug === slug);
 }
 
 /** A cidade do guia. `sameAs` (Wikidata, Wikipédia) vem do `mesmo_que` do `home.mdx`. */
@@ -85,11 +93,12 @@ export function imageEntity(site: Site, photo: CreditedPhoto) {
   const publicDomain = /dom[ií]nio p[uú]blico/i.test(photo.licenca);
   const noOwner = publicDomain || /^cc0\b/i.test(photo.licenca);
   const license = photo.licenca_url ?? (publicDomain ? PUBLIC_DOMAIN_MARK : undefined);
+  const { url, width, height } = sharedPhoto(photo);
   return {
     "@type": "ImageObject",
-    contentUrl: absoluteUrl(site, photo.arquivo),
-    width: photo.largura,
-    height: photo.altura,
+    contentUrl: absoluteUrl(site, url),
+    width,
+    height,
     ...(photo.legenda ? { caption: photo.legenda } : {}),
     creator: { "@type": "Person", name: photo.credito },
     creditText: photo.credito,

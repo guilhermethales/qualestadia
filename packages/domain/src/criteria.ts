@@ -21,9 +21,10 @@ export type Criterion =
 
 /**
  * `guide`: ordem padrão do guia (`guideOrder`), pela âncora principal; `regions` é a ordem publicada
- * das regiões, só para desempatar as que não têm nenhuma hospedagem medida.
+ * das regiões, só para desempatar as que não têm nenhuma hospedagem medida. `complete`: ordem padrão do
+ * destino sem âncora, a ficha mais completa primeiro (`completenessScore`).
  */
-export type SortSpec = { walkTime: string } | { nearest: string } | { guide: string; regions?: string[] } | "name";
+export type SortSpec = { walkTime: string } | { nearest: string } | { guide: string; regions?: string[] } | "complete" | "name";
 
 /** Casa ou chalé com todos os anúncios presos a um quarto: o hóspede reserva um quarto, não a casa. */
 export function isPrivateRoomOnly(p: Pick<Property, "kind" | "links">): boolean {
@@ -68,6 +69,7 @@ export function evaluate(property: Property, c: Criterion): boolean {
 
 export function sortKey(property: Property, sort: Exclude<SortSpec, { guide: string }>): number | string {
   if (sort === "name") return property.name;
+  if (sort === "complete") return -completenessScore(property);
   if ("walkTime" in sort)
     return effectiveMeasurement(property, { place: sort.walkTime }, "walk")?.durationS ?? Infinity;
   return effectiveMeasurement(property, { rule: sort.nearest })?.durationS ?? Infinity;
@@ -76,7 +78,7 @@ export function sortKey(property: Property, sort: Exclude<SortSpec, { guide: str
 const byName = (a: Property, b: Property) => a.name.localeCompare(b.name, "pt-BR");
 
 /**
- * Pontos de "ficha completa" (ordem das sem medição dentro da região): fotos (até 6), comodidades do
+ * Pontos de "ficha completa" (ordem das sem medição dentro da região e do destino sem âncora): fotos (até 6), comodidades do
  * anúncio (3) e atributos confirmados como sim ou não (até 6). Não usa nota nem preço.
  */
 export function completenessScore(p: Property): number {
@@ -202,6 +204,11 @@ export function tokenToCriterion(config: DestinationConfig, token: string): Crit
       if (opt) return { lodgingType: opt.value as LodgingType };
       continue;
     }
+    if (f.kind === "region") {
+      const opt = f.options?.find((o) => o.slug === token);
+      if (opt) return { region: opt.value };
+      continue;
+    }
     const attr = f.scope === "room_type" ? "roomAttribute" : "attribute";
     if (f.kind === "toggle" && f.slug === token)
       return { [attr]: f.key, state: "yes", ...(f.value ? { value: f.value } : {}) } as Criterion;
@@ -216,7 +223,7 @@ export function filterStateToCriteria(
   state: FilterState,
 ): Criterion | undefined {
   const parts: Criterion[] = [];
-  // Opções do mesmo filtro enum combinam com OU; filtros diferentes com E.
+  // Opções do mesmo filtro (enum, tipo, região) combinam com OU; filtros diferentes com E.
   const byFilter = new Map<string, Criterion[]>();
   for (const t of state.tokens) {
     const c = tokenToCriterion(config, t);

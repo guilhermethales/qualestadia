@@ -1,6 +1,6 @@
 # ADR-0005 — O Next lê a versão publicada de cada destino; o Nest escreve
 
-- **Status:** Aceita
+- **Status:** Aceita; primeira publicação de cada destino passa a ser manual pelo [ADR-0046](0046-primeira-publicacao-manual.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

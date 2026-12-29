@@ -100,7 +100,7 @@ export const claimDecision = pgEnum("claim_decision", ["suggested", "accepted", 
 export const evidenceKind = pgEnum("evidence_kind", [
   "url", // página pública (site oficial, notícia)
   "listing", // anúncio do Booking/Airbnb na data da coleta
-  "dataset", // arquivo de dado aberto (Cadastur, Overture)
+  "dataset", // arquivo de dado aberto
   "owner_message", // mensagem do proprietário (WhatsApp, e-mail, formulário)
   "site_visit", // visita da curadoria
   "document", // arquivo privado (print, PDF)

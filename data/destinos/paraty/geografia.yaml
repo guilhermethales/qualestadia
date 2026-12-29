@@ -77,3 +77,14 @@ lugares:
   - { slug: praia-vermelha, nome: Praia Vermelha, tipo: praia, lat: -23.195877, lng: -44.64457, precisao: exact, osm: relation/7592463, artigo: a }
   - { slug: praia-da-conceicao, nome: Praia da Conceição, tipo: praia, lat: -23.202417, lng: -44.626902, precisao: exact, osm: relation/7592465, artigo: a }
   - { slug: ilha-do-algodao, nome: Ilha do Algodão, tipo: praia, lat: -23.212821, lng: -44.600105, precisao: exact, osm: node/12054042413, artigo: a }
+  - { slug: teatro-espaco, nome: Teatro Espaço, tipo: outro, lat: -23.220212, lng: -44.712665, precisao: exact, osm: node/4528328302, artigo: o }
+  - { slug: cinema-da-praca, nome: Cinema da Praça, tipo: outro, lat: -23.218353, lng: -44.712804, precisao: exact, osm: node/4528325468, artigo: o }
+  - { slug: pedra-da-macela, nome: Pedra da Macela, tipo: mirante, lat: -23.140238, lng: -44.813704, precisao: exact, osm: node/4476900201, artigo: a }
+  - { slug: poco-da-laje, nome: Poço da Laje, tipo: outro, lat: -23.243107, lng: -44.777917, precisao: exact, osm: node/7293509685, artigo: o }
+  - { slug: praia-do-furado, nome: Praia do Furado, tipo: praia, lat: -23.236334, lng: -44.645201, precisao: exact, osm: node/6938263315, artigo: a }
+  - { slug: praia-de-ponta-negra, nome: Praia de Ponta Negra, tipo: praia, lat: -23.347584, lng: -44.607231, precisao: exact, osm: relation/7584792, artigo: a }
+  - { slug: cachoeira-do-saco-bravo, nome: Cachoeira do Saco Bravo, tipo: outro, lat: -23.359251, lng: -44.585761, precisao: exact, osm: node/3660091059, artigo: a }
+  - { slug: pouso-da-cajaiba, nome: Pouso da Cajaíba, tipo: praia, lat: -23.274171, lng: -44.548641, precisao: exact, osm: relation/7584938, artigo: o }
+  - { slug: praia-de-tarituba, nome: Praia de Tarituba, tipo: praia, lat: -23.045887, lng: -44.59507, precisao: exact, osm: way/441663185, artigo: a }
+  - { slug: ilha-do-pelado, nome: Ilha do Pelado, tipo: praia, lat: -23.058087, lng: -44.622087, precisao: exact, osm: node/2618092059, artigo: a }
+  - { slug: ilha-do-araujo, nome: Ilha do Araújo, tipo: outro, lat: -23.156224, lng: -44.686507, precisao: exact, osm: node/12054072387, artigo: a }

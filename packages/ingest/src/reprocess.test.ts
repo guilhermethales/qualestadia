@@ -29,7 +29,7 @@ function batch(source: AdapterKey, records: ExternalRecord[]): SourceBatch {
     source,
     destination: "tiradentes",
     revision: t.toISOString(),
-    mode: source === "overture" ? "full_list" : "discovery",
+    mode: "discovery",
     collectedAt: t.toISOString(),
     complete: true,
     meter: { source, requests: 10, failures: 0, blocks: 0, gone: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
@@ -75,12 +75,12 @@ describe("reprocessDestination", () => {
   let flat: string;
 
   it("monta o estado antigo: hospedagem nova nasce na revisão atual", async () => {
-    // Overture com o tipo que a regra antiga dava ao "hotel" genérico; "resort" é categoria específica.
+    // Booking com o tipo que a regra antiga dava ao "Hotel" genérico; "Resort" é categoria específica.
     await run(
-      batch("overture", [
-        rec("ov-solar", { name: "Solar das Flores", kind: "hotel", kindLabel: "hotel", location: { ...east(0), precision: "exact" } }),
-        rec("ov-pousada", { name: "Pousada do Morro", kind: "hotel", kindLabel: "hotel", location: { ...east(5000), precision: "exact" } }),
-        rec("ov-resort", { name: "Serra Azul", kind: "hotel", kindLabel: "resort", location: { ...east(10000), precision: "exact" } }),
+      batch("booking_coleta", [
+        rec("br/solar", { name: "Solar das Flores", kind: "hotel", kindLabel: "Hotel", location: { ...east(0), precision: "exact" } }),
+        rec("br/pousada", { name: "Pousada do Morro", kind: "hotel", kindLabel: "Hotel", location: { ...east(5000), precision: "exact" } }),
+        rec("br/resort", { name: "Serra Azul", kind: "hotel", kindLabel: "Resort", location: { ...east(10000), precision: "exact" } }),
       ]),
     );
     // Airbnb: casa inteira (fica com a Solar pela junção abaixo) e um flat que a regra antiga punha como hotel.
@@ -88,39 +88,39 @@ describe("reprocessDestination", () => {
       rec(id, { name, kind, kindLabel, location: { ...east(m), precision: "approx" }, listing: { verifiedAt: DAY, roomListing: false, hostId: `h-${id}`, title: name } }, `https://www.airbnb.com.br/rooms/${id}`);
     await run(batch("airbnb_coleta", [listing("501", "Casa no Solar", "casa", "Espaço inteiro: casa", 20000), listing("502", "Flat Térreo", "hotel", "Espaço inteiro: flat", 25000)]));
 
-    solar = (await propertyOf("overture", "ov-solar")).id;
+    solar = (await propertyOf("booking_coleta", "br/solar")).id;
     const casa = (await propertyOf("airbnb_coleta", "501")).id;
     const destinationId = (await propertyOfDest()).id;
     await db.transaction((tx) => mergeProperties({ tx, destinationId, now: tick(), log: () => {}, bump: () => {} }, solar, casa, "name_distance", 0.9));
-    pousada = (await propertyOf("overture", "ov-pousada")).id;
-    resort = (await propertyOf("overture", "ov-resort")).id;
+    pousada = (await propertyOf("booking_coleta", "br/pousada")).id;
+    resort = (await propertyOf("booking_coleta", "br/resort")).id;
     flat = (await propertyOf("airbnb_coleta", "502")).id;
 
     expect((await propertyOf("airbnb_coleta", "502")).resolverRevision).toBe(RESOLVER_REVISION);
     expect(await staleDestinations(db)).toEqual([]);
     for (const id of [solar, pousada, resort, flat]) await markOld(id, "hotel");
     expect(await staleDestinations(db)).toEqual(["tiradentes"]);
-    expect(await currentKinds(solar)).toEqual({ overture: "hotel", airbnb_coleta: "casa" });
+    expect(await currentKinds(solar)).toEqual({ booking_coleta: "hotel", airbnb_coleta: "casa" });
   });
 
   it("prévia não grava nada", async () => {
     const r = await reprocessDestination(db, { destination: "tiradentes", now: tick(), dryRun: true });
     expect(r).toMatchObject({ properties: 4, dryRun: true });
-    expect(await currentKinds(solar)).toEqual({ overture: "hotel", airbnb_coleta: "casa" });
+    expect(await currentKinds(solar)).toEqual({ booking_coleta: "hotel", airbnb_coleta: "casa" });
     expect(await staleDestinations(db)).toEqual(["tiradentes"]);
   });
 
   it("refaz o tipo pelo rótulo do bruto, sem coleta: genérico sai, específico fica", async () => {
     const r = await reprocessDestination(db, { destination: "tiradentes", now: tick() });
     expect(r).toMatchObject({ properties: 4, kindClaimsClosed: 2, kindClaimsChanged: 1 });
-    // "hotel" genérico do Overture encerrado: vale o Airbnb.
+    // "Hotel" genérico do Booking encerrado: vale o Airbnb.
     expect(await currentKinds(solar)).toEqual({ airbnb_coleta: "casa" });
-    expect((await propertyOf("overture", "ov-solar")).kind).toBe("casa");
+    expect((await propertyOf("booking_coleta", "br/solar")).kind).toBe("casa");
     // Nome diz pousada.
-    expect((await propertyOf("overture", "ov-pousada")).kind).toBe("pousada");
-    // "resort" é específico: continua hotel.
-    expect(await currentKinds(resort)).toEqual({ overture: "hotel" });
-    expect((await propertyOf("overture", "ov-resort")).kind).toBe("hotel");
+    expect((await propertyOf("booking_coleta", "br/pousada")).kind).toBe("pousada");
+    // "Resort" é específico: continua hotel.
+    expect(await currentKinds(resort)).toEqual({ booking_coleta: "hotel" });
+    expect((await propertyOf("booking_coleta", "br/resort")).kind).toBe("hotel");
     // Flat do Airbnb refeito como casa, com a mesma data de observação.
     expect(await currentKinds(flat)).toEqual({ airbnb_coleta: "casa" });
     expect((await propertyOf("airbnb_coleta", "502")).kind).toBe("casa");

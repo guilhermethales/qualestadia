@@ -1,6 +1,6 @@
 # ADR-0016 — Fontes de hospedagens: Booking, Airbnb, Cadastur, Overture e site oficial
 
-- **Status:** Aceita (ODbL do Cadastur pendente de parecer)
+- **Status:** Aceita; Cadastur, Overture e site oficial substituídos pelo [ADR-0045](0045-so-booking-e-airbnb-como-fontes.md), que mantém só Booking e Airbnb
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

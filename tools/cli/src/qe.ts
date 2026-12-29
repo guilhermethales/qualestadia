@@ -3,7 +3,8 @@
  *   pnpm qe validate                 valida data/, content/ e templates/ (rodado na CI). Com
  *                                    CATALOG_SOURCE=db, confere o conteúdo contra a versão publicada
  *                                    no banco de DATABASE_URL, não contra os JSON fictícios
- *   pnpm qe demo:generate <destino>  gera volume extra fictício (data/demo/<destino>.generated.json)
+ *   pnpm qe demo:generate <destino> [quantidade] [seed]
+ *                                    gera volume extra fictício (data/demo/<destino>.generated.json)
  *   pnpm qe demo:load [destino]      publica o catálogo fictício no banco de DATABASE_URL (só local);
  *                                    sem destino, publica todos
  *   pnpm qe curation:sync <sha> [destino] [--dry-run] [--existing] [--force]
@@ -14,14 +15,16 @@
  *                                    descende do último sincronizado (--force pula, uma vez); --existing
  *                                    só destinos já no banco; --dry-run mostra o que mudaria e desfaz
  *   pnpm qe import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run]
- *                                    coleta a fonte (booking_coleta | airbnb_coleta | cadastur |
- *                                    overture | site_oficial) e importa no banco de DATABASE_URL
- *                                    (qe_worker); lote que falha nos portões fica retido
+ *                                    coleta a fonte (booking_coleta | airbnb_coleta) e importa no banco
+ *                                    de DATABASE_URL (qe_worker); lote que falha nos portões fica retido
  *   pnpm qe import:promote <run>     promove um lote retido, a partir do bruto guardado
  *   pnpm qe import:undo-merge <id>   desfaz uma junção automática (ADR-0029)
  *   pnpm qe verify <destino> [booking_coleta|airbnb_coleta] [--limit n] [--all] [--dry-run]
  *                                    ota.verify (ADR-0017): relê os anúncios vinculados com checagem
  *                                    de 6 dias ou mais e importa; 404/410 deixa o link quebrado
+ *   pnpm qe sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>]
+ *                                    limpa o que o Cadastur, o Overture e o site oficial deixaram no
+ *                                    banco (ADR-0045); sem opção, só mostra o que faria (só lê)
  *   pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe resolve [destino] [--dry-run]
@@ -56,13 +59,14 @@
  *                                    se REVALIDATE_URL e REVALIDATE_SECRET estiverem definidos
  *   pnpm qe publish:undo <destino> [versão]
  *                                    volta a versão no ar para a anterior (ou para a indicada)
+ *   pnpm qe publish:withdraw <destino> [--confirm <destino>]
+ *                                    tira as hospedagens do ar: o guia volta a ser só conteúdo até o
+ *                                    próximo `publish` (ADR-0046); sem --confirm, só mostra a prévia
  *   pnpm qe publish:list <destino>   versões guardadas, a no ar e o estado da revalidação
  *   pnpm qe publish:revalidate       reenvia ao site as revalidações pendentes
  *   pnpm qe indexnow [--state <arquivo>] [--dry-run]
  *                                    avisa ao IndexNow (Bing e outros) as páginas que mudaram nos sites
  *                                    de produção, pelo sitemap no ar; --state guarda o último aviso
- *   pnpm qe warm [--concurrency n]   abre uma vez cada ficha dos sites de produção, pelo sitemap no ar
- *                                    (fim da promoção: o deploy começa com o cache vazio)
  *   pnpm qe ops:alert-test [--db]    confere o envio dos alertas ao Telegram (TELEGRAM_BOT_TOKEN e
  *                                    TELEGRAM_CHAT_ID); --db grava um alerta no banco de DATABASE_URL
  *                                    e envia os pendentes, como o worker
@@ -90,19 +94,18 @@ import { createDb, publishDemoCatalog, schema } from "@qe/db";
 import { syncCuration } from "@qe/curation";
 import { syncMergeDecisions } from "@qe/ingest";
 import { requestPublication } from "@qe/publish";
-import { importCommand, pricesCommand, promoteCommand, resolveCommand, undoMergeCommand, verifyCommand } from "./ingest";
+import { importCommand, pricesCommand, promoteCommand, resolveCommand, retireCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
 import { describeCommand, describeCompareCommand } from "./describe";
 import { indexNowCommand } from "./indexnow";
-import { warmCommand } from "./warm";
 import { measureCommand } from "./measure";
 import { reviewsCommand, reviewsMatchCommand } from "./reviews";
 import { newsCommand, newsWithdrawCommand } from "./news";
 import { opsAlertTestCommand, opsCheckCommand } from "./ops";
 import { proposalsRenderCommand } from "./proposals";
 import { geoRegionsCommand } from "./geo";
-import { publishCommand, publishListCommand, publishRevalidateCommand, publishUndoCommand } from "./publish";
+import { publishCommand, publishListCommand, publishRevalidateCommand, publishUndoCommand, publishWithdrawCommand } from "./publish";
 import {
   allMdxFiles,
   checkAmenityMap,
@@ -146,6 +149,8 @@ import {
   ITINERARY_DAYS,
   arrivalFrontmatter,
   loadSeason,
+  loadQuiz,
+  readQuiz,
   seasonFrontmatter,
   readGuideHome,
   loadPortalDestination,
@@ -164,6 +169,7 @@ import {
 import {
   applyCriteria,
   cityStays,
+  beachFilter,
   isAttributeFilter,
   effectiveMeasurement,
   criteriaReferences,
@@ -305,6 +311,15 @@ async function validateDestination(slug: string, defs: Map<string, AttributeDefi
   }
   for (const a of config.anchors) if (!places.has(a)) err(where, `âncora "${a}" não existe nos lugares`);
   for (const w of config.walkFilters) if (!places.has(w.anchor)) err(where, `filtro de tempo usa âncora inexistente "${w.anchor}"`);
+  // As regiões reais vêm do geografia.yaml; sem ele, do catálogo.
+  const regions = (geography ?? view).regions.map((r) => r.slug);
+  for (const f of config.filters) {
+    if (f.kind !== "region") continue;
+    const options = (f.options ?? []).map((o) => o.value);
+    for (const o of options) if (!regions.includes(o)) err(where, `filtro "${f.slug}": região desconhecida "${o}"`);
+    // Destino sem âncora: o nome da praia no site é o rótulo da opção.
+    if (f === beachFilter(config)) for (const r of regions) if (!options.includes(r)) err(where, `filtro "${f.slug}": falta a região "${r}"`);
+  }
   validateContent(slug, config, view);
   return view;
 }
@@ -372,9 +387,11 @@ function validateGuideHome(
   // As regiões reais vêm do geografia.yaml; o catálogo fictício pode ter outras.
   const geo = loadDestinationGeography(slug);
   const regions = geo ? new Set(geo.regions.map((r) => r.slug)) : known.regions;
+  const { lugar } = home.frontmatter;
+  if (lugar && !(geo ? geo.places.some((p) => p.slug === lugar) : known.places.has(lugar))) err(w, `lugar desconhecido "${lugar}"`);
   for (const r of home.frontmatter.regioes) if (!regions.has(r.slug)) err(w, `região desconhecida "${r.slug}"`);
   for (const f of home.frontmatter.fotos)
-    if (!existsSync(path.join(repoRoot(), "apps/web/public", f.arquivo))) err(w, `foto não encontrada: apps/web/public${f.arquivo}`);
+    checkPhoto(w, f);
 }
 
 /** Lugares e regiões reais vêm do geografia.yaml; o catálogo fictício pode ter outros. */
@@ -387,7 +404,10 @@ function geographyOr(slug: string, known: { places: Set<string>; regions: Set<st
 }
 
 function checkPhoto(w: string, photo: { arquivo: string } | undefined) {
-  if (photo && !existsSync(path.join(repoRoot(), "apps/web/public", photo.arquivo))) err(w, `foto não encontrada: apps/web/public${photo.arquivo}`);
+  if (!photo) return;
+  // `/fotos/…` é o endereço público; o original fica em `apps/web/photos/…` e o build gera as versões (ADR-0051).
+  const file = photo.arquivo.replace(/^\/fotos\//, "apps/web/photos/");
+  if (!existsSync(path.join(repoRoot(), file))) err(w, `foto não encontrada: ${file}`);
 }
 
 function validateComparisons(
@@ -536,6 +556,28 @@ function validateSeason(slug: string) {
   if (age > 180) warn(w, `calendário conferido há ${Math.floor(age)} dias: confira de novo nas fontes`);
 }
 
+/** Quiz de viagem: passeios, links, filtros e regiões citados precisam existir (ADR-0048). */
+function validateQuiz(slug: string, config: DestinationConfig, regions: Set<string>) {
+  const w = `data/destinos/${slug}/quiz.yaml`;
+  const quiz = attempt(w, () => loadQuiz(slug));
+  if (!quiz) return;
+  const tours = new Map((attempt(`content/${slug}/passeios`, () => listTours(slug)) ?? []).map((t) => [t.slug, t]));
+  const articles = new Set((attempt(`content/${slug}/guia`, () => listArticles(slug)) ?? []).map((a) => `/guia/${a.slug}`));
+  checkPhoto(w, quiz.foto);
+  for (const c of quiz.cartas) {
+    checkPhoto(w, c.foto);
+    if (c.foto_de && !tours.get(c.foto_de)?.frontmatter.foto) err(w, `carta ${c.id}: o passeio "${c.foto_de}" não existe ou não tem foto`);
+  }
+  for (const s of quiz.paradas) {
+    if (s.passeio && !tours.has(s.passeio)) err(w, `parada ${s.id}: passeio desconhecido "${s.passeio}"`);
+    if (s.link?.startsWith("/guia/") && !articles.has(s.link)) err(w, `parada ${s.id}: artigo desconhecido "${s.link}"`);
+  }
+  for (const h of quiz.hospedagem) {
+    for (const t of h.aceita.filtros ?? []) if (!tokenToCriterion(config, t)) err(w, `hospedagem ${h.id}: filtro desconhecido "${t}" (use os slugs de destino.yaml › filtros)`);
+    for (const r of h.aceita.regioes ?? []) if (!regions.has(r)) err(w, `hospedagem ${h.id}: região desconhecida "${r}"`);
+  }
+}
+
 function validateContent(slug: string, config: DestinationConfig, view: PublishedView) {
   const published = view.properties;
   const places = new Set(view.places.map((p) => p.slug));
@@ -565,6 +607,7 @@ function validateContent(slug: string, config: DestinationConfig, view: Publishe
   validateStaysBlocks(slug, config, published);
   validateArrival(slug, config, places);
   validateSeason(slug);
+  validateQuiz(slug, config, geographyOr(slug, { places, regions }).regions);
   for (const l of config.landings) {
     const n = cityStays(published, config).filter((p) => matchesToken(config, p, l.filter)).length;
     if (n < l.minResults) warn(`data/destinos/${slug}/destino.yaml › landing ${l.slug}`, `${n} resultado(s) < ${l.minResults}: noindex`);
@@ -654,6 +697,7 @@ function validateTemplates() {
   attempt("templates/roteiros.mdx", () => readMdx(path.join(dir, "roteiros.mdx"), itineraryHubFrontmatter));
   attempt("templates/roteiro.mdx", () => readMdx(path.join(dir, "roteiro.mdx"), itineraryFrontmatter));
   attempt("templates/quando-ir.mdx", () => readMdx(path.join(dir, "quando-ir.mdx"), seasonFrontmatter));
+  attempt("templates/quiz.yaml", () => readQuiz(path.join(dir, "quiz.yaml")));
   attempt("templates/home.mdx", () => readGuideHome(path.join(dir, "home.mdx")));
   attempt("templates/noticia.mdx", () => readMdx(path.join(dir, "noticia.mdx"), newsFrontmatter));
   attempt("templates/artigo.mdx", () => readMdx(path.join(dir, "artigo.mdx"), articleFrontmatter));
@@ -941,6 +985,7 @@ else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "verify") await verifyCommand(args);
 else if (cmd === "resolve") await resolveCommand(args);
+else if (cmd === "sources:retire") await retireCommand(args);
 else if (cmd === "prices") await pricesCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);
@@ -953,10 +998,10 @@ else if (cmd === "news:withdraw") await newsWithdrawCommand(args);
 else if (cmd === "geo:regions") await geoRegionsCommand(args);
 else if (cmd === "publish") await publishCommand(args);
 else if (cmd === "publish:undo") await publishUndoCommand(args);
+else if (cmd === "publish:withdraw") await publishWithdrawCommand(args);
 else if (cmd === "publish:list") await publishListCommand(args);
-else if (cmd === "publish:revalidate") await publishRevalidateCommand();
+else if (cmd === "publish:revalidate") await publishRevalidateCommand(args);
 else if (cmd === "indexnow") await indexNowCommand(args);
-else if (cmd === "warm") await warmCommand(args);
 else if (cmd === "ops:alert-test") await opsAlertTestCommand(args);
 else if (cmd === "ops:check") await opsCheckCommand(args);
 else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
