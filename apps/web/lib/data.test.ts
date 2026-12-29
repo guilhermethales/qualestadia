@@ -14,7 +14,7 @@ vi.mock("@qe/catalog", () => ({ getCatalogReader: () => reader }));
 vi.mock("@qe/content", async (original) => ({ ...(await original<typeof import("@qe/content")>()), hasCityContent }));
 
 const milagres = "sao-miguel-dos-milagres";
-const published = { config: { landings: [], anchors: [] }, isDemo: false, regions: [], places: [], attributes: new Map() };
+const published = { config: { landings: [], anchors: [], walkFilters: [], filters: [] }, isDemo: false, regions: [], places: [], attributes: new Map() };
 
 beforeEach(() => {
   hasCityContent.mockReturnValue(true);

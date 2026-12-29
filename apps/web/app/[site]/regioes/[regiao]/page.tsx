@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
 import { cityStays, defaultSort, mainAnchor, neighborMunicipality } from "@qe/domain";
+import { beachNoteText } from "@/components/beach";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
 import { ListingAnswer, ListingInsights, ListingMetrics, PropertyGrid } from "@/components/listing";
-import { getRegionPhrase, getRegionsIndex, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
+import { upperFirst } from "@/lib/beach";
+import { getGuideHome, getRegionPhrase, getRegionsIndex, getStaysBundle, guidesWithStays, listProperties, staysParams } from "@/lib/data";
 import { pageMetadata } from "@/lib/metadata";
 import { requireGuide } from "@/lib/site";
 
@@ -29,9 +31,10 @@ export async function generateMetadata(props: PageProps<"/[site]/regioes/[regiao
   const [b, index, phrase] = await Promise.all([getStaysBundle(site.destination), getRegionsIndex(site.destination), getRegionPhrase(site.destination, regiao)]);
   const r = b.regions.find((x) => x.slug === regiao);
   if (!r) return {};
+  const near = b.beach?.regions[regiao];
   return pageMetadata(site, {
-    title: regionTitle(r.name, b.config.name, phrase),
-    description: r.description ?? `Hospedagens na região ${r.name} em ${b.config.name}.`,
+    title: regionTitle(r.name, b.config.name, near?.phrase ?? phrase),
+    description: near ? `Pousadas e casas ${near.phrase}, na região de ${b.config.name}: para quem é, estrutura, comparação e onde reservar.` : r.description ?? `Hospedagens na região ${r.name} em ${b.config.name}.`,
     path: `/regioes/${regiao}`,
     // Portão por lista (§4.7): menos de 3 reserváveis → fora do índice e do sitemap.
     indexable: !!index.find((x) => x.slug === regiao)?.indexable,
@@ -56,13 +59,16 @@ export default async function RegionPage(props: PageProps<"/[site]/regioes/[regi
   ]);
   // Região vizinha se compara com o guia inteiro; as da cidade, só com a cidade.
   const all = neighbor ? published : cityStays(published, b.config);
-  const title = regionTitle(r.name, b.config.name, phrase);
-  const subject = `na região ${r.name}`;
+  // Praia: a página é "perto da Praia do Patacho", com o texto de para quem ela é.
+  const near = b.beach?.regions[regiao];
+  const note = near && (await getGuideHome(site.destination))?.frontmatter.regioes.find((n) => n.slug === regiao);
+  const title = regionTitle(r.name, b.config.name, near?.phrase ?? phrase);
+  const subject = near?.phrase ?? `na região ${r.name}`;
   return (
     <div className="space-y-12">
       <div className="space-y-6">
-        <PageHeader title={title} intro={r.description}>
-          <Breadcrumbs items={[{ href: "/", label: b.config.name }, { label: r.name }]} />
+        <PageHeader title={title} intro={note ? beachNoteText(note) : r.description}>
+          <Breadcrumbs items={[{ href: "/", label: b.config.name }, { label: near ? upperFirst(near.phrase) : r.name }]} />
         </PageHeader>
         <ListingAnswer properties={properties} subject={subject} anchor={anchor} bundle={b} />
       </div>

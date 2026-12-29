@@ -15,7 +15,7 @@ import { kindLabel } from "@/lib/format";
 import { confirmedFilters } from "@/lib/listing";
 
 /** Atributo de estacionamento dos destinos (enum: vaga na propriedade, rua fácil…). */
-const PARKING_KEY = "estacionamento";
+export const PARKING_KEY = "estacionamento";
 const MAX_HIGHLIGHTS = 3;
 
 /** Número de um atributo `number` confirmado; ausente ou "a confirmar" = undefined (nunca zero). */
@@ -31,7 +31,7 @@ const decimal = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits
  * tamanho só dos anúncios (`hospedes_max`, `quartos`, `banheiros`, `area_m2`), nunca estimados; o que
  * o anúncio não diz fica de fora. Sem `hospedes_max`, a capacidade é a do maior quarto do anúncio. Só a
  * casa ou o chalé com anúncio da casa toda leva "até N" e o tamanho; com anúncio só de quarto, é a
- * capacidade do quarto.
+ * capacidade do quarto. Sem `region` (a praia mais próxima já está logo acima), a linha começa pelo tipo.
  */
 export function overviewLine(p: Property, region: Region | undefined): string {
   const whole = (p.kind === "casa" || p.kind === "chale") && !isPrivateRoomOnly(p);

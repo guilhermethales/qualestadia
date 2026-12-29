@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { beachLine, beachSeeds, clipsOf, loadDestinationConfig, loadDestinationGeography, neighborsOf, regionAreasFileSchema, repoRoot, type RegionAreasFile } from "@qe/content";
+import { beachLine, beachSeeds, checkSecondPoints, clipsOf, loadDestinationConfig, loadDestinationGeography, neighborsOf, regionAreasFileSchema, repoRoot, type RegionAreasFile } from "@qe/content";
 import { stripAccents } from "@qe/domain";
 import { buildBeachAreas, buildRegionAreas, destinationArea, osmNeighbourhoods } from "@qe/sources";
 
@@ -24,6 +24,8 @@ export async function geoRegionsCommand(args: string[]) {
     if (bad.length)
       throw new Error(`regiões sem um lugar que exista em lugares do geografia.yaml:\n${bad.map((r) => `- ${r.slug}: ${r.place ? `"${r.place}"` : "sem lugar"}`).join("\n")}`);
   }
+  const badPoints = checkSecondPoints(geo);
+  if (badPoints.length) throw new Error(badPoints.join("\n"));
   const line = beachLine(geo);
   if (line.length) {
     const area = await destinationArea(dest, cacheDir(dest));

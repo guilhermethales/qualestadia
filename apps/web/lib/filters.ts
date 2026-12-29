@@ -4,13 +4,14 @@ import {
   filterStateToCriteria,
   filterStateToQuery,
   type DestinationConfig,
+  type DestinationFilter,
   type FilterState,
   type Property,
 } from "@qe/domain";
 
 /**
  * Filtros rápidos das listas: cada um com quantas hospedagens ficam se for marcado, contadas no servidor
- * sobre a lista inteira com os filtros já ligados. Funções puras.
+ * sobre a lista inteira com os filtros já ligados (praia: só a dela, sem as outras praias). Funções puras.
  */
 
 export interface QuickFilter {
@@ -18,7 +19,10 @@ export interface QuickFilter {
   label: string;
   href: string;
   on: boolean;
-  /** Quantas ficam com este filtro somado aos ligados (sem sentido para um já ligado). */
+  /**
+   * Quantas ficam com este filtro somado aos ligados (sem sentido para um já ligado). Praia é diferente:
+   * marcadas juntas, elas somam (OU), e a contagem é só a da própria praia, com os outros filtros ligados.
+   */
   count?: number;
 }
 
@@ -41,8 +45,8 @@ const tokenLabel = (config: DestinationConfig, token: string) =>
   config.filters.flatMap(filterChoices).find((o) => o.slug === token)?.label ?? token;
 
 /**
- * Tempo a pé, tipo de hospedagem e os filtros das landings, nessa ordem. Opção que zera a lista some
- * (a menos que já esteja ligada).
+ * Tempo a pé, região (a praia mais próxima), tipo de hospedagem e os filtros das landings, nessa ordem.
+ * Opção que zera a lista some (a menos que já esteja ligada).
  */
 export function quickFilters(all: Property[], config: DestinationConfig, state: FilterState): QuickFilter[] {
   const walk = config.walkFilters[0];
@@ -51,12 +55,14 @@ export function quickFilters(all: Property[], config: DestinationConfig, state: 
     const next = { tokens: state.tokens, walkMax: on ? undefined : m };
     return { key: `ate-${m}`, label: `Até ${m} min a pé`, href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, next) }) };
   });
-  const kinds = config.filters.filter((f) => f.kind === "property_kind").flatMap(filterChoices).map((o) => o.slug);
-  const landings = config.landings.map((l) => l.filter).filter((t) => !kinds.includes(t));
-  const tokenChips: QuickFilter[] = [...new Set([...kinds, ...landings])].map((t) => {
+  const choices = (kind: DestinationFilter["kind"]) => config.filters.filter((f) => f.kind === kind).flatMap(filterChoices).map((o) => o.slug);
+  const regions = choices("region");
+  const tokenChips: QuickFilter[] = [...new Set([...regions, ...choices("property_kind"), ...config.landings.map((l) => l.filter)])].map((t) => {
     const on = state.tokens.includes(t);
     const next = { tokens: on ? state.tokens.filter((x) => x !== t) : [...state.tokens, t], walkMax: state.walkMax };
-    return { key: t, label: tokenLabel(config, t), href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, next) }) };
+    // Sem isto, praia sem hospedagem mostraria a contagem das outras ligadas.
+    const counted = regions.includes(t) ? { ...next, tokens: [...state.tokens.filter((x) => !regions.includes(x)), t] } : next;
+    return { key: t, label: tokenLabel(config, t), href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, counted) }) };
   });
   return [...walkChips, ...tokenChips].filter((c) => c.on || (c.count ?? 0) > 0);
 }

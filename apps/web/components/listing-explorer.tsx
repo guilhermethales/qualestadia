@@ -264,7 +264,12 @@ export function ListingCard({ card: c, photoBase = "", extraPhotos: more, positi
             </ul>
           )}
         </div>
-        {c.approx ? (
+        {c.beach ? (
+          <p className="text-sm">
+            <span className="font-semibold">{c.beach}</span>
+            {c.approx && <span className="text-muted" title="O anúncio não mostra o endereço exato."> · localização aproximada</span>}
+          </p>
+        ) : c.approx ? (
           <p className="text-sm text-muted" title="O anúncio não mostra o endereço exato: sem tempo a pé medido.">Localização aproximada</p>
         ) : (
           c.walk && (

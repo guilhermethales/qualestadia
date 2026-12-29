@@ -154,11 +154,11 @@ export function mapPoints(props: Property[], anchor: string | undefined): MapPoi
 }
 
 /**
- * Destaques padrão, para destino sem `destaques` no home.mdx: a mais perto, a mais perto de cada landing
+ * Destaques padrão, para destino sem `destaques` no home.mdx (sem âncora, a de ficha mais completa): a mais perto, a mais perto de cada landing
  * e, para completar a linha, a mais perto de cada filtro que não tem landing.
  */
 export function defaultPicks(config: DestinationConfig, anchorName: string | undefined): Pick[] {
-  const reason = "Entre as que atendem ao critério, a de menor tempo a pé medido.";
+  const reason = anchorName ? "Entre as que atendem ao critério, a de menor tempo a pé medido." : "Entre as que atendem ao critério, a de ficha mais completa.";
   const used = new Set(config.landings.map((l) => l.filter));
   const tokens = [
     ...config.landings.map((l) => ({ label: l.title.replace(` em ${config.name}`, ""), slug: l.filter })),

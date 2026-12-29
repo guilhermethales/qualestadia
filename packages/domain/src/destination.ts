@@ -1,10 +1,10 @@
 import { criteriaReferences, type Criterion, type SortSpec } from "./criteria";
 import type { GuideScoreConfig } from "./guide-score";
-import type { MeasurementMode, PlaceKind, TriState } from "./types";
+import type { MeasurementMode, PlaceKind, Region, TriState } from "./types";
 
 /** Filtro habilitado num destino (vem de data/destinos/<slug>/destino.yaml). */
 export interface DestinationFilter {
-  /** Chave do atributo global; `property_kind` no filtro por tipo de hospedagem. */
+  /** Chave do atributo global; `property_kind` no filtro por tipo de hospedagem e `region` no filtro por região. */
   key: string;
   /** Token usado na URL (?f=hidro,vaga-no-local). */
   slug: string;
@@ -15,19 +15,33 @@ export interface DestinationFilter {
   /**
    * `property_kind`: tipo de estadia (pousada, hotel, casa inteira, quarto privativo…), não um atributo;
    * as opções são valores de `LodgingType` (ver `lodgingType`).
+   * `region`: a região da hospedagem; as opções são slugs do `geografia.yaml`.
    */
-  kind: "toggle" | "enum_multi" | "property_kind";
+  kind: "toggle" | "enum_multi" | "property_kind" | "region";
   /** Para toggle sobre atributo enum: valor exigido. */
   value?: string;
-  options?: { value: string; label: string; slug: string }[];
+  options?: FilterOption[];
+}
+
+export interface FilterOption {
+  value: string;
+  label: string;
+  slug: string;
+  /** Filtro por região: como o site diz onde a hospedagem fica ("Perto da vila de X"), quando não é a frase padrão. */
+  text?: string;
+  /** O mesmo para quem está longe, antes da distância ("Vila mais próxima: X"). Vem sempre com `text`. */
+  farText?: string;
 }
 
 /** Chave do filtro por tipo de hospedagem (não é atributo do catálogo). */
 export const PROPERTY_KIND_FILTER_KEY = "property_kind";
 
-/** Filtro sobre atributo (os de tipo de hospedagem não são). */
+/** Chave do filtro por região (não é atributo do catálogo). */
+export const REGION_FILTER_KEY = "region";
+
+/** Filtro sobre atributo (os de tipo de hospedagem e de região não são). */
 export function isAttributeFilter(f: DestinationFilter): boolean {
-  return f.kind !== "property_kind";
+  return f.kind !== "property_kind" && f.kind !== "region";
 }
 
 /** Opções marcáveis de um filtro: as do enum e do tipo; o toggle é uma só. */
@@ -127,11 +141,27 @@ export function mainAnchor(config: Pick<DestinationConfig, "walkFilters" | "anch
   return config.walkFilters[0]?.anchor ?? config.anchors[0];
 }
 
+const REGION_KIND_ORDER: Record<Region["kind"], number> = { centro_historico: 0, bairro: 1, praia: 2, municipio: 3, arredores: 4 };
+
+/** Ordem das regiões na versão publicada: por tipo e, dentro dele, por nome. A ordem da costa é do site (`beachLine`). */
+export function comparePublishedRegions(a: Region, b: Region): number {
+  return REGION_KIND_ORDER[a.kind] - REGION_KIND_ORDER[b.kind] || a.name.localeCompare(b.name, "pt-BR");
+}
+
+/**
+ * Filtro por praia do destino "praia primeiro": sem ponto de referência a pé, a região de cada hospedagem é
+ * a praia mais próxima, e é ela que o site mostra no lugar da caminhada. `undefined` = o destino tem
+ * âncora (Tiradentes) ou não filtra por região.
+ */
+export function beachFilter(config: Pick<DestinationConfig, "walkFilters" | "anchors" | "filters">): DestinationFilter | undefined {
+  return mainAnchor(config) ? undefined : config.filters.find((f) => f.kind === "region");
+}
+
 /**
  * Ordem padrão de qualquer lista (catálogo, região, landing, seleção sem `sort`): a do guia
  * (`{ guide }`, ver `guideOrder`): primeiro as medidas, pelo tempo a pé até a âncora principal; depois
  * as sem medição, da região mais perto para a mais longe e, dentro dela, a ficha mais completa. "Por
- * nome" só quando declarado. Nota, preço e patrocínio nunca mudam a ordem (ADR-0017, ADR-0027).
+ * nome" só quando declarado. Destino sem âncora: a ficha mais completa primeiro (`complete`). Nota, preço e patrocínio nunca mudam a ordem (ADR-0017, ADR-0027).
  * `regions`: ordem publicada das regiões (desempate das regiões sem nenhuma hospedagem medida).
  */
 export function defaultSort(
@@ -139,6 +169,6 @@ export function defaultSort(
   regions?: readonly { slug: string }[],
 ): SortSpec {
   const anchor = mainAnchor(config);
-  if (!anchor) return "name";
+  if (!anchor) return "complete";
   return regions?.length ? { guide: anchor, regions: regions.map((r) => r.slug) } : { guide: anchor };
 }
