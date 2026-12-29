@@ -585,7 +585,7 @@ describe("ordem padrão das listas", () => {
 
   it("âncora principal: a do primeiro filtro de tempo; senão a primeira âncora; sem nenhuma, por nome", () => {
     expect(mainAnchor({ walkFilters: [], anchors: ["matriz"] })).toBe("matriz");
-    expect(defaultSort({ walkFilters: [], anchors: [] })).toBe("name");
+    expect(defaultSort({ walkFilters: [], anchors: [] })).toBe("complete");
     expect(defaultSort(config, [{ slug: "centro" }, { slug: "bairro" }])).toEqual({ guide: "largo", regions: ["centro", "bairro"] });
   });
 

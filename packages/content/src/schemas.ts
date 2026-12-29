@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROPERTY_KIND_FILTER_KEY, type Criterion, type DestinationConfig, type GuideScoreConfig, type SortSpec } from "@qe/domain";
+import { PROPERTY_KIND_FILTER_KEY, REGION_FILTER_KEY, type Criterion, type DestinationConfig, type GuideScoreConfig, type SortSpec } from "@qe/domain";
 
 /* ------------------------------------------------------------------ */
 /* Catálogo publicado (data/demo/<slug>.json) — mesmo formato das views */
@@ -419,6 +419,19 @@ export const destinationFileSchema = z
             opcoes: z.array(z.object({ valor: lodgingType, rotulo: z.string(), slug }).strict()).min(1),
           })
           .strict(),
+        /**
+         * Região da hospedagem: `valor` é o slug do `geografia.yaml`. Em destino sem âncora, a região é a
+         * praia mais próxima, e o site escreve "Praia mais próxima: <rotulo>" ou o `texto` da opção.
+         */
+        z
+          .object({
+            slug,
+            rotulo: z.string(),
+            grupo: z.string(),
+            tipo: z.literal("region"),
+            opcoes: z.array(z.object({ valor: slug, rotulo: z.string(), slug, texto: z.string().min(3).optional() }).strict()).min(1),
+          })
+          .strict(),
       ]),
     ),
     filtros_tempo: z.array(z.object({ ancora: slug, opcoes_min: z.array(z.number().int().positive()) })),
@@ -550,6 +563,16 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
             scope: "property" as const,
             kind: f.tipo,
             options: f.opcoes.map((o) => ({ value: o.valor, label: o.rotulo, slug: o.slug })),
+          }
+        : f.tipo === "region"
+        ? {
+            key: REGION_FILTER_KEY,
+            slug: f.slug,
+            label: f.rotulo,
+            group: f.grupo,
+            scope: "location" as const,
+            kind: f.tipo,
+            options: f.opcoes.map((o) => ({ value: o.valor, label: o.rotulo, slug: o.slug, ...(o.texto ? { text: o.texto } : {}) })),
           }
         : {
             key: f.chave,
