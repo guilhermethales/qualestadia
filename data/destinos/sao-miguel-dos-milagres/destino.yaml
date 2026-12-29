@@ -2,9 +2,9 @@ destino: sao-miguel-dos-milagres
 nome: São Miguel dos Milagres
 municipios:
   - { uf: AL, nome: São Miguel dos Milagres }
-  - { uf: AL, nome: Porto de Pedras }
+  - { uf: AL, nome: Porto de Pedras, booking: [porto-de-pedras-br] }
   # Só o litoral (Marceneiro e Barra de Camaragibe): a sede fica a 12 km do mar.
-  - { uf: AL, nome: Passo de Camaragibe, recorte: { lat: -9.3039, lng: -35.4034, raio_m: 2000 } }
+  - { uf: AL, nome: Passo de Camaragibe, recorte: { lat: -9.3039, lng: -35.4034, raio_m: 2000 }, booking: [passo-de-camarajibe, barra-do-camaragibe] }
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
 # Praia primeiro: sem ponto de referência a pé, o site mostra a praia mais próxima e não mede caminhada.
 # Para medir minutos até a areia um dia, ligue uma âncora por praia; a atribuição da praia não muda.
