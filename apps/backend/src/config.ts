@@ -31,7 +31,7 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  * - `HEALTHCHECK_PING_URL`: vigia externo (Healthchecks.io, ADR-0024). Cada rodada do
  *   `sweeper.reconcile` manda um sinal de vida; sem sinal, o Healthchecks.io avisa. Sem ela, nada sai.
  * - `QE_COLLECT` (`on`, padrão, ou `off`): coleta das fontes (ADR-0025). Com `off`, o worker não agenda
- *   descoberta, `ota.verify`, preços, Cadastur, Overture, fotos, medições, Google Maps, descrições por
+ *   descoberta, `ota.verify`, preços, fotos, medições, Google Maps, descrições por
  *   IA nem notícias do dia, e remove na subida os agendamentos que existiam; ficam a publicação, a revalidação, os alertas e o
  *   sweeper. É o staging depois da produção: os dados chegam pela cópia semanal do banco da produção.
  */

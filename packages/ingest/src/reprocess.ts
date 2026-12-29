@@ -10,13 +10,13 @@ import { canonical, kindFromLabel, sha256, type AdapterKey } from "@qe/sources";
  * Para cada hospedagem do destino com revisão menor:
  * 1. Refaz a afirmação de tipo de cada fonte pelo rótulo guardado no bruto (`fields.kindLabel` do
  *    `raw.record` mais recente do anúncio), com as regras de hoje (`kindFromLabel`). Mudou: encerra a
- *    vigente e grava a nova, com a mesma data de observação; o rótulo genérico ("hotel" do Overture,
- *    "Hotel" do Booking) só encerra. Sem bruto, a afirmação fica como está.
+ *    vigente e grava a nova, com a mesma data de observação; o rótulo genérico
+ *    ("Hotel" do Booking) só encerra. Sem bruto, a afirmação fica como está.
  * 2. Resolve de novo e marca a revisão atual.
  */
 
 /** Fontes de coleta com rótulo de tipo no bruto. Curadoria e proprietário não passam por aqui. */
-const LABELED_SOURCES: AdapterKey[] = ["booking_coleta", "airbnb_coleta", "cadastur", "overture"];
+const LABELED_SOURCES: AdapterKey[] = ["booking_coleta", "airbnb_coleta"];
 
 export interface ReprocessReport {
   destination: string;

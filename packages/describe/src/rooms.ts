@@ -5,7 +5,7 @@ import type { DescribeInput } from "./types";
  * Hospedagem de um quarto só, pelo nome e pelo texto dos anúncios: "com 1 quarto", "quarto e sala",
  * loft, estúdio. Nenhuma fonte traz o número de quartos como dado, então vale o que o anúncio escreve,
  * e qualquer sinal de mais de um quarto desfaz o sinal. Anúncio de um quarto de uma hospedagem maior
- * (`room`) também desfaz. Serve para o texto não dizer "há quartos com ar-condicionado" de um chalé
+ * (`room`) ou de uma casa entre várias (`unit`) também desfaz. Serve para o texto não dizer "há quartos com ar-condicionado" de um chalé
  * de um quarto (guia: "Com um quarto só… diga desse quarto").
  *
  * Os padrões valem para o texto sem acento e em minúsculas (`normalize`).
@@ -28,7 +28,7 @@ const MULTIPLE: RegExp[] = [
 ];
 
 export function singleRoom(input: Pick<DescribeInput, "name" | "listings">): boolean {
-  if (input.listings.some((l) => l.room)) return false;
+  if (input.listings.some((l) => l.room || l.unit)) return false;
   const texts = [input.name, ...input.listings.map((l) => l.text ?? "")].map(normalize);
   if (texts.some((t) => MULTIPLE.some((re) => re.test(t)))) return false;
   // "01 quarto de casal…, um quarto duplo…": dois quartos contados um a um.

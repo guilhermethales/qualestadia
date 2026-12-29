@@ -5,7 +5,10 @@
  * fora da lista nas escritas feitas pelo código.
  */
 
-/** Fontes registradas em `source.key` (§4.3, prioridades em §4.4). */
+/**
+ * Fontes registradas em `source.key` (§4.3, prioridades em §4.4). `cadastur`, `overture` e
+ * `site_oficial` saíram de uso (ADR-0045): só o histórico delas continua no banco.
+ */
 export type SourceKey =
   | "curadoria"
   | "proprietario"
@@ -28,7 +31,6 @@ export type { MatchRule } from "@qe/domain";
 export type ProposalKind =
   | "merge"
   | "link"
-  | "location_conflict"
   | "value_conflict"
   | "suggestion"
   | "broken_link"

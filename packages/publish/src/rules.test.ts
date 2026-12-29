@@ -44,7 +44,7 @@ describe("propertyGate", () => {
     const p = loadDemoCatalog("tiradentes").properties.find((x) => x.slug === "pousada-sobrado-das-forras")!;
     return { ...p, isDemo: false, links: [{ ...p.links[0]!, url: "https://www.booking.com/hotel/br/sobrado-das-forras.html" }] };
   };
-  const ctx = { config, wasPublished: false, pendingMerge: false, locationConflict: false };
+  const ctx = { config, wasPublished: false, pendingMerge: false };
 
   it("documento completo publica", () => {
     expect(propertyGate(base(), ctx)).toEqual([]);

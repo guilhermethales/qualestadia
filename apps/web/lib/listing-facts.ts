@@ -1,4 +1,4 @@
-import { priceRanges, stayToday, type ListingRating, type PriceBand, type PriceRange, type Property } from "@qe/domain";
+import { isPartialListing, priceRanges, stayToday, type ListingRating, type PriceBand, type PriceRange, type Property } from "@qe/domain";
 import { formatBRL, formatDay, plural } from "./format";
 
 /**
@@ -15,18 +15,29 @@ export function formatScore(r: Pick<ListingRating, "score" | "scale">): string {
   return r.score.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: r.scale === 5 ? 2 : 1 });
 }
 
-const roomName = (property: Property, room: string) => property.rooms.find((r) => r.slug === room)?.name ?? room;
+/** De que parte da hospedagem é o anúncio: "Casa 1" ou "quarto Suíte verde"; sem nada, da hospedagem toda. */
+function partOf(property: Property, linkId: string, sampleRoom?: string): string | undefined {
+  const link = property.links.find((l) => l.id === linkId);
+  if (link?.unit) return link.unit;
+  const room = link?.roomType ?? sampleRoom;
+  return room && `quarto ${property.rooms.find((r) => r.slug === room)?.name ?? room}`;
+}
 
-/** Notas na ordem dos canais (Booking, depois Airbnb), com o quarto quando o anúncio é de um quarto. */
+/** Notas na ordem dos canais (Booking, depois Airbnb), com o quarto ou a casa quando o anúncio é só dela. */
 export function ratingsOf(property: Property, { generalOnly = false } = {}) {
   return (property.ratings ?? [])
-    .map((r) => ({ rating: r, room: property.links.find((l) => l.id === r.linkId)?.roomType }))
-    .filter((x) => !generalOnly || !x.room)
-    .sort((a, b) => CHANNEL_ORDER[a.rating.channel] - CHANNEL_ORDER[b.rating.channel] || (a.room ?? "").localeCompare(b.room ?? ""))
-    .map(({ rating, room }) => ({
-      rating,
-      label: room ? `${SOURCE_NAME[rating.channel]}: quarto ${roomName(property, room)}` : SOURCE_NAME[rating.channel],
-    }));
+    .map((r) => ({ rating: r, link: property.links.find((l) => l.id === r.linkId) }))
+    .filter((x) => !generalOnly || !x.link || !isPartialListing(x.link))
+    .sort(
+      (a, b) =>
+        CHANNEL_ORDER[a.rating.channel] - CHANNEL_ORDER[b.rating.channel] ||
+        (a.link?.unit ?? "").localeCompare(b.link?.unit ?? "", "pt-BR", { numeric: true }) ||
+        (a.link?.roomType ?? "").localeCompare(b.link?.roomType ?? ""),
+    )
+    .map(({ rating }) => {
+      const part = partOf(property, rating.linkId);
+      return { rating, label: part ? `${SOURCE_NAME[rating.channel]}: ${part}` : SOURCE_NAME[rating.channel] };
+    });
 }
 
 export interface CardRatings {
@@ -78,16 +89,23 @@ export function levelOf(property: Property, r: PriceRange) {
   return property.priceLevels?.find((l) => l.linkId === r.linkId && l.adults === r.adults && l.children === r.children)?.level;
 }
 
-/** Faixas na ordem dos canais (Booking, depois Airbnb); `generalOnly`: sem os anúncios por quarto. */
+/**
+ * As faixas das casas com anúncio próprio ficam à parte quando a hospedagem tem um anúncio dela toda, mesmo
+ * que ele esteja sem faixa: são muitas, e o preço de uma casa não é o da hospedagem.
+ */
+export function splitUnitRanges(property: Property) {
+  const ranges = rangesOf(property);
+  const units = property.links.some((l) => l.status === "ok" && !isPartialListing(l)) ? ranges.filter((x) => x.unit) : [];
+  return { main: ranges.filter((x) => !units.includes(x)), units };
+}
+
+/** Faixas na ordem dos canais (Booking, depois Airbnb); `generalOnly`: sem os anúncios de um quarto ou de uma casa. */
 export function rangesOf(property: Property, { generalOnly = false } = {}) {
-  const roomOf = (r: PriceRange) => property.links.find((l) => l.id === r.linkId)?.roomType ?? r.roomType;
+  const unitOf = (r: PriceRange) => property.links.find((l) => l.id === r.linkId)?.unit;
   return priceRanges(property)
-    .filter((r) => !generalOnly || !roomOf(r))
-    .sort((a, b) => CHANNEL_ORDER[a.channel] - CHANNEL_ORDER[b.channel])
-    .map((r) => {
-      const room = roomOf(r);
-      return { range: r, room, roomName: room ? roomName(property, room) : undefined };
-    });
+    .map((r) => ({ range: r, unit: unitOf(r), part: partOf(property, r.linkId, r.roomType) }))
+    .filter((x) => !generalOnly || !x.part)
+    .sort((a, b) => CHANNEL_ORDER[a.range.channel] - CHANNEL_ORDER[b.range.channel] || (a.unit ?? "").localeCompare(b.unit ?? "", "pt-BR", { numeric: true }));
 }
 
 export interface CardPrice {

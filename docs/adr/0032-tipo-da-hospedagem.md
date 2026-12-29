@@ -1,6 +1,6 @@
 # ADR-0032 — Tipo da hospedagem: o nome publicado antes das fontes, e rótulo genérico não informa
 
-- **Status:** Aceita
+- **Status:** Aceita; Cadastur e Overture saíram das fontes pelo [ADR-0045](0045-so-booking-e-airbnb-como-fontes.md)
 - **Data:** 2026-12-24
 - **Substitui em parte:** [ADR-0015](0015-precedencia-e-ia.md), só no tipo da hospedagem (`core:kind`); os outros campos de identidade continuam com a ordem do ADR-0015
 

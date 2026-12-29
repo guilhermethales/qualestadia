@@ -7,7 +7,7 @@ import type { MeterSummary } from "./http";
  */
 
 /** Fontes com adaptador. Mesmas chaves de `source.key` no banco. */
-export type AdapterKey = "booking_coleta" | "airbnb_coleta" | "cadastur" | "overture" | "site_oficial";
+export type AdapterKey = "booking_coleta" | "airbnb_coleta";
 
 export type Access = "oficial" | "licenciado" | "dado_aberto" | "curadoria" | "coleta_terceiro" | "coleta_propria";
 export type Use = "descobrir" | "verificar" | "sugerir" | "publicar_fato" | "publicar_midia" | "publicar_preco";
@@ -28,12 +28,11 @@ export interface SourcePolicy {
 
 /**
  * Como a fonte vê o universo do destino:
- * - `full_list`: arquivo completo (Cadastur, Overture). Quem não veio conta como ausente na revisão.
- * - `discovery`: busca que varia entre execuções (Booking, Airbnb, site). Ausência não diz nada.
+ * - `discovery`: busca que varia entre execuções (Booking, Airbnb). Ausência não diz nada.
  * - `verify`: releitura dos anúncios já vinculados (`ota.verify`); a lista vem do banco, não da
  *   fonte. Ausência não diz nada, e o lote só tem as páginas lidas.
  */
-export type ListMode = "full_list" | "discovery" | "verify";
+export type ListMode = "discovery" | "verify";
 
 /** Revisão de um lote do `ota.verify`: separa a linha de base dos portões da dos lotes de descoberta. */
 export const VERIFY_REVISION_PREFIX = "verify:";
@@ -44,14 +43,11 @@ export interface NormalizedFields {
   kind?: PropertyKind;
   /** Rótulo original do tipo na fonte ("Pousada", "Quarto inteiro em pousada"). */
   kindLabel?: string;
-  /** `exact`: pino do anúncio do Booking ou ponto do Overture. `approx`: Airbnb (deslocado de propósito). */
+  /** `exact`: pino do anúncio do Booking. `approx`: Airbnb (deslocado de propósito). */
   location?: { lat: number; lng: number; precision: "exact" | "approx" };
   /** Dentro do polígono do destino (null = sem coordenada). */
   inArea?: boolean | null;
-  cnpj?: string;
   address?: string;
-  phone?: string;
-  website?: string;
   /** Comodidades como a plataforma escreve (viram atributos pelo mapa de `data/fontes/comodidades.yaml`). */
   amenities?: string[];
   /**
@@ -94,10 +90,6 @@ export interface NormalizedFields {
   };
   /** Regras da casa (Booking), em campos (ADR-0039). Ausente = a página não mostrou o bloco. */
   houseRules?: HouseRules;
-  /** Anúncios para os quais o registro aponta, como `fonte:id` (site oficial → anúncio). */
-  linksTo?: string[];
-  /** Situação na fonte (Cadastur: cadastro e atividade). */
-  active?: boolean;
   /**
    * Nota do anúncio na escala da fonte (Booking 0–10, Airbnb 0–5), como a página mostra (ADR-0017).
    * Ausente = a página não mostrou nota (anúncio novo, poucas avaliações). Vai para `listing_rating`,
@@ -122,7 +114,7 @@ export interface ListingRatingRead {
 }
 
 export interface ExternalRecord {
-  /** Identidade estável na fonte: CNPJ, id Overture, slug do Booking, id do anúncio do Airbnb, domínio. */
+  /** Identidade estável na fonte: slug do Booking, id do anúncio do Airbnb. */
   externalId: string;
   url?: string;
   /** ISO 8601. */
@@ -142,7 +134,7 @@ export interface ExternalRecord {
 export interface SourceBatch {
   source: AdapterKey;
   destination: string;
-  /** Revisão da fonte: competência do Cadastur, release do Overture, instante da coleta. */
+  /** Revisão da fonte: instante da coleta. */
   revision: string;
   mode: ListMode;
   collectedAt: string;
@@ -163,17 +155,11 @@ export interface CollectContext {
   log?: (line: string) => void;
 }
 
-export interface SourceAdapter<Input = void> {
+export interface SourceAdapter {
   key: AdapterKey;
   policy: SourcePolicy;
   mode: ListMode;
-  collect(destination: string, ctx: CollectContext, input: Input): Promise<SourceBatch>;
-  /**
-   * Revisão mais recente publicada pela fonte, sem baixar a lista (só fontes de lista completa:
-   * competência do Cadastur, release do Overture). O worker confere antes de coletar e não baixa de
-   * novo uma revisão já importada.
-   */
-  latestRevision?(): Promise<string>;
+  collect(destination: string, ctx: CollectContext): Promise<SourceBatch>;
   /** Fotos de um registro (capacidade `media` da §4.3), lidas da página dele na hora. */
   media?(ctx: { log?: (line: string) => void }): Promise<MediaReader>;
   /** Releitura de anúncios já conhecidos, um por vez (`ota.verify`, ADR-0017). */

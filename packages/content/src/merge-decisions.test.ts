@@ -33,15 +33,15 @@ describe("decisões de junção: formato", () => {
   });
 
   it("juntar e separar exigem por e em; pendente não", () => {
-    const base = { a: { fonte: "cadastur", id: "1" }, b: { fonte: "overture", id: "x" } };
+    const base = { a: { fonte: "airbnb_coleta", id: "1" }, b: { fonte: "booking_coleta", id: "x" } };
     expect(mergeDecisionsFileSchema.safeParse({ juncoes: [{ ...base, decisao: "pendente" }] }).success).toBe(true);
     expect(mergeDecisionsFileSchema.safeParse({ juncoes: [{ ...base, decisao: "juntar" }] }).success).toBe(false);
     expect(mergeDecisionsFileSchema.safeParse({ juncoes: [{ ...base, decisao: "separar", por: "curadoria", em: "2026-12-20" }] }).success).toBe(true);
   });
 
   it("fonte desconhecida e o mesmo registro dos dois lados não passam", () => {
-    expect(mergeDecisionsFileSchema.safeParse({ juncoes: [{ a: { fonte: "google_places", id: "1" }, b: { fonte: "overture", id: "x" }, decisao: "pendente" }] }).success).toBe(false);
-    expect(mergeDecisionsFileSchema.safeParse({ juncoes: [{ a: { fonte: "overture", id: "x" }, b: { fonte: "overture", id: "x" }, decisao: "pendente" }] }).success).toBe(false);
+    expect(mergeDecisionsFileSchema.safeParse({ juncoes: [{ a: { fonte: "google_places", id: "1" }, b: { fonte: "booking_coleta", id: "x" }, decisao: "pendente" }] }).success).toBe(false);
+    expect(mergeDecisionsFileSchema.safeParse({ juncoes: [{ a: { fonte: "booking_coleta", id: "x" }, b: { fonte: "booking_coleta", id: "x" }, decisao: "pendente" }] }).success).toBe(false);
   });
 
   it("arquivo vazio é válido", () => {
@@ -50,18 +50,18 @@ describe("decisões de junção: formato", () => {
   });
 
   it("normaliza a ordem dos lados: a mesma dupla ao contrário é o mesmo par", () => {
-    const [d] = read({ juncoes: [{ a: { fonte: "overture", id: "x" }, b: { fonte: "cadastur", id: "1" }, decisao: "pendente" }] });
-    expect([d!.a.source, d!.b.source]).toEqual(["cadastur", "overture"]);
+    const [d] = read({ juncoes: [{ a: { fonte: "booking_coleta", id: "x" }, b: { fonte: "airbnb_coleta", id: "1" }, decisao: "pendente" }] });
+    expect([d!.a.source, d!.b.source]).toEqual(["airbnb_coleta", "booking_coleta"]);
   });
 
   it("par repetido, data no futuro e separar contraditório são erro", () => {
     const sign = { por: "curadoria", em: "2026-12-20" };
     const decisions = read({
       juncoes: [
-        { a: { fonte: "cadastur", id: "1" }, b: { fonte: "overture", id: "x" }, decisao: "juntar", ...sign },
-        { a: { fonte: "overture", id: "x" }, b: { fonte: "cadastur", id: "1" }, decisao: "pendente" },
-        { a: { fonte: "overture", id: "x" }, b: { fonte: "booking_coleta", id: "b" }, decisao: "juntar", ...sign },
-        { a: { fonte: "cadastur", id: "1" }, b: { fonte: "booking_coleta", id: "b" }, decisao: "separar", por: "curadoria", em: "2027-01-02" },
+        { a: { fonte: "airbnb_coleta", id: "1" }, b: { fonte: "booking_coleta", id: "x" }, decisao: "juntar", ...sign },
+        { a: { fonte: "booking_coleta", id: "x" }, b: { fonte: "airbnb_coleta", id: "1" }, decisao: "pendente" },
+        { a: { fonte: "booking_coleta", id: "x" }, b: { fonte: "booking_coleta", id: "b" }, decisao: "juntar", ...sign },
+        { a: { fonte: "airbnb_coleta", id: "1" }, b: { fonte: "booking_coleta", id: "b" }, decisao: "separar", por: "curadoria", em: "2027-01-02" },
       ],
     });
     const errors = checkMergeDecisions(decisions, "2026-12-23");
@@ -73,20 +73,20 @@ describe("decisões de junção: formato", () => {
 });
 
 describe("decisões de junção: o robô", () => {
-  const casa = proposal(side("overture", "o1", "A Casa Vermelha"), side("cadastur", "04974378000147", "A Casa Vermelha Hospedaria"));
+  const casa = proposal(side("booking_coleta", "o1", "A Casa Vermelha"), side("airbnb_coleta", "04974378000147", "A Casa Vermelha Hospedaria"));
   const pousada = proposal(side("booking_coleta", "hotel/br/pousada-x", "Pousada X"), side("airbnb_coleta", "123", "Pousada X - Suíte 2"));
 
   it("proposta aberta nova entra como pendente, em ordem canônica e pelo nome", () => {
     const out = mergeOpenProposals([], [pousada, casa]);
     expect(out.map((d) => [d.a.source, d.decision])).toEqual([
-      ["cadastur", "pending"],
+      ["airbnb_coleta", "pending"],
       ["airbnb_coleta", "pending"],
     ]);
   });
 
   it("decisão tomada fica; pendente sem proposta aberta sai; o arquivo é estável", () => {
     const decided: MergeDecision = { ...mergeOpenProposals([], [casa])[0]!, decision: "separate", by: "curadoria", on: "2026-12-20", note: "endereços diferentes" };
-    const stalePending = mergeOpenProposals([], [proposal(side("overture", "o9", "Outra"), side("cadastur", "9", "Outra"))])[0]!;
+    const stalePending = mergeOpenProposals([], [proposal(side("booking_coleta", "o9", "Outra"), side("airbnb_coleta", "9", "Outra"))])[0]!;
     const out = mergeOpenProposals([decided, stalePending], [casa, pousada]);
     expect(out).toHaveLength(2);
     expect(out[0]!.decision).toBe("pending");

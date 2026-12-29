@@ -296,16 +296,23 @@ export function isAirbnbOnly(property: Property): boolean {
   return channels.length > 0 && channels.every((c) => c === "airbnb");
 }
 
-/** Botões principais; links por quarto ficam fora (ver roomChannels). */
+/** Botões principais: anúncios da hospedagem toda; os de um quarto ou de uma casa ficam fora (ver roomChannels). */
 export function orderedChannels(property: Property): BookingLink[] {
   return property.links
-    .filter((l) => isOutboundAllowed(l, property.isDemo) && !l.roomType)
+    .filter((l) => isOutboundAllowed(l, property.isDemo) && !isPartialListing(l))
     .sort((a, b) => CHANNEL_ORDER.indexOf(a.channel) - CHANNEL_ORDER.indexOf(b.channel));
 }
 
-/** Links de uma categoria de quarto (ex.: anúncio do Airbnb por quarto). */
+/** Anúncio de uma parte da hospedagem (um quarto, ou uma casa entre várias): o que ele diz não vale para as outras. */
+export function isPartialListing(link: Pick<BookingLink, "roomType" | "unit">): boolean {
+  return !!link.roomType || !!link.unit;
+}
+
+/** Links de uma parte da hospedagem: as casas pela ordem do rótulo ("Casa 2" antes de "Casa 10"), depois os quartos. */
 export function roomChannels(property: Property): BookingLink[] {
-  return property.links.filter((l) => isOutboundAllowed(l, property.isDemo) && !!l.roomType);
+  return property.links
+    .filter((l) => isOutboundAllowed(l, property.isDemo) && isPartialListing(l))
+    .sort((a, b) => Number(!a.unit) - Number(!b.unit) || (a.unit ?? "").localeCompare(b.unit ?? "", "pt-BR", { numeric: true }));
 }
 
 export function isKnown(v: AttributeValue | undefined): boolean {

@@ -33,4 +33,4 @@ Uma faixa no topo avisa que os dados são fictícios. A produção recusa `CATAL
 | Fase | O que entrega | Situação |
 |---|---|---|
 | F0 | monorepo, sites, templates de página, catálogo JSON, MDX, `/ir/` + PostHog, staging fechado | pronta |
-| F1 | backend NestJS, Postgres/PostGIS, importação Cadastur/OSM, `DbCatalogReader` | — |
+| F1 | backend NestJS, Postgres/PostGIS, importação Booking/Airbnb, `DbCatalogReader` | — |

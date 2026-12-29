@@ -1,6 +1,6 @@
 # ADR-0019 — Três portões de publicação
 
-- **Status:** Aceita
+- **Status:** Aceita; conflito de localização removido pelo [ADR-0045](0045-so-booking-e-airbnb-como-fontes.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

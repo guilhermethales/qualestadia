@@ -40,7 +40,7 @@ export const destination = pgTable(
   ],
 );
 
-/** Municípios do destino; filtro do Cadastur (UF + nome; IBGE quando houver). */
+/** Municípios do destino; UF + nome; IBGE quando houver. */
 export const destinationMunicipality = pgTable(
   "destination_municipality",
   {

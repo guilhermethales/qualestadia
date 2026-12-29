@@ -31,6 +31,7 @@ import {
   type Region,
   type RoomType,
   type ServiceOffering,
+  unitLabels,
 } from "@qe/domain";
 
 type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
@@ -122,8 +123,6 @@ export function evidenceLabel(sourceKey: string, evidenceKind: string | null): s
     airbnb_coleta: "informado no anúncio do Airbnb",
     booking_demand: "informado pelo Booking",
     site_oficial: "informado no site oficial",
-    cadastur: "Cadastur",
-    overture: "Overture Maps",
   };
   return bySource[sourceKey];
 }
@@ -221,9 +220,12 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
         utm: bl.utm,
         roomTypeId: bl.roomTypeId,
         externalRefId: bl.externalRefId,
+        listingName: sql<string | null>`${er.signals}->>'name'`,
       })
       .from(bl)
-      .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
+      .leftJoin(er, eq(er.id, bl.externalRefId))
+      // Os que não estão no ar também: uma casa continua sendo uma entre várias quando as outras saem.
+      .where(inArray(bl.propertyId, inDest)),
     tx
       .select({
         id: ma.id,
@@ -486,7 +488,8 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 
   const docs = new Map<string, Property>();
   for (const x of props) {
-    if (x.status !== "draft" && x.status !== "published") continue;
+    // A oculta não vai ao ar, mas conta na régua do nível de preço, como o rascunho (ADR-0045).
+    if (x.status !== "draft" && x.status !== "published" && x.status !== "hidden") continue;
     if (x.isDemo || !x.location) continue;
 
     const roomRows = (roomsByProperty.get(x.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, "pt-BR") || a.slug.localeCompare(b.slug));
@@ -503,7 +506,13 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     const outAmenities: ListingAmenities[] = [];
     const outRules: ListingRules[] = [];
     const outSamples: PriceSample[] = [];
-    for (const l of (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id))) {
+    const ownLinks = (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id));
+    // Várias casas numa ficha: cada anúncio leva o rótulo da sua (ADR-0029).
+    const units = new Map(
+      [...group(ownLinks, (l) => l.channel).values()].flatMap((ls) => [...unitLabels(x.name, ls.map((l) => ({ id: l.id, name: l.listingName, room: !!l.roomTypeId })))]),
+    );
+    for (const l of ownLinks) {
+      if (l.status !== "ok") continue;
       if (!ENABLED_CHANNELS.has(l.channel) || !l.verifiedAt) continue;
       if (channelUrlProblem(l.channel, l.url)) continue;
       const room = l.roomTypeId ? roomById.get(l.roomTypeId) : undefined;
@@ -511,6 +520,8 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       if (l.roomTypeId && !room) continue;
       const link: BookingLink = { id: l.id, channel: l.channel, url: l.url, verifiedAt: day(l.verifiedAt), status: "ok" };
       if (room) link.roomType = room.slug;
+      const unit = units.get(l.id);
+      if (unit) link.unit = unit;
       if (l.utm) link.utm = true;
       outLinks.push(link);
       if (!l.externalRefId || (l.channel !== "booking" && l.channel !== "airbnb")) continue;
@@ -713,21 +724,18 @@ export function applyGuideScores(published: Property[], config: DestinationConfi
   }
 }
 
-/** Propostas abertas que seguram a publicação (ADR-0019, ADR-0029): ids das hospedagens envolvidas. */
-export async function openProposals(tx: Tx, destinationId: string): Promise<{ pendingMerge: Set<string>; locationConflict: Set<string> }> {
+/** Hospedagens com proposta de junção aberta, que segura a publicação de quem não tem coordenada exata (ADR-0029). */
+export async function pendingMerges(tx: Tx, destinationId: string): Promise<Set<string>> {
   const rows = await tx
-    .select({ kind: schema.proposal.kind, propertyId: schema.proposal.propertyId, payload: schema.proposal.payload })
+    .select({ propertyId: schema.proposal.propertyId, payload: schema.proposal.payload })
     .from(schema.proposal)
-    .where(and(eq(schema.proposal.destinationId, destinationId), eq(schema.proposal.status, "open"), inArray(schema.proposal.kind, ["merge", "location_conflict"])));
+    .where(and(eq(schema.proposal.destinationId, destinationId), eq(schema.proposal.status, "open"), eq(schema.proposal.kind, "merge")));
   const pendingMerge = new Set<string>();
-  const locationConflict = new Set<string>();
   for (const r of rows) {
-    if (r.kind === "merge") {
-      const pl = r.payload as { a?: { propertyId?: string }; b?: { propertyId?: string } };
-      for (const id of [pl.a?.propertyId, pl.b?.propertyId, r.propertyId]) if (id) pendingMerge.add(id);
-    } else if (r.propertyId) locationConflict.add(r.propertyId);
+    const pl = r.payload as { a?: { propertyId?: string }; b?: { propertyId?: string } };
+    for (const id of [pl.a?.propertyId, pl.b?.propertyId, r.propertyId]) if (id) pendingMerge.add(id);
   }
-  return { pendingMerge, locationConflict };
+  return pendingMerge;
 }
 
 /** Hospedagens com fato vigente da curadoria: o slug delas é o nome do arquivo e não muda sozinho. */

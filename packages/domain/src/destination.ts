@@ -73,7 +73,7 @@ export interface DestinationMunicipality {
 export interface DestinationConfig {
   slug: string;
   name: string;
-  /** Filtro do Cadastur: UF + nome (o arquivo não traz código IBGE). */
+  /** UF + nome, como na malha municipal do IBGE. */
   municipalities: DestinationMunicipality[];
   slope: { flatMaxPct: number; gentleMaxPct: number };
   anchors: string[];

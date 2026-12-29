@@ -31,7 +31,7 @@ function batch(source: AdapterKey, records: ExternalRecord[], over: Partial<Sour
     source,
     destination: "tiradentes",
     revision: t.toISOString(),
-    mode: source === "cadastur" || source === "overture" ? "full_list" : "discovery",
+    mode: "discovery",
     collectedAt: t.toISOString(),
     complete: true,
     meter: { source, requests: 10, failures: 0, blocks: 0, gone: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
@@ -50,13 +50,17 @@ const booking = (slug: string, name: string, m: number, extra: Partial<Normalize
     { url: `https://www.booking.com/hotel/br/${slug}.html` },
   );
 
+/** Imóvel inteiro do Airbnb, com o pino exato (anfitrião que mostra o endereço). */
+const whole = (id: string, name: string, m: number) =>
+  rec(id, { name, location: { ...east(m), precision: "exact" }, listing: { verifiedAt: DAY } }, { url: `https://www.airbnb.com.br/rooms/${id}` });
+
 const room = (id: string, title: string, m: number) =>
   rec(
     id,
     { name: title, kind: "pousada", location: { ...east(3000 + m), precision: "approx" }, listing: { verifiedAt: DAY, roomListing: true, hostId: "h1", title, capacity: 2 } },
     { url: `https://www.airbnb.com.br/rooms/${id}` },
   );
-const ROOMS = () => [room("111", "Pousada Vila Rica, Quarto 1", 0), room("222", "Suíte 2 - Pousada Vila Rica", 400)];
+const ROOMS = () => [whole("100", "Pousada do Largo", 80), room("111", "Pousada Vila Rica, Quarto 1", 0), room("222", "Suíte 2 - Pousada Vila Rica", 400)];
 
 async function propertyOf(source: schema.SourceKey, externalId: string) {
   const [r] = await db
@@ -102,29 +106,23 @@ describe("importBatch", () => {
     expect((await run(b)).skipped).toBe(true);
   });
 
-  it("ponto do Overture de mesmo nome a ≤ 150 m junta com desfazer; não muda a coordenada publicada", async () => {
-    const r = await run(batch("overture", [rec("ov-1", { name: "Pousada do Largo", location: { ...east(80), precision: "exact" }, website: "pousadadolargo.com.br" })]));
+  it("anúncio do Airbnb com pino exato e o mesmo nome a ≤ 150 m junta com desfazer; não muda a coordenada publicada", async () => {
+    const r = await run(batch("airbnb_coleta", [whole("100", "Pousada do Largo", 80)]));
     expect(r.counts.merges).toBe(1);
-    const viaOverture = (await propertyOf("overture", "ov-1"))!;
+    const viaAirbnb = (await propertyOf("airbnb_coleta", "100"))!;
     const viaBooking = (await propertyOf("booking_coleta", "pousada-do-largo"))!;
-    expect(viaOverture.id).toBe(viaBooking.id);
+    expect(viaAirbnb.id).toBe(viaBooking.id);
     expect(viaBooking.location).toEqual(expect.objectContaining({ lat: LARGO.lat }));
     expect(viaBooking.locationPrecision).toBe("listing");
     const merges = await db.select().from(schema.propertyMerge).where(eq(schema.propertyMerge.survivorId, viaBooking.id));
     expect(merges).toHaveLength(1);
     expect(merges[0]!.rule).toBe("name_distance");
-    // A busca por cidade marca a descoberta; a lista completa (Overture) não.
+    // A busca por cidade marca a descoberta.
     const refs = await db.select().from(schema.externalRef).where(eq(schema.externalRef.propertyId, viaBooking.id));
     expect(Object.fromEntries(refs.map((x) => [x.externalId, x.lastDiscoveredAt?.toISOString() ?? null]))).toEqual({
       "pousada-do-largo": `${DAY}T09:00:00.000Z`,
-      "ov-1": null,
+      "100": `${DAY}T09:00:00.000Z`,
     });
-  });
-
-  it("site oficial liga-se à hospedagem do mesmo domínio e não cria ficha", async () => {
-    const r = await run(batch("site_oficial", [rec("pousadadolargo.com.br", { website: "pousadadolargo.com.br", linksTo: ["booking_coleta:pousada-do-largo"] })]));
-    expect(r.counts.properties_created ?? 0).toBe(0);
-    expect((await propertyOf("site_oficial", "pousadadolargo.com.br"))!.slug).toBe("pousada-do-largo");
   });
 
   it("quartos do mesmo anfitrião no Airbnb viram uma hospedagem com um link por quarto", async () => {
@@ -159,7 +157,7 @@ describe("importBatch", () => {
     await run(batch("booking_coleta", [partial, booking("hotel-serra", "Hotel Serra Azul", 900)]));
     const p = (await propertyOf("booking_coleta", "pousada-do-largo"))!;
     expect(await attrs(p.id)).toMatchObject({ piscina: "yes", jardim: "yes" });
-    expect(await db.select().from(schema.bookingLink).where(eq(schema.bookingLink.propertyId, p.id))).toHaveLength(1);
+    expect(await db.select().from(schema.bookingLink).where(eq(schema.bookingLink.propertyId, p.id))).toHaveLength(2);
 
     await run(batch("booking_coleta", [booking("pousada-do-largo", "Pousada do Largo", 0, { amenities: ["Jardim"] }), booking("hotel-serra", "Hotel Serra Azul", 900)]));
     expect(await attrs(p.id)).toEqual({ jardim: "yes", estacionamento: "na_propriedade" });
@@ -180,36 +178,24 @@ describe("importBatch", () => {
     expect((await propertyOf("booking_coleta", "pousada-do-largo"))!.name).toBe("Pousada do Largo Nova");
   });
 
-  it("lista completa conta ausência uma vez por revisão distinta", async () => {
-    const cad = (id: string, name: string) => rec(id, { name, cnpj: id, address: "Rua Direita, 10", phone: "(32) 3355-0000" });
-    await run(batch("cadastur", [cad("11111111000111", "Pousada Um"), cad("22222222000122", "Pousada Dois")], { revision: "2026-T3" }));
-    await run(batch("cadastur", [cad("11111111000111", "Pousada Um"), cad("33333333000133", "Pousada Tres")], { revision: "2026-T4" }));
-    const missing = async () =>
-      (await db.select().from(schema.externalRef).where(eq(schema.externalRef.externalId, "22222222000122")))[0]!.missingRevisions;
-    expect(await missing()).toBe(1);
-    // Mesma revisão de novo: no-op.
-    expect((await run(batch("cadastur", [cad("11111111000111", "Pousada Um")], { revision: "2026-T4" }))).skipped).toBe(true);
-    expect(await missing()).toBe(1);
-  });
-
   it("desfazer a junção devolve cada lado e o par não volta a juntar sozinho", async () => {
     const survivor = (await propertyOf("booking_coleta", "pousada-do-largo"))!;
     const [m] = await db.select().from(schema.propertyMerge).where(and(eq(schema.propertyMerge.survivorId, survivor.id), isNull(schema.propertyMerge.undoneAt)));
     await undoMerge(db, m!.id, { now: tick() });
-    const back = (await propertyOf("overture", "ov-1"))!;
+    const back = (await propertyOf("airbnb_coleta", "100"))!;
     expect(back.id).not.toBe(survivor.id);
     expect(back.status).toBe("draft");
     expect((await propertyOf("booking_coleta", "pousada-do-largo"))!.status).toBe("draft");
-    // Os fatos do Overture voltaram com ele.
+    // Os fatos do Airbnb voltaram com ele.
     const claims = await db.select().from(schema.claim).where(and(eq(schema.claim.subjectId, back.id), isNull(schema.claim.validTo)));
-    expect(claims.map((c) => c.fieldKey).sort()).toEqual(["core:name"]);
+    expect(claims.map((c) => c.fieldKey).sort()).toEqual(["core:location", "core:name", "link:airbnb"]);
 
-    // O anúncio volta ao nome que casa com o ponto do Overture: a regra pediria junção, mas o par foi desfeito.
+    // O anúncio volta ao nome que casa com o anúncio do Airbnb: a regra pediria junção, mas o par foi desfeito.
     const again = await run(batch("booking_coleta", [booking("pousada-do-largo", "Pousada do Largo", 0), booking("hotel-serra", "Hotel Serra Azul", 900)]));
     expect(again.status).toBe("promoted");
     expect(again.counts.merges ?? 0).toBe(0);
     expect(again.counts.merges_blocked_undone).toBeGreaterThan(0);
-    expect((await propertyOf("overture", "ov-1"))!.id).toBe(back.id);
+    expect((await propertyOf("airbnb_coleta", "100"))!.id).toBe(back.id);
   });
 
   it("dry-run faz tudo e desfaz no fim", async () => {

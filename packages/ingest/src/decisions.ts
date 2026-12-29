@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { inWaves, resolveProperty, schema, type AnyDatabase } from "@qe/db";
-import { mergeSideKey, type MergeDecision, type MergeSource, type OpenMergeProposal, type OpenMergeProposalSide } from "@qe/content";
+import { MERGE_SOURCES, mergeSideKey, type MergeDecision, type MergeSource, type OpenMergeProposal, type OpenMergeProposalSide } from "@qe/content";
 import { matchDestination } from "./merge";
 
 /**
@@ -115,6 +115,8 @@ export async function syncMergeDecisions(db: AnyDatabase, input: MergeDecisionsS
   }
 }
 
+const decidable = (source: string) => (MERGE_SOURCES as readonly string[]).includes(source);
+
 interface ProposalSidePayload {
   externalRefId: string;
 }
@@ -122,7 +124,8 @@ interface ProposalSidePayload {
 /**
  * Propostas de junção abertas do destino, como o robô de PR as escreve: cada lado com o registro
  * atual (fonte, id, nome, endereço do anúncio e sinais) e a hospedagem a que pertence hoje. O par
- * cujos dois lados já estão na mesma hospedagem fica de fora (o próximo casamento o supera).
+ * cujos dois lados já estão na mesma hospedagem fica de fora (o próximo casamento o supera), e o de
+ * fonte desligada também: até a limpeza (`retireSources`), a proposta dela só segura o rascunho.
  * Só lê: o `qe_readonly` basta.
  */
 export async function openMergeProposals(db: AnyDatabase, destination: string): Promise<OpenMergeProposal[]> {
@@ -171,7 +174,7 @@ export async function openMergeProposals(db: AnyDatabase, destination: string): 
   for (const p of payloads) {
     const a = byId.get(p.a.externalRefId);
     const b = byId.get(p.b.externalRefId);
-    if (!a || !b || a.propertyId === b.propertyId) continue;
+    if (!a || !b || a.propertyId === b.propertyId || !decidable(a.source) || !decidable(b.source)) continue;
     out.push({ rule: p.rule, score: Number(p.score), distanceM: p.distanceM ?? null, a: side(a), b: side(b) });
   }
   return out;

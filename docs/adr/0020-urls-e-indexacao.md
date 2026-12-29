@@ -1,6 +1,6 @@
 # ADR-0020 — Padrão de URLs e indexação de filtros
 
-- **Status:** Aceita
+- **Status:** Aceita; encerramento automático removido pelo [ADR-0045](0045-so-booking-e-airbnb-como-fontes.md)
 - **Data:** 2026-12-18
 - **Decisores:** Guilherme (tecnologia), com Gabriel (produto)
 

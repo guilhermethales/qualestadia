@@ -10,7 +10,6 @@ import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
  * - Uma fila por fonte coletada (Booking, Airbnb), com tudo que abre páginas dela: descoberta,
  *   `ota.verify`, preços (`price.collect`) e, na do Booking, as fotos (que também abrem o Chrome). Um job por vez: a pausa
  *   entre páginas vale para todo o tráfego da fonte, e o Booking e o Airbnb não esperam um pelo outro.
- * - `datasets`: Cadastur e Overture (listas completas, sem pausa entre páginas).
  * - `measure`: rotas no ORS (limite de 40 chamadas por minuto, controlado pelo roteador).
  * - `describe`: descrição das hospedagens por IA (ADR-0036), pelo OpenRouter ou pela Maritaca.
  * - `reviews`: Google Maps e o resumo por IA (ADR-0033); espera a fila da DataForSEO, por isso separada.
@@ -25,7 +24,6 @@ import { alertKey, formatWhen, type AlertInput } from "@qe/ops";
 export const QUEUES = {
   sourceBooking: "source-booking",
   sourceAirbnb: "source-airbnb",
-  datasets: "datasets",
   measure: "measure",
   describe: "describe",
   reviews: "reviews",
@@ -34,8 +32,11 @@ export const QUEUES = {
   ops: "ops",
 } as const;
 
-/** Filas de antes da fila por fonte: esvaziadas na subida (os agendamentos delas não têm mais consumidor). */
-export const LEGACY_QUEUES = ["ota-verify-booking", "ota-verify-airbnb"];
+/**
+ * Filas que saíram de uso, esvaziadas na subida (os agendamentos delas não têm mais consumidor): as de
+ * antes da fila por fonte e a do Cadastur e do Overture (ADR-0045).
+ */
+export const LEGACY_QUEUES = ["ota-verify-booking", "ota-verify-airbnb", "datasets"];
 
 export const SOURCE_QUEUE: Record<VerifiableSource, string> = {
   booking_coleta: QUEUES.sourceBooking,
@@ -44,16 +45,11 @@ export const SOURCE_QUEUE: Record<VerifiableSource, string> = {
 
 export const VERIFIABLE_SOURCES = Object.keys(SOURCE_QUEUE) as VerifiableSource[];
 
-/** Fontes de lista completa importadas pelo worker quando sai revisão nova. */
-export type DatasetSource = "cadastur" | "overture";
-export const DATASET_SOURCES: DatasetSource[] = ["cadastur", "overture"];
-
 export const JOBS = {
   otaDiscover: "ota.discover",
   otaVerify: "ota.verify",
   priceCollect: "price.collect",
   mediaIngest: "media.ingest",
-  importDiscover: "import.discover",
   measureRoute: "measure.route",
   describeProperty: "describe.property",
   reviewsRefresh: "reviews.refresh",
@@ -66,11 +62,6 @@ export const JOBS = {
 
 export interface SourceJobData {
   source: VerifiableSource;
-  destination: string;
-}
-
-export interface DatasetJobData {
-  source: DatasetSource;
   destination: string;
 }
 
@@ -126,9 +117,6 @@ export const DISCOVER_EVERY_DAYS = 6;
  */
 export const PRICE_CRON = "0 6 * * *";
 export const PRICE_SOURCES: VerifiableSource[] = ["booking_coleta", "airbnb_coleta"];
-
-/** Cadastur e Overture: consulta diária da revisão publicada (barata); só baixa revisão nova. */
-export const DATASETS_CRON = "0 1 * * *";
 
 /** Fotos de quem está abaixo do mínimo (espera 7 dias entre leituras) e de quem ainda não tem o teto (30 dias, até 100 por rodada). */
 export const MEDIA_CRON = "0 5 * * *";
@@ -202,8 +190,6 @@ export const discoverSchedulerId = (source: VerifiableSource, destination: strin
 export const discoverCatchUpId = (source: VerifiableSource, destination: string) => `${discoverSchedulerId(source, destination)}__catchup`;
 export const priceSchedulerId = (source: VerifiableSource, destination: string) => `price__${source}__${destination}`;
 export const priceCatchUpId = (source: VerifiableSource, destination: string) => `${priceSchedulerId(source, destination)}__catchup`;
-export const datasetSchedulerId = (source: DatasetSource, destination: string) => `dataset__${source}__${destination}`;
-export const datasetCatchUpId = (source: DatasetSource, destination: string) => `${datasetSchedulerId(source, destination)}__catchup`;
 export const mediaSchedulerId = (destination: string) => `media__daily__${destination}`;
 export const measureSchedulerId = (destination: string) => `measure__daily__${destination}`;
 export const measureRefreshSchedulerId = (destination: string) => `measure__refresh__${destination}`;

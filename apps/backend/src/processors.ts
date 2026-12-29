@@ -8,7 +8,6 @@ import {
   QUEUES,
   isFinalFailure,
   jobFailedAlert,
-  type DatasetJobData,
   type DescribeJobData,
   type DestinationJobData,
   type MeasureJobData,
@@ -19,7 +18,6 @@ import {
 import {
   AlertService,
   CONFIG,
-  DatasetImportService,
   DescribeService,
   MeasureService,
   MediaService,
@@ -129,23 +127,6 @@ export class AirbnbSourceProcessor extends SourceProcessor {
     @Inject(AlertService) alerts: AlertService,
   ) {
     super(verify, discover, media, prices, alerts);
-  }
-}
-
-@Processor(QUEUES.datasets, { concurrency: 1 })
-export class DatasetsProcessor extends AlertingProcessor {
-  protected readonly queue = QUEUES.datasets;
-
-  constructor(
-    @Inject(DatasetImportService) private readonly datasets: DatasetImportService,
-    @Inject(AlertService) alerts: AlertService,
-  ) {
-    super(alerts);
-  }
-
-  async process(job: Job) {
-    if (job.name !== JOBS.importDiscover) throw unknownJob(QUEUES.datasets, job);
-    return this.datasets.run(job.data as DatasetJobData, { retry: isRetry(job) });
   }
 }
 
