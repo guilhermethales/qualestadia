@@ -42,8 +42,8 @@ const tokenLabel = (config: DestinationConfig, token: string) =>
   config.filters.flatMap(filterChoices).find((o) => o.slug === token)?.label ?? token;
 
 /**
- * Tempo a pé, região (a praia mais próxima), tipo de hospedagem e os filtros das landings, nessa ordem. Opção que zera a lista some
- * (a menos que já esteja ligada).
+ * Tempo a pé, região (a praia mais próxima), tipo de hospedagem e os filtros das landings, nessa ordem.
+ * Opção que zera a lista some (a menos que já esteja ligada).
  */
 export function quickFilters(all: Property[], config: DestinationConfig, state: FilterState): QuickFilter[] {
   const walk = config.walkFilters[0];
@@ -53,10 +53,13 @@ export function quickFilters(all: Property[], config: DestinationConfig, state: 
     return { key: `ate-${m}`, label: `Até ${m} min a pé`, href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, next) }) };
   });
   const choices = (kind: DestinationFilter["kind"]) => config.filters.filter((f) => f.kind === kind).flatMap(filterChoices).map((o) => o.slug);
-  const tokenChips: QuickFilter[] = [...new Set([...choices("region"), ...choices("property_kind"), ...config.landings.map((l) => l.filter)])].map((t) => {
+  const regions = choices("region");
+  const tokenChips: QuickFilter[] = [...new Set([...regions, ...choices("property_kind"), ...config.landings.map((l) => l.filter)])].map((t) => {
     const on = state.tokens.includes(t);
     const next = { tokens: on ? state.tokens.filter((x) => x !== t) : [...state.tokens, t], walkMax: state.walkMax };
-    return { key: t, label: tokenLabel(config, t), href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, next) }) };
+    // Praias somam (OU): a contagem é a da própria praia, senão praia sem hospedagem mostraria as das outras.
+    const counted = regions.includes(t) ? { ...next, tokens: [...state.tokens.filter((x) => !regions.includes(x)), t] } : next;
+    return { key: t, label: tokenLabel(config, t), href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, counted) }) };
   });
   return [...walkChips, ...tokenChips].filter((c) => c.on || (c.count ?? 0) > 0);
 }

@@ -147,8 +147,12 @@ describe("filtro e ordem", () => {
 
   it("filtros rápidos trazem as praias com a contagem", async () => {
     const b = (await findBundle(DEST))!;
-    const chips = quickFilters(await listCityStays(DEST), b.config, parseFilterParams(b.config, {}));
-    expect(JSON.stringify(chips)).toContain('"Patacho"');
+    const all = await listCityStays(DEST);
+    const count = (f: string, label: string) => quickFilters(all, b.config, parseFilterParams(b.config, { f })).find((c) => c.label === label)?.count;
+    expect(count("", "Patacho")).toBe(4);
+    expect(count("toque", "Patacho")).toBe(4); // a da própria praia, mesmo com outra ligada
+    expect(count("toque,piscina", "Patacho")).toBe(3);
+    expect(count("toque", "Lage")).toBeUndefined(); // sem hospedagem, some
   });
 
   it("ficha mais completa primeiro", async () => {

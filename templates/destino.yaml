@@ -17,6 +17,11 @@ filtros:                          # só atributos que existem em data/atributos.
   - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
       opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
 
+  # Destino de praia (ADR-0047): troque a caminhada pela praia mais próxima, com `ancoras: []`, `filtros_tempo: []`
+  # e uma opção por região do geografia.yaml:
+  # - { slug: praia, rotulo: "Praia mais próxima", grupo: "Praia mais próxima", tipo: region,
+  #     opcoes: [ { valor: praia-do-patacho, rotulo: "Patacho", slug: patacho } ] }
+
 filtros_tempo:
   - { ancora: praca-principal, opcoes_min: [5, 10, 15] }
 

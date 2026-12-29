@@ -19,7 +19,7 @@ regioes:
 
 # Praias: o ponto é o meio da faixa de areia mapeada no OSM, não o acesso.
 lugares:
-  - { slug: praia-do-toque, nome: Praia do Toque, tipo: praia, lat: -9.256106, lng: -35.354705, precisao: exact, osm: node/9549828118, ancora: true, artigo: a }
+  - { slug: praia-do-toque, nome: Praia do Toque, tipo: praia, lat: -9.256106, lng: -35.354705, precisao: exact, osm: node/9549828118, artigo: a }
   - { slug: praia-do-marceneiro, nome: Praia do Marceneiro, tipo: praia, lat: -9.2975477, lng: -35.3949364, precisao: exact, osm: way/296968496, artigo: a }
   # No OSM, o nome principal deste traçado ainda é "Praia do Toque"; name:pt, name:en e as fotos do Commons dizem Riacho.
   - { slug: praia-do-riacho, nome: Praia do Riacho, tipo: praia, lat: -9.2831598, lng: -35.3833077, precisao: exact, osm: way/296968683, artigo: a }

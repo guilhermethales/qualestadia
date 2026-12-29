@@ -583,7 +583,7 @@ describe("ordem padrão das listas", () => {
     expect(applyCriteria([longe, sem, perto], undefined, defaultSort(config)).map((p) => p.slug)).toEqual(["z", "a", "b"]);
   });
 
-  it("âncora principal: a do primeiro filtro de tempo; senão a primeira âncora; sem nenhuma, por nome", () => {
+  it("âncora principal: a do primeiro filtro de tempo; senão a primeira âncora; sem nenhuma, a ficha mais completa", () => {
     expect(mainAnchor({ walkFilters: [], anchors: ["matriz"] })).toBe("matriz");
     expect(defaultSort({ walkFilters: [], anchors: [] })).toBe("complete");
     expect(defaultSort(config, [{ slug: "centro" }, { slug: "bairro" }])).toEqual({ guide: "largo", regions: ["centro", "bairro"] });
