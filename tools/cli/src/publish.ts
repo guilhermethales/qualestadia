@@ -1,6 +1,7 @@
+import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { loadDestinationConfig } from "@qe/content";
 import { createDb, type AnyDatabase } from "@qe/db";
-import { listPublications, publishDestination, sendPendingRevalidations, undoPublication, withdrawPublication, type PublishReport } from "@qe/publish";
+import { listPublications, publishDestination, sendPendingRevalidations, undoPublication, withdrawPublication, previewWithdrawal, type PublishReport } from "@qe/publish";
 
 /**
  * Publicação de um destino pela CLI (ADR-0005, ADR-0021, §5.4). O worker chama as mesmas funções
@@ -8,7 +9,9 @@ import { listPublications, publishDestination, sendPendingRevalidations, undoPub
  *
  *   publish <destino> [--dry-run] [--force]   monta e põe no ar a versão nova
  *   publish:undo <destino> [versão]           volta para a versão anterior (ou para a indicada)
- *   publish:withdraw <destino>                tira as hospedagens do ar: o guia volta a ser só conteúdo
+ *   publish:withdraw <destino> [--confirm <destino>]
+ *                                             tira as hospedagens do ar: o guia volta a ser só conteúdo;
+ *                                             sem --confirm, só mostra o que sairia
  *   publish:list <destino>                    versões guardadas e estado da revalidação
  *   publish:revalidate                        reenvia as revalidações pendentes ao site
  *
@@ -21,6 +24,35 @@ function connect(name: string) {
   if (!url) throw new Error(`${name} exige DATABASE_URL (usuário qe_worker).`);
   // Conexão direta, sem PgBouncer: prepared statements ligados (pipelining; ver createDb).
   return createDb(url, { max: 4, prepare: true });
+}
+
+/**
+ * Argumentos de um comando `publish*`, conferidos antes de conectar: opção desconhecida (um `--dryrun`),
+ * argumento a mais ou a menos param aqui, em vez de virar uma publicação de verdade.
+ */
+function parse<const O extends ParseArgsOptionsConfig>(args: string[], usage: string, { min, max, options }: { min: number; max: number; options: O }) {
+  const fail = (why: string) => new Error(`${why}\nuso: pnpm qe ${usage}`);
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options, allowPositionals: true, strict: true });
+  } catch (e) {
+    throw fail((e as Error).message);
+  }
+  const { positionals, values } = parsed;
+  if (positionals.length > max) throw fail(`argumento a mais: ${positionals.slice(max).join(" ")}`);
+  if (positionals.length < min) throw fail("falta o destino");
+  return { positionals, values };
+}
+
+/** Ambiente e banco do comando, para conferir antes de gravar. Nunca mostra usuário nem senha. */
+function target(): string {
+  let host = "endereço não reconhecido";
+  try {
+    host = new URL(process.env.DATABASE_URL ?? "").host || host;
+  } catch {
+    // Endereço fora do formato de URL: não o repetir na tela, porque pode ter a senha.
+  }
+  return `ambiente ${process.env.QE_ENV ?? "não informado (sem QE_ENV)"} · banco ${host}`;
 }
 
 const STATUS: Record<PublishReport["status"], string> = {
@@ -41,6 +73,10 @@ function printReport(destination: string, r: PublishReport) {
   console.log(`  publicadas: ${c.published} · rascunhos: ${c.draftTotal} · encerradas (410): ${c.closed} · redirects (301): ${c.redirects}`);
   const reasons = Object.entries(c.drafts).map(([k, n]) => `${k} ${n}`);
   if (reasons.length) console.log(`  rascunhos por motivo: ${reasons.join(", ")}`);
+  if (r.lostWithoutLink.length) {
+    const more = r.lostWithoutLink.length > 20 ? ` … e mais ${r.lostWithoutLink.length - 20}` : "";
+    console.log(`  já estiveram no ar e ficam de fora por falta de link válido: ${r.lostWithoutLink.length} (${r.lostWithoutLink.slice(0, 20).join(", ")}${more})`);
+  }
   const d = c.diff;
   console.log(`  contra a versão no ar: +${d.addedTotal} −${d.removedTotal} ~${d.changed} =${d.unchanged}`);
   for (const s of d.added.slice(0, 20)) console.log(`    + ${s}`);
@@ -68,10 +104,14 @@ async function revalidate(db: AnyDatabase, ignoreBackoff: boolean) {
 }
 
 export async function publishCommand(args: string[]) {
-  const dryRun = args.includes("--dry-run");
-  const force = args.includes("--force");
-  const [destination] = args.filter((a) => !a.startsWith("--"));
-  if (!destination) throw new Error("uso: pnpm qe publish <destino> [--dry-run] [--force]");
+  const { positionals, values } = parse(args, "publish <destino> [--dry-run] [--force]", {
+    min: 1,
+    max: 1,
+    options: { "dry-run": { type: "boolean", default: false }, force: { type: "boolean", default: false } },
+  });
+  const destination = positionals[0]!;
+  const dryRun = values["dry-run"];
+  const force = values.force;
   const config = loadDestinationConfig(destination);
   const { db, client } = connect("publish");
   try {
@@ -91,8 +131,11 @@ export async function publishCommand(args: string[]) {
 }
 
 export async function publishUndoCommand(args: string[]) {
-  const [destination, to] = args;
-  if (!destination || (to !== undefined && !/^\d+$/.test(to))) throw new Error("uso: pnpm qe publish:undo <destino> [versão]");
+  const usage = "publish:undo <destino> [versão]";
+  const { positionals } = parse(args, usage, { min: 1, max: 2, options: {} });
+  const destination = positionals[0]!;
+  const to = positionals[1];
+  if (to !== undefined && !/^\d+$/.test(to)) throw new Error(`versão inválida: ${to}\nuso: pnpm qe ${usage}`);
   const { db, client } = connect("publish:undo");
   try {
     const moved = await undoPublication(db, destination, to ? { to: Number(to) } : {});
@@ -105,10 +148,18 @@ export async function publishUndoCommand(args: string[]) {
 }
 
 export async function publishWithdrawCommand(args: string[]) {
-  const [destination] = args;
-  if (!destination || args.length > 1 || destination.startsWith("--")) throw new Error("uso: pnpm qe publish:withdraw <destino>");
+  const { positionals, values } = parse(args, "publish:withdraw <destino> [--confirm <destino>]", { min: 1, max: 1, options: { confirm: { type: "string" } } });
+  const destination = positionals[0]!;
   const { db, client } = connect("publish:withdraw");
   try {
+    const preview = await previewWithdrawal(db, destination);
+    console.log(target());
+    console.log(`${destination}: ${preview.properties} hospedagem(ns) da versão ${preview.from} saem do ar`);
+    if (values.confirm !== destination) {
+      if (values.confirm !== undefined) console.log(`--confirm ${values.confirm} não é o destino ${destination}`);
+      console.log(`prévia, nada gravado; para retirar: pnpm qe publish:withdraw ${destination} --confirm ${destination}`);
+      return;
+    }
     const { from } = await withdrawPublication(db, destination);
     console.log(`${destination}: versão ${from} retirada; o guia volta a mostrar só o conteúdo`);
     console.log(`  o worker não publica sozinho enquanto não houver versão no ar; para voltar: pnpm qe publish ${destination}`);
@@ -119,8 +170,7 @@ export async function publishWithdrawCommand(args: string[]) {
 }
 
 export async function publishListCommand(args: string[]) {
-  const [destination] = args;
-  if (!destination) throw new Error("uso: pnpm qe publish:list <destino>");
+  const destination = parse(args, "publish:list <destino>", { min: 1, max: 1, options: {} }).positionals[0]!;
   const { db, client } = connect("publish:list");
   try {
     const list = await listPublications(db, destination);
@@ -139,7 +189,8 @@ export async function publishListCommand(args: string[]) {
   }
 }
 
-export async function publishRevalidateCommand() {
+export async function publishRevalidateCommand(args: string[]) {
+  parse(args, "publish:revalidate", { min: 0, max: 0, options: {} });
   const { db, client } = connect("publish:revalidate");
   try {
     await revalidate(db, true);

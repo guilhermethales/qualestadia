@@ -790,6 +790,26 @@ describe("retirar do ar e primeira publicação (ADR-0046)", () => {
     expect((await send(async () => new Response("{}"), 13)).confirmed).toEqual([from]);
   });
 
+  it("dois envios no mesmo milissegundo: o sucesso atrasado não confirma o pedido que o outro não entregou", async () => {
+    const from = (await run({ now: at(30, 12), reason: "manual" })).publicationId!;
+    const now = at(30, 14);
+    const send = (doFetch: () => Promise<Response>) => sendPendingRevalidations(db, { endpoint: "https://x/api/revalidate", secret: "s", ignoreBackoff: true, now, fetch: doFetch });
+    const late = await send(async () => {
+      await withdrawPublication(db, "tiradentes");
+      expect((await send(async () => new Response("", { status: 503 }))).failed[0]!.publicationIds).toContain(from);
+      return new Response("{}");
+    });
+    expect(late.confirmed).not.toContain(from);
+    const [row] = await db.select().from(schema.pendingRevalidation).where(eq(schema.pendingRevalidation.publicationId, from));
+    expect(row).toMatchObject({ attempts: 1, confirmedAt: null });
+    expect((await send(async () => new Response("{}"))).confirmed).toContain(from);
+  });
+
+  it("sem motivo, recusa e não publica", async () => {
+    await expect(run({ now: at(30, 14), reason: undefined })).rejects.toThrow(/sem motivo/);
+    expect(await live()).toBeNull();
+  });
+
   it("sem versão no ar, nenhum motivo automático publica, nem com `force`; o pedido fica atendido", async () => {
     await requestPublication(db, "tiradentes", at(30, 13));
     for (const reason of ["coleta", "curadoria", "links", "fotos", "medicoes", "precos", "rotina", "descricoes", "avaliacoes"] as const) {
@@ -811,5 +831,23 @@ describe("retirar do ar e primeira publicação (ADR-0046)", () => {
     expect(await live()).toBe(first.publicationId);
     expect(await published()).toHaveLength(first.counts.published);
     expect((await run({ now: at(30, 16), reason: "rotina" })).status).toBe("unchanged");
+  });
+
+  it("retirar e publicar de novo: quem estava no ar sem link válido fica de fora, e o relatório diz quantas", async () => {
+    const slug = [...(await docs()).keys()][0]!;
+    const p = await prop(slug);
+    const links = await db.select().from(schema.bookingLink).where(eq(schema.bookingLink.propertyId, p.id));
+    await db.update(schema.bookingLink).set({ status: "broken" }).where(eq(schema.bookingLink.propertyId, p.id));
+    // No ar, perder o link não tira a ficha (ADR-0020).
+    const kept = await run({ now: at(30, 17), reason: "manual" });
+    expect((await docs()).has(slug)).toBe(true);
+    expect(kept.lostWithoutLink).toEqual([]);
+
+    await withdrawPublication(db, "tiradentes");
+    const back = await run({ now: at(30, 18), reason: "manual" });
+    expect(back.status).toBe("published");
+    expect(back.lostWithoutLink).toEqual([slug]);
+    expect((await docs()).has(slug)).toBe(false);
+    for (const l of links) await db.update(schema.bookingLink).set({ status: l.status }).where(eq(schema.bookingLink.id, l.id));
   });
 });

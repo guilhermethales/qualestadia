@@ -161,6 +161,13 @@ describe("primeira publicação só manual", () => {
     expect(await versions()).toBe(0);
   });
 
+  it.each([undefined, null, "", "manual", "demo", "outro"])("job da fila com motivo %j: não publica e não tenta de novo", async (reason) => {
+    publishQueue.added.push({ name: JOBS.publishDestination, data: { destination: CITY, reason } });
+    await expect(drain()).rejects.toMatchObject({ name: "UnrecoverableError", message: expect.stringContaining("invalid reason") });
+    expect(await live()).toBeNull();
+    expect(await versions()).toBe(0);
+  });
+
   it("o pedido fica atendido: a varredura seguinte não insiste", async () => {
     const [d] = await db.select().from(schema.destination);
     expect(d!.publishCheckedAt!.getTime()).toBeGreaterThanOrEqual(d!.publishRequestedAt!.getTime());

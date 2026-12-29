@@ -8,11 +8,11 @@ import {
   QUEUES,
   isFinalFailure,
   jobFailedAlert,
+  parsePublishJob,
   type DescribeJobData,
   type DestinationJobData,
   type MeasureJobData,
   type NewsJobData,
-  type PublishJobData,
   type SourceJobData,
 } from "./queues";
 import {
@@ -222,7 +222,7 @@ export class PublishProcessor extends AlertingProcessor {
   async process(job: Job, token?: string) {
     if (job.name === JOBS.publishRevalidate) return this.publisher.revalidate();
     if (job.name !== JOBS.publishDestination) throw unknownJob(QUEUES.publish, job);
-    const r = await this.publisher.publish(job.data as PublishJobData);
+    const r = await this.publisher.publish(parsePublishJob(job.data));
     // Publicação recente demais (outra, ou uma manual): volta para a fila no fim da janela.
     if (r.status === "too_soon") {
       await job.moveToDelayed(Date.now() + this.config.publishDelayMs, token);

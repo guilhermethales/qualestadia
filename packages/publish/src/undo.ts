@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { destinationTag, lockDestination, PublicationError, schema, type AnyDatabase } from "@qe/db";
 
@@ -111,6 +111,15 @@ export async function withdrawPublication(db: AnyDatabase, destination: string):
     await queueRevalidation(tx, from, destination);
     return { from };
   });
+}
+
+/** O que a retirada tiraria do ar, sem gravar nada: a versão e quantas hospedagens ela tem. */
+export async function previewWithdrawal(db: AnyDatabase, destination: string): Promise<{ from: number; properties: number }> {
+  const [dest] = await db.select({ current: schema.destination.currentPublicationId }).from(schema.destination).where(eq(schema.destination.slug, destination));
+  if (!dest) throw new PublicationError(`destino ${destination} não existe na tabela destination`);
+  if (dest.current === null) throw new PublicationError(`${destination}: nenhuma versão no ar para retirar`);
+  const [row] = await db.select({ n: count() }).from(schema.pubProperty).where(eq(schema.pubProperty.publicationId, dest.current));
+  return { from: dest.current, properties: row!.n };
 }
 
 /** Registra (ou reabre) a revalidação do site na mesma transação que troca a versão no ar. */
