@@ -1,0 +1,223 @@
+[
+ {
+  "slug": "pousada-sobrado-das-forras",
+  "name": "Pousada Sobrado das Forras",
+  "meta": "Pousada · Perto do Largo das Forras",
+  "photos": [
+   "/demo/casarao.svg",
+   "/demo/sacada.svg",
+   "/demo/quarto.svg"
+  ],
+  "alt": "Pousada Sobrado das Forras — imagem ilustrativa 1",
+  "walk": "2 min a pé",
+  "slope": "plano",
+  "facts": [
+   "De frente para o Largo",
+   "Café da manhã incluso",
+   "Lareira"
+  ],
+  "channels": [
+   {
+    "id": "fa0941be-6fd3-56d7-ae22-65033354103e",
+    "label": "Booking"
+   }
+  ],
+  "ratings": [
+   {
+    "channel": "booking",
+    "score": 8.7,
+    "scale": 10,
+    "reviews": 532
+   }
+  ]
+ },
+ {
+  "slug": "pousada-beco-do-ouro",
+  "name": "Pousada Beco do Ouro",
+  "meta": "Pousada · Perto do Largo das Forras",
+  "photos": [
+   "/demo/beco.svg",
+   "/demo/quarto.svg",
+   "/demo/jardim.svg"
+  ],
+  "alt": "Pousada Beco do Ouro — imagem ilustrativa 1",
+  "walk": "3 min a pé",
+  "slope": "plano",
+  "facts": [
+   "Rua de pedra sem carros",
+   "Café da manhã incluso",
+   "No centro histórico"
+  ],
+  "channels": [
+   {
+    "id": "ee78921d-8925-5a13-816a-e107ad3e4aba",
+    "label": "Booking"
+   }
+  ]
+ },
+ {
+  "slug": "pousada-pedra-do-chafariz",
+  "name": "Pousada Pedra do Chafariz",
+  "meta": "Pousada · Perto do Largo das Forras",
+  "photos": [
+   "/demo/sacada.svg",
+   "/demo/casarao.svg",
+   "/demo/quarto.svg"
+  ],
+  "alt": "Pousada Pedra do Chafariz — imagem ilustrativa 1",
+  "walk": "4 min a pé",
+  "slope": "ladeira leve",
+  "facts": [
+   "Vaga gratuita no local",
+   "Vaga no local",
+   "Café da manhã incluso"
+  ],
+  "channels": [
+   {
+    "id": "d9fb53fe-fec6-5cd7-a4bd-f983e7fe536a",
+    "label": "Booking"
+   }
+  ]
+ },
+ {
+  "slug": "pousada-quintal-da-serra",
+  "name": "Pousada Quintal da Serra",
+  "meta": "Pousada · Outras partes do Centro Histórico",
+  "photos": [
+   "/demo/varanda.svg",
+   "/demo/serra.svg",
+   "/demo/jardim.svg"
+  ],
+  "alt": "Pousada Quintal da Serra — imagem ilustrativa 1",
+  "walk": "6 min a pé",
+  "slope": "ladeira leve",
+  "facts": [
+   "Sem escadas até o quarto",
+   "Vaga no local",
+   "Piscina"
+  ],
+  "channels": [
+   {
+    "id": "a6cb8707-1b68-5e08-a113-4967c1e0705f",
+    "label": "Booking"
+   },
+   {
+    "id": "2607106c-7855-5779-ac3a-df8d60ce959c",
+    "label": "Airbnb"
+   }
+  ],
+  "ratings": [
+   {
+    "channel": "booking",
+    "score": 9.1,
+    "scale": 10,
+    "reviews": 214
+   },
+   {
+    "channel": "airbnb",
+    "score": 4.86,
+    "scale": 5,
+    "reviews": 97
+   }
+  ],
+  "price": {
+   "from": 480,
+   "channel": "airbnb"
+  }
+ },
+ {
+  "slug": "pousada-casarao-ouro-velho",
+  "name": "Pousada Casarão Ouro Velho",
+  "meta": "Pousada · Outras partes do Centro Histórico",
+  "photos": [
+   "/demo/casarao.svg",
+   "/demo/jardim.svg",
+   "/demo/quarto.svg"
+  ],
+  "alt": "Pousada Casarão Ouro Velho — imagem ilustrativa 1",
+  "walk": "7 min a pé",
+  "slope": "ladeira leve",
+  "facts": [
+   "Piscina · jardim interno",
+   "Vaga no local",
+   "Piscina"
+  ],
+  "sponsored": true,
+  "channels": [
+   {
+    "id": "6c579e89-1aa7-5dd4-82ba-a4acc3547659",
+    "label": "Booking"
+   }
+  ]
+ },
+ {
+  "slug": "pousada-recanto-santo-antonio",
+  "name": "Pousada Recanto Santo Antônio",
+  "meta": "Pousada · Outras partes do Centro Histórico",
+  "photos": [
+   "/demo/jardim.svg",
+   "/demo/casarao.svg",
+   "/demo/quarto.svg"
+  ],
+  "alt": "Pousada Recanto Santo Antônio — imagem ilustrativa 1",
+  "walk": "9 min a pé",
+  "slope": "ladeira forte",
+  "facts": [
+   "Piscina · jardim florido",
+   "Vaga no local",
+   "Piscina"
+  ],
+  "channels": [
+   {
+    "id": "ff9f1575-bb40-52cf-a57e-53f4d1048f5c",
+    "label": "Booking"
+   }
+  ]
+ },
+ {
+  "slug": "pousada-varanda-do-rio",
+  "name": "Pousada Varanda do Rio",
+  "meta": "Pousada · Arredores e estrada para Bichinho",
+  "photos": [
+   "/demo/varanda.svg",
+   "/demo/jardim.svg",
+   "/demo/quarto.svg"
+  ],
+  "alt": "Pousada Varanda do Rio — imagem ilustrativa 1",
+  "walk": "12 min a pé",
+  "slope": "plano",
+  "facts": [
+   "Piscina à beira-rio",
+   "Vaga no local",
+   "Piscina"
+  ],
+  "channels": [
+   {
+    "id": "6c1c7c3e-c9a3-5cb4-9e38-8df14db54e4e",
+    "label": "Booking"
+   },
+   {
+    "id": "78f52fb7-dfe0-57b2-87bc-40165acd9a6b",
+    "label": "Airbnb"
+   }
+  ],
+  "ratings": [
+   {
+    "channel": "booking",
+    "score": 9.3,
+    "scale": 10,
+    "reviews": 88
+   },
+   {
+    "channel": "airbnb",
+    "score": 4.93,
+    "scale": 5,
+    "reviews": 41
+   }
+  ],
+  "price": {
+   "from": 780,
+   "channel": "airbnb"
+  }
+ }
+]
