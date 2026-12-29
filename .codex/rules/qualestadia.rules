@@ -1,8 +1,14 @@
 # Conferir: codex execpolicy check --pretty --rules .codex/rules/qualestadia.rules -- gh workflow run promote.yml
+# Vale para toda Action: o gh aceita arquivo, nome ou ID, e listar as formas da promoção deixaria alguma de fora.
 prefix_rule(
-    pattern = ["gh", "workflow", "run", "promote.yml"],
+    pattern = ["gh", "workflow", "run"],
     decision = "prompt",
-    justification = "Promoção para a produção exige confirmação",
-    match = ["gh workflow run promote.yml", "gh workflow run promote.yml -f sha=abc"],
-    not_match = ["gh workflow run indexnow.yml"],
+    justification = "Disparar uma Action (a promoção para a produção é uma) exige confirmação",
+    match = [
+        "gh workflow run promote.yml",
+        "gh workflow run -f sha=abc promote.yml",
+        "gh workflow run 'Promover para produção'",
+        "gh workflow run 465745594",
+    ],
+    not_match = ["gh workflow list", "gh run list --workflow promote.yml"],
 )

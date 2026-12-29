@@ -31,9 +31,9 @@ O staging roda com `QE_COLLECT=off` e recebe toda semana a cópia do banco da pr
 | Importar uma fonte | `import <fonte> <destino>` | Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido |
 | Promover lote retido | `import:promote <run>` | Só depois de entender o motivo |
 | Desfazer junção errada | `import:undo-merge <id>` | O par não volta a juntar sozinho |
-| Reler anúncios | `verify <destino> [fonte]` | Checagem de 6 dias ou mais; `--all` relê todos. 404 deixa o link quebrado; erro ou bloqueio não muda nada |
+| Reler anúncios | `verify <destino> [fonte]` | Checagem de 6 dias ou mais; `--all` relê todos. 404 deixa o link quebrado; erro ou bloqueio não muda nada. Traz também a nota, o tamanho da unidade inteira, as camas e as regras da casa (ADR-0039) |
 | Preços de hoje | `prices <destino> [fonte]` | `--dry-run` busca de verdade, sem gravar. No Mac, o Booking abre uma janela do Chrome |
-| Fotos | `media:ingest <destino>` | Exige as `R2_*`; `--all` ignora a espera de 7 dias |
+| Fotos | `media:ingest <destino>` | Exige as `R2_*`. Busca quem está abaixo do mínimo e, até 100 por rodada, quem não tem o teto de 30; `--all` ignora as esperas (7 e 30 dias) |
 | Tempo a pé | `measure <destino>` | Exige `ORS_API_KEY`; mede par novo ou coordenada que mudou > 25 m. Rota absurda e par sem rota ficam em `job_event` |
 | Google Maps | `reviews <destino>` | Pago; `--fast` leva minutos em vez de até 45, pelo dobro do preço. Teto de US$ 1 de IA por cidade e rodada |
 | Lugar do Google incerto | `reviews:match <destino> [<slug> sim\|nao]` | Sem slug, lista |

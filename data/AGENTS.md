@@ -9,7 +9,7 @@ Rode `pnpm validate` depois de mudar qualquer arquivo daqui.
 
 - **Atributo novo:** entrada em `atributos.yaml` (chave snake_case, escopo, tipo). Código só muda com um **tipo** novo de valor. Nunca renomeie uma chave publicada: crie outra e migre.
 - **Filtro novo num destino:** o atributo já existe em `atributos.yaml`; acrescente em `destinos/<slug>/destino.yaml › filtros`.
-- **Comodidade de anúncio → atributo:** `fontes/comodidades.yaml` (expressão regular → atributo). Listada vira `yes`; ausente não vira nada; "não oferecido" do Airbnb vira `no`, só em anúncio da hospedagem inteira (o Booking nunca diz "não"). Para escolher o que mapear: `pnpm qe amenities:survey <destino>`.
+- **Comodidade de anúncio → atributo:** `fontes/comodidades.yaml` (expressão regular → atributo). Listada vira `yes`; ausente não vira nada; "não oferecido" do Airbnb vira `no`, só em anúncio da hospedagem inteira. No Booking, comodidade ausente continua "a confirmar"; o único "não" vem das regras da casa: "Pets não permitidos" vira `aceita_pets: no` (ADR-0039). Para escolher o que mapear: `pnpm qe amenities:survey <destino>`.
 
 ## Destinos
 
@@ -21,6 +21,7 @@ Rode `pnpm validate` depois de mudar qualquer arquivo daqui.
   - `descricao.publicar` (ADR-0036; só depois de ler a amostra do destino);
   - `noticias.buscas` (ADR-0038).
 - **`destinos/<slug>/geografia.yaml`:** cada região lista bairros do OSM; o contorno é gerado. Mudou bairro ou raio: `pnpm qe geo:regions <slug>` e suba o `regioes.geojson` junto. `na_frase` diz como a região entra numa frase ("na zona rural de Tiradentes") e é exigida quando o destino publica descrições.
+- **Vila de um município vizinho** (como Bichinho, em Prados): em `destino.yaml › municipios`, o município leva `regiao` e `recorte` (ponto e raio); em `geografia.yaml`, a região entra sem `bairros_osm`. Rode `pnpm qe geo:regions <slug>`. Ela tem página e fichas, mas fica fora das listas, dos números e da nota "em <cidade>" (ADR-0003). O tempo a pé não é publicado: ponha na `descricao` da região a distância de carro até a cidade, que é o que a ficha mostra.
 
 ## IA e nota
 

@@ -1,7 +1,7 @@
 // Rode com: node --test tools/agent-hooks/guard.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -38,27 +38,73 @@ cases("bloqueia push e commit na main e na production", 2, [
   ["git commit -m x", onMain],
   [`git -C ${onMain} commit -m x`],
   [`cd ${onMain} && git commit -m x`],
+  ["git push --all"],
+  ["git push --all origin"],
+  ["git push --branches origin"],
+  ["git push --mirror origin"],
+  ["git push origin 'refs/heads/*:refs/heads/*'"],
+  ["git push origin :"],
 ]);
 cases("deixa passar o trabalho normal na branch", 0, [
   ["git push -u origin feature"],
   ["git push origin fix-main-menu"],
+  ["git push origin :old-branch"],
+  ["git push origin 'refs/tags/*'"],
   ["git push"],
   ['git commit -m "push origin main"'],
   [`cd ${onBranch} && git commit -m x`, onMain],
   ["git log main"],
   ["pnpm validate"],
 ]);
-cases("produção na Vercel só pela Action", 2, [["vercel deploy --prebuilt --prod"], ["pnpm dlx vercel@69 --prod"], ["vercel promote abc"]]);
-cases("citar a Vercel não é deploy", 0, [['grep -rn "vercel --prod" docs'], ["vercel deploy"]]);
+cases("produção na Vercel só pela Action", 2, [
+  ["vercel deploy --prebuilt --prod"],
+  ["pnpm dlx vercel@69 --prod"],
+  ["vc --prod"],
+  ["vercel --prod=true"],
+  ["vercel --target=production"],
+  ["vercel deploy --target production"],
+  ["vercel deploy --environment=production"],
+  ["vercel --cwd apps/web deploy --target=production"],
+  ["vercel promote abc"],
+  ["vercel rollback abc"],
+  ["vercel redeploy abc"],
+]);
+cases("consulta, build local e prévia na Vercel passam", 0, [
+  ['grep -rn "vercel --prod" docs'],
+  ["vercel deploy"],
+  ["vercel deploy --target=preview"],
+  ["vercel redeploy abc --target=preview"],
+  ["vercel promote status"],
+  ["vercel rollback status"],
+  ["vercel pull --environment=production"],
+  ["vercel build --prod"],
+]);
 cases("bloqueia arquivo gerado e migração que já está na main", 2, [
   [{ file_path: path.join(onBranch, "packages/db/migrations/0001_old.sql") }],
   [{ file_path: path.join(onBranch, "packages/db/migrations/0001_old.sql") }, onMain],
   [{ file_path: "packages/db/migrations/meta/_journal.json" }],
   [{ file_path: "data/destinos/x/regioes.geojson" }],
   ["*** Begin Patch\n*** Update File: pnpm-lock.yaml\n@@\n*** End Patch"],
+  ["*** Begin Patch\n*** Update File: notas.txt\n*** Move to: pnpm-lock.yaml\n@@\n*** End Patch"],
 ]);
 cases("deixa editar o resto", 0, [
   [{ file_path: "packages/db/migrations/0002_new.sql" }],
   [{ file_path: "data/destinos/x/geografia.yaml" }],
   [{ file_path: "/tmp/qualquer.txt" }],
+  ["*** Begin Patch\n*** Update File: notas.txt\n*** Move to: outra.txt\n@@\n*** End Patch"],
 ]);
+
+// O hook do Codex roda no diretório da worktree, mas com o script do checkout principal.
+test("o hook do Codex usa o script do checkout principal", () => {
+  const hooks = JSON.parse(readFileSync(new URL("../../.codex/hooks.json", import.meta.url), "utf8"));
+  const { command } = hooks.hooks.PreToolUse[0].hooks[0];
+  const runHook = (cwd) => spawnSync("sh", ["-c", command], { cwd, input: JSON.stringify({ tool_input: { command: "git push origin main" }, cwd }) }).status;
+  const script = (dir) => path.join(dir, "tools/agent-hooks/guard.mjs");
+  mkdirSync(path.dirname(script(onMain)), { recursive: true });
+  copyFileSync(guard, script(onMain));
+  assert.equal(runHook(onBranch), 2, "worktree sem o script");
+  mkdirSync(path.dirname(script(onBranch)), { recursive: true });
+  writeFileSync(script(onBranch), "process.exit(0);");
+  assert.equal(runHook(onBranch), 2, "worktree com o script alterado");
+  assert.equal(runHook(onMain), 2, "checkout principal");
+});

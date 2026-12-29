@@ -27,6 +27,8 @@ set -a && source .env.production.local && set +a   # PROD_WORKER_URL, PROD_READO
 
 Na produção, todo comando leva também `QE_ENV=production`. Para só ler, prefira a `PROD_READONLY_URL`.
 
+O bloqueio de leitura do Claude Code cobre a ferramenta de leitura e comandos como `cat`, `grep` e `awk` no arquivo. Não cobre `grep -r` na pasta, scripts que abrem o arquivo nem `echo` depois do `source`: nesses casos vale a regra de não mostrar o conteúdo.
+
 ## Site local
 
 - **Dados fictícios (padrão):** `pnpm dev`. Volume extra: `pnpm qe demo:generate <destino>` e `DEMO_VOLUME=1`.
@@ -52,4 +54,4 @@ A Action `indexnow.yml` roda todo dia às 8h e avisa o Bing e os outros buscador
 ## Proteção das branches
 
 - **`main`:** só por PR com o check `ci` verde; sem force push nem exclusão (ruleset "main: só por PR com CI verde").
-- **`production`:** só a promoção avança, por fast-forward (ruleset "production: só a promoção").
+- **`production`:** só a promoção avança, por fast-forward (ruleset "production: só a promoção"). Admin pode contornar esta regra, e a promoção depende disso: um push de admin por engano passaria.

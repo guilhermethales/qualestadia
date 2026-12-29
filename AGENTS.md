@@ -50,7 +50,7 @@ O `pnpm validate` termina com avisos por causa dos dados fictícios. Só erro re
 3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
 4. **Dados fictícios não vão para produção.** O web lê só o publicado; `@qe/catalog/diagnostics` é proibido no `apps/web`.
 5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino; site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
-6. **Preço e nota** só vêm da coleta e aparecem pelos componentes, com fonte e data; nunca em texto escrito à mão ou gerado por IA. Preço é faixa por noite, com ocupação, quantidade de datas e período (ADR-0027). Notas do Booking, do Airbnb e do Google Maps ficam lado a lado, nunca numa média (ADR-0017, ADR-0033); a nota do guia é a posição da hospedagem na cidade, calculada na publicação (ADR-0034). Única exceção de texto: em `quando-ir.mdx`, a tendência das diárias no mês (baixas, médias ou altas), com fonte e sem valor, porcentagem ou "x vezes mais caro".
+6. **Preço e nota** só vêm da coleta e aparecem pelos componentes, com fonte e data (no resumo do topo da ficha, só a fonte: ADR-0041); nunca em texto escrito à mão ou gerado por IA. Preço é faixa por noite, com ocupação, quantidade de datas e período (ADR-0027). Notas do Booking, do Airbnb e do Google Maps ficam lado a lado, nunca numa média (ADR-0017, ADR-0033); a nota do guia é a posição da hospedagem na cidade, calculada na publicação (ADR-0034). Única exceção de texto: em `quando-ir.mdx`, a tendência das diárias no mês (baixas, médias ou altas), com fonte e sem valor, porcentagem ou "x vezes mais caro".
 7. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
 
 ## Limites entre as partes

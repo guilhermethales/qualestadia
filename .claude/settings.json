@@ -8,7 +8,7 @@
     "ask": [
       "Bash(source *.env.production.local*)",
       "Bash(. *.env.production.local*)",
-      "Bash(gh workflow run promote.yml*)"
+      "Bash(gh workflow run *)"
     ]
   },
   "hooks": {

@@ -1,7 +1,7 @@
 // PreToolUse do Claude Code e do Codex: barra o que não admite exceção (saída 2 = bloqueado, com o motivo).
 // Evita engano do agente; não é barreira de segurança. Quem garante é o ruleset do GitHub e a CI.
-// No Codex, uma worktree usa os hooks do checkout principal, e hook novo ou alterado só roda depois de
-// aprovado em `/hooks`.
+// No Codex, uma worktree usa os hooks e este script do checkout principal: a branch em que se trabalha pode
+// não ter o arquivo ou ter outra versão dele. Hook novo ou alterado só roda depois de aprovado em `/hooks`.
 // Sem dependências e compatível com Node antigo: roda antes de o PATH da sessão estar certo.
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -51,10 +51,21 @@ function checkCommand(command) {
     while (/^\w+=/.test(w[0] ?? "")) w.shift();
     if (w[0] === "cd" && w[1]) dir = path.resolve(dir, w[1].replace(/^~(?=\/|$)/, process.env.HOME ?? "~"));
     if (w[0] === "git") checkGit(w.slice(1), dir);
-    const vercel = w.findIndex((x) => /^vercel(@.+)?$/.test(x));
-    if (vercel >= 0 && vercel <= 2 && (w.includes("--prod") || w[vercel + 1] === "promote"))
-      block("O site de produção só muda pela Action promote.yml (ADR-0037).");
+    const vercel = w.findIndex((x) => /^(vercel|vc)(@.+)?$/.test(x));
+    if (vercel >= 0 && vercel <= 2) checkVercel(w.slice(vercel + 1));
   }
+}
+
+function checkVercel(args) {
+  const sub = args.find((a) => /^(deploy|promote|rollback|redeploy|build|pull|env|list|ls|inspect|logs)$/.test(a)) ?? "deploy";
+  // `--target` e `--environment` aceitam o valor junto ("=production") ou na palavra seguinte.
+  const target = args.join(" ").match(/(?:^| )--(?:target|environment)[= ](\S+)/)?.[1];
+  const production =
+    (sub === "deploy" && (args.some((a) => /^--prod(=|$)/.test(a)) || target === "production")) ||
+    (/^(promote|rollback)$/.test(sub) && args[args.indexOf(sub) + 1] !== "status") ||
+    // Sem destino, o redeploy repete o do deploy original, que pode ser o de produção.
+    (sub === "redeploy" && target !== "preview");
+  if (production) block("O site de produção só muda pela Action promote.yml (ADR-0037).");
 }
 
 function checkGit(args, base) {
@@ -70,6 +81,10 @@ function checkGit(args, base) {
   if (sub === "commit" && PROTECTED.test(branch)) block(`Commit direto na ${branch}: crie uma branch.`);
   if (sub !== "push") return;
   const refs = rest.filter((a) => !a.startsWith("-")).slice(1);
+  // Várias branches de uma vez podem levar a main e a production junto, de qualquer branch.
+  const many = (r) => /^\+?:$/.test(r) || (r.includes("*") && !/^\+?refs\/tags\//.test(r));
+  if (rest.some((a) => /^--(all|branches|mirror)$/.test(a)) || refs.some(many))
+    block("Este push leva várias branches, talvez a main e a production: envie só a sua (git push origin <branch>).");
   const target = (r) => (r.replace(/^\+/, "").split(":").pop() ?? "").replace(/^refs\/heads\//, "");
   const hits = refs.some((r) => PROTECTED.test(target(r)) || (target(r) === "HEAD" && PROTECTED.test(branch)));
   if (hits || (refs.length === 0 && PROTECTED.test(branch)))
@@ -78,6 +93,6 @@ function checkGit(args, base) {
 
 const command = input.command ?? "";
 if (/^\*\*\* Begin Patch/m.test(command))
-  for (const m of command.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)) checkFile(m[1].trim());
+  for (const m of command.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm)) checkFile(m[1].trim());
 else if (command) checkCommand(command);
 if (input.file_path) checkFile(input.file_path);
