@@ -32,7 +32,7 @@
 | [0028](0028-saida-so-booking-e-airbnb.md) | Saída para reserva: só Booking e Airbnb no lançamento | Aceita |
 | [0029](0029-identidade-e-juncao.md) | Identidade da hospedagem e junção automática com desfazer | Aceita; junção com três fontes removida pelo [0045](0045-so-booking-e-airbnb-como-fontes.md) |
 | [0030](0030-tipografia.md) | Tipografia: DM Sans no texto, Newsreader nos títulos | Aceita |
-| [0031](0031-fotos-do-r2-sem-otimizador.md) | Fotos do R2 direto do domínio de mídia, sem o otimizador da Vercel | Aceita |
+| [0031](0031-fotos-do-r2-sem-otimizador.md) | Fotos do R2 direto do domínio de mídia, sem o otimizador da Vercel | Aceita; fotos editoriais substituídas pelo [0051](0051-fotos-editoriais-em-versoes.md) |
 | [0032](0032-tipo-da-hospedagem.md) | Tipo da hospedagem: o nome publicado antes das fontes, e rótulo genérico não informa | Aceita; Cadastur e Overture removidos pelo [0045](0045-so-booking-e-airbnb-como-fontes.md) |
 | [0033](0033-google-maps-coleta-e-resumo.md) | Google Maps: nota, contagem e resumo dos comentários por IA | Aceita |
 | [0034](0034-nota-do-guia.md) | Nota do guia, com régua por cidade | Aceita |
@@ -48,4 +48,5 @@
 | [0045](0045-so-booking-e-airbnb-como-fontes.md) | Só Booking e Airbnb como fontes de hospedagens | Aceita |
 | [0046](0046-primeira-publicacao-manual.md) | Primeira publicação manual, retirada do ar e coleta por cidade | Aceita |
 | [0047](0047-regiao-pela-praia-mais-proxima.md) | Em destino de praia, a região é a praia mais próxima | Aceita |
+| [0051](0051-fotos-editoriais-em-versoes.md) | Fotos editoriais em versões prontas, geradas no build, sem o otimizador da Vercel | Aceita |
 | [0052](0052-robos-fora-dos-filtros.md) | Robôs fora das combinações de filtro | Aceita |

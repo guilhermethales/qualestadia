@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { skipOptimizer } from "@/lib/images";
+import { servedAsIs } from "@/lib/images";
 import { useRef, useState } from "react";
 
 export interface GalleryPhoto {
@@ -70,7 +70,7 @@ export function PhotoGallery({ photos, name }: { photos: GalleryPhoto[]; name: s
             >
               <Image
                 src={p.src}
-                unoptimized={skipOptimizer(p.src)}
+                unoptimized={servedAsIs(p.src)}
                 alt={p.alt}
                 fill
                 preload={i === 0}

@@ -1,5 +1,6 @@
 import type { NewsPhoto, NewsStory } from "@qe/domain";
 import type { listNews } from "@qe/content";
+import { hasPhoto } from "./photos";
 
 /** Dia de hoje em Brasília (AAAA-MM-DD). */
 export const brasiliaDay = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now);
@@ -41,6 +42,11 @@ export function mergeNews(files: ReturnType<typeof listNews>, stories: NewsStory
       body: { mdx: body },
     }));
   const taken = new Set(files.map((f) => f.slug));
-  const daily = stories.filter((s) => !taken.has(s.slug)).map(({ sections, ...s }): NewsItem => ({ ...s, body: { sections } }));
+  const daily = stories.filter((s) => !taken.has(s.slug)).map(({ sections, photo, ...s }): NewsItem => ({
+    ...s,
+    // O banco guarda o caminho da foto; se ela foi renomeada ou apagada depois, a notícia sai sem foto.
+    ...(photo && hasPhoto(photo.arquivo) ? { photo } : {}),
+    body: { sections },
+  }));
   return [...written, ...daily].sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
 }

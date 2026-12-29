@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { LARGEST_WIDTH, PHOTO_WIDTHS } from "./lib/images";
 
 const repoRoot = path.resolve(__dirname, "../..");
 
@@ -39,6 +40,8 @@ const runtimeFiles = [
   "../../data/destinos/**/geografia.yaml",
   // Contorno da região no mapa da ficha com localização aproximada.
   "../../data/destinos/**/regioes.geojson",
+  // Versão de cada foto editorial, para o endereço dela.
+  "./photos/versions.json",
   // pnpm-workspace.yaml marca a raiz para repoRoot() em runtime.
   "../../pnpm-workspace.yaml",
   ...(usesDemoCatalog ? ["../../data/demo/*.json"] : []),
@@ -47,22 +50,25 @@ const neverShip = [
   "../../data/curadoria/**/*",
   "../../data/**/AGENTS.md",
   "../../docs/**/*",
+  // Os originais das fotos e o redimensionador (só o build usa).
+  "./photos/**/*.jpg",
+  "./photos/**/*.webp",
+  "../../node_modules/.pnpm/sharp@*/**/*",
+  "../../node_modules/.pnpm/@img+*/**/*",
   ...(usesDemoCatalog ? [] : ["../../data/demo/**/*"]),
 ];
-
-/*
- * Fotos reais (ADR-0009): o `src` publicado é R2_MEDIA_PUBLIC_URL + chave. Só esse endereço é aceito
- * como imagem externa (sem a variável, dados fictícios, nenhum); desde o ADR-0031 essas fotos vão
- * direto, sem o otimizador (`skipOptimizer`).
- */
-const mediaBase = process.env.R2_MEDIA_PUBLIC_URL ? new URL(process.env.R2_MEDIA_PUBLIC_URL.replace(/\/*$/, "/")) : undefined;
-const remotePatterns = mediaBase ? [new URL(`${mediaBase.href}**`)] : [];
 
 const nextConfig: NextConfig = {
   // Os roteiros mudaram para dentro de "O que fazer": o endereço antigo já estava indexado.
   redirects: async () => [
     { source: "/roteiros", destination: "/o-que-fazer/roteiros", statusCode: 301 },
     { source: "/roteiros/:slug", destination: "/o-que-fazer/roteiros/:slug", statusCode: 301 },
+    // As fotos já saíram em JPG neste endereço: buscadores e links compartilhados ainda o usam.
+    { source: "/fotos/:folder/:photo.jpg", destination: `/fotos/:folder/:photo-${LARGEST_WIDTH}.webp`, statusCode: 301 },
+  ],
+  // Com a versão no endereço (`?v=`), a foto nunca muda: fica guardada no navegador por um ano.
+  headers: async () => [
+    { source: "/fotos/:path*", has: [{ type: "query", key: "v" }], headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
   ],
   cacheComponents: true,
   partialPrefetching: true,
@@ -87,13 +93,10 @@ const nextConfig: NextConfig = {
     // Teto de 24 h para páginas de catálogo; correções chegam antes via revalidateTag (ADR-0021).
     catalog: { stale: 300, revalidate: 86_400, expire: 604_800 },
   },
-  images: {
-    // Fotos do demo são SVG locais; fotos reais vêm do R2 (ADR-0009).
-    remotePatterns,
-    dangerouslyAllowSVG: true,
-    contentDispositionType: "attachment",
-    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
-  },
+  // Sem o otimizador da Vercel (ADR-0051): com loader próprio, nenhuma página usa `/_next/image`. As fotos
+  // editoriais têm versões prontas nestas larguras; as do R2 vão direto do domínio de mídia (ADR-0031).
+  // `localPatterns` vazio: quem chamar o otimizador à mão recebe erro, sem gastar a cota.
+  images: { loader: "custom", loaderFile: "./lib/images.ts", imageSizes: [PHOTO_WIDTHS[0]], deviceSizes: PHOTO_WIDTHS.slice(1), localPatterns: [] },
   turbopack: {
     root: repoRoot,
     rules: {

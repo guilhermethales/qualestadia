@@ -21,4 +21,4 @@ Quem planeja a viagem quer um plano pronto, e o guia tem os dados para montá-lo
 - Guardar o contato pede outra decisão: tabela, aviso de privacidade com a finalidade, prazo e como apagar.
 - Horário que muda na ficha de um passeio precisa mudar também no `quiz.yaml`.
 - Tirar ou trocar uma carta não quebra links antigos: o que não existe mais é ignorado.
-- As fotos do quiz vão direto, sem o otimizador da Vercel: com a cota gratuita esgotada, elas voltavam com erro 402 (mesmo motivo do ADR-0031).
+- As fotos do quiz são as mesmas versões prontas das outras páginas, sem o otimizador da Vercel ([ADR-0051](0051-fotos-editoriais-em-versoes.md)).

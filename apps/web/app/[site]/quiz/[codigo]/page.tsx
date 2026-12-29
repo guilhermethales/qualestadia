@@ -14,6 +14,7 @@ import { daysLabel } from "@/lib/itinerary";
 import { cardData } from "@/lib/listing";
 import { sourcesNote } from "@/lib/listing-facts";
 import { pageMetadata } from "@/lib/metadata";
+import { photoSrc } from "@/lib/photos";
 import { COMPANY_LABEL, decodeTrip, travelerProfile, WEEKDAY_LABEL } from "@/lib/quiz";
 import { planTrip } from "@/lib/quiz-plan";
 import { requireGuide } from "@/lib/site";
@@ -76,7 +77,7 @@ export default async function TripPage(props: Props) {
     <div className="space-y-12 pb-20 md:pb-0">
       <header className="space-y-2">
         <div className="relative isolate flex min-h-[26rem] flex-col justify-end overflow-hidden rounded-3xl p-6 text-white sm:p-10">
-          <Image src={cover.arquivo} unoptimized alt={cover.alt} fill priority sizes="(min-width: 1152px) 1112px, 100vw" className="-z-10 object-cover" />
+          <Image src={photoSrc(cover.arquivo)} alt={cover.alt} fill priority sizes="(min-width: 1152px) 1112px, 100vw" className="-z-10 object-cover" />
           <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/55 to-black/5" />
           <div className="max-w-2xl space-y-4">
             <p className="w-max rounded-full bg-brand px-4 py-1.5 font-semibold">{profile.nome}</p>

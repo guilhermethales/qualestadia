@@ -3,7 +3,8 @@
  * que conta os bytes que saem do Postgres, e reprova a página que passa do teto depois de o catálogo já
  * estar na memória. Os pedidos vão marcados como revalidação, que é quando o Next ignora o cache dele.
  *
- *   DEMO_VOLUME=1 com o demo carregado no banco (ver o job `db-reads` do ci.yml), e então:
+ *   Precisa do demo no banco, carregado com DEMO_VOLUME=1, e das fotos geradas (`pnpm --filter web photos`).
+ *   O passo a passo está no job `db-reads` do ci.yml.
  *   DATABASE_URL=… node apps/web/scripts/check-db-reads.mjs
  */
 import { spawn } from "node:child_process";

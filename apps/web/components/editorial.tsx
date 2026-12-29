@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { skipOptimizer } from "@/lib/images";
+import { photoSrc } from "@/lib/photos";
 import Link from "next/link";
 import { EDITOR, type GuideSite } from "@qe/sites";
 import { formatDate } from "@/lib/format";
@@ -13,7 +13,7 @@ export function LeadPhoto({ photo }: { photo: CityPhoto }) {
   return (
     <figure>
       <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-accent-soft md:aspect-[21/9]">
-        <Image src={photo.arquivo} unoptimized={skipOptimizer(photo.arquivo)} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="object-cover" />
+        <Image src={photoSrc(photo.arquivo)} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="object-cover" />
       </div>
       <figcaption className="mt-2 text-xs text-muted">
         {photo.legenda && <>{photo.legenda}. </>}
@@ -38,7 +38,7 @@ export function AuthorCard({ dest }: { dest: string }) {
   const initials = EDITOR.name.split(" ").slice(0, 2).map((n) => n[0]).join("");
   return (
     <aside aria-labelledby="autor" className="flex max-w-3xl gap-4 rounded-xl border border-line bg-paper p-5">
-      {EDITOR.photo ? <Image src={EDITOR.photo} alt={`Retrato de ${EDITOR.name}`} width={80} height={80} className="size-20 shrink-0 rounded-full object-cover" /> : <span aria-hidden className="flex size-20 shrink-0 items-center justify-center rounded-full bg-accent-soft font-serif text-xl font-semibold">{initials}</span>}
+      {EDITOR.photo ? <Image src={photoSrc(EDITOR.photo)} alt={`Retrato de ${EDITOR.name}`} width={80} height={80} className="size-20 shrink-0 rounded-full object-cover" /> : <span aria-hidden className="flex size-20 shrink-0 items-center justify-center rounded-full bg-accent-soft font-serif text-xl font-semibold">{initials}</span>}
       <div className="space-y-2">
         <p className="text-sm text-muted">Quem escreve</p>
         <h2 id="autor" className="font-serif text-xl font-semibold">{EDITOR.name}</h2>

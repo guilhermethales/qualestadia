@@ -1,6 +1,6 @@
 # ADR-0031 — Fotos do R2 direto do domínio de mídia, sem o otimizador da Vercel
 
-- **Status:** Aceita
+- **Status:** Aceita; entrega das fotos editoriais substituída pelo [ADR-0051](0051-fotos-editoriais-em-versoes.md)
 - **Data:** 2026-12-24
 - **Substitui em parte:** [ADR-0009](0009-midia-r2-next-image.md), só na entrega das fotos (armazenamento, buckets e origem continuam valendo)
 
@@ -10,7 +10,7 @@ O ADR-0009 entregava as fotos do R2 pelo otimizador do `next/image` na Vercel (A
 Os originais do `qe-media` têm de 1.280 a 1.440 px de largura e de 45 a 140 KB.
 
 ## Decisão
-- **Fotos do R2 (endereço absoluto) vão direto de `midia.qualestadia.com.br`**, com `unoptimized` no `next/image` (`skipOptimizer` em `apps/web/lib/images.ts`). O componente continua o mesmo: tamanho, `sizes`, carregamento tardio e prioridade da primeira foto.
+- **Fotos do R2 (endereço absoluto) vão direto de `midia.qualestadia.com.br`**, com `unoptimized` no `next/image` (`servedAsIs` em `apps/web/lib/images.ts`). O componente continua o mesmo: tamanho, `sizes`, carregamento tardio e prioridade da primeira foto.
 - **Fotos editoriais locais (`public/fotos/…`) continuam no otimizador.** São poucas, já estão no cache e os originais têm de 400 a 700 KB.
 
 ## Alternativas consideradas
