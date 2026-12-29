@@ -68,6 +68,8 @@ export interface DestinationMunicipality {
    * região e a ficha, mas ficam fora das listas, dos números e da nota "em <cidade>".
    */
   region?: string;
+  /** Páginas de cidade no Booking (`/city/br/<slug>`), quando não são o nome do município. */
+  bookingCities?: string[];
 }
 
 export interface DestinationConfig {

@@ -388,6 +388,8 @@ export const destinationFileSchema = z
             recorte: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), raio_m: z.number().int().positive() }).strict().optional(),
             /** Município vizinho que entra como esta região do `geografia.yaml`, fora das listas "em <cidade>". */
             regiao: slug.optional(),
+            /** Páginas de cidade no Booking (`/city/br/<slug>`), quando o endereço não é o nome do município. */
+            booking: z.array(slug).min(1).optional(),
           })
           .strict(),
       )
@@ -543,6 +545,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
       ibge: m.ibge,
       ...(m.recorte ? { clip: { lat: m.recorte.lat, lng: m.recorte.lng, radiusM: m.recorte.raio_m } } : {}),
       ...(m.regiao ? { region: m.regiao } : {}),
+      ...(m.booking ? { bookingCities: m.booking } : {}),
     })),
     slope: { flatMaxPct: raw.inclinacao.plano_ate_pct, gentleMaxPct: raw.inclinacao.leve_ate_pct },
     anchors: raw.ancoras,

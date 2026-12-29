@@ -47,3 +47,4 @@
 | [0048](0048-quiz-de-viagem.md) | Quiz de viagem, com roteiro e hospedagens pelas respostas | Aceita |
 | [0045](0045-so-booking-e-airbnb-como-fontes.md) | Só Booking e Airbnb como fontes de hospedagens | Aceita |
 | [0046](0046-primeira-publicacao-manual.md) | Primeira publicação manual, retirada do ar e coleta por cidade | Aceita |
+| [0047](0047-regiao-pela-praia-mais-proxima.md) | Em destino de praia, a região é a praia mais próxima | Aceita |

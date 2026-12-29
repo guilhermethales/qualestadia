@@ -1,12 +1,22 @@
 /** Leitura e normalização dos adaptadores, sem rede (HTML e detalhes de exemplo). */
 import { describe, expect, it } from "vitest";
 import { airbnbPhotos, airbnbRecord, airbnbSize, airbnbStayPrice, brlToCents, listingHit, parseListingDetail, parkingFrom as airbnbParking, type ListingDetail } from "./adapters/airbnb";
-import { BOOKING_TYPES, bookingAmenityGroups, bookingHouseRules, bookingUnitSize, bookingUnits, bookingKind, bookingKindId, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
+import { BOOKING_TYPES, bookingCities, bookingAmenityGroups, bookingHouseRules, bookingUnitSize, bookingUnits, bookingKind, bookingKindId, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, missingHotelData, parkingFrom as bookingParking, type HotelDetail } from "./adapters/booking";
 import { contentHash, htmlToText, isFresh, kindFrom } from "./common";
 import { kindFromLabel } from "./kind";
 import { POLICIES, allowsField } from "./policies";
 
 const asOf = new Date("2026-12-21T10:00:00Z");
+
+describe("páginas de cidade do Booking", () => {
+  it("usa o nome do município ou os endereços do destino.yaml", () => {
+    expect(bookingCities([{ name: "São Miguel dos Milagres" }, { name: "Passo de Camaragibe", bookingCities: ["passo-de-camarajibe", "barra-do-camaragibe"] }])).toEqual([
+      { name: "São Miguel dos Milagres", slug: "sao-miguel-dos-milagres" },
+      { name: "Passo de Camaragibe", slug: "passo-de-camarajibe" },
+      { name: "Passo de Camaragibe", slug: "barra-do-camaragibe" },
+    ]);
+  });
+});
 
 describe("normalização", () => {
   it("tipo pelo rótulo da fonte; sem correspondência não informa", () => {

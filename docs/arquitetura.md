@@ -540,7 +540,7 @@ Os nomes das tabelas e colunas acima são a referência inicial; o schema real f
 
 | Ao abrir uma cidade, **configura-se** (PR em `data/destinos/<slug>/` e `sites/<slug>.ts`) | **Exige código** |
 |---|---|
-| Municípios do destino (recortam a área); regiões como listas de bairros do OSM (`geografia.yaml`), com contornos gerados por `pnpm qe geo:regions` | Novo `value_type` (ex.: intervalo de datas, horário) |
+| Municípios do destino (recortam a área); regiões como listas de bairros do OSM (`geografia.yaml`), com contornos gerados por `pnpm qe geo:regions`; em destino de praia, uma região por praia (ADR-0047) | Novo `value_type` (ex.: intervalo de datas, horário) |
 | Lugares e pontos-âncora (`geografia.yaml › lugares`) | Novo `filter_kind` (componente de UI novo) |
 | Quais atributos globais ficam ativos, rótulos locais, ordem, grupo, quais viram landing e obrigatórios para publicar | Novo tipo de regra (ex.: "a até X min do embarque mais próximo **com maré baixa**") |
 | Regras de "mais próximo elegível" usando tipos de regra existentes | Novo modo de medição calculado (ex.: barco com rota) — barco começa como medição manual |
