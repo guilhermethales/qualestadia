@@ -85,7 +85,7 @@ export function TripDays({ plan, tours, scenes, free }: { plan: TripPlan; tours:
 function Thumb({ photo, scene }: { photo?: CityPhoto; scene?: QuizScene }) {
   return (
     <div className="relative size-22 shrink-0 overflow-hidden rounded-2xl bg-accent-soft">
-      {scene ? <Scene name={scene} className="size-full" /> : photo && <Image src={photo.arquivo} alt="" fill sizes="88px" className="object-cover" />}
+      {scene ? <Scene name={scene} className="size-full" /> : photo && <Image src={photo.arquivo} unoptimized alt="" fill sizes="88px" className="object-cover" />}
     </div>
   );
 }
