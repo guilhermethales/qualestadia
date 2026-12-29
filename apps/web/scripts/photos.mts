@@ -15,6 +15,8 @@ const web = fileURLToPath(new URL("..", import.meta.url));
 const SOURCE = path.join(web, "photos");
 const PUBLIC = path.join(web, "public");
 const CACHE = path.join(web, ".next/cache/photos");
+/** Tudo o que este script já pôs em `public/fotos`: só isso ele pode apagar. */
+const GENERATED = path.join(CACHE, "generated.json");
 
 /** Na maior largura, que só telas densas ou grandes pedem, a compressão extra não aparece. */
 const quality = (width: number) => (width > 640 ? 65 : 75);
@@ -41,6 +43,14 @@ export function writeVersions(): Photo[] {
   return photos;
 }
 
+/** Versões antigas a apagar. Arquivo que este script nunca gerou é original no lugar errado: para, sem apagar nada. */
+export function staleVersions(present: string[], targets: Set<string>, generated: Set<string>): string[] {
+  const extra = present.filter((f) => !targets.has(f));
+  const misplaced = extra.filter((f) => !generated.has(f));
+  if (misplaced.length) throw new Error(`Arquivo que não foi gerado aqui. Se for foto, mova para apps/web/photos/<pasta>/; se for versão antiga, apague.\n${misplaced.map((f) => path.relative(web, f)).join("\n")}`);
+  return extra;
+}
+
 async function generate() {
   const start = Date.now();
   const jobs = writeVersions().flatMap((p) => PHOTO_WIDTHS.map((width) => ({ ...p, width, target: photoVersionPath(p.file, width), cached: path.join(CACHE, `${p.version}-${width}.webp`) })));
@@ -49,11 +59,11 @@ async function generate() {
 
   // `public/fotos` só tem versões geradas: foto de verdade ali é engano de quem adicionou, e não se apaga.
   const present = filesIn(path.join(PUBLIC, "fotos")).map((f) => path.join(PUBLIC, "fotos", f));
-  const misplaced = present.filter((f) => !/-\d+\.webp$/.test(f));
-  if (misplaced.length) throw new Error(`Foto no lugar errado: mova para apps/web/photos/<pasta>/.\n${misplaced.map((f) => path.relative(web, f)).join("\n")}`);
-  for (const f of present) if (!targets.has(f)) rmSync(f);
+  const generated = new Set(existsSync(GENERATED) ? (JSON.parse(readFileSync(GENERATED, "utf8")) as string[]) : []);
+  for (const f of staleVersions(present, targets, generated)) rmSync(f);
 
   mkdirSync(CACHE, { recursive: true });
+  writeFileSync(GENERATED, JSON.stringify([...new Set([...generated, ...targets])]));
   for (const dir of new Set([...targets].map((t) => path.dirname(t)))) mkdirSync(dir, { recursive: true });
   const missing = jobs.filter((j) => !existsSync(j.cached));
   sharp.concurrency(1);
@@ -67,7 +77,7 @@ async function generate() {
   }));
   for (const j of jobs) copyFileSync(j.cached, path.join(PUBLIC, j.target));
   const used = new Set(jobs.map((j) => path.basename(j.cached)));
-  for (const f of filesIn(CACHE)) if (!used.has(f)) rmSync(path.join(CACHE, f));
+  for (const f of filesIn(CACHE)) if (!used.has(f) && f !== path.basename(GENERATED)) rmSync(path.join(CACHE, f));
   console.log(`Fotos: ${jobs.length} versões (${missing.length} geradas agora) em ${((Date.now() - start) / 1000).toFixed(1)} s`);
 }
 

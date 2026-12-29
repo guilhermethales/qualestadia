@@ -131,7 +131,7 @@ Um projeto só (`qualestadia`). Até 2026-12-23 o ambiente Production dele fazia
 - [ ] Worker do staging com `QE_COLLECT=off` (variável no Railway, ambiente `staging`). Continua rodando migrações, publicação, revalidação, sweeper e alertas.
 - [ ] Cópia semanal: `pg_dump` da produção restaurado no banco do staging, automatizado. Os papéis (`qe_*`) existem nos dois bancos com senhas diferentes e não vão no dump.
 - [ ] Depois de cada cópia: `pnpm qe publish:revalidate` no staging, para o site do staging mostrar a versão copiada.
-- [ ] Fotos no staging: a versão copiada aponta para as fotos da produção. Defina `R2_MEDIA_PUBLIC_URL` do escopo Preview com o endereço público da produção (só leitura), ou as imagens não carregam.
+- [ ] Fotos no staging: a versão copiada aponta para as fotos da produção, que carregam direto do domínio de mídia, sem variável na Vercel (ADR-0051). Confira que aparecem.
 - [ ] Alertas: a cópia traz o `ops_alert` da produção. Confira se o staging não reenvia alertas copiados para o grupo.
 - [ ] A primeira cópia vale como o teste de restauração do ADR-0025: anote a data e o tempo da restauração.
 - Regra nova de resolução (`RESOLVER_REVISION`, ADR-0032): o sweeper do staging reprocessa sem coleta, pelo bruto copiado, e publica; é aí que a mudança se confere antes da promoção. Cópia da produção feita antes da promoção volta o staging à revisão anterior, e o sweeper reprocessa de novo.
