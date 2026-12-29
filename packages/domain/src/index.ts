@@ -13,3 +13,4 @@ export * from "./media";
 export * from "./kind";
 export * from "./news";
 export * from "./units";
+export * from "./beaches";
