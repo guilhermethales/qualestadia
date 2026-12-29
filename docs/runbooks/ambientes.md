@@ -9,7 +9,7 @@ Como abrir cada ambiente e conferir a operação. A decisão está no [ADR-0025]
 | Local | http://localhost:3000 (portal), http://tiradentes.localhost:3000 (guia) | `pnpm dev` |
 | Staging | https://staging.qualestadia.com.br, https://tiradentes.staging.qualestadia.com.br | Cada merge na `main` (Preview da Vercel preso à `main`) |
 | PR | Endereço próprio por PR, com os dados do staging | Cada push que mexe no site |
-| Produção | https://qualestadia.com.br, https://ondeficaremtiradentes.com.br | Só pela promoção (`promote.yml`) |
+| Produção | https://qualestadia.com.br, https://ondeficaremtiradentes.com.br, https://ondeficaremparaty.com.br, https://ondeficaremgramado.com.br, https://ondeficaremmilagres.com.br | Só pela promoção (`promote.yml`) |
 
 - O staging pede senha: `STAGING_SITE_PASSWORD` do `.env.staging.local`, com qualquer usuário.
 - Na prévia de um PR, abra um guia com `?__site=tiradentes` na primeira página; os links entre o portal e os guias levam o parâmetro (`crossSiteUrl`).
@@ -53,5 +53,5 @@ A Action `indexnow.yml` roda todo dia às 8h e avisa o Bing e os outros buscador
 
 ## Proteção das branches
 
-- **`main`:** só por PR com o check `ci` verde; sem force push nem exclusão (ruleset "main: só por PR com CI verde").
+- **`main`:** só por PR com os checks `ci` e `db-reads` verdes; sem force push nem exclusão (ruleset "main: só por PR com CI verde").
 - **`production`:** só a promoção avança, por fast-forward (ruleset "production: só a promoção"). Admin pode contornar esta regra, e a promoção depende disso: um push de admin por engano passaria.
