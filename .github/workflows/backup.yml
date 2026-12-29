@@ -5,18 +5,22 @@
 # O repositório é público, então o log também é: `pnpm qe backup:run` não mostra credencial, endereço
 # nem contagem de linhas. A cópia nunca vira artefato nem cache da Action.
 #
-# Quem avisa é o Healthchecks.io, no grupo do Telegram: na hora, se a rodada falha; depois da folga, se
-# ela não acontece (o GitHub atrasa agendamentos e desliga os de repositório parado há 60 dias).
+# Quem avisa é o Healthchecks.io, no grupo do Telegram: na hora, se a rodada falha ou trava; depois da
+# folga, se ela não acontece (o GitHub desliga agendamentos de repositório parado há 60 dias).
+#
+# O horário é só o pedido: neste repositório, o GitHub começou os agendamentos de 5h45 a 10h40 depois
+# (12 rodadas de 24 a 29/12/2026). Na prática, a cópia sai entre 11h e 16h de Brasília. Rodada pedida
+# à mão começa na hora. Não promova com ela rodando: uma migração ficaria esperando o pg_dump.
 #
 # Secrets. Sem nenhum deles, a rotina está desligada e a Action só avisa; com só parte, falha.
 # - PROD_BACKUP_URL: banco da produção com o usuário qe_backup (lê tudo, não grava);
 # - BACKUP_R2_ENDPOINT, BACKUP_R2_BUCKET, BACKUP_R2_ACCESS_KEY_ID, BACKUP_R2_SECRET_ACCESS_KEY: bucket
 #   só das cópias, com token só dele;
-# - BACKUP_HEALTHCHECK_PING_URL: monitor próprio, de 1 dia.
+# - BACKUP_HEALTHCHECK_PING_URL: monitor próprio, de 1 dia, com 12 h de folga.
 name: Backup do banco
 on:
   schedule:
-    - cron: "23 8 * * *" # 05:23 em Brasília, antes dos preços (06:00); fora da hora cheia, quando o GitHub mais atrasa
+    - cron: "23 8 * * *" # pedido para 05:23 em Brasília; começa horas depois (ver acima)
   workflow_dispatch:
 
 permissions:
@@ -51,6 +55,7 @@ jobs:
       - name: copiar, conferir e limpar
         id: backup
         if: env.CONFIGURED == 'true'
+        timeout-minutes: 20 # menos que o do job: sobra tempo para o aviso do passo seguinte
         env:
           QE_ENV: production
           DATABASE_URL: ${{ secrets.PROD_BACKUP_URL }}
@@ -60,12 +65,17 @@ jobs:
           BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           HEALTHCHECK_PING_URL: ${{ secrets.BACKUP_HEALTHCHECK_PING_URL }}
         run: pnpm -s qe backup:run
-      # O comando avisa das próprias falhas; aqui, só as de antes dele (checkout, instalação).
-      - name: avisar que a rodada nem começou
-        if: failure() && steps.backup.outcome == 'skipped'
+      # O comando avisa das próprias falhas e marca `notified`. Aqui, o que ele não consegue avisar:
+      # preparo que falhou, comando travado ou morto, rodada cancelada e aviso que não saiu.
+      - name: avisar o que o comando não avisou
+        if: (failure() || cancelled()) && env.CONFIGURED == 'true' && steps.backup.outputs.notified != 'true'
         env:
           PING_URL: ${{ secrets.BACKUP_HEALTHCHECK_PING_URL }}
+          OUTCOME: ${{ steps.backup.outcome }}
         run: |
-          if [ -n "$PING_URL" ]; then
-            curl -fsS --max-time 10 --retry 3 --output /dev/null --data-raw "backup falhou antes de começar (preparo da Action)" "$PING_URL/fail" 2>/dev/null
+          if [ -z "$PING_URL" ]; then
+            echo "::error::sem o secret BACKUP_HEALTHCHECK_PING_URL: ninguém foi avisado"
+            exit 1
           fi
+          curl -fsS --max-time 10 --retry 3 --output /dev/null --data-raw "backup interrompido sem aviso do comando (passo da cópia: $OUTCOME). Veja a Action backup.yml" "$PING_URL/fail" 2>/dev/null \
+            || { echo "::error::o aviso ao Healthchecks.io não saiu"; exit 1; }

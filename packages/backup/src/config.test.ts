@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupStoreConfigFromEnv, parseDatabaseUrl, redactor } from "./config";
+import { backupEnvFromEnv, backupStoreConfigFromEnv, parseDatabaseUrl } from "./config";
 
 const env = {
   BACKUP_R2_ENDPOINT: "https://conta123.r2.cloudflarestorage.com",
@@ -24,17 +24,13 @@ describe("bucket das cópias", () => {
   });
 });
 
-describe("credenciais fora do log", () => {
-  it("tira a URL inteira e cada pedaço dela, até com a senha codificada", () => {
-    const redact = redactor({ ...env, DATABASE_URL: "postgres://qe_backup:s%40nha-longa@banco.proxy.rlwy.net:15140/railway", HEALTHCHECK_PING_URL: "https://hc-ping.com/uuid-secreto" });
-    const text = redact(
-      'connection to server at "banco.proxy.rlwy.net" (66.33.22.11), port 15140 failed: password authentication failed for user "qe_backup" s@nha-longa s%40nha-longa conta123.r2.cloudflarestorage.com qe-backup-production AKIDEXEMPLO segredo-do-r2 https://hc-ping.com/uuid-secreto',
-    );
-    for (const leak of ["banco", "66.33", "qe_backup", "nha-longa", "conta123", "qe-backup", "AKID", "segredo", "uuid-secreto"]) expect(text).not.toContain(leak);
-    expect(text).toContain("password authentication failed");
+describe("ambiente e endereço", () => {
+  it("QE_ENV não tem padrão: a cópia da produção não vai parar em development/", () => {
+    expect(backupEnvFromEnv({ QE_ENV: "production" })).toBe("production");
+    for (const QE_ENV of [undefined, "", "producao"]) expect(() => backupEnvFromEnv({ QE_ENV })).toThrow(/QE_ENV must be/);
   });
 
   it("URL inválida não aparece no erro", () => {
-    expect(() => parseDatabaseUrl("postgres//senha")).toThrow(/^DATABASE_URL is not a valid URL$/);
+    expect(() => parseDatabaseUrl("postgres//senha")).toThrow(/^configuration: DATABASE_URL is not a valid URL$/);
   });
 });

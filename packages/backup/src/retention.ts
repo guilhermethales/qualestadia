@@ -1,10 +1,13 @@
 /**
  * Nomes das cópias no bucket e prazo de guarda (ADR-0050). Só regra, sem I/O.
  *
- * Cada cópia são três objetos com o mesmo começo, `<ambiente>/<AAAAMMDDTHHMMSSZ>`:
- * - `.dump`: a saída do `pg_dump`;
- * - `.json`: sha256, tamanho e o inventário da origem no mesmo snapshot;
- * - `.verified.json`: só existe depois que a cópia, baixada do bucket, restaurou igual à origem.
+ * Cada cópia são dois objetos, criados juntos e protegidos pela trava de retenção do bucket:
+ * - `<ambiente>/<AAAAMMDDTHHMMSSZ>.dump`: a saída do `pg_dump`;
+ * - `<ambiente>/<AAAAMMDDTHHMMSSZ>.json`: sha256, tamanho e o inventário da origem no mesmo snapshot.
+ *
+ * A marca `verified/<ambiente>/<AAAAMMDDTHHMMSSZ>.json` só existe depois que a cópia, baixada do
+ * bucket, restaurou igual à origem. Fica em outra pasta, fora da trava: uma marca gravada dias depois
+ * da cópia (`backup:verify`) ficaria presa além do prazo dela, e a limpeza falharia.
  */
 
 /** Toda cópia fica por este prazo. */
@@ -15,7 +18,7 @@ export const MONTHLY_DAYS = 365;
 export const ALWAYS_KEEP = 3;
 
 const DAY_MS = 86_400_000;
-const KEY = /^([a-z]+)\/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z\.(dump|json|verified\.json)$/;
+const KEY = /^(verified\/)?([a-z]+)\/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z\.(dump|json)$/;
 
 export interface Copy {
   /** `20261229T183320Z`, o instante do snapshot em UTC. */
@@ -24,6 +27,7 @@ export interface Copy {
   verified: boolean;
   /** Tamanho do `.dump`; `undefined` se ele não está no bucket. */
   bytes?: number;
+  /** Na ordem de apagar: o `.dump` por último, para a próxima rodada ainda achar a cópia se a limpeza parar no meio. */
   keys: string[];
 }
 
@@ -32,21 +36,36 @@ export const copyId = (takenAt: Date) => takenAt.toISOString().replace(/[-:]|\.\
 export const copyKeys = (env: string, id: string) => ({
   dump: `${env}/${id}.dump`,
   manifest: `${env}/${id}.json`,
-  verified: `${env}/${id}.verified.json`,
+  verified: `verified/${env}/${id}.json`,
 });
 
-/** Agrupa os objetos do bucket em cópias, da mais nova para a mais antiga. Objeto de outro nome é ignorado. */
+/** Pastas em que estão as cópias de um ambiente e as marcas delas. */
+export const copyPrefixes = (env: string) => [`${env}/`, `verified/${env}/`];
+
+/** Agrupa os objetos do bucket em cópias, da mais nova para a mais antiga. Objeto de outro nome e marca sem cópia são ignorados. */
 export function groupCopies(env: string, objects: { key: string; size: number }[]): Copy[] {
   const copies = new Map<string, Copy>();
+  const marks = new Map<string, string>();
   for (const { key, size } of objects) {
     const m = KEY.exec(key);
-    if (!m || m[1] !== env) continue;
-    const id = key.slice(env.length + 1).split(".")[0]!;
-    const copy = copies.get(id) ?? { id, takenAt: new Date(`${m[2]}-${m[3]}-${m[4]}T${m[5]}:${m[6]}:${m[7]}Z`), verified: false, keys: [] };
-    copy.keys.push(key);
-    if (m[8] === "dump") copy.bytes = size;
-    if (m[8] === "verified.json") copy.verified = true;
+    if (!m || m[2] !== env) continue;
+    const id = key.slice(key.lastIndexOf("/") + 1).split(".")[0]!;
+    if (m[1]) {
+      marks.set(id, key);
+      continue;
+    }
+    const copy = copies.get(id) ?? { id, takenAt: new Date(`${m[3]}-${m[4]}-${m[5]}T${m[6]}:${m[7]}:${m[8]}Z`), verified: false, keys: [] };
+    if (m[9] === "dump") {
+      copy.bytes = size;
+      copy.keys.push(key);
+    } else copy.keys.unshift(key);
     copies.set(id, copy);
+  }
+  for (const copy of copies.values()) {
+    const mark = marks.get(copy.id);
+    if (!mark) continue;
+    copy.verified = true;
+    copy.keys.unshift(mark);
   }
   return [...copies.values()].sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime());
 }

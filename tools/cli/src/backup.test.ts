@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const runBackup = vi.hoisted(() => vi.fn());
 vi.mock("@qe/backup", async (original) => ({ ...(await original<typeof import("@qe/backup")>()), runBackup }));
+const { BackupError } = await import("@qe/backup");
 const { backupRunCommand } = await import("./backup");
 
 const PING = "https://hc-ping.com/uuid-secreto";
-const report = { id: "20261229T082300Z", bytes: 28_700_000, tables: 49, dumpSeconds: 20, verifySeconds: 30, removed: [] };
+const report = { id: "20261229T082300Z", bytes: 28_700_000, tables: 49, dumpSeconds: 20, verifySeconds: 30, cleanup: { removed: [], failed: [] } };
 let output: string[];
 let pings: { url: string; body: string }[];
 
@@ -21,6 +22,7 @@ beforeEach(() => {
   vi.stubEnv("BACKUP_R2_ACCESS_KEY_ID", "AKIDEXEMPLO");
   vi.stubEnv("BACKUP_R2_SECRET_ACCESS_KEY", "segredo-do-r2");
   vi.stubEnv("HEALTHCHECK_PING_URL", PING);
+  vi.stubEnv("GITHUB_OUTPUT", "");
 });
 
 afterEach(() => {
@@ -37,12 +39,49 @@ it("rodada boa manda o sinal de vida com o resumo", async () => {
   expect(process.exitCode).toBeUndefined();
 });
 
-it("rodada que falha manda /fail, sai com erro e não mostra credencial", async () => {
-  runBackup.mockRejectedValue(new Error('connection to server at "banco.proxy.rlwy.net" (66.33.22.11) failed for user "qe_backup" senha-longa'));
+it("rodada que falha manda /fail só com o que a etapa publica", async () => {
+  runBackup.mockRejectedValue(new BackupError("dump", "pg_dump exited with 1 (permission denied)"));
   await backupRunCommand();
-  expect(pings).toEqual([{ url: `${PING}/fail`, body: 'backup falhou: connection to server at "***" (***) failed for user "***" ***' }]);
+  expect(pings).toEqual([{ url: `${PING}/fail`, body: "backup falhou: dump: pg_dump exited with 1 (permission denied)" }]);
   expect(process.exitCode).toBe(1);
-  expect(output.join("\n")).not.toMatch(/banco|66\.33|qe_backup|senha/);
+});
+
+it("erro que não passou por uma etapa não leva nada do texto dele", async () => {
+  runBackup.mockRejectedValue(new Error('Failing row contains (1, hospede.ficticio@example.com) at "banco.proxy.rlwy.net" senha-longa'));
+  await backupRunCommand();
+  expect(output).toEqual(["ERRO unexpected error"]);
+  expect(pings).toEqual([{ url: `${PING}/fail`, body: "backup falhou: unexpected error" }]);
+});
+
+it("limpeza que falha diz que a cópia está boa", async () => {
+  runBackup.mockResolvedValue({ ...report, cleanup: { removed: [], failed: ["20261101T082300Z"], error: new BackupError("clean up", "AccessDenied, HTTP 403") } });
+  await backupRunCommand();
+  expect(pings).toHaveLength(1);
+  expect(pings[0]!.url).toBe(`${PING}/fail`);
+  expect(pings[0]!.body).toMatch(/^backup 20261229T082300Z: .*A cópia está boa, mas a limpeza das vencidas falhou: clean up: AccessDenied, HTTP 403; 1 cópia\(s\)/);
+  expect(pings[0]!.body).not.toContain("backup falhou");
+  expect(process.exitCode).toBe(1);
+});
+
+it("sem QE_ENV, não copia: a pasta do bucket não tem padrão", async () => {
+  runBackup.mockClear();
+  vi.stubEnv("QE_ENV", "");
+  await backupRunCommand();
+  expect(runBackup).not.toHaveBeenCalled();
+  expect(output[0]).toMatch(/QE_ENV must be/);
+});
+
+it("aviso que não sai é tentado de novo, sem mostrar a URL", async () => {
+  runBackup.mockResolvedValue(report);
+  let attempts = 0;
+  vi.stubGlobal("fetch", async () => {
+    attempts++;
+    throw new Error(`falha em ${PING}`);
+  });
+  await backupRunCommand({ pingRetryMs: 0 });
+  expect(attempts).toBe(3);
+  expect(output.at(-1)).toBe("o aviso ao Healthchecks.io não saiu");
+  expect(output.join()).not.toContain("uuid-secreto");
 });
 
 it("configuração incompleta também avisa, sem copiar nada", async () => {
@@ -50,7 +89,7 @@ it("configuração incompleta também avisa, sem copiar nada", async () => {
   vi.stubEnv("BACKUP_R2_BUCKET", "");
   await backupRunCommand();
   expect(runBackup).not.toHaveBeenCalled();
-  expect(pings).toEqual([{ url: `${PING}/fail`, body: "backup falhou: backup store not configured: missing BACKUP_R2_BUCKET" }]);
+  expect(pings).toEqual([{ url: `${PING}/fail`, body: "backup falhou: configuration: missing BACKUP_R2_BUCKET" }]);
 });
 
 it("na Action, recusa rodar sem quem avise", async () => {

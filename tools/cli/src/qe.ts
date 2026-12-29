@@ -71,9 +71,9 @@
  *                                    (só lê; qe_readonly serve). A fila parada só o worker confere
  *   pnpm qe backup:run               copia o banco de DATABASE_URL (qe_backup) para o bucket privado, confere
  *                                    restaurando num Postgres descartável e limpa as vencidas (ADR-0050);
- *                                    exige Docker e BACKUP_R2_*
+ *                                    exige Docker, BACKUP_R2_* e QE_ENV (a pasta no bucket)
  *   pnpm qe backup:list | backup:verify [id] | backup:download <id> <pasta>
- *                                    cópias no bucket · restaura e confere uma · baixa para recuperar
+ *                                    cópias no bucket · restaura, confere e marca uma · baixa para recuperar
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";

@@ -214,7 +214,7 @@ Vale para toda cidade depois de Tiradentes. Enquanto não houver versão no ar, 
 
 **A ordem importa.** O worker anterior a este ADR publica uma cidade nova sozinho. Antes de cadastrar o destino no banco:
 
-1. [ ] Promover pela Action (`promote.yml`).
+1. [ ] Promover pela Action (`promote.yml`), sem backup rodando (`docs/runbooks/recuperacao-do-banco.md`, seção 2).
 2. [ ] No Railway, ambiente `production`: o deploy do worker com o commit promovido está ativo, o anterior saiu, e o log da subida mostra “agendado para …”.
 3. [ ] Só então cadastrar o destino (`curation:sync` ou a primeira importação), preparar os dados e seguir para “Abrir”.
 

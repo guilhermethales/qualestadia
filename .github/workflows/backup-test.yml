@@ -5,8 +5,12 @@ on:
   pull_request:
     paths:
       - "packages/backup/**"
-      - "packages/db/scripts/provision.sql"
-      - "packages/db/migrations/**"
+      - "packages/db/**"
+      - "packages/ops/**"
+      - "tools/cli/package.json"
+      - "tools/cli/src/backup*.ts"
+      - "tools/cli/src/qe.ts"
+      - "pnpm-lock.yaml"
       - ".github/workflows/backup*.yml"
 
 permissions:

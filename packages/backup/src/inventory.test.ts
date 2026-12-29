@@ -1,21 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { diffInventory, diffSequences, type Inventory } from "./inventory";
 
-const source: Inventory = { tables: { "public.property": { rows: 2, hash: "10" }, "raw.record": { rows: 1, hash: "7" } }, structure: ["index | a", "owner | b"] };
+const source: Inventory = { tables: { "public.property": { rows: 2, hash: "10" }, "raw.record": { rows: 1, hash: "7" } }, structure: { "index public.a": "x", "permissions of public.b": "qe_migrate" } };
 
 describe("comparação com a origem", () => {
   it("iguais: nenhuma diferença", () => {
     expect(diffInventory(source, structuredClone(source))).toEqual([]);
   });
 
-  it("acusa linha a menos, conteúdo trocado, tabela que faltou e definição diferente, sem citar contagens", () => {
-    const restored: Inventory = { tables: { "public.property": { rows: 2, hash: "11" }, "public.extra": { rows: 0, hash: "0" } }, structure: ["index | a", "owner | c"] };
+  it("acusa linha a menos, conteúdo trocado, tabela que faltou e definição diferente, só com nomes", () => {
+    const restored: Inventory = { tables: { "public.property": { rows: 2, hash: "11" }, "public.extra": { rows: 0, hash: "0" } }, structure: { "permissions of public.b": "postgres", "view public.c": "segredo" } };
     expect(diffInventory(source, restored)).toEqual([
-      "table public.extra: only in the restored copy",
+      "table public.extra: only after restore",
       "table public.property: same row count, different content",
-      "table raw.record: only in the source",
-      "missing or changed after restore: owner | b",
-      "only after restore: owner | c",
+      "table raw.record: missing after restore",
+      "index public.a: missing after restore",
+      "permissions of public.b: definition differs",
+      "view public.c: only after restore",
     ]);
     expect(diffInventory(source, { ...source, tables: { ...source.tables, "raw.record": { rows: 0, hash: "0" } } })).toEqual(["table raw.record: row count differs"]);
   });

@@ -22,12 +22,15 @@ describe("nomes", () => {
       { key: recent.verified, size: 1 },
       { key: "production/leia-me.txt", size: 1 },
       { key: "staging/20261228T082300Z.dump", size: 1 },
+      { key: "verified/staging/20261228T082300Z.json", size: 1 },
+      { key: "verified/production/20260101T082300Z.json", size: 1 },
     ]);
     expect(copies).toMatchObject([
       { id: "20261229T082300Z", takenAt: now, verified: true, bytes: 20 },
       { id: "20261228T082300Z", verified: false, bytes: 10 },
     ]);
-    expect(copies[0]!.keys).toHaveLength(3);
+    // Ordem de apagar: a marca, o manifesto e, por último, o .dump.
+    expect(copies[0]!.keys).toEqual([recent.verified, recent.manifest, recent.dump]);
   });
 });
 
