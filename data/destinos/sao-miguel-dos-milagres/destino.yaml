@@ -4,7 +4,8 @@ nome: São Miguel dos Milagres
 municipios:
   - { uf: AL, nome: São Miguel dos Milagres }
   - { uf: AL, nome: Porto de Pedras }
-  - { uf: AL, nome: Passo de Camaragibe }
+  # Só o litoral (Marceneiro e Barra de Camaragibe): a sede fica a 12 km do mar.
+  - { uf: AL, nome: Passo de Camaragibe, recorte: { lat: -9.3039, lng: -35.4034, raio_m: 2000 } }
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
 ancoras: [praia-do-toque]
 

@@ -1,15 +1,16 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { loadDestinationConfig, loadDestinationGeography, neighborsOf, regionAreasFileSchema, repoRoot, type RegionAreasFile } from "@qe/content";
+import { beachLine, beachSeeds, clipsOf, loadDestinationConfig, loadDestinationGeography, neighborsOf, regionAreasFileSchema, repoRoot, type RegionAreasFile } from "@qe/content";
 import { stripAccents } from "@qe/domain";
-import { buildRegionAreas, destinationArea, osmNeighbourhoods } from "@qe/sources";
+import { buildBeachAreas, buildRegionAreas, destinationArea, osmNeighbourhoods } from "@qe/sources";
 
 const cacheDir = (destination: string) => process.env.QE_SOURCE_CACHE ?? path.join(repoRoot(), ".cache/sources", destination);
 
 /**
  * `pnpm qe geo:regions <destino>`: gera `data/destinos/<destino>/regioes.geojson` a partir dos
  * bairros listados no `geografia.yaml` e dos pontos de bairro do OSM (Overpass), dentro do
- * município (malha do IBGE). O arquivo gerado vai para o git e entra no banco pelo `curation.sync`.
+ * município (malha do IBGE). Em destino de praia, a partir dos lugares das regiões, sem consultar o
+ * OSM (ADR-0047). O arquivo gerado vai para o git e entra no banco pelo `curation.sync`.
  */
 export async function geoRegionsCommand(args: string[]) {
   const dest = args[0];
@@ -17,7 +18,17 @@ export async function geoRegionsCommand(args: string[]) {
   const geo = loadDestinationGeography(dest);
   if (!geo) throw new Error(`data/destinos/${dest}/geografia.yaml não existe (modelo em templates/geografia.yaml)`);
 
-  const neighbors = neighborsOf(loadDestinationConfig(dest));
+  const config = loadDestinationConfig(dest);
+  const line = beachLine(geo);
+  if (line.length) {
+    const area = await destinationArea(dest, cacheDir(dest));
+    const clips = clipsOf(config);
+    writeAreas(dest, { osmBase: "", bufferM: geo.bufferM, ...(clips.length ? { clips } : {}), seeds: beachSeeds(geo) }, buildBeachAreas(area, line));
+    console.log(`  ${line.length} praias, faixa de ${geo.bufferM} m: ${line.map((p) => p.region).join(", ")}`);
+    return;
+  }
+
+  const neighbors = neighborsOf(config);
   const municipalityOf = (region: string) => neighbors.find((n) => n.region === region)?.name;
   const area = await destinationArea(dest, cacheDir(dest));
   console.log(`município: ${area.municipalities.map((m) => `${m.name}/${m.uf}`).join(", ")}; consultando o OSM…`);
@@ -39,17 +50,30 @@ export async function geoRegionsCommand(args: string[]) {
     );
   }
 
-  const file: RegionAreasFile = regionAreasFileSchema.parse({
-    type: "FeatureCollection",
-    metadata: {
-      destination: dest,
-      generatedAt: new Date().toISOString(),
+  writeAreas(
+    dest,
+    {
       osmBase,
       bufferM: geo.bufferM,
       ...(neighbors.length ? { neighbors } : {}),
       seeds: result.seeds.map(({ name, osm, lat, lng, region }) => ({ name, osm, lat, lng, region })),
     },
-    features: result.areas.map((a) => ({
+    result.areas,
+  );
+  for (const r of geo.regions) {
+    const names = result.seeds.filter((s) => s.region === r.slug).map((s) => s.name);
+    console.log(`  ${r.slug}: ${r.rest ? "o resto do município" : municipalityOf(r.slug) ? `a parte de ${municipalityOf(r.slug)} no destino` : names.join(", ")}`);
+  }
+  const loose = result.seeds.filter((s) => s.region === null).map((s) => s.name);
+  if (loose.length) console.log(`  bairros do OSM sem região (foram para o resto): ${loose.join(", ")}`);
+}
+
+/** Grava `regioes.geojson`, conferido contra o schema. */
+function writeAreas(dest: string, metadata: Omit<RegionAreasFile["metadata"], "destination" | "generatedAt">, areas: { slug: string; coordinates: number[][][][] }[]) {
+  const file: RegionAreasFile = regionAreasFileSchema.parse({
+    type: "FeatureCollection",
+    metadata: { destination: dest, generatedAt: new Date().toISOString(), ...metadata },
+    features: areas.map((a) => ({
       type: "Feature",
       properties: { slug: a.slug },
       geometry: { type: "MultiPolygon", coordinates: a.coordinates },
@@ -67,11 +91,5 @@ export async function geoRegionsCommand(args: string[]) {
   ].join("\n");
   writeFileSync(out, body);
 
-  console.log(`\n${path.relative(repoRoot(), out)} (OSM de ${osmBase || "data desconhecida"}, raio ${geo.bufferM} m)`);
-  for (const r of geo.regions) {
-    const names = result.seeds.filter((s) => s.region === r.slug).map((s) => s.name);
-    console.log(`  ${r.slug}: ${r.rest ? "o resto do município" : municipalityOf(r.slug) ? `a parte de ${municipalityOf(r.slug)} no destino` : names.join(", ")}`);
-  }
-  const loose = result.seeds.filter((s) => s.region === null).map((s) => s.name);
-  if (loose.length) console.log(`  bairros do OSM sem região (foram para o resto): ${loose.join(", ")}`);
+  console.log(`\n${path.relative(repoRoot(), out)} (${metadata.osmBase ? `OSM de ${metadata.osmBase}, ` : ""}raio ${metadata.bufferM} m)`);
 }

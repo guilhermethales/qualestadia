@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkGeography, geographyFileSchema, regionAt, toGeography, type RegionAreasFile } from "./geography";
+import { nearestBeach } from "@qe/domain";
+import { beachLine, checkGeography, geographyFileSchema, regionAt, toGeography, type RegionAreasFile } from "./geography";
 import { loadDestinationConfig, loadDestinationGeography } from "./loaders";
 
 const square = (x0: number, y0: number, x1: number, y1: number) => [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]];
@@ -115,16 +116,16 @@ describe("checkGeography", () => {
   });
 
   it("praia pode cair até 400 m fora da linha de costa; praça, só 20 m", () => {
-    const at = (tipo: string, lng: number) => {
-      const geo = loadDestinationGeography("sao-miguel-dos-milagres")!;
-      return checkGeography({ ...geo, places: [{ ...geo.places[0]!, kind: tipo as "praia", lng }] }, { anchors: ["praia-do-toque"], walkFilters: [] });
+    const at = (tipo: string, offshoreM: number) => {
+      const geo = toGeography("teste", file(), areas());
+      const lng = 2 + offshoreM / 111_320; // a leste da região arredores
+      return checkGeography({ ...geo, places: [...geo.places, { ...geo.places[0]!, slug: "ponto", isAnchor: false, kind: tipo as "praia", lat: 0.1, lng }] }, config);
     };
-    const lng = -35.354705; // Praia do Toque: 12 m mar adentro na malha do IBGE
-    expect(at("praia", lng)).toEqual([]);
-    expect(at("praca", lng)).toEqual([]);
-    expect(at("praia", lng + 0.002)).toEqual([]); // ~220 m
-    expect(at("praca", lng + 0.002)).toHaveLength(1);
-    expect(at("praia", lng + 0.005)).toHaveLength(1); // ~550 m
+    expect(at("praia", 12)).toEqual([]);
+    expect(at("praca", 12)).toEqual([]);
+    expect(at("praia", 220)).toEqual([]);
+    expect(at("praca", 220)).toHaveLength(1);
+    expect(at("praia", 550)).toHaveLength(1);
   });
 
   it("os arquivos de São Miguel dos Milagres no repositório estão coerentes", () => {
@@ -161,5 +162,123 @@ describe("checkGeography", () => {
     expect(checkGeography(geo, loadDestinationConfig("tiradentes"))).toEqual([]);
     expect(regionAt(geo, { lat: -21.1103631, lng: -44.1738917 })).toBe("centro-historico"); // Largo das Forras
     expect(regionAt(geo, { lat: -21.114791, lng: -44.1674914 })).toBe("estacao-varzea-e-bandeirantes"); // Estação
+  });
+});
+
+describe("destino de praia (ADR-0047)", () => {
+  const dest = "sao-miguel-dos-milagres";
+  const geo = loadDestinationGeography(dest)!;
+  const milagres = loadDestinationConfig(dest);
+  const line = beachLine(geo);
+  /** O contorno (banco) e a conta (site) precisam dar a mesma praia. */
+  const both = (lat: number, lng: number) => {
+    const region = regionAt(geo, { lat, lng });
+    if (region) expect(nearestBeach({ lat, lng }, line)!.beach.region).toBe(region);
+    return region;
+  };
+
+  it("as dez praias, de norte para sul, caem nelas mesmas", () => {
+    expect(line.map((b) => b.region)).toEqual([
+      "porto-de-pedras",
+      "praia-do-patacho",
+      "praia-da-lage",
+      "praia-de-tatuamunha",
+      "praia-de-porto-da-rua",
+      "praia-do-toque",
+      "praia-de-sao-miguel",
+      "praia-do-riacho",
+      "praia-do-marceneiro",
+      "barra-de-camaragibe",
+    ]);
+    for (const b of line) expect(both(b.lat, b.lng)).toBe(b.region);
+  });
+
+  it.each<[string, number, number, string | undefined]>([
+    ["farol de Porto de Pedras", -9.156792, -35.298032, "porto-de-pedras"],
+    ["praia da vila de Porto de Pedras", -9.1623398, -35.2954288, "porto-de-pedras"],
+    ["vila Lajes", -9.1945389, -35.3229651, "praia-da-lage"],
+    ["vila Tatuamunha", -9.2168427, -35.339101, "praia-de-tatuamunha"],
+    ["Associação Peixe-Boi", -9.21392, -35.33701, "praia-de-tatuamunha"],
+    ["ponte de Tatuamunha", -9.22195, -35.33855, "praia-de-tatuamunha"],
+    ["foz do Tatuamunha", -9.22893, -35.33822, "praia-de-tatuamunha"],
+    ["vila Porto da Rua", -9.238257, -35.352504, "praia-de-porto-da-rua"],
+    ["igreja matriz", -9.26571, -35.37373, "praia-de-sao-miguel"],
+    ["Fonte Milagrosa", -9.26448, -35.37251, "praia-de-sao-miguel"],
+    ["Mirante Alto do Cruzeiro", -9.2641505, -35.3734054, "praia-de-sao-miguel"],
+    ["sede de São Miguel", -9.267217, -35.376312, "praia-de-sao-miguel"],
+    ["povoado de Barra de Camaragibe", -9.3089519, -35.4135676, "barra-de-camaragibe"],
+    ["sede de Passo de Camaragibe, a 12 km do mar", -9.2367833, -35.4901015, undefined],
+    ["interior de Passo de Camaragibe", -9.2465965, -35.5016, undefined],
+  ])("ponto conhecido: %s", (_, lat, lng, region) => {
+    expect(both(lat, lng)).toBe(region);
+  });
+
+  it("no interior de São Miguel e de Porto de Pedras, fica com a praia mais próxima e a distância", () => {
+    expect(both(-9.2380896, -35.4071155)).toBe("praia-de-sao-miguel");
+    expect(both(-9.17, -35.33)).toBe("praia-do-patacho");
+    expect(both(-9.1492, -35.4078)).toBe("praia-da-lage");
+    expect(Math.round(nearestBeach({ lat: -9.17, lng: -35.33 }, line)!.distanceM / 500) / 2).toBe(3); // km
+  });
+
+  it("foz do Tatuamunha: a linha reta não vê o rio; perto da foz, as duas margens dão Tatuamunha", () => {
+    expect(both(-9.2275, -35.3375)).toBe("praia-de-tatuamunha"); // margem norte
+    expect(both(-9.2305, -35.3395)).toBe("praia-de-tatuamunha"); // margem sul: caso para conferir na amostra
+    expect(both(-9.235, -35.343)).toBe("praia-de-porto-da-rua"); // mais ao sul
+  });
+
+  // Longitude da malha do IBGE na latitude de cada praia.
+  it.each([
+    ["porto-de-pedras", -9.16103, -35.29503],
+    ["praia-de-tatuamunha", -9.22656, -35.33492],
+    ["praia-do-toque", -9.25611, -35.35485],
+    ["praia-do-riacho", -9.28316, -35.3834],
+    ["praia-do-marceneiro", -9.29755, -35.39495],
+    ["barra-de-camaragibe", -9.31024, -35.41163],
+  ])("%s: 10 m para cada lado do limite do IBGE dá a mesma praia", (region, lat, lng) => {
+    expect(both(lat, lng + 0.0001)).toBe(region);
+    expect(both(lat, lng - 0.0001)).toBe(region);
+  });
+
+  it("do outro lado do rio de divisa já é Japaratinga: fica fora", () => {
+    expect(both(-9.120482, -35.281159)).toBeUndefined(); // Barreira do Boqueirão
+    expect(both(-9.1525, -35.29)).toBeUndefined(); // margem norte do Manguaba, dentro dos 1.500 m
+  });
+
+  it("a costa inteira, até 1.450 m para dentro e para fora, tem praia, e sempre a mais próxima", () => {
+    const kLat = 111_195;
+    const kLng = kLat * Math.cos((9.23 * Math.PI) / 180);
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1]!, line[i]!];
+      const [dx, dy] = [(b.lng - a.lng) * kLng, (b.lat - a.lat) * kLat];
+      const len = Math.hypot(dx, dy);
+      // Passo que não cai no meio exato entre duas praias.
+      for (let t = 0.03; t < 1; t += 0.06)
+        for (let d = -1450; d <= 1450; d += 145) {
+          const p = { lat: a.lat + (dy * t + (d * dx) / len) / kLat, lng: a.lng + (dx * t - (d * dy) / len) / kLng };
+          expect(regionAt(geo, p), JSON.stringify(p)).toBe(nearestBeach(p, line)!.beach.region);
+        }
+    }
+  });
+
+  it("praia, ordem ou recorte mudou: pede o geo:regions", () => {
+    const stale = [expect.stringContaining("regioes.geojson desatualizado (praias, faixa ou recorte mudaram)")];
+    expect(checkGeography(geo, milagres)).toEqual([]);
+    expect(checkGeography({ ...geo, regions: [...geo.regions].reverse() }, milagres)).toEqual(stale);
+    expect(checkGeography({ ...geo, places: geo.places.map((p) => (p.slug === "praia-do-toque" ? { ...p, lat: p.lat + 0.001 } : p)) }, milagres)).toEqual(stale);
+    const municipalities = milagres.municipalities.map((m) => (m.clip ? { ...m, clip: { ...m.clip, radiusM: 3000 } } : m));
+    expect(checkGeography(geo, { ...milagres, municipalities })).toEqual(stale);
+  });
+
+  it("região sem lugar, com lugar que não existe ou com resto é erro", () => {
+    const [first, second, ...others] = geo.regions;
+    const { place: _, ...noPlace } = first!;
+    const problems = checkGeography({ ...geo, regions: [{ ...noPlace, rest: true }, { ...second!, place: "nada" }, ...others] }, milagres);
+    expect(problems).toContain('região "porto-de-pedras": falta o lugar (se uma região tem lugar, todas têm)');
+    expect(problems).toContain('região "porto-de-pedras": destino de praia não leva bairros_osm nem resto');
+    expect(problems).toContain('região "praia-do-patacho": o lugar "nada" não está em lugares');
+  });
+
+  it("os outros destinos não são de praia", () => {
+    for (const slug of ["tiradentes", "paraty", "ilhabela", "ilha-grande", "morro-de-sao-paulo"]) expect(beachLine(loadDestinationGeography(slug)!)).toEqual([]);
   });
 });
