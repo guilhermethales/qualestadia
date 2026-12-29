@@ -471,8 +471,8 @@ export const destinationFileSchema = z
     descricao: z.object({ publicar: z.boolean().default(false) }).strict().default({ publicar: false }),
     /** Google Maps (ADR-0033): sem a chave, desligado. `limite`: no máximo n hospedagens (piloto). */
     avaliacoes_google: z.object({ limite: z.number().int().positive().optional() }).strict().optional(),
-    /** Notícias do dia (ADR-0038): sem a chave, desligadas. `buscas`: o que procurar todo dia. */
-    noticias: z.object({ buscas: z.array(z.string().min(3).max(100)).min(1).max(8) }).strict().optional(),
+    /** Notícias do dia (ADR-0038): sem a chave, desligadas. `buscas`: o que procurar; `intervalo_dias`: 2 = dia sim, dia não. */
+    noticias: z.object({ buscas: z.array(z.string().min(3).max(100)).min(1).max(8), intervalo_dias: z.number().int().min(2).max(30).default(2) }).strict().optional(),
     /** Nota do guia (ADR-0034): sem a chave, desligada. `avaliacoes`: só as procuradas no Google Maps. */
     nota_do_guia: z.object({ alcance: z.enum(["avaliacoes", "todas"]).default("avaliacoes") }).strict().optional(),
   })
@@ -579,7 +579,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
     prices: { occupancies: raw.precos.ocupacoes.map((o) => ({ adults: o.adultos, children: o.criancas })) },
     description: { publish: raw.descricao.publicar },
     ...(raw.avaliacoes_google ? { googleReviews: raw.avaliacoes_google.limite ? { limit: raw.avaliacoes_google.limite } : {} } : {}),
-    ...(raw.noticias ? { news: { queries: raw.noticias.buscas } } : {}),
+    ...(raw.noticias ? { news: { queries: raw.noticias.buscas, everyDays: raw.noticias.intervalo_dias } } : {}),
     publishMinimum: {
       photos: raw.publicacao_minima.fotos,
       channels: raw.publicacao_minima.canais,

@@ -159,6 +159,15 @@ describe("news.daily", () => {
     expect(await run(fakeLlm().llm, { now: new Date("2030-03-10T10:20:00Z") })).toMatchObject({ status: "rest", found: 0 });
     expect(await run(fakeLlm().llm, { now: new Date("2030-03-11T10:20:00Z") })).toMatchObject({ status: "nothing" });
   });
+  it("intervalo_dias: 3 dá dois dias de folga, antes e depois", async () => {
+    const every3 = { config: { ...config, news: { ...config.news!, everyDays: 3 } } };
+    await run(fakeLlm(draft(), OK).llm, every3);
+    for (const [day, status] of [["07", "rest"], ["10", "rest"], ["11", "rest"], ["12", "nothing"]]) expect(await run(fakeLlm().llm, { ...every3, now: new Date(`2030-03-${day}T10:20:00Z`) })).toMatchObject({ status });
+  });
+  it("sem intervalo_dias, dia sim, dia não", () => {
+    expect(config.news!.everyDays).toBe(2);
+    expect(loadDestinationConfig("gramado").news!.everyDays).toBe(3);
+  });
   it("folga também na véspera e no dia seguinte de notícia com data marcada", async () => {
     // 29/12 e 31/12/2026 têm arquivo em content/tiradentes/noticias.
     for (const [day, status] of [["28", "rest"], ["29", "scheduled"], ["30", "rest"], ["31", "scheduled"]]) expect(await run(fakeLlm().llm, { now: new Date(`2026-12-${day}T10:20:00Z`) })).toMatchObject({ status });

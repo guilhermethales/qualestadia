@@ -94,8 +94,8 @@ export interface DestinationConfig {
   description?: { publish: boolean };
   /** Notas e comentários do Google Maps (ADR-0033); ausente = desligado. `limit`: no máximo n hospedagens. */
   googleReviews?: { limit?: number };
-  /** Notícias do dia (ADR-0038); ausente = desligadas. `queries`: buscas feitas todo dia. */
-  news?: { queries: string[] };
+  /** Notícias do dia (ADR-0038); ausente = desligadas. `queries`: buscas feitas no dia de notícia; `everyDays`: distância mínima entre duas notícias, em dias. */
+  news?: { queries: string[]; everyDays: number };
   /** Nota do guia (ADR-0034); ausente = desligada. */
   guideScore?: GuideScoreConfig;
 }

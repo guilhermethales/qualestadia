@@ -19,6 +19,8 @@ O Google Notícias, o Discover e os assistentes de IA dão preferência a págin
 - **Google.** `NewsArticle` no `schema.org`, `sitemap-noticias.xml` com as marcas de notícia nas dos últimos 2 dias e `max-image-preview:large` em produção.
 - **Staging.** Com `QE_COLLECT=off` o job não roda. As de data marcada aparecem em até 24 horas.
 
+Revisão de 2026-12-29: o intervalo passa a ser por destino, em `destino.yaml › noticias.intervalo_dias`. O padrão continua 2 (dia sim, dia não). Paraty, Gramado e São Miguel dos Milagres usam 3. Ele vale para a busca do worker; os arquivos com data marcada seguem a data deles.
+
 ## Consequências
 - Um erro pode ficar no ar até alguém ler o aviso. É o risco aceito com a publicação direta; a retirada leva um comando.
 - O RSS do Bing não tem contrato nem garantia, e os termos dele restringem o uso automatizado. Se parar ou for vetado, só `packages/news/src/reader.ts` muda. Todas as buscas falhando vira alerta.
