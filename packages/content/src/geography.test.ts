@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { nearestBeach } from "@qe/domain";
-import { beachLine, checkGeography, geographyFileSchema, regionAt, toGeography, type RegionAreasFile } from "./geography";
-import { loadDestinationConfig, loadDestinationGeography } from "./loaders";
+import { beachLine, beachSeeds, checkGeography, checkSecondPoints, geographyFileSchema, regionAt, toGeography, type RegionAreasFile } from "./geography";
+import { listDestinationSlugs, loadDestinationConfig, loadDestinationGeography } from "./loaders";
 
 const square = (x0: number, y0: number, x1: number, y1: number) => [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]];
 const areas = (over: Partial<RegionAreasFile["metadata"]> = {}): RegionAreasFile => ({
@@ -282,6 +282,63 @@ describe("destino de praia (ADR-0047)", () => {
     expect(checkGeography({ ...geo, places: geo.places.map((p) => (p.slug === "praia-do-toque" ? { ...p, lat: p.lat + 0.001 } : p)) }, milagres)).toEqual(stale);
     const municipalities = milagres.municipalities.map((m) => (m.clip ? { ...m, clip: { ...m.clip, radiusM: 3000 } } : m));
     expect(checkGeography(geo, { ...milagres, municipalities })).toEqual(stale);
+  });
+
+  // Divisa estimada pelo nome que os anúncios usam; pontos na costa e para dentro.
+  it.each<[string, number, number, string]>([
+    ["costa, 60 m ao norte da divisa", -9.30727, -35.40785, "praia-do-marceneiro"],
+    ["costa, 60 m ao sul da divisa", -9.30802, -35.40866, "barra-de-camaragibe"],
+    ["costa, 300 m ao norte", -9.30651, -35.40582, "praia-do-marceneiro"],
+    ["costa, 300 m ao sul", -9.30922, -35.41044, "barra-de-camaragibe"],
+    ["para dentro, ao norte", -9.3055, -35.4085, "praia-do-marceneiro"],
+    ["para dentro, ao sul", -9.3078, -35.4125, "barra-de-camaragibe"],
+    ["Riacho, 60 m ao norte da divisa com o Marceneiro", -9.29024, -35.38835, "praia-do-riacho"],
+    ["Marceneiro, 60 m ao sul da divisa com o Riacho", -9.29105, -35.38909, "praia-do-marceneiro"],
+  ])("divisas do Marceneiro: %s", (_, lat, lng, region) => {
+    expect(both(lat, lng)).toBe(region);
+  });
+
+  it("o segundo ponto só troca Barra por Marceneiro, e nenhuma distância muda", () => {
+    const plain = line.map(({ secondPoint: _, ...b }) => b);
+    const swaps = new Set<string>();
+    for (let lat = -9.12; lat > -9.33; lat -= 0.0021)
+      for (let lng = -35.45; lng < -35.28; lng += 0.0023) {
+        const [a, b] = [nearestBeach({ lat, lng }, plain)!, nearestBeach({ lat, lng }, line)!];
+        expect(b.distanceM).toBe(a.distanceM);
+        if (a.beach.region !== b.beach.region) swaps.add(`${a.beach.region} > ${b.beach.region}`);
+      }
+    expect([...swaps]).toEqual(["barra-de-camaragibe > praia-do-marceneiro"]);
+  });
+
+  it("só o Marceneiro usa o segundo ponto, em todos os destinos", () => {
+    const users = listDestinationSlugs().flatMap((d) => (loadDestinationGeography(d)?.regions ?? []).filter((r) => r.secondPoint).map((r) => `${d}/${r.slug}`));
+    expect(users).toEqual([`${dest}/praia-do-marceneiro`]);
+  });
+
+  it("segundo ponto inválido ou fora da ordem da costa é erro claro", () => {
+    const point = (secondPoint: { lat: number; lng: number }, slug = "praia-do-marceneiro") =>
+      checkSecondPoints({ ...geo, regions: geo.regions.map((r) => (r.slug === slug ? { ...r, secondPoint } : r)) });
+    const at = (slug: string) => { const { lat, lng } = geo.places.find((p) => p.slug === slug)!; return { lat, lng }; };
+    expect(checkSecondPoints(geo)).toEqual([]);
+    const order = 'região "praia-do-marceneiro": segundo_ponto fora da ordem da costa: precisa ficar entre Praia do Riacho e Barra de Camaragibe';
+    expect(point({ lat: -9.2765, lng: -35.3755 })).toEqual([order]); // entre São Miguel e Riacho
+    expect(point({ lat: -9.3135, lng: -35.4155 })).toEqual([order]); // depois da Barra
+    expect(point({ lat: -9.3065, lng: -35.3 })).toEqual([expect.stringMatching(/fica a \d+ m da linha das praias \(máximo: 1500 m\)/)]);
+    expect(point(at("barra-de-camaragibe"))).toEqual(['região "praia-do-marceneiro": segundo_ponto repete o ponto do lugar "barra-de-camaragibe"']);
+    expect(point(at("praia-do-marceneiro"))).toEqual(['região "praia-do-marceneiro": segundo_ponto repete o ponto do lugar "praia-do-marceneiro"']);
+    expect(point({ lat: -9.2, lng: -35.32 }, "barra-de-camaragibe")).toContain('região "barra-de-camaragibe": segundo_ponto fora da ordem da costa: precisa ficar depois de Praia do Marceneiro');
+    // Sai no validate, junto com os outros problemas; sem mudar o contorno, ele também acusa o arquivo velho.
+    const moved = checkGeography({ ...geo, regions: geo.regions.map((r) => (r.secondPoint ? { ...r, secondPoint: { lat: -9.3135, lng: -35.4155 } } : r)) }, milagres);
+    expect(moved).toEqual([order, expect.stringContaining("regioes.geojson desatualizado")]);
+    // Destino que não é de praia, e coordenada que não existe.
+    const town = file({ regioes: [{ slug: "centro", nome: "Centro", tipo: "bairro", bairros_osm: ["Centro"], segundo_ponto: { lat: 0.4, lng: 0.4 } }, { slug: "arredores", nome: "Arredores", tipo: "arredores", resto: true }] });
+    expect(checkGeography(toGeography("teste", town, areas()), config)).toEqual(['região "centro": segundo_ponto só vale com lugar, em destino de praia']);
+    expect(() => file({ regioes: [{ slug: "a", nome: "A", tipo: "praia", lugar: "a", segundo_ponto: { lat: -93, lng: -35 } }] })).toThrow();
+    expect(() => file({ regioes: [{ slug: "a", nome: "A", tipo: "praia", lugar: "a", segundo_ponto: { lat: -9 } }] })).toThrow();
+  });
+
+  it("o segundo ponto entra no arquivo de contornos com a região dele", () => {
+    expect(beachSeeds(geo).filter((s) => s.region === "praia-do-marceneiro").map((s) => [s.lat, s.lng])).toEqual([[-9.2975477, -35.3949364], [-9.306, -35.4042]]);
   });
 
   it("região sem lugar, com lugar que não existe ou com resto é erro", () => {

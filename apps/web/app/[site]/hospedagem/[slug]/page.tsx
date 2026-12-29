@@ -220,7 +220,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
               <h2 className="font-serif text-2xl font-semibold">Onde fica</h2>
               <PropertyMap
                 points={[]}
-                anchors={beachPoint ? [{ ...beachPoint, href: `/regioes/${p.region}` }] : anchors.map((a) => ({ name: a.name, kind: a.kind, lat: a.lat, lng: a.lng, href: `/perto-de/${a.slug}` }))}
+                anchors={beachPoint ? [{ name: beachPoint.name, kind: beachPoint.kind, lat: beachPoint.lat, lng: beachPoint.lng, href: `/regioes/${p.region}` }] : anchors.map((a) => ({ name: a.name, kind: a.kind, lat: a.lat, lng: a.lng, href: `/perto-de/${a.slug}` }))}
                 label={`Mapa: onde fica ${p.name}`}
                 height={360}
                 {...(exact ? { highlight: { name: p.name.trim(), lat: p.lat, lng: p.lng } } : { area, areaLabel: beachRegion ? `Área mais ${beachRegion.phrase}: o endereço exato sai na reserva` : `Região ${region?.name ?? ""}: o endereço exato sai na reserva` })}

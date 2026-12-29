@@ -23,14 +23,14 @@ export interface BeachGuide {
   /** Por slug da região publicada. */
   regions: Record<string, BeachRegion>;
   /** Praias na ordem da costa, com a região de cada uma: a linha que `nearestBeach` recebe. */
-  line: (Pick<Place, "name" | "kind" | "lat" | "lng"> & { region: string })[];
+  line: (Pick<Place, "name" | "kind" | "lat" | "lng"> & { region: string; secondPoint?: { lat: number; lng: number } })[];
 }
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** `line`: a de `beachLine` (`@qe/content`). `undefined` = o destino tem âncora a pé: nada muda nele. */
-export function beachGuide(config: DestinationConfig, line: (Place & { region: string })[]): BeachGuide | undefined {
+export function beachGuide(config: DestinationConfig, line: (Place & BeachGuide["line"][number])[]): BeachGuide | undefined {
   const filter = beachFilter(config);
   if (!filter || line.length === 0) return undefined;
   return {
@@ -42,7 +42,7 @@ export function beachGuide(config: DestinationConfig, line: (Place & { region: s
         return [p.region, { name, text, farText: option?.farText ?? text, phrase: option?.text ? lowerFirst(option.text) : `perto ${deLugar(p)}` }];
       }),
     ),
-    line: line.map(({ name, kind, lat, lng, region }) => ({ name, kind, lat, lng, region })),
+    line: line.map(({ name, kind, lat, lng, region, secondPoint }) => ({ name, kind, lat, lng, region, ...(secondPoint ? { secondPoint } : {}) })),
   };
 }
 

@@ -14,7 +14,10 @@ regioes:
   - { slug: praia-do-toque, nome: Praia do Toque, tipo: praia, lugar: praia-do-toque }
   - { slug: praia-de-sao-miguel, nome: Praia de São Miguel, tipo: praia, lugar: praia-de-sao-miguel }
   - { slug: praia-do-riacho, nome: Praia do Riacho, tipo: praia, lugar: praia-do-riacho }
-  - { slug: praia-do-marceneiro, nome: Praia do Marceneiro, tipo: praia, lugar: praia-do-marceneiro }
+  # O OSM não diz onde o Marceneiro acaba e a Barra de Camaragibe começa. A divisa, perto de -9.3077, é uma
+  # estimativa do guia, pelo nome que os anúncios de hospedagem usam em cada trecho. O segundo ponto só serve
+  # para isso: não entra em distância nem em mapa.
+  - { slug: praia-do-marceneiro, nome: Praia do Marceneiro, tipo: praia, lugar: praia-do-marceneiro, segundo_ponto: { lat: -9.306, lng: -35.4042 } }
   - { slug: barra-de-camaragibe, nome: Barra de Camaragibe, tipo: praia, lugar: barra-de-camaragibe }
 
 # Praias: o ponto é o meio da faixa de areia mapeada no OSM, não o acesso.
