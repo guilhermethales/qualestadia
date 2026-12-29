@@ -27,9 +27,9 @@ describe("crossSiteUrl: links entre o portal e os guias", () => {
     process.env.QE_ENV = "production";
     expect(crossSiteUrl(portal, "/", {})).toBe("https://qualestadia.com.br/");
     expect(crossSiteUrl(tiradentes, "/", {})).toBe("https://ondeficaremtiradentes.com.br/");
-    // Subdomínio do portal (ADR-0044).
-    expect(crossSiteUrl(getSite("paraty")!, "/", {})).toBe("https://paraty.qualestadia.com.br/");
+    expect(crossSiteUrl(getSite("paraty")!, "/", {})).toBe("https://ondeficaremparaty.com.br/");
+    expect(crossSiteUrl(getSite("gramado")!, "/", {})).toBe("https://ondeficaremgramado.com.br/");
     // Cidade que ainda não abriu na produção: sem endereço.
-    expect(crossSiteUrl(getSite("ouro-preto")!, "/", {})).toBeUndefined();
+    expect(crossSiteUrl(getSite("sao-miguel-dos-milagres")!, "/", {})).toBeUndefined();
   });
 });

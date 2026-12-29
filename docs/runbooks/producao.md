@@ -8,7 +8,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
 
 **Decidido:**
 
-- Primeiro envio só com Tiradentes. Paraty, Gramado e as demais cidades continuam com `hosts.production` vazio e não abrem na produção.
+- Primeiro envio só com Tiradentes. Desde 2026-12-29, Paraty e Gramado têm domínio em `hosts.production` e abrem só com o conteúdo na próxima promoção; as demais cidades continuam com ele vazio e não abrem na produção.
 - O nome de cada guia segue o domínio:
 
   | Site | Domínio | Nome |
@@ -27,14 +27,14 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
 - O `curation:sync` roda nos dois bancos: no staging depois do merge na `main`, na produção a cada promoção. O robô de junções (`curation-pr.yml`) passa a ler as propostas da produção.
 - Os nameservers dos quatro domínios já estão na Cloudflare.
 - Região da produção: Railway us-east4 (Virgínia) e funções da Vercel em `iad1` (Washington), a região dos EUA mais perto do Brasil; o Railway não tem região na América do Sul. Banco e funções ficam lado a lado (`arquitetura.md §2.3`). A região das funções vale para o projeto inteiro, então o staging (banco em us-west2) fica um pouco mais lento; aceito.
-- Domínios de Paraty e Gramado ficam sem nada até cada cidade abrir: fora do projeto da Vercel, sem registro de DNS e sem redirecionamento.
+- Domínio de cidade que ainda não abriu fica sem nada: fora do projeto da Vercel, sem registro de DNS e sem redirecionamento. Os dois precisam estar prontos antes da promoção que preenche o `hosts.production` dela.
 - A produção podia ficar fechada até a abertura: com `SITE_PASSWORD` no escopo Production, o site pede senha e manda `noindex` em tudo, como o staging, já nos domínios finais. Ela abriu no mesmo dia, 2026-12-23, logo depois da primeira publicação: os programas de parceiros (Booking, Airbnb) precisam ver o site, e o Search Console permite pedir um novo rastreio depois de cada correção. Os testes da seção 9 rodam com o site aberto.
 - Backups automáticos do Postgres ficam para depois (seção 4).
 
 ## 2. Repositório (PRs)
 
 - [x] `sites/index.ts`: nomes da tabela acima; `hosts.production` do portal (já preenchido) e de Tiradentes (`ondeficaremtiradentes.com.br`, `www.ondeficaremtiradentes.com.br`).
-- [ ] Conferir como o portal mostra, na produção, um destino sem domínio (Paraty, Gramado e os demais): o `crossSiteUrl` devolve `undefined` para eles.
+- [ ] Conferir como o portal mostra, na produção, um destino sem domínio (São Miguel dos Milagres e os demais): o `crossSiteUrl` devolve `undefined` para eles.
 - [ ] Tirar o desvio `?__site=` do `crossSiteUrl` (`apps/web/lib/site.ts`) quando os subdomínios de staging apontarem para a Vercel (seção 3).
 - [ ] Branch `production`:
   - [x] Action "Promover para produção" (`.github/workflows/promote.yml`): `gh workflow run promote.yml [-f sha=<commit>]`; sem commit, o último da `main`. Confere que o commit está na `main`, que a CI dele terminou verde e que é fast-forward, e empurra sem `--force`. Usa o `CURATION_BOT_TOKEN` (com o `GITHUB_TOKEN`, o push não dispararia o sync da produção).
