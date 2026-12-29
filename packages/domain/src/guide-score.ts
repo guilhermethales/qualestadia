@@ -15,6 +15,8 @@ export interface GuideAmenity {
   label: string;
   /** Chave do atributo (hospedagem ou quarto) que responde pela comodidade. */
   attribute?: string;
+  /** Atributo de lista (`enum`): os valores que contam como ter a comodidade. Sem a lista, conta o `yes`. */
+  values?: string[];
   /** Expressão aplicada às comodidades listadas no anúncio (minúsculas, sem acento). */
   pattern?: string;
 }
@@ -113,6 +115,12 @@ function rankByChannel<T extends { channel: ListingChannel }>(values: Map<string
   return out;
 }
 
+/** O atributo diz que tem: `yes` e, num atributo de lista, um dos valores aceitos. */
+function hasAttribute(v: Property["attributes"][string] | undefined, values: string[] | undefined): boolean {
+  if (v?.state !== "yes") return false;
+  return !values || (v.value !== undefined && values.includes(String(v.value)));
+}
+
 interface AmenityView {
   position: Map<string, number>;
   missing: Map<string, string[]>;
@@ -121,7 +129,8 @@ interface AmenityView {
 
 /**
  * Comodidades: quanto mais hospedagens da cidade têm a comodidade, mais ela pesa. Faltar piscina onde
- * 90% têm custa muito; onde 10% têm, quase nada. Só entra quem tem a lista do anúncio lida. O que o
+ * 90% têm custa muito; onde 10% têm, quase nada. Só entra quem tem a lista do anúncio lida: o atributo
+ * sozinho não basta, porque sem a lista não se sabe o que mais falta, e a parte sai da conta. O que o
  * anúncio não lista conta como não oferecido só aqui: na ficha continua "não informa" (regra 2).
  */
 function rankAmenities(group: Property[], amenities: GuideAmenity[]): AmenityView {
@@ -132,8 +141,8 @@ function rankAmenities(group: Property[], amenities: GuideAmenity[]): AmenityVie
   const has = new Map(
     read.map((p) => {
       const items = p.listingAmenities!.flatMap((l) => l.groups.flatMap((g) => g.items.map(normalize)));
-      const yes = (key: string) => p.attributes[key]?.state === "yes" || p.rooms.some((r) => r.attributes[key]?.state === "yes");
-      return [p.id, new Set(compiled.filter((a) => (a.attribute && yes(a.attribute)) || (a.re && items.some((i) => a.re!.test(i)))).map((a) => a.key))];
+      const yes = (a: GuideAmenity) => [p.attributes, ...p.rooms.map((r) => r.attributes)].some((m) => hasAttribute(m[a.attribute!], a.values));
+      return [p.id, new Set(compiled.filter((a) => (a.attribute && yes(a)) || (a.re && items.some((i) => a.re!.test(i)))).map((a) => a.key))];
     }),
   );
   const share = compiled
