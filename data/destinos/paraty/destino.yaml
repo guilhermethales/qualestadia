@@ -33,6 +33,7 @@ landings:
 
 # Notícia dia sim, dia não (ADR-0038). Busca de hoje e de ontem.
 noticias:
+  intervalo_dias: 3
   buscas:
     - 'Paraty turismo'
     - '"Paraty" Centro Histórico'

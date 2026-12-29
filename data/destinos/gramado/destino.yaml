@@ -29,6 +29,7 @@ landings:
 
 # Notícia dia sim, dia não (ADR-0038). Busca de hoje e de ontem.
 noticias:
+  intervalo_dias: 3
   buscas:
     - 'Gramado turismo RS'
     - 'Canela RS turismo'

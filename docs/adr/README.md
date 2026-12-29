@@ -44,3 +44,4 @@
 | [0041](0041-resumo-da-ficha-sem-datas.md) | Resumo do topo da ficha sem datas | Aceita |
 | [0042](0042-posthog-em-producao.md) | PostHog em produção: consentimento, endereço próprio e só eventos definidos | Aceita |
 | [0043](0043-saida-exige-id-do-visitante.md) | Saída só conta com o id do visitante | Aceita |
+| [0044](0044-guias-novos-em-subdominio.md) | Guias novos abrem em subdomínio do portal | Aceita |
