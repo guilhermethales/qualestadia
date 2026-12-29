@@ -460,6 +460,11 @@ export const destinationFileSchema = z
      * escreve notícia desta cidade; só mantém a publicação.
      */
     coleta: z.enum(["ligada", "desligada"]).default("ligada"),
+    /**
+     * Entrada de hospedagens novas (ADR-0046). `manual`: o worker não faz a busca por cidade; só
+     * `pnpm qe import` traz anúncio novo. As que já estão na cidade seguem com a rotina normal.
+     */
+    descoberta: z.enum(["automatica", "manual"]).default("automatica"),
     /** Ocupações cotadas pela coleta de preço (ADR-0027); a primeira é a do nível de preço. */
     precos: z
       .object({
@@ -537,6 +542,7 @@ export function toDestinationConfig(raw: z.infer<typeof destinationFileSchema>):
     slug: raw.destino,
     name: raw.nome,
     ...(raw.coleta === "desligada" ? { collectionOff: true } : {}),
+    ...(raw.descoberta === "manual" ? { manualDiscovery: true } : {}),
     municipalities: raw.municipios.map((m) => ({
       uf: m.uf,
       name: m.nome,

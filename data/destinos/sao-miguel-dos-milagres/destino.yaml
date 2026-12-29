@@ -1,6 +1,7 @@
 # Conjunto pequeno para validar o modelo de lugares (praias, condições, regras "mais próximo").
 destino: sao-miguel-dos-milagres
 nome: São Miguel dos Milagres
+descoberta: manual # hospedagem nova só por `pnpm qe import` (ADR-0046)
 municipios:
   - { uf: AL, nome: São Miguel dos Milagres }
   - { uf: AL, nome: Porto de Pedras }

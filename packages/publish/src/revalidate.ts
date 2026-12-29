@@ -43,7 +43,12 @@ const MINUTE = 60_000;
 /** Espera depois de `attempts` falhas: 1, 2, 4, 8… minutos, no máximo 60. */
 export const backoffMs = (attempts: number) => Math.min(60 * MINUTE, MINUTE * 2 ** Math.max(0, attempts - 1));
 
-/** Geração da linha: o Postgres a troca sozinho em toda escrita, então quem reabre não precisa lembrar. */
+/**
+ * Geração da linha: o Postgres a troca sozinho em toda escrita, então quem reabre não precisa lembrar.
+ * `xmin` é o id da transação que escreveu, então a troca depende de cada escrita ter a sua: as
+ * marcações daqui rodam em autocommit (`db`, nunca dentro de um `db.transaction`) e a retirada
+ * (`withdrawPublication`) abre transação própria. Duas escritas na mesma transação ficam com a mesma geração.
+ */
 const generation = sql<string>`xmin::text`;
 
 export async function sendPendingRevalidations(db: AnyDatabase, opts: RevalidateOptions): Promise<RevalidateReport> {

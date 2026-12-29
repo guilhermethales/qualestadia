@@ -1,19 +1,19 @@
-/** `coleta: desligada` por cidade (ADR-0046) e a agenda de Tiradentes, que não muda. Sem Redis e sem banco. */
+/** `coleta: desligada` e `descoberta: manual` por cidade (ADR-0046) e a agenda de Tiradentes, que não muda. Sem Redis e sem banco. */
 import type { Job, Queue } from "bullmq";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { destinationFileSchema, toDestinationConfig } from "@qe/content";
+import { destinationFileSchema, listDestinationSlugs, loadDestinationConfig, toDestinationConfig } from "@qe/content";
 import type { WorkerConfig } from "./config";
 import { BookingSourceProcessor, DescribeProcessor, MeasureProcessor, NewsProcessor, ReviewsProcessor } from "./processors";
-import { JOBS, QUEUES, publishDailySchedulerId, verifySchedulerId } from "./queues";
+import { JOBS, QUEUES, discoverSchedulerId, publishDailySchedulerId, verifySchedulerId } from "./queues";
 import { FollowUpService, SchedulesService, type AlertService, type DatabaseService } from "./services";
 
-/** Cidades com `coleta: desligada` neste teste; o resto da configuração é o do repositório. */
-const off = vi.hoisted(() => new Set<string>());
+/** Cidades com `coleta: desligada` e com `descoberta: manual` neste teste; o resto da configuração é o do repositório. */
+const { off, manual } = vi.hoisted(() => ({ off: new Set<string>(), manual: new Set<string>() }));
 vi.mock("@qe/content", async (original) => {
   const content = await original<typeof import("@qe/content")>();
-  return { ...content, loadDestinationConfig: (slug: string) => ({ ...content.loadDestinationConfig(slug), ...(off.has(slug) ? { collectionOff: true } : {}) }) };
+  return { ...content, loadDestinationConfig: (slug: string) => ({ ...content.loadDestinationConfig(slug), ...(off.has(slug) ? { collectionOff: true } : {}), ...(manual.has(slug) ? { manualDiscovery: true } : {}) }) };
 });
-afterEach(() => off.clear());
+afterEach(() => (off.clear(), manual.clear()));
 
 const config: WorkerConfig = {
   databaseUrl: "",
@@ -43,13 +43,13 @@ function fakeQueue(existing: string[] = []) {
   return q;
 }
 
-/** Subida do worker com todas as funções ligadas, como na produção, para os destinos do banco. */
-async function boot(destinations: string[], existing: Record<string, string[]> = {}) {
+/** Subida do worker (ou rodada do sweeper) com todas as funções ligadas, como na produção, para os destinos do banco. */
+async function boot(destinations: string[], existing: Record<string, string[]> = {}, atBoot = true) {
   const queues = Object.fromEntries(Object.values(QUEUES).map((name) => [name, fakeQueue(existing[name])]));
   const of = (name: string) => queues[name] as unknown as Queue;
   const database = { db: { select: () => ({ from: async () => destinations.map((slug) => ({ slug })) }) } } as unknown as DatabaseService;
   const service = new SchedulesService(database, config, of(QUEUES.sourceBooking), of(QUEUES.sourceAirbnb), of(QUEUES.measure), of(QUEUES.describe), of(QUEUES.reviews), of(QUEUES.news), of(QUEUES.publish), of(QUEUES.ops));
-  await service.apply({ boot: true });
+  await service.apply({ boot: atBoot });
   return queues;
 }
 
@@ -103,9 +103,10 @@ describe("agenda de Tiradentes", () => {
   });
 });
 
-describe("coleta: desligada", () => {
-  it("destino.yaml: ligada por padrão; outro valor é recusado", () => {
-    const raw = {
+/** Um `destino.yaml` mínimo com os campos do teste. */
+const parse = (extra: object) =>
+  toDestinationConfig(
+    destinationFileSchema.parse({
       destino: "x",
       nome: "Cidade X",
       municipios: [{ uf: "MG", nome: "Cidade X" }],
@@ -114,8 +115,12 @@ describe("coleta: desligada", () => {
       filtros: [],
       filtros_tempo: [],
       publicacao_minima: { fotos: 3, canais: 1 },
-    };
-    const parse = (extra: object) => toDestinationConfig(destinationFileSchema.parse({ ...raw, ...extra }));
+      ...extra,
+    }),
+  );
+
+describe("coleta: desligada", () => {
+  it("destino.yaml: ligada por padrão; outro valor é recusado", () => {
     expect(parse({})).not.toHaveProperty("collectionOff");
     expect(parse({ coleta: "ligada" })).toEqual(parse({}));
     expect(parse({ coleta: "desligada" }).collectionOff).toBe(true);
@@ -168,5 +173,50 @@ describe("coleta: desligada", () => {
     expect(describeQueue.added).toEqual([]);
     await followUps.describe("tiradentes");
     expect(describeQueue.added).toHaveLength(1);
+  });
+});
+
+describe("descoberta: manual", () => {
+  const discovery = (lines: string[]) => lines.filter((l) => l.includes(JOBS.otaDiscover));
+
+  it("destino.yaml: automática por padrão; outro valor é recusado", () => {
+    expect(parse({})).not.toHaveProperty("manualDiscovery");
+    expect(parse({ descoberta: "automatica" })).toEqual(parse({}));
+    expect(parse({ descoberta: "manual" }).manualDiscovery).toBe(true);
+    expect(() => parse({ descoberta: "desligada" })).toThrow();
+  });
+
+  // Decisão do dono: Milagres abre com um primeiro lote. Mudou a decisão, mude aqui junto com o destino.yaml.
+  it("na configuração do repositório, só Milagres está com a descoberta manual", () => {
+    expect(listDestinationSlugs().filter((d) => loadDestinationConfig(d).manualDiscovery)).toEqual([MILAGRES]);
+  });
+
+  it("Milagres sai da descoberta e mantém todo o resto; a agenda de Tiradentes não muda", async () => {
+    manual.add(MILAGRES);
+    const both = await boot(["tiradentes", MILAGRES]);
+    // O mesmo que Tiradentes, menos a descoberta das duas fontes e o Google Maps, que Milagres não liga.
+    const expected = agenda(both, "tiradentes")
+      .filter((l) => !l.includes(JOBS.otaDiscover) && !l.startsWith(`${QUEUES.reviews} |`))
+      .map((l) => l.replaceAll("tiradentes", MILAGRES));
+    expect(agenda(both, MILAGRES)).toEqual(expected);
+    for (const job of [JOBS.otaVerify, JOBS.priceCollect, JOBS.mediaIngest, JOBS.newsDaily, JOBS.publishDestination]) expect(expected.some((l) => l.includes(job))).toBe(true);
+
+    expect(discovery(agenda(both, "tiradentes"))).toHaveLength(4);
+    expect(agenda(both).filter((l) => !l.includes(MILAGRES))).toEqual(agenda(await boot(["tiradentes"])));
+  });
+
+  it("primeira subida com a cidade recém-criada e varredura com o Redis vazio: nenhuma descoberta", async () => {
+    manual.add(MILAGRES);
+    for (const atBoot of [true, false]) {
+      const lines = agenda(await boot([MILAGRES], {}, atBoot));
+      expect(lines.length).toBeGreaterThan(1);
+      expect(discovery(lines)).toEqual([]);
+    }
+  });
+
+  it("o agendamento de descoberta que já estava no Redis sai na subida; o de Tiradentes fica", async () => {
+    manual.add(MILAGRES);
+    const ids = [discoverSchedulerId("booking_coleta", MILAGRES), discoverSchedulerId("booking_coleta", "tiradentes")];
+    expect((await boot(["tiradentes", MILAGRES], { [QUEUES.sourceBooking]: ids }))[QUEUES.sourceBooking]!.removed).toEqual([ids[0]]);
   });
 });

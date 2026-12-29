@@ -6,7 +6,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 
 | Fila | Job | Quando | O que faz |
 |---|---|---|---|
-| `source-booking` | `ota.discover` | Conferido todo dia às 02:00 (Brasília) e na subida; coleta quando a última descoberta tem 6 dias ou mais | Busca por cidade no Booking e importa o lote (`collect` de `@qe/sources` → `importBatch` de `@qe/ingest`) |
+| `source-booking` | `ota.discover` | Conferido todo dia às 02:00 (Brasília) e na subida; coleta quando a última descoberta tem 6 dias ou mais | Busca por cidade no Booking e importa o lote (`collect` de `@qe/sources` → `importBatch` de `@qe/ingest`). É o único job que traz hospedagem nova. Não roda em cidade com `descoberta: manual` no `destino.yaml` (ADR-0046) |
 | `source-booking` | `ota.verify` | Todo dia às 04:00 e na subida | Relê os anúncios do Booking com checagem de 6 dias ou mais (`verifyListings`) |
 | `source-booking` | `media.ingest` | Depois de uma importação, todo dia às 05:00 e na subida | Fotos de quem está abaixo do mínimo (`ingestMedia` de `@qe/media`); quem já teve anúncio lido espera 7 dias. Depois, até 100 por rodada que já têm o mínimo e ainda não têm o teto de 30 (ADR-0039), com 30 dias entre leituras. Só com o R2 configurado |
 | `source-airbnb` | `ota.discover`, `ota.verify` | 02:00 e 04:30, e na subida | O mesmo para o Airbnb |

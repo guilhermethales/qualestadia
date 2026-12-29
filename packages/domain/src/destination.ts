@@ -78,6 +78,11 @@ export interface DestinationConfig {
    * Ausente = ligada.
    */
   collectionOff?: boolean;
+  /**
+   * Hospedagem nova só pela importação manual (`descoberta: manual`, ADR-0046): o worker não faz a
+   * busca por cidade, e o resto da rotina continua. Ausente = automática.
+   */
+  manualDiscovery?: boolean;
   /** UF + nome, como na malha municipal do IBGE. */
   municipalities: DestinationMunicipality[];
   slope: { flatMaxPct: number; gentleMaxPct: number };

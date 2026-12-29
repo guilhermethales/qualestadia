@@ -209,14 +209,14 @@ Roda uma vez por destino, **depois** de promover o commit que desliga as fontes:
 
 A cópia semanal da produção para o staging (seção 7) traz de volta os registros dessas fontes enquanto a produção não for limpa. Se acontecer, rode o mesmo comando no staging.
 
-## 13. Abrir, retirar e pausar uma cidade (ADR-0046)
+## 13. Abrir, retirar, pausar e ampliar uma cidade (ADR-0046)
 
 Vale para toda cidade depois de Tiradentes. Enquanto não houver versão no ar, o worker coleta e não publica: o guia continua com “Hospedagens em breve”.
 
-**A ordem importa.** O worker anterior a este ADR publica uma cidade nova sozinho. Antes de cadastrar o destino no banco:
+**A ordem importa.** O worker anterior a este ADR publica uma cidade nova sozinho, e o anterior a `descoberta: manual` busca sozinho todos os anúncios dela. Antes de cadastrar o destino no banco:
 
 1. [ ] Promover pela Action (`promote.yml`).
-2. [ ] No Railway, ambiente `production`: o deploy do worker com o commit promovido está ativo, o anterior saiu, e o log da subida mostra “agendado para …”.
+2. [ ] No Railway, ambiente `production`: o deploy do worker com o commit promovido está ativo, o anterior saiu, e o log da subida mostra “agendado para …”. Os passos abaixo chamam isto de **worker conferido**.
 3. [ ] Só então cadastrar o destino (`curation:sync` ou a primeira importação), preparar os dados e seguir para “Abrir”.
 
 Prepare o terminal, na `main` promovida:
@@ -230,22 +230,47 @@ export REVALIDATE_URL=https://qualestadia.com.br/api/revalidate REVALIDATE_SECRE
 **Abrir**
 
 1. [ ] `pnpm qe publish:list <destino>` não mostra nenhuma versão marcada `NO AR` (cidade nova: “nenhuma versão publicada”; cidade retirada: só as versões guardadas). Se houver, a cidade está aberta e o worker publica sozinho.
-2. [ ] `pnpm qe publish <destino> --dry-run`: revisar publicadas, rascunhos por motivo e listas abaixo do mínimo. Numa cidade retirada, veja também quantas “já estiveram no ar e ficam de fora por falta de link válido”: elas só voltam com o link lido de novo (`pnpm qe verify <destino>`).
+2. [ ] `pnpm qe publish <destino> --dry-run`: revisar publicadas, rascunhos por motivo e listas abaixo do mínimo. Numa cidade retirada, veja também quantas “já estiveram no ar e ficam de fora por falta de link válido”: elas só voltam com o link lido de novo. `pnpm qe verify <destino>` pula quem foi checado há menos de 6 dias; para reler todas na hora, `pnpm qe verify <destino> --all`, e repita a prévia.
 3. [ ] `pnpm qe publish <destino>`. A partir daqui, a publicação automática vale para a cidade.
 4. [ ] Abrir a home, uma lista, uma ficha e um botão de reserva. Se a revalidação falhar, o worker a reenvia; à mão, `pnpm qe publish:revalidate`.
 5. [ ] Descrições por IA: a publicação pela CLI não as pede. O worker as escreve na rodada das 06:00 e publica; para não esperar, `OPENROUTER_API_KEY=… pnpm qe describe <destino>` e, depois, `pnpm qe publish <destino>`. O texto só aparece com `descricao.publicar: true`.
 
 **Retirar do ar**
 
-1. [ ] `pnpm qe publish:withdraw <destino>` só mostra a prévia: confira o ambiente, o banco e quantas hospedagens saem. Para valer, repita com `--confirm <destino>`. As hospedagens saem, o conteúdo fica e nada é apagado. O worker não publica de novo sozinho.
-2. [ ] Conferir no site: “Hospedagens em breve” na home e 404 numa ficha. A primeira visita a cada página ainda pode mostrar a versão antiga, com botão de reserva que já responde 404: recarregue. Os redirects levam até um minuto para sair.
-3. [ ] Para voltar, corrija os dados e repita os passos de “Abrir”.
+1. [ ] Worker conferido (o novo no ar e o anterior fora, como no começo desta seção). O anterior a este ADR publicaria a cidade de novo.
+2. [ ] `pnpm qe publish:withdraw <destino>` só mostra a prévia: confira o ambiente, o banco e quantas hospedagens saem. Para valer, repita com `--confirm <destino>`. As hospedagens saem, o conteúdo fica e nada é apagado. O worker não publica de novo sozinho.
+3. [ ] Conferir no site: “Hospedagens em breve” na home e 404 numa ficha. A primeira visita a cada página ainda pode mostrar a versão antiga, com botão de reserva que já responde 404: recarregue. Os redirects levam até um minuto para sair.
+4. [ ] Para voltar, corrija os dados, releia os anúncios (`pnpm qe verify <destino> --all`) e repita os passos de “Abrir”.
 
 Problema só na última versão, com uma anterior boa: use `pnpm qe publish:undo <destino>`, que mantém as hospedagens no ar.
 
 **Pausar a coleta**
 
-1. [ ] PR com `coleta: desligada` no `data/destinos/<destino>/destino.yaml`, merge e promoção. Vale quando o worker sobe com o commit novo; o log da subida lista a cidade.
-2. [ ] Coleta que já estava rodando no worker antigo pode terminar. As que esperavam na fila terminam sem ler nada.
+1. [ ] PR com `coleta: desligada` no `data/destinos/<destino>/destino.yaml`, merge e promoção.
+2. [ ] Worker conferido (o novo no ar e o anterior fora, como no começo desta seção), e o log da subida lista a cidade em “desligado”. Antes disso, a pausa não vale: coleta que já estava rodando no worker anterior pode terminar. As que esperavam na fila terminam sem ler nada.
 3. [ ] Pausa longa com a cidade no ar: 14 dias depois da última leitura, cada hospedagem perde o botão de reserva e sai das listas e do sitemap, até o catálogo ficar vazio. Os alertas de link avisam antes.
 4. [ ] Para religar, apague a linha por PR e promova.
+
+**Trazer mais hospedagens (cidade com `descoberta: manual`)**
+
+É o caso de São Miguel dos Milagres. O worker cuida de quem já entrou e nunca busca anúncio novo; o resto só entra por aqui. Rode no computador de quem opera, com o Chrome instalado e o terminal preparado acima, sem outra coleta em andamento nele.
+
+1. [ ] Worker conferido, e o log da subida mostra “descoberta de <destino>” em “desligado”.
+2. [ ] Prévia, uma fonte por vez. Lê as páginas de verdade, com pausa entre elas, e não grava no banco:
+   ```bash
+   pnpm qe import booking_coleta <destino> --dry-run
+   pnpm qe import airbnb_coleta <destino> --dry-run
+   ```
+   Confira `properties_created` (quantas entram) e guarde o caminho do arquivo do lote, que aparece na tela. Se parar no meio, rode de novo: as páginas já lidas ficam em `.cache/sources/<destino>/`. O lote do Booking inclui o que já está nesse cache.
+3. [ ] Gravar os lotes conferidos, no mesmo dia, sem ler as páginas de novo:
+   ```bash
+   pnpm qe import booking_coleta <destino> --from <arquivo do lote do Booking>
+   pnpm qe import airbnb_coleta <destino> --from <arquivo do lote do Airbnb>
+   ```
+   Lote retido não muda nada: confira o motivo e rode `pnpm qe import:promote <run>`. Enquanto ele for o último da fonte, o alerta “Lote retido” fica aberto.
+4. [ ] **O que vai ao ar:** a importação não publica nada na hora. As novas entram em rascunho. Com a cidade aberta, o worker busca as fotos (às 05:00 ou na próxima subida) e publica sozinho, sem outra confirmação, **todas** as que passarem no portão. Cidade sem versão no ar continua esperando a primeira publicação manual. Para ver o que entraria, `pnpm qe publish <destino> --dry-run`; para não esperar a rotina, `pnpm qe publish <destino>`.
+5. [ ] No dia seguinte, conferir quantas entraram (`pnpm qe publish:list <destino>`) e os alertas. Com centenas de hospedagens novas, a rodada de fotos pode passar de 3 h e abrir o alerta de fila parada do Booking. Se algo sair errado, `pnpm qe publish:undo <destino>` volta à versão anterior e segura a publicação automática até um `pnpm qe publish <destino> --force`.
+
+Para trazer só uma parte, `--detail-limit <n>` lê no máximo n páginas novas por fonte. Se sobrarem páginas, o lote fica retido, por estar incompleto, e entra com `import:promote`. No Airbnb, os anúncios sem página lida também viram rascunho; eles não vão ao ar, mas o worker abre a página deles para buscar fotos.
+
+Para voltar à busca semanal, apague a linha `descoberta: manual` por PR e promova: o worker busca, na subida, tudo o que falta e publica o que passar no portão.

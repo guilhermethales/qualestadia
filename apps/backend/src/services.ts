@@ -153,6 +153,9 @@ const hasDescribeKey = (config: WorkerConfig) => !!(config.llmKeys.openrouter ||
 /** `coleta: desligada` no destino.yaml (ADR-0046): só a publicação da cidade continua. */
 export const collectionOff = (destination: string) => !!loadDestinationConfig(destination).collectionOff;
 
+/** `descoberta: manual` no destino.yaml (ADR-0046): hospedagem nova só entra por `pnpm qe import`. */
+export const manualDiscovery = (destination: string) => !!loadDestinationConfig(destination).manualDiscovery;
+
 /** Banco do worker (`qe_worker`), conexão direta com prepared statements (ver `createDb`). */
 @Injectable()
 export class DatabaseService implements OnApplicationShutdown {
@@ -356,6 +359,7 @@ export class PriceService {
 }
 
 export type DiscoverResult =
+  | { status: "manual_only" }
   | { status: "fresh"; lastDiscoveryAt: string }
   | (ReturnType<typeof importSummary> & { records: number; complete: boolean });
 
@@ -364,6 +368,9 @@ export type DiscoverResult =
  * a última descoberta da fonte no destino (lote promovido ou retido) tem `DISCOVER_EVERY_DAYS` dias ou
  * mais; antes disso, o job termina sem coletar. Assim o agendamento diário e a rodada de recuperação
  * da subida não repetem a coleta (~30 a 45 min por fonte) a cada deploy.
+ *
+ * É o único job que traz hospedagem nova. Cidade com `descoberta: manual` (ADR-0046) não coleta aqui,
+ * venha o job de onde vier: agendamento que ficou no Redis, job à espera, nova tentativa.
  */
 @Injectable()
 export class OtaDiscoverService {
@@ -390,6 +397,12 @@ export class OtaDiscoverService {
   }
 
   async run({ source, destination }: SourceJobData, { retry = false, now = new Date() }: { retry?: boolean; now?: Date } = {}): Promise<DiscoverResult> {
+    if (manualDiscovery(destination)) {
+      // Nova tentativa: a anterior pode ter importado antes de a cidade virar manual (deploy no meio).
+      if (retry) await this.followUps.afterChange(destination, "coleta");
+      this.logger.log(`${source} em ${destination}: descoberta manual, nada coletado (hospedagem nova só por pnpm qe import)`);
+      return { status: "manual_only" };
+    }
     const last = await this.lastDiscovery(source, destination);
     if (last && now.getTime() - last.getTime() < DISCOVER_EVERY_DAYS * 86_400_000) {
       // Nova tentativa depois de importar: o pedido de medição, fotos e publicação pode ter se perdido.
@@ -676,13 +689,14 @@ export interface SchedulePlan {
  * Agendamentos por destino (§4.9), sem Redis (testável). Medição e fotos só com o ORS e o R2; descrição
  * por IA só com a chave de um provedor de modelo; Google Maps só nos destinos de `reviews` (os que o
  * ligam no destino.yaml, com as chaves configuradas). Sem coleta (`QE_COLLECT=off`), só a publicação de
- * conferência, a revalidação e os alertas; `collectionOff` faz o mesmo só com as cidades listadas (ADR-0046).
+ * conferência, a revalidação e os alertas; `collectionOff` faz o mesmo só com as cidades listadas, e
+ * `manualDiscovery` tira só a descoberta das listadas (ADR-0046).
  *
  * Recuperação na subida: `ota.verify` (só relê links vencendo), `ota.discover` (só coleta se a última
  * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
-export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean; reviews?: string[]; news?: string[]; collect?: boolean; collectionOff?: string[] }): SchedulePlan {
+export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean; reviews?: string[]; news?: string[]; collect?: boolean; collectionOff?: string[]; manualDiscovery?: string[] }): SchedulePlan {
   const plan: SchedulePlan = { schedulers: {}, catchUps: {} };
   for (const q of Object.values(QUEUES)) {
     plan.schedulers[q] = [];
@@ -697,17 +711,16 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       template: { name: JOBS.publishDestination, data: { destination, reason: "rotina" } satisfies PublishJobData, opts: PUBLISH_DAILY_OPTS },
     });
     if (!collect || features.collectionOff?.includes(destination)) continue;
+    const discover = !features.manualDiscovery?.includes(destination);
     for (const source of VERIFIABLE_SOURCES) {
       const q = SOURCE_QUEUE[source];
       const data: SourceJobData = { source, destination };
-      plan.schedulers[q]!.push(
-        { id: verifySchedulerId(source, destination), repeat: cron(VERIFY_CRON[source]), template: { name: JOBS.otaVerify, data, opts: VERIFY_JOB_OPTS } },
-        { id: discoverSchedulerId(source, destination), repeat: cron(DISCOVER_CRON), template: { name: JOBS.otaDiscover, data, opts: COLLECT_JOB_OPTS } },
-      );
-      plan.catchUps[q]!.push(
-        { name: JOBS.otaDiscover, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: discoverCatchUpId(source, destination) } } },
-        { name: JOBS.otaVerify, data, opts: { ...VERIFY_JOB_OPTS, deduplication: { id: verifyCatchUpId(source, destination) } } },
-      );
+      plan.schedulers[q]!.push({ id: verifySchedulerId(source, destination), repeat: cron(VERIFY_CRON[source]), template: { name: JOBS.otaVerify, data, opts: VERIFY_JOB_OPTS } });
+      if (discover) {
+        plan.schedulers[q]!.push({ id: discoverSchedulerId(source, destination), repeat: cron(DISCOVER_CRON), template: { name: JOBS.otaDiscover, data, opts: COLLECT_JOB_OPTS } });
+        plan.catchUps[q]!.push({ name: JOBS.otaDiscover, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: discoverCatchUpId(source, destination) } } });
+      }
+      plan.catchUps[q]!.push({ name: JOBS.otaVerify, data, opts: { ...VERIFY_JOB_OPTS, deduplication: { id: verifyCatchUpId(source, destination) } } });
     }
     for (const source of PRICE_SOURCES) {
       const q = SOURCE_QUEUE[source];
@@ -817,7 +830,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     const destinations = await this.destinations();
     const reviews = this.config.reviews ? destinations.filter((d) => loadDestinationConfig(d).googleReviews) : [];
     const news = this.config.llmKeys.openrouter ? destinations.filter((d) => loadDestinationConfig(d).news) : [];
-    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config), reviews, news, collect: this.config.collect, collectionOff: destinations.filter(collectionOff) });
+    const plan = schedulePlan(destinations, { media: !!this.config.r2, measure: !!this.config.orsApiKey, describe: hasDescribeKey(this.config), reviews, news, collect: this.config.collect, collectionOff: destinations.filter(collectionOff), manualDiscovery: destinations.filter(manualDiscovery) });
     const report: ScheduleReport = { destinations, missing: {}, removed: {} };
     for (const [name, queue] of Object.entries(this.queues)) {
       await queue.setGlobalConcurrency(1);
@@ -844,8 +857,10 @@ export class SchedulesService implements OnApplicationBootstrap {
     const { destinations } = await this.apply({ boot: true });
     this.ready = true;
     const paused = destinations.filter(collectionOff);
+    const manual = destinations.filter((d) => manualDiscovery(d) && !collectionOff(d));
     const off = [
       paused.length && `coleta de ${paused.join(", ")} (coleta: desligada no destino.yaml)`,
+      manual.length && `descoberta de ${manual.join(", ")} (descoberta: manual no destino.yaml)`,
       !this.config.collect && "coleta das fontes, fotos, medição, Google Maps, descrição por IA e notícias (QE_COLLECT=off)",
       this.config.collect && !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
       this.config.collect && !this.config.r2 && "fotos (sem as variáveis R2_*)",
