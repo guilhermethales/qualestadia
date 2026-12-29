@@ -223,7 +223,7 @@ export REVALIDATE_URL=https://qualestadia.com.br/api/revalidate REVALIDATE_SECRE
 
 **Abrir**
 
-1. [ ] `pnpm qe publish:list <destino>` diz “nenhuma versão publicada”. Se já houver versão no ar, a cidade está aberta e o worker publica sozinho.
+1. [ ] `pnpm qe publish:list <destino>` não mostra nenhuma versão marcada `NO AR` (cidade nova: “nenhuma versão publicada”; cidade retirada: só as versões guardadas). Se houver, a cidade está aberta e o worker publica sozinho.
 2. [ ] `pnpm qe publish <destino> --dry-run`: revisar publicadas, rascunhos por motivo e listas abaixo do mínimo.
 3. [ ] `pnpm qe publish <destino>`. A partir daqui, a publicação automática vale para a cidade.
 4. [ ] Abrir a home, uma lista, uma ficha e um botão de reserva. Se a revalidação falhar, o worker a reenvia; à mão, `pnpm qe publish:revalidate`.
@@ -231,7 +231,7 @@ export REVALIDATE_URL=https://qualestadia.com.br/api/revalidate REVALIDATE_SECRE
 **Retirar do ar**
 
 1. [ ] `pnpm qe publish:withdraw <destino>`. As hospedagens saem, o conteúdo fica e nada é apagado. O worker não publica de novo sozinho.
-2. [ ] Conferir no site: “Hospedagens em breve” na home e 404 numa ficha.
+2. [ ] Conferir no site: “Hospedagens em breve” na home e 404 numa ficha. A primeira visita ainda pode mostrar a página antiga: recarregue.
 3. [ ] Para voltar, corrija os dados e repita os passos de “Abrir”.
 
 Problema só na última versão, com uma anterior boa: use `pnpm qe publish:undo <destino>`, que mantém as hospedagens no ar.
@@ -240,5 +240,5 @@ Problema só na última versão, com uma anterior boa: use `pnpm qe publish:undo
 
 1. [ ] PR com `coleta: desligada` no `data/destinos/<destino>/destino.yaml`, merge e promoção. Vale quando o worker sobe com o commit novo; o log da subida lista a cidade.
 2. [ ] Coleta que já estava rodando no worker antigo pode terminar. As que esperavam na fila terminam sem ler nada.
-3. [ ] Pausa longa com a cidade no ar: 14 dias depois da última leitura, os botões de reserva saem do site. Os alertas de link avisam antes.
+3. [ ] Pausa longa com a cidade no ar: 14 dias depois da última leitura, cada hospedagem perde o botão de reserva e sai das listas e do sitemap, até o catálogo ficar vazio. Os alertas de link avisam antes.
 4. [ ] Para religar, apague a linha por PR e promova.

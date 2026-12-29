@@ -780,6 +780,16 @@ describe("retirar do ar e primeira publicação (ADR-0046)", () => {
     await expect(withdrawPublication(db, "tiradentes")).rejects.toThrow(/nenhuma versão no ar/);
   });
 
+  it("retirada durante um envio: o envio antigo não confirma o pedido novo", async () => {
+    const from = (await run({ now: at(30, 12), reason: "manual" })).publicationId!;
+    const send = (doFetch: () => Promise<Response>, hour: number) =>
+      sendPendingRevalidations(db, { endpoint: "https://x/api/revalidate", secret: "s", ignoreBackoff: true, now: at(30, hour), fetch: doFetch });
+    const during = await send(async () => (await withdrawPublication(db, "tiradentes"), new Response("{}")), 12);
+    expect(during.attempted).toBe(1);
+    expect(during.confirmed).not.toContain(from);
+    expect((await send(async () => new Response("{}"), 13)).confirmed).toEqual([from]);
+  });
+
   it("sem versão no ar, nenhum motivo automático publica, nem com `force`; o pedido fica atendido", async () => {
     await requestPublication(db, "tiradentes", at(30, 13));
     for (const reason of ["coleta", "curadoria", "links", "fotos", "medicoes", "precos", "rotina", "descricoes", "avaliacoes"] as const) {

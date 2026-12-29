@@ -9,6 +9,8 @@ import { schema, type AnyDatabase } from "@qe/db";
  * - Uma chamada por conjunto de tags: publicações seguidas do mesmo destino pendentes juntas são
  *   confirmadas por uma revalidação só (a tag é a do destino inteiro).
  * - Falha (rede, 5xx, 401): soma uma tentativa e espera antes da próxima (1, 2, 4… até 60 min).
+ * - Cada envio marca as linhas antes da chamada (`last_attempt_at`) e só fecha as que continuam com a
+ *   marca: um desfazer ou uma retirada durante a chamada reabre a linha, e o pedido novo não se perde.
  * - O teto de 24 h do ISR garante a convergência mesmo se o site ficar fora por muito tempo.
  *
  * O site responde em `POST /api/revalidate` com `Authorization: Bearer <REVALIDATE_SECRET>`.
@@ -60,6 +62,7 @@ export async function sendPendingRevalidations(db: AnyDatabase, opts: Revalidate
     const tags = rows[0]!.tags;
     const ids = rows.map((r) => r.publicationId);
     report.attempted++;
+    await db.update(pr).set({ lastAttemptAt: now }).where(and(inArray(pr.publicationId, ids), isNull(pr.confirmedAt)));
     let error: string | null = null;
     try {
       const res = await doFetch(opts.endpoint, {
@@ -73,10 +76,14 @@ export async function sendPendingRevalidations(db: AnyDatabase, opts: Revalidate
       error = (e as Error).message;
     }
     if (error === null) {
-      await db.update(pr).set({ confirmedAt: now, lastAttemptAt: now }).where(and(inArray(pr.publicationId, ids), isNull(pr.confirmedAt)));
-      report.confirmed.push(...ids);
+      const done = await db
+        .update(pr)
+        .set({ confirmedAt: now })
+        .where(and(inArray(pr.publicationId, ids), isNull(pr.confirmedAt), eq(pr.lastAttemptAt, now)))
+        .returning({ id: pr.publicationId });
+      report.confirmed.push(...done.map((d) => d.id));
     } else {
-      for (const r of rows) await db.update(pr).set({ attempts: r.attempts + 1, lastAttemptAt: now }).where(eq(pr.publicationId, r.publicationId));
+      for (const r of rows) await db.update(pr).set({ attempts: r.attempts + 1 }).where(and(eq(pr.publicationId, r.publicationId), eq(pr.lastAttemptAt, now)));
       report.failed.push({ tags, publicationIds: ids, error });
     }
   }
