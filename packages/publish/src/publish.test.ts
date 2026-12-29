@@ -311,18 +311,10 @@ describe("publishDestination", () => {
     expect((await docs()).get(CURATED)!.links).toEqual([]);
   });
 
-  it("proposta de localização segura a hospedagem em rascunho", async () => {
-    const ouro = await prop("pousada-do-largo-2");
+  it("rascunho que ganha a foto que faltava entra no ar", async () => {
     await addPhotos("pousada-do-largo-2", 1, { from: 2 });
-    const dest = (await db.select().from(schema.destination).where(eq(schema.destination.slug, "tiradentes")))[0]!;
-    await db.insert(schema.proposal).values({ destinationId: dest.id, kind: "location_conflict", dedupeKey: `location:${ouro.id}`, propertyId: ouro.id, payload: {} });
-    const r = await run({ now: at(26, 13) });
-    expect(r.drafts).toContainEqual({ slug: "pousada-do-largo-2", reasons: ["location_conflict"] });
-    await db.update(schema.proposal).set({ status: "rejected" }).where(eq(schema.proposal.propertyId, ouro.id));
-    const again = await run({ now: at(26, 14) });
-    expect(again.counts.diff.added).toEqual(["pousada-do-largo-2"]);
+    expect((await run({ now: at(26, 14) })).counts.diff.added).toEqual(["pousada-do-largo-2"]);
   });
-
 });
 
 describe("desfazer", () => {
@@ -668,8 +660,9 @@ describe("slug com sufixo de colisão (ADR-0029)", () => {
 
   it("a mesma pousada por duas fontes: o `-2` fica enquanto a duplicata é rascunho", async () => {
     const [dest] = await db.select({ id: schema.destination.id }).from(schema.destination).where(eq(schema.destination.slug, "tiradentes"));
-    // Registro de outra fonte (Cadastur, Overture), sem anúncio, que chegou antes com o nome da pousada.
-    await db.insert(schema.property).values({ destinationId: dest!.id, slug: ABSORBED, name: "Pousada do Beco", kind: "pousada" });
+    // Registro do Cadastur, sem anúncio, que chegou antes com o nome da pousada.
+    const [old] = await db.insert(schema.property).values({ destinationId: dest!.id, slug: ABSORBED, name: "Pousada do Beco", kind: "pousada" }).returning();
+    await db.insert(schema.externalRef).values({ sourceId: await sourceId("cadastur"), externalId: "cad-beco", propertyId: old!.id, signals: { name: "Pousada do Beco" } });
     const r = await importBatch(db, {
       batch: {
         ...batch([

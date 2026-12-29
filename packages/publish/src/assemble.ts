@@ -122,8 +122,6 @@ export function evidenceLabel(sourceKey: string, evidenceKind: string | null): s
     airbnb_coleta: "informado no anúncio do Airbnb",
     booking_demand: "informado pelo Booking",
     site_oficial: "informado no site oficial",
-    cadastur: "Cadastur",
-    overture: "Overture Maps",
   };
   return bySource[sourceKey];
 }
@@ -713,21 +711,18 @@ export function applyGuideScores(published: Property[], config: DestinationConfi
   }
 }
 
-/** Propostas abertas que seguram a publicação (ADR-0019, ADR-0029): ids das hospedagens envolvidas. */
-export async function openProposals(tx: Tx, destinationId: string): Promise<{ pendingMerge: Set<string>; locationConflict: Set<string> }> {
+/** Hospedagens com proposta de junção aberta, que segura a publicação de quem não tem coordenada exata (ADR-0029). */
+export async function pendingMerges(tx: Tx, destinationId: string): Promise<Set<string>> {
   const rows = await tx
-    .select({ kind: schema.proposal.kind, propertyId: schema.proposal.propertyId, payload: schema.proposal.payload })
+    .select({ propertyId: schema.proposal.propertyId, payload: schema.proposal.payload })
     .from(schema.proposal)
-    .where(and(eq(schema.proposal.destinationId, destinationId), eq(schema.proposal.status, "open"), inArray(schema.proposal.kind, ["merge", "location_conflict"])));
+    .where(and(eq(schema.proposal.destinationId, destinationId), eq(schema.proposal.status, "open"), eq(schema.proposal.kind, "merge")));
   const pendingMerge = new Set<string>();
-  const locationConflict = new Set<string>();
   for (const r of rows) {
-    if (r.kind === "merge") {
-      const pl = r.payload as { a?: { propertyId?: string }; b?: { propertyId?: string } };
-      for (const id of [pl.a?.propertyId, pl.b?.propertyId, r.propertyId]) if (id) pendingMerge.add(id);
-    } else if (r.propertyId) locationConflict.add(r.propertyId);
+    const pl = r.payload as { a?: { propertyId?: string }; b?: { propertyId?: string } };
+    for (const id of [pl.a?.propertyId, pl.b?.propertyId, r.propertyId]) if (id) pendingMerge.add(id);
   }
-  return { pendingMerge, locationConflict };
+  return pendingMerge;
 }
 
 /** Hospedagens com fato vigente da curadoria: o slug delas é o nome do arquivo e não muda sozinho. */

@@ -21,34 +21,6 @@ export const POLICIES: Record<AdapterKey, SourcePolicy> = {
     storage: { content: "ttl", ttlDays: 30 },
     decisionAdr: "ADR-0017",
   },
-  cadastur: {
-    access: "dado_aberto",
-    uses: ["descobrir", "publicar_fato"],
-    rawTtlDays: 400,
-    enabled: true,
-    license: "ODbL-1.0",
-    attribution: "Cadastur — Ministério do Turismo (ODbL)",
-    storage: { content: "allowed" },
-    decisionAdr: "ADR-0016",
-  },
-  overture: {
-    access: "dado_aberto",
-    uses: ["descobrir", "publicar_fato"],
-    rawTtlDays: 120,
-    enabled: true,
-    license: "CDLA-Permissive-2.0",
-    attribution: "Overture Maps Foundation",
-    storage: { content: "allowed" },
-    decisionAdr: "ADR-0016",
-  },
-  site_oficial: {
-    access: "coleta_propria",
-    uses: ["descobrir", "sugerir"],
-    rawTtlDays: 30,
-    enabled: true,
-    storage: { content: "ttl", ttlDays: 30 },
-    decisionAdr: "ADR-0016",
-  },
 };
 
 /**

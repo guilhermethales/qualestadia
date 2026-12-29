@@ -1,17 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { loadAmenityMap, loadDestinationConfig, repoRoot } from "@qe/content";
 import { createDb, schema } from "@qe/db";
 import { collectPrices, importBatch, planVerification, reprocessDestination, staleDestinations, undoMerge, verifyListings, VERIFY_DEFAULTS, type ImportReport, type VerifiableSource } from "@qe/ingest";
-import { ADAPTERS, VERIFY_REVISION_PREFIX, site, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
+import { ADAPTERS, VERIFY_REVISION_PREFIX, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 
 /**
  * Comandos do importador (passo 6 da §6.3). Rodam na máquina de quem opera ou no worker, contra
  * DATABASE_URL (usuário qe_worker). O worker do backend chama as mesmas funções.
  */
 
-const KEYS: AdapterKey[] = ["booking_coleta", "airbnb_coleta", "cadastur", "overture", "site_oficial"];
+const KEYS: AdapterKey[] = ["booking_coleta", "airbnb_coleta"];
 
 /** Cache local dos adaptadores (área, planilha, detalhes já lidos) e dos lotes coletados; fora do git. */
 const cacheDir = (destination: string) => process.env.QE_SOURCE_CACHE ?? path.join(repoRoot(), ".cache/sources", destination);
@@ -32,17 +32,6 @@ function printReport(label: string, r: ImportReport, dryRun = false) {
   for (const c of r.changes.slice(0, 200)) console.log(`  ${c}`);
   if (r.changes.length > 200) console.log(`  … mais ${r.changes.length - 200}`);
   if (r.status === "held") console.log(`  Depois de conferir o motivo: pnpm qe import:promote ${r.runId}`);
-}
-
-/** Sites citados pelas hospedagens ativas do destino (Cadastur, Overture), para o adaptador do site oficial. */
-async function destinationWebsites(db: ReturnType<typeof createDb>["db"], destination: string) {
-  const rows = await db
-    .select({ website: sql<string | null>`${schema.externalRef.signals}->>'website'`, name: schema.property.name })
-    .from(schema.externalRef)
-    .innerJoin(schema.property, eq(schema.property.id, schema.externalRef.propertyId))
-    .innerJoin(schema.destination, eq(schema.destination.id, schema.property.destinationId))
-    .where(and(eq(schema.destination.slug, destination), ne(schema.property.status, "merged")));
-  return rows.filter((r) => r.website).map((r) => ({ url: r.website!, names: [r.name] }));
 }
 
 /**
@@ -72,10 +61,7 @@ export async function importCommand(args: string[]) {
     } else {
       const dir = cacheDir(destination);
       const ctx = { cacheDir: dir, detailLimit: flag("--detail-limit") ? Number(flag("--detail-limit")) : undefined, log: (l: string) => console.log(l) };
-      batch =
-        source === "site_oficial"
-          ? await site.collect(destination, ctx, { websites: await destinationWebsites(db, destination) })
-          : await ADAPTERS[source]!.collect(destination, ctx, undefined);
+      batch = await ADAPTERS[source].collect(destination, ctx);
       mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${source}.${batch.revision.replace(/[:.]/g, "-")}.batch.json`);
       writeFileSync(file, JSON.stringify(batch));
@@ -112,7 +98,7 @@ export async function promoteCommand(args: string[]) {
       source: adapter,
       destination: run.destination,
       revision: run.revision,
-      mode: run.revision.startsWith(VERIFY_REVISION_PREFIX) ? "verify" : adapter === "cadastur" || adapter === "overture" ? "full_list" : "discovery",
+      mode: run.revision.startsWith(VERIFY_REVISION_PREFIX) ? "verify" : "discovery",
       collectedAt: run.revision,
       complete: true,
       meter: { source: adapter, requests: 0, failures: 0, blocks: 0, gone: 0, failureRate: 0, parseFailures: 0, megabytes: 0, minutes: 0, errors: [] },
@@ -168,7 +154,7 @@ export async function verifyCommand(args: string[]) {
         console.log(`${source} em ${destination}: ${plan.length} links a reler${oldest ? ` (verificação mais antiga: ${oldest})` : ""}; prévia, nada lido nem gravado`);
         continue;
       }
-      const adapter = ADAPTERS[source]!;
+      const adapter = ADAPTERS[source];
       const r = await verifyListings(db, {
         destination,
         destinationName: config.name,
@@ -196,7 +182,7 @@ export async function verifyCommand(args: string[]) {
 }
 
 /** Fontes com busca com datas (ADR-0027): Booking (Chrome com janela) e Airbnb. */
-const PRICED = (Object.keys(ADAPTERS) as AdapterKey[]).filter((k) => ADAPTERS[k]?.prices) as VerifiableSource[];
+const PRICED = (Object.keys(ADAPTERS) as AdapterKey[]).filter((k) => ADAPTERS[k].prices) as VerifiableSource[];
 
 /**
  * `price.collect` à mão: as 3 buscas do rodízio de hoje, por ocupação do destino. O worker faz uma
@@ -217,7 +203,7 @@ export async function pricesCommand(args: string[]) {
         destination,
         source,
         occupancies: config.prices.occupancies,
-        openReader: () => ADAPTERS[source]!.prices!(destination, { cacheDir: cacheDir(destination), log: console.log }),
+        openReader: () => ADAPTERS[source].prices!(destination, { cacheDir: cacheDir(destination), log: console.log }),
         dryRun,
         log: console.log,
       });

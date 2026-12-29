@@ -24,18 +24,18 @@ describe("kindFromName", () => {
   it("palavra que é nome de propriedade de objeto não vira tipo", () => {
     expect(kindFromName("Constructor Hotel")).toBe("hotel");
     expect(kindFromName("Constructor toString __proto__ hasOwnProperty")).toBeUndefined();
-    expect(resolveKind([k("overture", "pousada")], "Constructor Inn")).toMatchObject({ kind: "pousada", source: "claim" });
+    expect(resolveKind([k("booking_coleta", "pousada")], "Constructor Inn")).toMatchObject({ kind: "pousada", source: "claim" });
   });
 });
 
 describe("resolveKind", () => {
-  it("o nome vence Cadastur, Booking, Overture e Airbnb", () => {
-    expect(resolveKind([k("cadastur", "hotel")], "Pousada Mãe D'Água")).toEqual({ kind: "pousada", source: "name" });
-    expect(resolveKind([k("overture", "hotel")], "Pousada Pequena Tiradentes")?.kind).toBe("pousada");
+  it("o nome vence Booking e Airbnb", () => {
+    expect(resolveKind([k("booking_coleta", "hotel")], "Pousada Mãe D'Água")).toEqual({ kind: "pousada", source: "name" });
+    expect(resolveKind([k("airbnb_coleta", "hotel")], "Pousada Pequena Tiradentes")?.kind).toBe("pousada");
     expect(resolveKind([k("booking_coleta", "pousada")], "Hotel Serra Vista")?.kind).toBe("hotel");
   });
   it("curadoria e proprietário vencem o nome", () => {
-    expect(resolveKind([k("curadoria", "hotel"), k("overture", "pousada")], "Pousada do Largo")).toMatchObject({ kind: "hotel", source: "claim" });
+    expect(resolveKind([k("curadoria", "hotel"), k("booking_coleta", "pousada")], "Pousada do Largo")).toMatchObject({ kind: "hotel", source: "claim" });
     expect(resolveKind([k("proprietario", "casa")], "Pouso do Largo")?.kind).toBe("casa");
   });
   it("a fonte diz casa: o nome só leva a chalé, no anúncio da casa inteira ou de um quarto", () => {
@@ -48,7 +48,7 @@ describe("resolveKind", () => {
     expect(resolveKind([k("airbnb_coleta", "pousada")], "Chalés da Estrada Velha, Quarto familiar 1")?.kind).toBe("chale");
   });
   it("sem tipo no nome, a precedência das fontes; sem nada, nulo", () => {
-    expect(resolveKind([k("airbnb_coleta", "chale"), k("cadastur", "pousada")], "Solar da Ponte")).toMatchObject({ kind: "pousada", source: "claim" });
+    expect(resolveKind([k("airbnb_coleta", "chale"), k("booking_coleta", "pousada")], "Solar da Ponte")).toMatchObject({ kind: "pousada", source: "claim" });
     expect(resolveKind([], "Chalés do Vale")).toEqual({ kind: "chale", source: "name" });
     expect(resolveKind([], "Solar da Ponte")).toBeNull();
   });

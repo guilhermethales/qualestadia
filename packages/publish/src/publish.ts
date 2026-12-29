@@ -24,7 +24,7 @@ import {
   type DestinationConfig,
   type Property,
 } from "@qe/domain";
-import { applyGuideScores, assembleDestination, curatedProperties, openProposals } from "./assemble";
+import { applyGuideScores, assembleDestination, curatedProperties, pendingMerges } from "./assemble";
 import { documentProblems, propertyGate, type DraftReason } from "./gates";
 import { canonical, sha256 } from "./hash";
 import { computeRedirects } from "./redirects";
@@ -171,7 +171,7 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
 
       // 3. Montagem e portão por hospedagem.
       const asm = await assembleDestination(tx, { destinationId: dest.id, config: input.config, now, mediaBaseUrl: input.mediaBaseUrl });
-      const proposals = await openProposals(tx, dest.id);
+      const pending = await pendingMerges(tx, dest.id);
       const published: Property[] = [];
       const drafts: PublishReport["drafts"] = [];
       const invalid: PublishReport["invalid"] = [];
@@ -186,8 +186,7 @@ export async function publishDestination(db: AnyDatabase, input: PublishDestinat
           reasons = propertyGate(gateDoc, {
             config: input.config,
             wasPublished: liveDocs.has(prop.id),
-            pendingMerge: proposals.pendingMerge.has(prop.id),
-            locationConflict: proposals.locationConflict.has(prop.id),
+            pendingMerge: pending.has(prop.id),
           });
           if (!prop.regionSlug) reasons.unshift("region_unknown");
           if (reasons.includes("invalid_document")) invalid.push({ slug: prop.slug, problems: documentProblems(gateDoc) });

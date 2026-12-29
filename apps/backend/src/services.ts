@@ -31,9 +31,7 @@ import { lostPublishRequests, publishDestination, requestPublication, sendPendin
 import { ADAPTERS, VERIFY_REVISION_PREFIX, airbnb, booking, type CollectContext, type ListingReader, type PriceReader, type SourceBatch } from "@qe/sources";
 import { sourceCacheDir, type WorkerConfig } from "./config";
 import {
-  DATASETS_CRON,
   DESCRIBE_CRON,
-  DATASET_SOURCES,
   DISCOVER_CRON,
   DISCOVER_EVERY_DAYS,
   COLLECT_JOB_OPTS,
@@ -63,8 +61,6 @@ import {
   VERIFIABLE_SOURCES,
   VERIFY_CRON,
   VERIFY_JOB_OPTS,
-  datasetCatchUpId,
-  datasetSchedulerId,
   describeJob,
   describeSchedulerId,
   discoverCatchUpId,
@@ -87,8 +83,6 @@ import {
   sweeperJob,
   verifyCatchUpId,
   verifySchedulerId,
-  type DatasetJobData,
-  type DatasetSource,
   type DescribeJobData,
   type NewsJobData,
   type DestinationJobData,
@@ -109,7 +103,7 @@ type Log = (line: string) => void;
  * O que o worker usa de fora (páginas das fontes, R2, ORS). Nos testes, falsos.
  *
  * - `listings`: leitor de anúncios do `ota.verify`; `prices`: busca com datas do `price.collect`.
- * - `collect`: coleta de uma fonte (descoberta ou lista completa); `latestRevision`: revisão publicada.
+ * - `collect`: descoberta de uma fonte.
  * - `media`: leitores de fotos e o R2; `router`: o ORS; `describer`: o OpenRouter ou a Maritaca (descrição por IA).
  * - `reviews`: Google Maps (DataForSEO) e a IA do resumo.
  * - `news`: busca e leitura das páginas e a IA da notícia do dia.
@@ -119,8 +113,7 @@ type Log = (line: string) => void;
 export interface WorkerDeps {
   listings(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<ListingReader>;
   prices(source: VerifiableSource, destination: string, ctx: { cacheDir: string; log: Log }): Promise<PriceReader>;
-  collect(source: VerifiableSource | DatasetSource, destination: string, ctx: CollectContext): Promise<SourceBatch>;
-  latestRevision(source: DatasetSource): Promise<string>;
+  collect(source: VerifiableSource, destination: string, ctx: CollectContext): Promise<SourceBatch>;
   media(config: WorkerConfig, log: Log): { store: MediaStore; readers: MediaIngestInput["readers"] };
   router(apiKey: string, log: Log): Router;
   describer(keys: ProviderKeys, guide: DescriptionGuide, log: Log): Describer;
@@ -130,29 +123,18 @@ export interface WorkerDeps {
   heartbeat(url: string, status: "ok" | "fail", body: string): Promise<{ ok: boolean; error?: string }>;
 }
 
-const adapter = (source: string) => {
-  const a = ADAPTERS[source as keyof typeof ADAPTERS];
-  if (!a) throw new Error(`no adapter for ${source}`);
-  return a;
-};
-
 export const realDeps: WorkerDeps = {
   listings(source, destination, ctx) {
-    const a = adapter(source);
+    const a = ADAPTERS[source];
     if (!a.listings) throw new Error(`source ${source} does not re-read listings`);
     return a.listings(destination, ctx);
   },
   prices(source, destination, ctx) {
-    const a = adapter(source);
+    const a = ADAPTERS[source];
     if (!a.prices) throw new Error(`source ${source} has no dated search`);
     return a.prices(destination, ctx);
   },
-  collect: (source, destination, ctx) => adapter(source).collect(destination, ctx, undefined),
-  latestRevision(source) {
-    const a = adapter(source);
-    if (!a.latestRevision) throw new Error(`source ${source} has no revision probe`);
-    return a.latestRevision();
-  },
+  collect: (source, destination, ctx) => ADAPTERS[source].collect(destination, ctx),
   media(config, log) {
     if (!config.r2) throw new Error("media.ingest without R2 configuration (R2_*)");
     return { store: r2Store(config.r2), readers: { booking_coleta: () => booking.media!({ log }), airbnb_coleta: () => airbnb.media!({ log }) } };
@@ -419,52 +401,6 @@ export class OtaDiscoverService {
     else this.logger.log(`${head} · ${Object.entries(r.counts).map(([k, v]) => `${k}=${v}`).join(" ")}`);
     if (r.status === "promoted") await this.followUps.afterChange(destination, "coleta");
     return { ...importSummary(r), records: batch.records.length, complete: batch.complete };
-  }
-}
-
-export type DatasetResult = { status: "current"; revision: string } | (ReturnType<typeof importSummary> & { revision: string; records: number });
-
-/**
- * `import.discover` do Cadastur e do Overture (listas completas): confere a revisão publicada (barato)
- * e só baixa e importa revisão que o destino ainda não tem (§4.9: arquivo trimestral, release mensal).
- */
-@Injectable()
-export class DatasetImportService {
-  private readonly logger = new Logger("import.discover");
-
-  constructor(
-    @Inject(DatabaseService) private readonly database: DatabaseService,
-    @Inject(CONFIG) private readonly config: WorkerConfig,
-    @Inject(DEPS) private readonly deps: WorkerDeps,
-    @Inject(FollowUpService) private readonly followUps: FollowUpService,
-  ) {}
-
-  async imported(source: DatasetSource, destination: string, revision: string): Promise<boolean> {
-    const [row] = await this.database.db
-      .select({ id: schema.importRun.id })
-      .from(schema.importRun)
-      .innerJoin(schema.source, eq(schema.source.id, schema.importRun.sourceId))
-      .innerJoin(schema.destination, eq(schema.destination.id, schema.importRun.destinationId))
-      .where(and(eq(schema.source.key, source), eq(schema.destination.slug, destination), eq(schema.importRun.sourceRevision, revision)))
-      .limit(1);
-    return !!row;
-  }
-
-  async run({ source, destination }: DatasetJobData, { retry = false }: { retry?: boolean } = {}): Promise<DatasetResult> {
-    const revision = await this.deps.latestRevision(source);
-    if (await this.imported(source, destination, revision)) {
-      if (retry) await this.followUps.afterChange(destination, "coleta");
-      return { status: "current", revision };
-    }
-    const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
-    log(`${source}: revisão nova ${revision}`);
-    const batch = await this.deps.collect(source, destination, { cacheDir: sourceCacheDir(this.config, destination), log });
-    const r = await importBatch(this.database.db, { batch, destinationName: loadDestinationConfig(destination).name, amenities: loadAmenityMap() });
-    const head = `${source} ${batch.revision} em ${destination}: ${batch.records.length} registros, lote ${r.status}`;
-    if (r.status === "held") this.logger.warn(`${head}, retido por: ${r.gateFailures.join("; ")}. Depois de conferir: pnpm qe import:promote ${r.runId}`);
-    else this.logger.log(head);
-    if (r.status === "promoted") await this.followUps.afterChange(destination, "coleta");
-    return { ...importSummary(r), revision: batch.revision, records: batch.records.length };
   }
 }
 
@@ -739,7 +675,7 @@ export interface SchedulePlan {
  * conferência, a revalidação e os alertas.
  *
  * Recuperação na subida: `ota.verify` (só relê links vencendo), `ota.discover` (só coleta se a última
- * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), Cadastur e Overture (só baixam revisão nova), medição e fotos (só o que falta).
+ * tem 6 dias ou mais), `price.collect` (só se ainda não coletou hoje), medição e fotos (só o que falta).
  * Cada uma com id de deduplicação: subir duas vezes seguidas não enfileira duas.
  */
 export function schedulePlan(destinations: string[], features: { media: boolean; measure: boolean; describe?: boolean; reviews?: string[]; news?: string[]; collect?: boolean }): SchedulePlan {
@@ -774,11 +710,6 @@ export function schedulePlan(destinations: string[], features: { media: boolean;
       const data: SourceJobData = { source, destination };
       plan.schedulers[q]!.push({ id: priceSchedulerId(source, destination), repeat: cron(PRICE_CRON), template: { name: JOBS.priceCollect, data, opts: VERIFY_JOB_OPTS } });
       plan.catchUps[q]!.push({ name: JOBS.priceCollect, data, opts: { ...VERIFY_JOB_OPTS, deduplication: { id: priceCatchUpId(source, destination) } } });
-    }
-    for (const source of DATASET_SOURCES) {
-      const data: DatasetJobData = { source, destination };
-      plan.schedulers[QUEUES.datasets]!.push({ id: datasetSchedulerId(source, destination), repeat: cron(DATASETS_CRON), template: { name: JOBS.importDiscover, data, opts: COLLECT_JOB_OPTS } });
-      plan.catchUps[QUEUES.datasets]!.push({ name: JOBS.importDiscover, data, opts: { ...COLLECT_JOB_OPTS, deduplication: { id: datasetCatchUpId(source, destination) } } });
     }
     if (features.media) {
       const data: DestinationJobData = { destination };
@@ -852,7 +783,6 @@ export class SchedulesService implements OnApplicationBootstrap {
     @Inject(CONFIG) private readonly config: WorkerConfig,
     @InjectQueue(QUEUES.sourceBooking) sourceBooking: Queue,
     @InjectQueue(QUEUES.sourceAirbnb) sourceAirbnb: Queue,
-    @InjectQueue(QUEUES.datasets) datasets: Queue,
     @InjectQueue(QUEUES.measure) measure: Queue,
     @InjectQueue(QUEUES.describe) describe: Queue,
     @InjectQueue(QUEUES.reviews) reviews: Queue,
@@ -863,7 +793,6 @@ export class SchedulesService implements OnApplicationBootstrap {
     this.queues = {
       [QUEUES.sourceBooking]: sourceBooking,
       [QUEUES.sourceAirbnb]: sourceAirbnb,
-      [QUEUES.datasets]: datasets,
       [QUEUES.measure]: measure,
       [QUEUES.describe]: describe,
       [QUEUES.reviews]: reviews,
@@ -1081,9 +1010,8 @@ export class SweeperService implements OnApplicationBootstrap, OnApplicationShut
 }
 
 /**
- * Esvazia as filas de antes da fila por fonte (`ota-verify-*`): tira os agendamentos e os jobs à
- * espera, que não têm mais consumidor. O job em andamento no contêiner antigo (deploy) termina lá.
- * Pode sair depois que o staging subir com esta versão (produção ainda não existe).
+ * Esvazia as filas que saíram de uso (`LEGACY_QUEUES`): tira os agendamentos e os jobs à espera, que
+ * não têm mais consumidor. O job em andamento no contêiner antigo (deploy) termina lá.
  */
 @Injectable()
 export class LegacyQueuesCleanup implements OnApplicationBootstrap {

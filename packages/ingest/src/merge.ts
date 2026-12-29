@@ -211,8 +211,8 @@ const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
  * hospedagens diferentes, salvo:
  * - par já desfeito antes (não volta a juntar sozinho);
  * - as duas com fatos da curadoria (a curadoria decide: vira proposta);
- * - as duas com vínculo da mesma fonte (dois anúncios do Booking são duas hospedagens; ponto
- *   duplicado do Overture não junta duas fichas). Exceção: quartos do mesmo anfitrião no Airbnb.
+ * - as duas com vínculo da mesma fonte (dois anúncios do Booking são duas hospedagens). Exceção:
+ *   quartos do mesmo anfitrião no Airbnb.
  * O resto que parece a mesma hospedagem vira proposta (`proposal`, tipo `merge`).
  *
  * As decisões da curadoria (`merge_decision`, de `_juncoes.yaml`) vêm antes de tudo: `merge` junta

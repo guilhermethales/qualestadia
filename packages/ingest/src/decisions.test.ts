@@ -36,11 +36,11 @@ const decision = (a: [MergeSource, string], b: [MergeSource, string], d: MergeDe
 const sync = (decisions: MergeDecision[], opts: { dryRun?: boolean } = {}) =>
   syncMergeDecisions(db, { destination: "tiradentes", sha: `sha-${clock}`, decisions, now: tick(), ...opts });
 
-// Lados em ordem canônica (`fonte:id`): cadastur < overture.
-const varandinha = decision(["cadastur", "111"], ["overture", "ov-varandinha"], "merge");
-const solar = decision(["cadastur", "222"], ["overture", "ov-solar"], "separate");
+// Lados em ordem canônica (`fonte:id`): airbnb_coleta < booking_coleta.
+const varandinha = decision(["airbnb_coleta", "111"], ["booking_coleta", "br/varandinha"], "merge");
+const solar = decision(["airbnb_coleta", "222"], ["booking_coleta", "br/solar"], "separate");
 // Par que juntaria sozinho (nome igual e pinos a 20 m), separado pela curadoria.
-const recanto = decision(["booking_coleta", "hotel/br/recanto"], ["overture", "ov-recanto"], "separate");
+const recanto = decision(["airbnb_coleta", "333"], ["booking_coleta", "hotel/br/recanto"], "separate");
 
 let ids: Record<string, string> = {};
 
@@ -48,13 +48,13 @@ beforeAll(async () => {
   ({ db, client } = await createTestDb());
   await ensureDestination(db, "tiradentes", "Tiradentes");
   destinationId = (await db.select().from(schema.destination))[0]!.id;
-  for (const key of ["cadastur", "overture", "booking_coleta"] as const) sources[key] = (await db.insert(schema.source).values({ key, name: key }).returning())[0]!.id;
+  for (const key of ["airbnb_coleta", "booking_coleta"] as const) sources[key] = (await db.insert(schema.source).values({ key, name: key }).returning())[0]!.id;
   await client.exec("SET ROLE qe_worker");
   ids = {
-    varandinhaCad: await property("varandinha-cad", "cadastur", "111", { name: "Pousada Varandinha" }),
-    varandinhaOv: await property("varandinha-ov", "overture", "ov-varandinha", { name: "Pousada Varandinha" }),
-    solarCad: await property("solar-cad", "cadastur", "222", { name: "Solar da Ponte" }),
-    solarOv: await property("solar-ov", "overture", "ov-solar", { name: "Solar da Ponte" }),
+    varandinhaAirbnb: await property("varandinha-airbnb", "airbnb_coleta", "111", { name: "Pousada Varandinha" }),
+    varandinhaBooking: await property("varandinha-ov", "booking_coleta", "br/varandinha", { name: "Pousada Varandinha" }),
+    solarAirbnb: await property("solar-airbnb", "airbnb_coleta", "222", { name: "Solar da Ponte" }),
+    solarBooking: await property("solar-ov", "booking_coleta", "br/solar", { name: "Solar da Ponte" }),
   };
   await match();
 }, 60_000);
@@ -70,8 +70,8 @@ describe("decisões de junção", () => {
     expect(v).toMatchObject({ rule: "name", score: 1, distanceM: null });
     expect([v.a, v.b].map((s) => [s.source, s.externalId, s.propertyStatus, s.url])).toEqual(
       expect.arrayContaining([
-        ["cadastur", "111", "draft", "https://example.com/111"],
-        ["overture", "ov-varandinha", "draft", "https://example.com/ov-varandinha"],
+        ["airbnb_coleta", "111", "draft", "https://example.com/111"],
+        ["booking_coleta", "br/varandinha", "draft", "https://example.com/br/varandinha"],
       ]),
     );
     expect(await openMergeProposals(db, "nao-existe")).toEqual([]);
@@ -81,16 +81,16 @@ describe("decisões de junção", () => {
     const r = await sync([varandinha, solar], { dryRun: true });
     expect(r.changes.some((c) => c.startsWith("= junção manual"))).toBe(true);
     expect(await db.select().from(schema.mergeDecision)).toHaveLength(0);
-    expect((await status(ids.varandinhaOv!)).status).toBe("draft");
+    expect((await status(ids.varandinhaBooking!)).status).toBe("draft");
   });
 
   it("juntar junta com a regra manual e aceita a proposta; separar recusa a proposta; pendente não faz nada", async () => {
-    const r = await sync([varandinha, solar, decision(["cadastur", "999"], ["overture", "x"], "pending")]);
+    const r = await sync([varandinha, solar, decision(["airbnb_coleta", "999"], ["booking_coleta", "x"], "pending")]);
     expect(r.counts).toMatchObject({ decisions_added: 2, merges_manual: 1, proposals_accepted: 1, proposals_rejected: 1 });
     const merges = await db.select().from(schema.propertyMerge);
     expect(merges).toHaveLength(1);
     expect(merges[0]!.rule).toBe("manual");
-    const absorbed = [ids.varandinhaCad!, ids.varandinhaOv!].find((id) => id !== merges[0]!.survivorId)!;
+    const absorbed = [ids.varandinhaAirbnb!, ids.varandinhaBooking!].find((id) => id !== merges[0]!.survivorId)!;
     expect((await status(absorbed)).status).toBe("merged");
     expect((await proposalOf("Pousada Varandinha"))!.status).toBe("accepted");
     expect((await proposalOf("Solar da Ponte"))!.status).toBe("rejected");
@@ -108,10 +108,10 @@ describe("decisões de junção", () => {
     await sync([varandinha, solar, recanto]);
     const point = { lat: -21.11, lng: -44.177, precision: "exact" as const };
     const booking = await property("recanto-booking", "booking_coleta", "hotel/br/recanto", { name: "Recanto do Sino", location: point });
-    const overture = await property("recanto-ov", "overture", "ov-recanto", { name: "Recanto do Sino", location: { ...point, lat: point.lat + 0.0002 } });
+    const airbnb = await property("recanto-airbnb", "airbnb_coleta", "333", { name: "Recanto do Sino", location: { ...point, lat: point.lat + 0.0002 } });
     await match();
     expect((await status(booking)).status).toBe("draft");
-    expect((await status(overture)).status).toBe("draft");
+    expect((await status(airbnb)).status).toBe("draft");
     expect(await db.select().from(schema.propertyMerge)).toHaveLength(1);
   });
 
@@ -119,7 +119,7 @@ describe("decisões de junção", () => {
     const [m] = await db.select().from(schema.propertyMerge).where(eq(schema.propertyMerge.rule, "manual"));
     await expect(undoMerge(db, m!.id, { now: tick() })).rejects.toThrow(UndoMergeError);
     const r = await sync([solar, recanto]);
-    expect(r.changes).toEqual([expect.stringMatching(/^- decisão juntar: cadastur:111 \+ overture:ov-varandinha$/)]);
+    expect(r.changes).toEqual([expect.stringMatching(/^- decisão juntar: airbnb_coleta:111 \+ booking_coleta:br\/varandinha$/)]);
     await undoMerge(db, m!.id, { now: tick() });
     const rows = await db
       .select()

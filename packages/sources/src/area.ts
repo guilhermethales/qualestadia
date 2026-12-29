@@ -8,8 +8,8 @@ import { readCache, writeCache } from "./common";
 import { Meter, fetchText } from "./http";
 
 /**
- * Recorte do destino pela malha municipal do IBGE (ADR-0016). O Cadastur filtra por UF + nome;
- * o Overture e as buscas das plataformas filtram pelo polígono.
+ * Recorte do destino pela malha municipal do IBGE (ADR-0016). As buscas das plataformas
+ * filtram pelo polígono.
  */
 export interface DestinationArea {
   destination: string;

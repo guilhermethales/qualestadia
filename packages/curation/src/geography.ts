@@ -38,7 +38,7 @@ export async function syncGeography(tx: Tx, destinationId: string, input: Geogra
     .returning({ id: d.id });
   if (slope.length) log(`~ inclinação: plano até ${config.slope.flatMaxPct}%, leve até ${config.slope.gentleMaxPct}%`);
 
-  // Municípios (filtro do Cadastur).
+  // Municípios.
   const m = schema.destinationMunicipality;
   const curMun = await tx.select().from(m).where(eq(m.destinationId, destinationId));
   const key = (x: { uf: string; name: string }) => `${x.uf}|${x.name}`;

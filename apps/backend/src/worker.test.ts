@@ -15,7 +15,7 @@ import type { PublishReport } from "@qe/publish";
 import type { AlertInput, Notifier } from "@qe/ops";
 import { contentHash, type ExternalRecord, type ListingReader, type NormalizedFields, type PriceReader, type SourceBatch } from "@qe/sources";
 import { DEFAULT_PUBLISH_DELAY_MS, loadWorkerConfig, type WorkerConfig } from "./config";
-import { AirbnbSourceProcessor, BookingSourceProcessor, DatasetsProcessor, OpsProcessor, PublishProcessor } from "./processors";
+import { AirbnbSourceProcessor, BookingSourceProcessor, OpsProcessor, PublishProcessor } from "./processors";
 import {
   DESCRIBE_CRON,
   DISCOVER_CRON,
@@ -30,8 +30,6 @@ import {
   QUEUE_STUCK_MS,
   REVALIDATE_SCHEDULER_ID,
   TIMEZONE,
-  datasetCatchUpId,
-  datasetSchedulerId,
   describeJob,
   describeSchedulerId,
   discoverCatchUpId,
@@ -60,7 +58,6 @@ import {
 import { redisDurabilityProblems } from "./redis";
 import {
   AlertService,
-  DatasetImportService,
   DescribeService,
   FollowUpService,
   MeasureService,
@@ -148,8 +145,6 @@ describe("filas", () => {
       priceSchedulerId("airbnb_coleta", "tiradentes"),
       priceCatchUpId("airbnb_coleta", "tiradentes"),
       priceSchedulerId("booking_coleta", "tiradentes"),
-      datasetSchedulerId("cadastur", "tiradentes"),
-      datasetCatchUpId("overture", "tiradentes"),
       mediaSchedulerId("tiradentes"),
       measureRefreshSchedulerId("tiradentes"),
       publishDedupId("tiradentes"),
@@ -210,7 +205,7 @@ describe("fila parada", () => {
 describe("plano de agendamentos", () => {
   const ids = (plan: ReturnType<typeof schedulePlan>, queue: string) => plan.schedulers[queue]!.map((s) => s.id);
 
-  it("por destino: descoberta, verify e preços por fonte, listas completas, publicação; medição e fotos só com ORS e R2", () => {
+  it("por destino: descoberta, verify e preços por fonte, publicação; medição e fotos só com ORS e R2", () => {
     const off = schedulePlan(["tiradentes"], { media: false, measure: false });
     expect(ids(off, QUEUES.sourceBooking)).toEqual([
       verifySchedulerId("booking_coleta", "tiradentes"),
@@ -224,7 +219,6 @@ describe("plano de agendamentos", () => {
     ]);
     expect(off.schedulers[QUEUES.sourceAirbnb]!.at(-1)).toMatchObject({ repeat: { pattern: PRICE_CRON, tz: TIMEZONE }, template: { name: JOBS.priceCollect, data: { source: "airbnb_coleta", destination: "tiradentes" } } });
     expect(off.catchUps[QUEUES.sourceAirbnb]!.map((j) => j.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify, JOBS.priceCollect]);
-    expect(ids(off, QUEUES.datasets)).toEqual([datasetSchedulerId("cadastur", "tiradentes"), datasetSchedulerId("overture", "tiradentes")]);
     expect(ids(off, QUEUES.measure)).toEqual([]);
     expect(ids(off, QUEUES.publish)).toEqual([publishDailySchedulerId("tiradentes"), REVALIDATE_SCHEDULER_ID]);
     expect(off.catchUps[QUEUES.measure]).toEqual([]);
@@ -273,7 +267,7 @@ describe("plano de agendamentos", () => {
 
   it("sem coleta (QE_COLLECT=off): só a publicação de conferência, a revalidação e os alertas", () => {
     const plan = schedulePlan(["tiradentes"], { media: true, measure: true, collect: false });
-    for (const q of [QUEUES.sourceBooking, QUEUES.sourceAirbnb, QUEUES.datasets, QUEUES.measure]) {
+    for (const q of [QUEUES.sourceBooking, QUEUES.sourceAirbnb, QUEUES.measure]) {
       expect(ids(plan, q)).toEqual([]);
       expect(plan.catchUps[q]).toEqual([]);
     }
@@ -358,9 +352,6 @@ describe("jobs do worker em banco efêmero", () => {
     },
     collect: async () => {
       throw new Error("collect not expected");
-    },
-    latestRevision: async () => {
-      throw new Error("latestRevision not expected");
     },
     media: () => ({ store: memoryStore(), readers: {} }),
     router: () => router,
@@ -499,44 +490,6 @@ describe("jobs do worker em banco efêmero", () => {
       const r = await service.run({ source: "airbnb_coleta", destination: "tiradentes" });
       expect(r).toMatchObject({ status: "promoted" });
       expect(requested()).toEqual({ publish: ["coleta"], measure: 0, media: 0 });
-    });
-  });
-
-  describe("import.discover (Cadastur e Overture)", () => {
-    it("só baixa e importa revisão nova", async () => {
-      reset();
-      const collected: string[] = [];
-      let revision = "2026-12-16.0";
-      const batch = (): SourceBatch => ({
-        source: "overture",
-        destination: "tiradentes",
-        revision,
-        mode: "full_list",
-        collectedAt: new Date().toISOString(),
-        complete: true,
-        meter: meter(),
-        records: [{ externalId: "ov-1", fetchedAt: new Date().toISOString(), contentHash: "h1", fields: { name: "Pousada Ponto Overture", location: { ...LARGO, precision: "exact" } }, raw: {} }],
-        notes: [],
-      });
-      const service = new DatasetImportService(
-        database(),
-        base,
-        deps({
-          latestRevision: async () => revision,
-          collect: async (source) => {
-            collected.push(source);
-            return batch();
-          },
-        }),
-        followUps(base),
-      );
-      expect(await service.run({ source: "overture", destination: "tiradentes" })).toMatchObject({ status: "promoted", revision: "2026-12-16.0", records: 1 });
-      expect(await service.run({ source: "overture", destination: "tiradentes" })).toEqual({ status: "current", revision: "2026-12-16.0" });
-      expect(collected).toEqual(["overture"]);
-      expect(requested().publish).toEqual(["coleta"]);
-      revision = "2027-01-21.0";
-      expect(await service.run({ source: "overture", destination: "tiradentes" })).toMatchObject({ status: "promoted", revision: "2027-01-21.0" });
-      expect(collected).toEqual(["overture", "overture"]);
     });
   });
 
@@ -748,7 +701,6 @@ describe("jobs do worker em banco efêmero", () => {
       const q = {
         booking: fakeQueue([verifySchedulerId("booking_coleta", "cidade-que-saiu")]),
         airbnb: fakeQueue(),
-        datasets: fakeQueue(),
         measure: fakeQueue([measureSchedulerId("tiradentes")]),
         describe: fakeQueue(),
         reviews: fakeQueue(),
@@ -756,7 +708,7 @@ describe("jobs do worker em banco efêmero", () => {
         publish: fakeQueue([publishDailySchedulerId("cidade-que-saiu")]),
         ops: fakeQueue(),
       };
-      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.news), asQueue(q.publish), asQueue(q.ops));
+      const service = new SchedulesService(database(), base, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.news), asQueue(q.publish), asQueue(q.ops));
       await service.onApplicationBootstrap();
       for (const x of Object.values(q)) expect(x.concurrency).toBe(1);
       expect(q.booking.upserts.map((u) => u.id)).toEqual([
@@ -769,7 +721,6 @@ describe("jobs do worker em banco efêmero", () => {
       expect(q.measure.removed).toEqual([measureSchedulerId("tiradentes")]);
       expect(q.publish.removed).toEqual([publishDailySchedulerId("cidade-que-saiu")]);
       expect(q.booking.added.map((a) => a.name)).toEqual([JOBS.otaDiscover, JOBS.otaVerify, JOBS.priceCollect]);
-      expect(q.datasets.added.map((a) => (a.data as { source: string }).source)).toEqual(["cadastur", "overture"]);
       // Alertas: envio a cada minuto e, na subida, o que ficou pendente.
       expect(q.ops.upserts.map((u) => u.id)).toEqual([NOTIFY_SCHEDULER_ID]);
       expect(q.ops.added.map((a) => a.name)).toEqual([JOBS.opsNotify]);
@@ -779,7 +730,6 @@ describe("jobs do worker em banco efêmero", () => {
       const q = {
         booking: fakeQueue([verifySchedulerId("booking_coleta", "tiradentes"), priceSchedulerId("booking_coleta", "tiradentes")]),
         airbnb: fakeQueue([discoverSchedulerId("airbnb_coleta", "tiradentes")]),
-        datasets: fakeQueue([datasetSchedulerId("cadastur", "tiradentes")]),
         measure: fakeQueue([measureSchedulerId("tiradentes")]),
         describe: fakeQueue([describeSchedulerId("tiradentes")]),
         reviews: fakeQueue(),
@@ -792,7 +742,6 @@ describe("jobs do worker em banco efêmero", () => {
         { ...full, collect: false, llmKeys: { openrouter: "or" } },
         asQueue(q.booking),
         asQueue(q.airbnb),
-        asQueue(q.datasets),
         asQueue(q.measure),
         asQueue(q.describe),
         asQueue(q.reviews),
@@ -803,11 +752,10 @@ describe("jobs do worker em banco efêmero", () => {
       await service.onApplicationBootstrap();
       expect(q.booking.removed).toEqual([verifySchedulerId("booking_coleta", "tiradentes"), priceSchedulerId("booking_coleta", "tiradentes")]);
       expect(q.airbnb.removed).toEqual([discoverSchedulerId("airbnb_coleta", "tiradentes")]);
-      expect(q.datasets.removed).toEqual([datasetSchedulerId("cadastur", "tiradentes")]);
       expect(q.measure.removed).toEqual([measureSchedulerId("tiradentes")]);
       // Sem coleta, nem a descrição por IA (as descrições chegam pela cópia do banco da produção).
       expect(q.describe.removed).toEqual([describeSchedulerId("tiradentes")]);
-      for (const x of [q.booking, q.airbnb, q.datasets, q.measure, q.describe]) {
+      for (const x of [q.booking, q.airbnb, q.measure, q.describe]) {
         expect(x.upserts).toEqual([]);
         expect(x.added).toEqual([]);
       }
@@ -851,7 +799,6 @@ describe("jobs do worker em banco efêmero", () => {
     const opsQueues = () => ({
       booking: fakeQueue(),
       airbnb: fakeQueue(),
-      datasets: fakeQueue(),
       measure: fakeQueue(),
       describe: fakeQueue(),
       reviews: fakeQueue(),
@@ -860,7 +807,7 @@ describe("jobs do worker em banco efêmero", () => {
       ops: fakeQueue(),
     });
     const schedulesOf = (q: ReturnType<typeof opsQueues>, config = base) =>
-      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.datasets), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.news), asQueue(q.publish), asQueue(q.ops));
+      new SchedulesService(database(), config, asQueue(q.booking), asQueue(q.airbnb), asQueue(q.measure), asQueue(q.describe), asQueue(q.reviews), asQueue(q.news), asQueue(q.publish), asQueue(q.ops));
     const sweeperOf = (q: ReturnType<typeof opsQueues>, over: { config?: WorkerConfig; deps?: Partial<WorkerDeps>; schedules?: SchedulesService } = {}) => {
       const config = over.config ?? base;
       return new SweeperService(database(), config, deps(over.deps), over.schedules ?? schedulesOf(q, config), followUps(config), new AlertService(database(), asQueue(q.ops)));
@@ -995,7 +942,6 @@ describe("processadores", () => {
       discover: svc(JOBS.otaDiscover) as unknown as OtaDiscoverService,
       media: svc(JOBS.mediaIngest) as unknown as MediaService,
       prices: { run: async (data: unknown, opts: unknown) => (calls.push({ job: JOBS.priceCollect, data, opts }), { status: "fresh" }) } as unknown as PriceService,
-      datasets: svc(JOBS.importDiscover) as unknown as DatasetImportService,
     };
   };
   const job = (name: string, attemptsStarted = 1) => ({ name, data: { destination: "tiradentes" }, attemptsStarted }) as unknown as Job;
@@ -1015,29 +961,26 @@ describe("processadores", () => {
       [JOBS.priceCollect, { retry: true }],
     ]);
     await expect(airbnb.process(job("outro"))).rejects.toThrow(/source-airbnb: outro/);
-    const datasets = new DatasetsProcessor(s.datasets, noAlerts);
-    await datasets.process(job(JOBS.importDiscover, 3));
-    expect(s.calls.at(-1)).toMatchObject({ job: JOBS.importDiscover, opts: { retry: true } });
-    await expect(datasets.process(job(JOBS.otaVerify))).rejects.toThrow(/unknown job/);
   });
 
   it("job que esgota as tentativas vira alerta; tentativa que ainda volta, não", async () => {
     const a = fakeAlerts();
-    const p = new DatasetsProcessor(services().datasets, a.service);
+    const s = services();
+    const p = new BookingSourceProcessor(s.verify, s.discover, s.media, s.prices, a.service);
     const failed = (attemptsMade: number) =>
-      ({ id: "42", name: JOBS.importDiscover, data: { source: "cadastur", destination: "tiradentes" }, attemptsMade, opts: { attempts: 3 } }) as unknown as Job;
-    await p.onFailed(failed(1), new Error("CKAN fora do ar"));
-    await p.onFailed(failed(2), new Error("CKAN fora do ar"));
+      ({ id: "42", name: JOBS.otaDiscover, data: { source: "booking_coleta", destination: "tiradentes" }, attemptsMade, opts: { attempts: 3 } }) as unknown as Job;
+    await p.onFailed(failed(1), new Error("Booking fora do ar"));
+    await p.onFailed(failed(2), new Error("Booking fora do ar"));
     expect(a.raised).toEqual([]);
-    await p.onFailed(failed(3), new Error("CKAN fora do ar"));
+    await p.onFailed(failed(3), new Error("Booking fora do ar"));
     expect(a.raised).toEqual([
       {
-        key: "job_failed__datasets__import.discover__cadastur__tiradentes",
+        key: "job_failed__source-booking__ota.discover__booking_coleta__tiradentes",
         level: "error",
-        title: "import.discover (cadastur) falhou depois de 3 tentativas",
-        body: "CKAN fora do ar · fila datasets, job 42",
+        title: "ota.discover (booking_coleta) falhou depois de 3 tentativas",
+        body: "Booking fora do ar · fila source-booking, job 42",
         destination: "tiradentes",
-        data: { queue: "datasets", job: JOBS.importDiscover, jobId: "42", attemptsMade: 3 },
+        data: { queue: "source-booking", job: JOBS.otaDiscover, jobId: "42", attemptsMade: 3 },
       },
     ]);
     // Erro que não admite nova tentativa avisa na hora; job sem tentativas configuradas também.
@@ -1045,12 +988,12 @@ describe("processadores", () => {
     await p.onFailed(failed(1), unrecoverable);
     await p.onFailed({ id: "7", name: JOBS.publishRevalidate, data: {}, attemptsMade: 1, opts: {} } as unknown as Job, new Error("x"));
     expect(a.raised.map((r) => r.key)).toEqual([
-      "job_failed__datasets__import.discover__cadastur__tiradentes",
-      "job_failed__datasets__import.discover__cadastur__tiradentes",
-      "job_failed__datasets__publish.revalidate__-__-",
+      "job_failed__source-booking__ota.discover__booking_coleta__tiradentes",
+      "job_failed__source-booking__ota.discover__booking_coleta__tiradentes",
+      "job_failed__source-booking__publish.revalidate__-__-",
     ]);
     // Banco fora do ar: o evento não derruba o worker.
-    const broken = new DatasetsProcessor(services().datasets, { raise: async () => Promise.reject(new Error("banco fora")) } as unknown as AlertService);
+    const broken = new BookingSourceProcessor(s.verify, s.discover, s.media, s.prices, { raise: async () => Promise.reject(new Error("banco fora")) } as unknown as AlertService);
     await expect(broken.onFailed(failed(3), new Error("x"))).resolves.toBeUndefined();
     await expect(p.onFailed(undefined, new Error("x"))).resolves.toBeUndefined();
   });

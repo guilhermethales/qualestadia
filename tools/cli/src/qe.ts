@@ -14,9 +14,8 @@
  *                                    descende do último sincronizado (--force pula, uma vez); --existing
  *                                    só destinos já no banco; --dry-run mostra o que mudaria e desfaz
  *   pnpm qe import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run]
- *                                    coleta a fonte (booking_coleta | airbnb_coleta | cadastur |
- *                                    overture | site_oficial) e importa no banco de DATABASE_URL
- *                                    (qe_worker); lote que falha nos portões fica retido
+ *                                    coleta a fonte (booking_coleta | airbnb_coleta) e importa no banco
+ *                                    de DATABASE_URL (qe_worker); lote que falha nos portões fica retido
  *   pnpm qe import:promote <run>     promove um lote retido, a partir do bruto guardado
  *   pnpm qe import:undo-merge <id>   desfaz uma junção automática (ADR-0029)
  *   pnpm qe verify <destino> [booking_coleta|airbnb_coleta] [--limit n] [--all] [--dry-run]

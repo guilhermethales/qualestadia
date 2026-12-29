@@ -77,21 +77,8 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-const LOWER = new Set(["de", "da", "do", "das", "dos", "e", "em", "a", "o"]);
-
-/** "POUSADA DO LARGO LTDA" → "Pousada do Largo Ltda". Nome já com caixa mista fica como está. */
-export function tidyName(name: string): string {
-  const n = name.replace(/\s+/g, " ").trim();
-  if (n !== n.toUpperCase()) return n;
-  return n
-    .toLowerCase()
-    .split(" ")
-    .map((w, i) => (i > 0 && LOWER.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
-    .join(" ");
-}
-
 /**
- * Tipo da hospedagem a partir do rótulo da fonte (Booking, Airbnb, Cadastur, Overture). Sem
+ * Tipo da hospedagem a partir do rótulo da fonte (Booking, Airbnb). Sem
  * correspondência = não informa (a curadoria ou outra fonte decide).
  */
 export function kindFrom(label: string | undefined | null): PropertyKind | undefined {

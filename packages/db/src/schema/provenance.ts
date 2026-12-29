@@ -45,7 +45,11 @@ export const source = pgTable("source", {
   createdAt: createdAt(),
 });
 
-/** Como uma fonte identifica uma hospedagem (ADR-0029): CNPJ, id Overture, anúncio do Booking/Airbnb. */
+/**
+ * Como uma fonte identifica uma hospedagem (ADR-0029): anúncio do Booking/Airbnb, lugar do Google.
+ * `property_id` null = registro sem hospedagem, fora do casamento e da publicação (ex.: os do Cadastur e
+ * do Overture, soltos pelo `sources:retire`, ADR-0045).
+ */
 export const externalRef = pgTable(
   "external_ref",
   {
@@ -68,15 +72,15 @@ export const externalRef = pgTable(
      * (§6.4: anúncios vistos nas últimas 4 rodadas da descoberta).
      */
     lastDiscoveredAt: timestamp("last_discovered_at", { withTimezone: true }),
-    /** Ausência contada por revisão distinta da fonte, nunca por execução (§4.5). */
+    /** Ausências em listas completas (Cadastur, Overture): sem uso desde o ADR-0045. */
     missingRevisions: integer("missing_revisions").notNull().default(0),
     lastMissingRevision: text("last_missing_revision"),
     /** Regra que fez o vínculo (ADR-0029). */
     matchMethod: text("match_method").$type<MatchRule>(),
     matchScore: numeric("match_score", { precision: 4, scale: 3 }),
     /**
-     * O que o registro informa para o casamento (nome, coordenada, site, telefone, CNPJ, endereço,
-     * anfitrião, anúncios citados), da última coleta. Não é fato publicado: os fatos são `claim`.
+     * O que o registro informa para o casamento (nome, coordenada, anfitrião), da última coleta. Site,
+     * telefone, CNPJ, endereço e anúncios citados só existem nos registros das fontes desligadas (ADR-0045). Não é fato publicado: os fatos são `claim`.
      */
     signals: jsonb("signals").$type<ExternalRefSignals>(),
   },
@@ -125,7 +129,7 @@ export const claim = pgTable(
       .references(() => source.id),
     externalRefId: uuid("external_ref_id").references(() => externalRef.id),
     evidenceId: uuid("evidence_id").references(() => evidence.id),
-    /** Checksum do Cadastur | release do Overture | id da coleta | SHA do YAML. */
+    /** Id da coleta | SHA do YAML. */
     sourceRevision: text("source_revision").notNull(),
     observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
     decision: claimDecision("decision").notNull(),
