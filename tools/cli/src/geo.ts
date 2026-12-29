@@ -19,6 +19,11 @@ export async function geoRegionsCommand(args: string[]) {
   if (!geo) throw new Error(`data/destinos/${dest}/geografia.yaml não existe (modelo em templates/geografia.yaml)`);
 
   const config = loadDestinationConfig(dest);
+  if (geo.regions.some((r) => r.place)) {
+    const bad = geo.regions.filter((r) => !geo.places.some((p) => p.slug === r.place));
+    if (bad.length)
+      throw new Error(`regiões sem um lugar que exista em lugares do geografia.yaml:\n${bad.map((r) => `- ${r.slug}: ${r.place ? `"${r.place}"` : "sem lugar"}`).join("\n")}`);
+  }
   const line = beachLine(geo);
   if (line.length) {
     const area = await destinationArea(dest, cacheDir(dest));

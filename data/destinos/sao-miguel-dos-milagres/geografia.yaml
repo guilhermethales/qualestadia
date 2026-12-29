@@ -25,9 +25,11 @@ lugares:
   - { slug: praia-do-riacho, nome: Praia do Riacho, tipo: praia, lat: -9.2831598, lng: -35.3833077, precisao: exact, osm: way/296968683, artigo: a }
   - { slug: praia-de-sao-miguel, nome: Praia de São Miguel dos Milagres, tipo: praia, lat: -9.2702377, lng: -35.3678879, precisao: exact, osm: way/295862222, artigo: a }
   - { slug: praia-de-porto-da-rua, nome: Praia de Porto da Rua, tipo: praia, lat: -9.2407795, lng: -35.3447459, precisao: exact, osm: way/1126592298, artigo: a }
-  - { slug: praia-de-tatuamunha, nome: Praia de Tatuamunha, tipo: praia, lat: -9.226562, lng: -35.334929, precisao: exact, osm: node/10302607464, artigo: a }
+  # O OSM só tem um ponto, já perto da foz. Este é o meio da costa entre o fim da Lage e a foz do Tatuamunha.
+  - { slug: praia-de-tatuamunha, nome: Praia de Tatuamunha, tipo: praia, lat: -9.221933, lng: -35.330113, precisao: exact, osm: node/10302607464, artigo: a }
   - { slug: praia-da-lage, nome: Praia da Lage, tipo: praia, lat: -9.2035133, lng: -35.3226095, precisao: exact, osm: way/1569142296, artigo: a }
-  - { slug: praia-do-patacho, nome: Praia do Patacho, tipo: praia, lat: -9.176626, lng: -35.297947, precisao: exact, osm: way/356991501, artigo: a }
+  # Três trechos seguidos no OSM (356991501, 356991502 e 356991503): este é o meio dos três.
+  - { slug: praia-do-patacho, nome: Praia do Patacho, tipo: praia, lat: -9.186908, lng: -35.302323, precisao: exact, osm: way/356991503, artigo: a }
   - { slug: associacao-peixe-boi, nome: Associação Peixe-Boi, tipo: embarque, lat: -9.21392, lng: -35.33701, precisao: exact, osm: way/1574312127, artigo: a }
   - { slug: mirante-alto-do-cruzeiro, nome: Mirante Alto do Cruzeiro, tipo: mirante, lat: -9.2641505, lng: -35.3734054, precisao: exact, osm: node/2985857059, artigo: o }
   - { slug: farol-de-porto-de-pedras, nome: Farol de Porto de Pedras, tipo: outro, lat: -9.156792, lng: -35.298032, precisao: exact, osm: node/1181457646, artigo: o }
