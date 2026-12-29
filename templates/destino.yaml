@@ -3,6 +3,8 @@ destino: novo-destino
 nome: Novo Destino
 municipios:                       # UF + nome, como no IBGE
   - { uf: XX, nome: Nome do Município }
+  # Confira booking.com/city/br/<nome-do-municipio>.pt-br.html: se levar à página do Brasil, informe o endereço certo:
+  # - { uf: XX, nome: Nome do Município, booking: [nome-do-municipio-br] }
   # Vila de um município vizinho (ADR-0003): entra como uma região do geografia.yaml, fora das listas "em <cidade>".
   # - { uf: XX, nome: Vizinho, regiao: slug-da-regiao, recorte: { lat: -21.0, lng: -44.0, raio_m: 3000 } }
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
