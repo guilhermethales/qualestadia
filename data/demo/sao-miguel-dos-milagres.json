@@ -4,17 +4,144 @@
   "generatedAt": "2026-12-18",
   "regions": [
     {
-      "slug": "toque",
+      "slug": "porto-de-pedras",
+      "name": "Porto de Pedras (vila)",
+      "kind": "bairro"
+    },
+    {
+      "slug": "praia-do-patacho",
+      "name": "Praia do Patacho",
+      "kind": "praia"
+    },
+    {
+      "slug": "praia-da-lage",
+      "name": "Praia da Lage",
+      "kind": "praia"
+    },
+    {
+      "slug": "praia-de-tatuamunha",
+      "name": "Praia de Tatuamunha",
+      "kind": "praia"
+    },
+    {
+      "slug": "praia-de-porto-da-rua",
+      "name": "Praia de Porto da Rua",
+      "kind": "praia"
+    },
+    {
+      "slug": "praia-do-toque",
       "name": "Praia do Toque",
       "kind": "praia"
     },
     {
-      "slug": "porto-da-rua",
-      "name": "Porto da Rua",
+      "slug": "praia-de-sao-miguel",
+      "name": "Praia de São Miguel",
+      "kind": "praia"
+    },
+    {
+      "slug": "praia-do-riacho",
+      "name": "Praia do Riacho",
+      "kind": "praia"
+    },
+    {
+      "slug": "praia-do-marceneiro",
+      "name": "Praia do Marceneiro",
+      "kind": "praia"
+    },
+    {
+      "slug": "barra-de-camaragibe",
+      "name": "Barra de Camaragibe",
       "kind": "praia"
     }
   ],
   "places": [
+    {
+      "slug": "porto-de-pedras",
+      "name": "Porto de Pedras",
+      "kind": "outro",
+      "lat": -9.1610263,
+      "lng": -35.2969865,
+      "precision": "exact",
+      "osmRef": "node/415522112",
+      "isAnchor": false,
+      "attributes": {}
+    },
+    {
+      "slug": "praia-do-patacho",
+      "name": "Praia do Patacho",
+      "kind": "praia",
+      "lat": -9.176626,
+      "lng": -35.297947,
+      "precision": "exact",
+      "osmRef": "way/356991501",
+      "isAnchor": false,
+      "article": "a",
+      "attributes": {
+        "praia_de_banho": {
+          "state": "yes"
+        },
+        "adequada_criancas": {
+          "state": "yes"
+        },
+        "tipo_de_mar": {
+          "state": "yes",
+          "value": "piscinas_naturais"
+        },
+        "praia_isolada": {
+          "state": "yes"
+        }
+      }
+    },
+    {
+      "slug": "praia-da-lage",
+      "name": "Praia da Lage",
+      "kind": "praia",
+      "lat": -9.2035133,
+      "lng": -35.3226095,
+      "precision": "exact",
+      "osmRef": "way/1569142296",
+      "isAnchor": false,
+      "article": "a",
+      "attributes": {}
+    },
+    {
+      "slug": "praia-de-tatuamunha",
+      "name": "Praia de Tatuamunha",
+      "kind": "praia",
+      "lat": -9.226562,
+      "lng": -35.334929,
+      "precision": "exact",
+      "osmRef": "node/10302607464",
+      "isAnchor": false,
+      "article": "a",
+      "attributes": {}
+    },
+    {
+      "slug": "praia-de-porto-da-rua",
+      "name": "Praia de Porto da Rua",
+      "kind": "praia",
+      "lat": -9.2407795,
+      "lng": -35.3447459,
+      "precision": "exact",
+      "osmRef": "way/1126592298",
+      "isAnchor": false,
+      "article": "a",
+      "attributes": {
+        "praia_de_banho": {
+          "state": "yes"
+        },
+        "adequada_criancas": {
+          "state": "yes"
+        },
+        "tipo_de_mar": {
+          "state": "yes",
+          "value": "mar_calmo"
+        },
+        "praia_isolada": {
+          "state": "no"
+        }
+      }
+    },
     {
       "slug": "praia-do-toque",
       "name": "Praia do Toque",
@@ -23,7 +150,7 @@
       "lng": -35.354705,
       "precision": "exact",
       "osmRef": "node/9549828118",
-      "isAnchor": true,
+      "isAnchor": false,
       "article": "a",
       "attributes": {
         "praia_de_banho": {
@@ -82,30 +209,28 @@
       ]
     },
     {
-      "slug": "praia-porto-da-rua",
-      "name": "Praia de Porto da Rua",
+      "slug": "praia-de-sao-miguel",
+      "name": "Praia de São Miguel dos Milagres",
       "kind": "praia",
-      "lat": -9.2407795,
-      "lng": -35.3447459,
+      "lat": -9.2702377,
+      "lng": -35.3678879,
       "precision": "exact",
-      "osmRef": "way/1126592298",
+      "osmRef": "way/295862222",
       "isAnchor": false,
       "article": "a",
-      "attributes": {
-        "praia_de_banho": {
-          "state": "yes"
-        },
-        "adequada_criancas": {
-          "state": "yes"
-        },
-        "tipo_de_mar": {
-          "state": "yes",
-          "value": "mar_calmo"
-        },
-        "praia_isolada": {
-          "state": "no"
-        }
-      }
+      "attributes": {}
+    },
+    {
+      "slug": "praia-do-riacho",
+      "name": "Praia do Riacho",
+      "kind": "praia",
+      "lat": -9.2831598,
+      "lng": -35.3833077,
+      "precision": "exact",
+      "osmRef": "way/296968683",
+      "isAnchor": false,
+      "article": "a",
+      "attributes": {}
     },
     {
       "slug": "praia-do-marceneiro",
@@ -134,101 +259,280 @@
       }
     },
     {
-      "slug": "praia-do-patacho",
-      "name": "Praia do Patacho",
+      "slug": "barra-de-camaragibe",
+      "name": "Barra de Camaragibe",
       "kind": "praia",
-      "lat": -9.1766261,
-      "lng": -35.2979475,
+      "lat": -9.31024,
+      "lng": -35.41195,
       "precision": "exact",
-      "osmRef": "way/356991501",
+      "osmRef": "node/7190786438",
       "isAnchor": false,
       "article": "a",
-      "attributes": {
-        "praia_de_banho": {
-          "state": "yes"
-        },
-        "adequada_criancas": {
-          "state": "yes"
-        },
-        "tipo_de_mar": {
-          "state": "yes",
-          "value": "piscinas_naturais"
-        },
-        "praia_isolada": {
-          "state": "yes"
-        }
-      }
-    },
-    {
-      "slug": "embarque-piscinas-do-toque",
-      "name": "Embarque para as piscinas naturais (Toque)",
-      "kind": "embarque",
-      "lat": -9.2565,
-      "lng": -35.354,
-      "precision": "approx",
-      "isAnchor": false,
-      "article": "o",
-      "description": "Coordenada aproximada — confirmar no local antes de usar em rota exibida.",
-      "attributes": {
-        "destino_passeio": {
-          "state": "yes",
-          "value": "piscinas_naturais"
-        }
-      }
-    },
-    {
-      "slug": "capela-de-sao-miguel",
-      "name": "Capela de São Miguel (a confirmar)",
-      "kind": "igreja",
-      "lat": -9.265,
-      "lng": -35.3735,
-      "precision": "approx",
-      "isAnchor": false,
-      "article": "a",
-      "description": "Ponto não encontrado no OSM em 18/12/2026; coordenada aproximada.",
-      "attributes": {}
-    },
-    {
-      "slug": "supermercado-centro",
-      "name": "Supermercado no centro (a confirmar)",
-      "kind": "supermercado",
-      "lat": -9.2662,
-      "lng": -35.3745,
-      "precision": "approx",
-      "isAnchor": false,
-      "article": "o",
-      "description": "Ponto não encontrado no OSM em 18/12/2026; coordenada aproximada.",
       "attributes": {}
     }
   ],
   "properties": [
     {
-      "id": "79fbe964-0313-5775-97ca-476cf328e117",
-      "slug": "pousada-coqueiral-do-toque",
-      "name": "Pousada Coqueiral do Toque",
+      "id": "3c90d0af-7f49-5b75-b4ed-e8e35a586e28",
+      "slug": "pousada-exemplo",
+      "name": "Pousada Exemplo",
       "kind": "pousada",
-      "region": "toque",
+      "region": "praia-do-patacho",
       "status": "published",
       "isDemo": true,
-      "lat": -9.2551,
-      "lng": -35.3543,
+      "lat": -9.174626,
+      "lng": -35.300947,
       "locationPrecision": "entrance",
-      "summary": "Pé na areia na Praia do Toque, com serviço de praia e estrutura para casamentos.",
-      "highlights": [
-        {
-          "label": "Pé na areia",
-          "detail": "Praia do Toque"
-        }
-      ],
+      "summary": "Pousada pequena, com quartos em volta do jardim.",
+      "highlights": [],
       "attributes": {
-        "pe_na_areia": {
+        "piscina": {
           "state": "yes"
         },
-        "estrutura_casamentos": {
+        "estacionamento": {
           "state": "yes",
-          "evidence": "confirmado pela pousada (fictício)",
-          "verifiedAt": "2026-12-04"
+          "value": "na_propriedade"
         },
+        "aceita_pets": {
+          "state": "yes"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "eded6129-4c7e-5d19-89a5-e72569f12178",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-exemplo",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "692fccf0-d5e4-59ab-81e3-cafdaa526644",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/pousada-exemplo",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/praia.svg",
+          "alt": "Pousada Exemplo — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Exemplo — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Exemplo — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "eded6129-4c7e-5d19-89a5-e72569f12178",
+          "channel": "booking",
+          "score": 9.4,
+          "scale": 10,
+          "reviewCount": 30,
+          "observedAt": "2026-12-10"
+        },
+        {
+          "linkId": "692fccf0-d5e4-59ab-81e3-cafdaa526644",
+          "channel": "airbnb",
+          "score": 4.95,
+          "scale": 5,
+          "reviewCount": 30,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "a2302f88-2e22-5df2-a8c8-55272da2c120",
+      "slug": "pousada-jangada-azul",
+      "name": "Pousada Jangada Azul",
+      "kind": "pousada",
+      "region": "praia-do-patacho",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.179626,
+      "lng": -35.301947,
+      "locationPrecision": "entrance",
+      "summary": "Pousada de oito quartos, com café servido na varanda.",
+      "highlights": [],
+      "attributes": {
+        "piscina": {
+          "state": "yes"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "417e303a-b781-56e5-8d94-30f4900c5ff6",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-jangada-azul",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Pousada Jangada Azul — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Jangada Azul — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Jangada Azul — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "417e303a-b781-56e5-8d94-30f4900c5ff6",
+          "channel": "booking",
+          "score": 9.3,
+          "scale": 10,
+          "reviewCount": 37,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "0bd24b82-e544-5c43-bcce-0066fbe5e8d7",
+      "slug": "casa-vento-leste",
+      "name": "Casa Vento Leste",
+      "kind": "casa",
+      "region": "praia-do-patacho",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.172626,
+      "lng": -35.302947,
+      "locationPrecision": "approx",
+      "highlights": [],
+      "attributes": {
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        }
+      },
+      "rooms": [],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "90fcc7cc-51d1-5df2-981f-721d55a0500c",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/casa-vento-leste",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Casa Vento Leste — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Casa Vento Leste — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Casa Vento Leste — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "90fcc7cc-51d1-5df2-981f-721d55a0500c",
+          "channel": "airbnb",
+          "score": 4.93,
+          "scale": 5,
+          "reviewCount": 44,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "e0a5aae2-1d66-5764-8d97-bb5de092da35",
+      "slug": "chales-do-sitio-velho",
+      "name": "Chalés do Sítio Velho",
+      "kind": "chale",
+      "region": "praia-do-patacho",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.171326,
+      "lng": -35.319147,
+      "locationPrecision": "entrance",
+      "summary": "Chalés num sítio, cercados de pomar.",
+      "highlights": [],
+      "attributes": {
         "piscina": {
           "state": "yes"
         },
@@ -239,105 +543,316 @@
       },
       "rooms": [
         {
-          "slug": "bangalo-mar",
-          "name": "Bangalô Mar",
-          "capacityAdults": 2,
-          "beds": "1 cama king",
-          "access": "térreo",
-          "attributes": {
-            "vista_mar": {
-              "state": "yes"
-            }
-          }
-        },
-        {
-          "slug": "jardim",
-          "name": "Suíte Jardim",
+          "slug": "suite",
+          "name": "Suíte",
           "capacityAdults": 2,
           "beds": "1 cama queen",
           "access": "térreo",
-          "attributes": {
-            "vista_mar": {
-              "state": "no"
-            }
-          }
+          "attributes": {}
         }
       ],
-      "services": [
+      "services": [],
+      "measurements": [],
+      "links": [
         {
-          "service": "espreguicadeiras",
-          "providedBy": "property",
-          "included": "yes"
-        },
-        {
-          "service": "guarda_sol",
-          "providedBy": "property",
-          "included": "yes"
-        },
-        {
-          "service": "caiaque",
-          "providedBy": "third_party",
-          "providerName": "Passeios do Rio (fictício)",
-          "place": "praia-do-toque",
-          "included": "no"
+          "id": "40c26d7a-54f5-5bfb-8e6f-96566d4e1a64",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/chales-do-sitio-velho",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
         }
       ],
-      "measurements": [
+      "media": [
         {
-          "target": {
-            "place": "praia-do-toque"
-          },
-          "mode": "walk",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 120,
-          "durationS": 120,
-          "ascentM": 1,
-          "maxGradePct": 1.0,
-          "slopeClass": "flat",
-          "computedAt": "2026-12-10",
-          "note": "fictício (protótipo)"
+          "src": "/demo/praia.svg",
+          "alt": "Chalés do Sítio Velho — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
         },
         {
-          "target": {
-            "place": "praia-do-toque",
-            "rule": "praia_banho_mais_proxima"
-          },
-          "mode": "walk",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 120,
-          "durationS": 120,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
+          "src": "/demo/jardim.svg",
+          "alt": "Chalés do Sítio Velho — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
         },
         {
-          "target": {
-            "place": "embarque-piscinas-do-toque",
-            "rule": "embarque_piscinas_mais_proximo"
-          },
-          "mode": "drive",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 900,
-          "durationS": 180,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
-        },
-        {
-          "target": {
-            "place": "supermercado-centro",
-            "rule": "supermercado_mais_proximo"
-          },
-          "mode": "drive",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 2400,
-          "durationS": 360,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
+          "src": "/demo/quarto.svg",
+          "alt": "Chalés do Sítio Velho — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
         }
       ],
+      "updatedAt": "2026-12-10"
+    },
+    {
+      "id": "399d2a95-87df-595d-ba28-9f98f5e60041",
+      "slug": "pousada-canto-das-jangadas",
+      "name": "Pousada Canto das Jangadas",
+      "kind": "pousada",
+      "region": "praia-de-tatuamunha",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.224562,
+      "lng": -35.338929,
+      "locationPrecision": "entrance",
+      "summary": "Pousada familiar de seis quartos.",
+      "highlights": [],
+      "attributes": {
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "94cdca57-fe2f-54d4-8e84-a06f1108a040",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-canto-das-jangadas",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Pousada Canto das Jangadas — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Canto das Jangadas — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Canto das Jangadas — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "94cdca57-fe2f-54d4-8e84-a06f1108a040",
+          "channel": "booking",
+          "score": 9.2,
+          "scale": 10,
+          "reviewCount": 58,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "d2fd3b50-6dfd-544b-84c2-a790df731694",
+      "slug": "pousada-brisa-de-porto-da-rua",
+      "name": "Pousada Brisa de Porto da Rua",
+      "kind": "pousada",
+      "region": "praia-de-porto-da-rua",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.240279,
+      "lng": -35.347746,
+      "locationPrecision": "entrance",
+      "summary": "Pousada tranquila, com quartos térreos.",
+      "highlights": [],
+      "attributes": {
+        "piscina": {
+          "state": "no"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "rua_facil"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "11e93acd-6e84-5654-82f9-324f1e21e4c8",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-brisa-de-porto-da-rua",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "11e93acd-6e84-5654-82f9-324f1e21e4c8",
+          "channel": "booking",
+          "score": 9.2,
+          "scale": 10,
+          "reviewCount": 65,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "da958c23-9882-5a40-9363-5e5043cc0c07",
+      "slug": "casa-das-redes",
+      "name": "Casa das Redes",
+      "kind": "casa",
+      "region": "praia-de-porto-da-rua",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.24278,
+      "lng": -35.349746,
+      "locationPrecision": "approx",
+      "highlights": [],
+      "attributes": {
+        "piscina": {
+          "state": "yes"
+        }
+      },
+      "rooms": [],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "0a8a0938-488a-5471-a7ff-b18053f6fa7f",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/casa-das-redes",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/praia.svg",
+          "alt": "Casa das Redes — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Casa das Redes — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Casa das Redes — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "0a8a0938-488a-5471-a7ff-b18053f6fa7f",
+          "channel": "airbnb",
+          "score": 4.89,
+          "scale": 5,
+          "reviewCount": 72,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "79fbe964-0313-5775-97ca-476cf328e117",
+      "slug": "pousada-coqueiral-do-toque",
+      "name": "Pousada Coqueiral do Toque",
+      "kind": "pousada",
+      "region": "praia-do-toque",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.255106,
+      "lng": -35.356705,
+      "locationPrecision": "entrance",
+      "summary": "Pousada com jardim grande e quartos de dois tipos.",
+      "highlights": [],
+      "attributes": {
+        "piscina": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        },
+        "cafe_da_manha_incluso": {
+          "state": "yes"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
       "links": [
         {
           "id": "85228a85-22d8-556e-885b-27d37d0fae36",
@@ -356,7 +871,7 @@
       ],
       "media": [
         {
-          "src": "/demo/praia.svg",
+          "src": "/demo/varanda.svg",
           "alt": "Pousada Coqueiral do Toque — imagem ilustrativa 1",
           "width": 1200,
           "height": 800,
@@ -364,7 +879,7 @@
           "credit": "Ilustração de demonstração"
         },
         {
-          "src": "/demo/praia.svg",
+          "src": "/demo/quarto.svg",
           "alt": "Pousada Coqueiral do Toque — imagem ilustrativa 2",
           "width": 1200,
           "height": 800,
@@ -372,159 +887,8 @@
           "credit": "Ilustração de demonstração"
         },
         {
-          "src": "/demo/quarto.svg",
-          "alt": "Pousada Coqueiral do Toque — imagem ilustrativa 3",
-          "width": 1200,
-          "height": 800,
-          "license": "demo",
-          "credit": "Ilustração de demonstração"
-        }
-      ],
-      "updatedAt": "2026-12-10"
-    },
-    {
-      "id": "d2fd3b50-6dfd-544b-84c2-a790df731694",
-      "slug": "pousada-brisa-de-porto-da-rua",
-      "name": "Pousada Brisa de Porto da Rua",
-      "kind": "pousada",
-      "region": "porto-da-rua",
-      "status": "published",
-      "isDemo": true,
-      "lat": -9.2395,
-      "lng": -35.3462,
-      "locationPrecision": "entrance",
-      "summary": "Pousada tranquila em Porto da Rua, a poucos minutos a pé da praia de mar calmo.",
-      "highlights": [
-        {
-          "label": "Mar calmo",
-          "detail": "Praia de Porto da Rua"
-        }
-      ],
-      "attributes": {
-        "pe_na_areia": {
-          "state": "no"
-        },
-        "estrutura_casamentos": {
-          "state": "no",
-          "evidence": "confirmado pela pousada (fictício)",
-          "verifiedAt": "2026-12-04"
-        },
-        "piscina": {
-          "state": "yes"
-        },
-        "estacionamento": {
-          "state": "yes",
-          "value": "na_propriedade"
-        }
-      },
-      "rooms": [
-        {
-          "slug": "superior",
-          "name": "Superior",
-          "capacityAdults": 2,
-          "beds": "1 cama de casal",
-          "access": "térreo",
-          "attributes": {
-            "vista_mar": {
-              "state": "no"
-            }
-          }
-        }
-      ],
-      "services": [
-        {
-          "service": "servico_de_praia",
-          "providedBy": "third_party",
-          "providerName": "Barraca da praia (fictício)",
-          "place": "praia-porto-da-rua",
-          "included": "unknown"
-        }
-      ],
-      "measurements": [
-        {
-          "target": {
-            "place": "praia-do-toque"
-          },
-          "mode": "walk",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 6200,
-          "durationS": 4960,
-          "ascentM": 25,
-          "maxGradePct": 1.0,
-          "slopeClass": "flat",
-          "computedAt": "2026-12-10",
-          "note": "fictício (protótipo)"
-        },
-        {
-          "target": {
-            "place": "praia-porto-da-rua",
-            "rule": "praia_banho_mais_proxima"
-          },
-          "mode": "walk",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 300,
-          "durationS": 240,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
-        },
-        {
-          "target": {
-            "place": "embarque-piscinas-do-toque",
-            "rule": "embarque_piscinas_mais_proximo"
-          },
-          "mode": "drive",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 7800,
-          "durationS": 720,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
-        },
-        {
-          "target": {
-            "place": "supermercado-centro",
-            "rule": "supermercado_mais_proximo"
-          },
-          "mode": "drive",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 4300,
-          "durationS": 540,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
-        }
-      ],
-      "links": [
-        {
-          "id": "11e93acd-6e84-5654-82f9-324f1e21e4c8",
-          "channel": "booking",
-          "url": "https://example.com/demo/booking/pousada-brisa-de-porto-da-rua",
-          "verifiedAt": "2026-12-10",
-          "status": "ok"
-        }
-      ],
-      "media": [
-        {
-          "src": "/demo/praia.svg",
-          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 1",
-          "width": 1200,
-          "height": 800,
-          "license": "demo",
-          "credit": "Ilustração de demonstração"
-        },
-        {
           "src": "/demo/jardim.svg",
-          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 2",
-          "width": 1200,
-          "height": 800,
-          "license": "demo",
-          "credit": "Ilustração de demonstração"
-        },
-        {
-          "src": "/demo/quarto.svg",
-          "alt": "Pousada Brisa de Porto da Rua — imagem ilustrativa 3",
+          "alt": "Pousada Coqueiral do Toque — imagem ilustrativa 3",
           "width": 1200,
           "height": 800,
           "license": "demo",
@@ -538,105 +902,31 @@
       "slug": "pousada-recife-das-ostras",
       "name": "Pousada Recife das Ostras",
       "kind": "pousada",
-      "region": "toque",
+      "region": "praia-do-toque",
       "status": "published",
       "isDemo": true,
-      "lat": -9.2589,
-      "lng": -35.3564,
+      "lat": -9.258106,
+      "lng": -35.357705,
       "locationPrecision": "entrance",
-      "summary": "Pequena pousada na beira-mar, com acesso à praia por uma trilha curta.",
-      "highlights": [
-        {
-          "label": "Trilha até a praia",
-          "detail": "3 min"
-        }
-      ],
+      "summary": "Pequena pousada de quatro quartos.",
+      "highlights": [],
       "attributes": {
-        "pe_na_areia": {
-          "state": "no"
-        },
-        "estrutura_casamentos": {
-          "state": "unknown"
-        },
-        "piscina": {
-          "state": "no"
-        },
         "estacionamento": {
-          "state": "yes",
-          "value": "na_propriedade"
+          "state": "unknown"
         }
       },
       "rooms": [
         {
-          "slug": "duplo",
-          "name": "Duplo Vista Mar",
+          "slug": "suite",
+          "name": "Suíte",
           "capacityAdults": 2,
-          "beds": "1 cama de casal",
-          "access": "escada",
-          "attributes": {
-            "vista_mar": {
-              "state": "yes"
-            }
-          }
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
         }
       ],
       "services": [],
-      "measurements": [
-        {
-          "target": {
-            "place": "praia-do-toque"
-          },
-          "mode": "walk",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 450,
-          "durationS": 360,
-          "ascentM": 14,
-          "maxGradePct": 8.0,
-          "slopeClass": "gentle",
-          "computedAt": "2026-12-10",
-          "note": "fictício (protótipo)"
-        },
-        {
-          "target": {
-            "place": "praia-do-toque",
-            "rule": "praia_banho_mais_proxima"
-          },
-          "mode": "walk",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 250,
-          "durationS": 180,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
-        },
-        {
-          "target": {
-            "place": "embarque-piscinas-do-toque",
-            "rule": "embarque_piscinas_mais_proximo"
-          },
-          "mode": "drive",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 1500,
-          "durationS": 240,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
-        },
-        {
-          "target": {
-            "place": "supermercado-centro",
-            "rule": "supermercado_mais_proximo"
-          },
-          "mode": "drive",
-          "method": "route_osm",
-          "state": "yes",
-          "distanceM": 2900,
-          "durationS": 420,
-          "computedAt": "2026-12-10",
-          "note": "fictício"
-        }
-      ],
+      "measurements": [],
       "links": [
         {
           "id": "83390992-cb9d-569b-90fe-c3fdd1e23acd",
@@ -648,7 +938,7 @@
       ],
       "media": [
         {
-          "src": "/demo/praia.svg",
+          "src": "/demo/casarao.svg",
           "alt": "Pousada Recife das Ostras — imagem ilustrativa 1",
           "width": 1200,
           "height": 800,
@@ -656,7 +946,7 @@
           "credit": "Ilustração de demonstração"
         },
         {
-          "src": "/demo/varanda.svg",
+          "src": "/demo/quarto.svg",
           "alt": "Pousada Recife das Ostras — imagem ilustrativa 2",
           "width": 1200,
           "height": 800,
@@ -664,7 +954,7 @@
           "credit": "Ilustração de demonstração"
         },
         {
-          "src": "/demo/quarto.svg",
+          "src": "/demo/varanda.svg",
           "alt": "Pousada Recife das Ostras — imagem ilustrativa 3",
           "width": 1200,
           "height": 800,
@@ -672,7 +962,462 @@
           "credit": "Ilustração de demonstração"
         }
       ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "83390992-cb9d-569b-90fe-c3fdd1e23acd",
+          "channel": "booking",
+          "score": 9.0,
+          "scale": 10,
+          "reviewCount": 86,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "6ca0d1f2-769a-5c37-90c7-6c770960b6c7",
+      "slug": "hotel-mare-mansa",
+      "name": "Hotel Maré Mansa",
+      "kind": "hotel",
+      "region": "praia-do-toque",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.253106,
+      "lng": -35.358705,
+      "locationPrecision": "entrance",
+      "summary": "Hotel de vinte quartos, com restaurante.",
+      "highlights": [],
+      "attributes": {
+        "piscina": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "5393ac01-e5b1-548a-bc0e-d8b85f045db4",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/hotel-mare-mansa",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/praia.svg",
+          "alt": "Hotel Maré Mansa — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Hotel Maré Mansa — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Hotel Maré Mansa — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "5393ac01-e5b1-548a-bc0e-d8b85f045db4",
+          "channel": "booking",
+          "score": 9.0,
+          "scale": 10,
+          "reviewCount": 93,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "4e66cf95-ab85-5663-8927-06ac017a532c",
+      "slug": "pousada-dona-lua",
+      "name": "Pousada Dona Lua",
+      "kind": "pousada",
+      "region": "praia-de-sao-miguel",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.269238,
+      "lng": -35.371888,
+      "locationPrecision": "entrance",
+      "summary": "Pousada simples, com cozinha para os hóspedes.",
+      "highlights": [],
+      "attributes": {
+        "estacionamento": {
+          "state": "yes",
+          "value": "rua_facil"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "50847a34-a424-5c5f-a87d-5d369fdc8bbb",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-dona-lua",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Pousada Dona Lua — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada Dona Lua — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada Dona Lua — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "50847a34-a424-5c5f-a87d-5d369fdc8bbb",
+          "channel": "booking",
+          "score": 8.9,
+          "scale": 10,
+          "reviewCount": 100,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "b18c02e9-37f8-55ae-b888-a272bb83d013",
+      "slug": "casa-do-farol-velho",
+      "name": "Casa do Farol Velho",
+      "kind": "casa",
+      "region": "praia-do-marceneiro",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.296548,
+      "lng": -35.397936,
+      "locationPrecision": "entrance",
+      "summary": "Casa de três quartos, com varanda e redes.",
+      "highlights": [],
+      "attributes": {
+        "piscina": {
+          "state": "yes"
+        },
+        "estacionamento": {
+          "state": "yes",
+          "value": "na_propriedade"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "b6598957-aceb-5c6d-ad19-5365c5863032",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/casa-do-farol-velho",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        },
+        {
+          "id": "b11053be-246e-52c8-95d7-7f57653875c4",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/casa-do-farol-velho",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Casa do Farol Velho — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Casa do Farol Velho — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Casa do Farol Velho — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
       "updatedAt": "2026-12-10"
+    },
+    {
+      "id": "a44776a4-56b9-585b-9641-7eae44f92c81",
+      "slug": "chale-beira-rio",
+      "name": "Chalé Beira Rio",
+      "kind": "chale",
+      "region": "barra-de-camaragibe",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.30974,
+      "lng": -35.41395,
+      "locationPrecision": "approx",
+      "highlights": [],
+      "attributes": {},
+      "rooms": [],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "59a7b1e6-cd1c-5a63-a145-cb1abc4db827",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/chale-beira-rio",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/praia.svg",
+          "alt": "Chalé Beira Rio — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Chalé Beira Rio — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Chalé Beira Rio — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "59a7b1e6-cd1c-5a63-a145-cb1abc4db827",
+          "channel": "airbnb",
+          "score": 4.83,
+          "scale": 5,
+          "reviewCount": 114,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "63eaf07f-6727-579b-87bb-54c8ff4f898a",
+      "slug": "pousada-da-balsa",
+      "name": "Pousada da Balsa",
+      "kind": "pousada",
+      "region": "porto-de-pedras",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.160526,
+      "lng": -35.297987,
+      "locationPrecision": "entrance",
+      "summary": "Pousada de cinco quartos, em rua calçada.",
+      "highlights": [],
+      "attributes": {
+        "estacionamento": {
+          "state": "yes",
+          "value": "rua_facil"
+        }
+      },
+      "rooms": [
+        {
+          "slug": "suite",
+          "name": "Suíte",
+          "capacityAdults": 2,
+          "beds": "1 cama queen",
+          "access": "térreo",
+          "attributes": {}
+        }
+      ],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "34fc751c-2e6b-5fc8-8191-c0be66fffd3e",
+          "channel": "booking",
+          "url": "https://example.com/demo/booking/pousada-da-balsa",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Pousada da Balsa — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Pousada da Balsa — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/jardim.svg",
+          "alt": "Pousada da Balsa — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "34fc751c-2e6b-5fc8-8191-c0be66fffd3e",
+          "channel": "booking",
+          "score": 8.8,
+          "scale": 10,
+          "reviewCount": 121,
+          "observedAt": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "id": "37524b33-9f21-5dc9-a441-4dc500270d72",
+      "slug": "casa-da-ladeira",
+      "name": "Casa da Ladeira",
+      "kind": "casa",
+      "region": "porto-de-pedras",
+      "status": "published",
+      "isDemo": true,
+      "lat": -9.159026,
+      "lng": -35.298487,
+      "locationPrecision": "approx",
+      "highlights": [],
+      "attributes": {
+        "piscina": {
+          "state": "yes"
+        }
+      },
+      "rooms": [],
+      "services": [],
+      "measurements": [],
+      "links": [
+        {
+          "id": "98dd55b6-0921-5ca3-99f7-5b5374ff9b35",
+          "channel": "airbnb",
+          "url": "https://example.com/demo/airbnb/casa-da-ladeira",
+          "verifiedAt": "2026-12-10",
+          "status": "ok"
+        }
+      ],
+      "media": [
+        {
+          "src": "/demo/casarao.svg",
+          "alt": "Casa da Ladeira — imagem ilustrativa 1",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/quarto.svg",
+          "alt": "Casa da Ladeira — imagem ilustrativa 2",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        },
+        {
+          "src": "/demo/varanda.svg",
+          "alt": "Casa da Ladeira — imagem ilustrativa 3",
+          "width": 1200,
+          "height": 800,
+          "license": "demo",
+          "credit": "Ilustração de demonstração"
+        }
+      ],
+      "updatedAt": "2026-12-10",
+      "ratings": [
+        {
+          "linkId": "98dd55b6-0921-5ca3-99f7-5b5374ff9b35",
+          "channel": "airbnb",
+          "score": 4.81,
+          "scale": 5,
+          "reviewCount": 128,
+          "observedAt": "2026-12-10"
+        }
+      ]
     }
   ]
 }

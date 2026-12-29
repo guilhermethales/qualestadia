@@ -19,6 +19,7 @@ import {
   neighborMunicipality,
 } from "@qe/domain";
 import { Track } from "@/components/analytics";
+import { BeachSection } from "@/components/beach";
 import { PhotoGallery } from "@/components/gallery";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, JsonLd } from "@/components/layout";
@@ -26,11 +27,12 @@ import { BookingBar, ChannelButtons, FacilitiesSection, GuideScoreSection, Price
 import { PriceSection } from "@/components/price-section";
 import { StayDates } from "@/components/stay-dates";
 import { HouseRulesSection } from "@/components/house-rules";
-import { highlightsOf, StayOverview } from "@/components/property-overview";
+import { highlightsOf, PARKING_KEY, StayOverview } from "@/components/property-overview";
 import { PropertyMap } from "@/components/property-map";
 import { ShareButton } from "@/components/share";
 import { StayRow } from "@/components/stays";
-import { type Bundle, getPriceBenchmarks, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
+import { beachText, upperFirst } from "@/lib/beach";
+import { type Bundle, getGuideHome, getPriceBenchmarks, getProperty, getSimilarStays, getStaysBundle, guidesWithStays, staysParams } from "@/lib/data";
 import { descriptionParagraphs, metaDescription } from "@/lib/description";
 import { coverPhoto } from "@/lib/guide-overview";
 import { rangesOf } from "@/lib/listing-facts";
@@ -91,6 +93,11 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   const region = bundle.regions.find((r) => r.slug === p.region);
   const neighbor = neighborMunicipality(bundle.config, p.region);
   const anchors = bundle.places.filter((pl) => pl.isAnchor);
+  // Destino sem âncora a pé: a praia mais próxima situa a hospedagem, no lugar da região e da caminhada.
+  const { beach } = bundle;
+  const beachRegion = beach?.regions[p.region];
+  const beachPoint = beach?.line.find((b) => b.region === p.region);
+  const beachNotes = beach ? ((await getGuideHome(site.destination))?.frontmatter.regioes ?? []) : [];
   const enabled = new Set(bundle.config.filters.map((f) => f.key));
   const exact = hasExactLocation(p);
   // Localização aproximada: o mapa mostra só o contorno da região (sem ponto, ADR-0019).
@@ -103,6 +110,8 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
   // Fatos exibidos: atributos de propriedade/entorno; "não informado" só para os habilitados no destino.
   // Números (hóspedes, quartos, banheiros, área) ficam na linha do resumo, não na lista.
   const facts = Object.entries(p.attributes).filter(([k, v]) => defs.get(k)?.valueType !== "number" && (v.state !== "unknown" || enabled.has(k)));
+  // Estacionamento que nenhum anúncio informa aparece como "A confirmar", onde o destino não o exige para publicar.
+  if (enabled.has(PARKING_KEY) && !p.attributes[PARKING_KEY]) facts.push([PARKING_KEY, { state: "unknown" }]);
   // O que os destaques do topo já mostram não se repete na linha "Principais".
   const shown = highlightsOf(p, { anchor: mainPlace, config: bundle.config, attributes: bundle.attributes }).flatMap((h) => [h.label, h.detail ?? ""]);
 
@@ -113,7 +122,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
           items={[
             { href: "/", label: bundle.config.name },
             { href: "/hospedagens", label: "Hospedagens" },
-            ...(region ? [{ href: `/regioes/${region.slug}`, label: region.name }] : []),
+            ...(region ? [{ href: `/regioes/${region.slug}`, label: beachRegion ? upperFirst(beachRegion.phrase) : region.name }] : []),
             { label: p.name },
           ]}
         />
@@ -122,7 +131,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
           <ShareButton title={p.name.trim()} propertyId={p.id} slug={p.slug} />
         </div>
         <p className="text-muted">
-          {region?.name} · {neighbor?.name ?? bundle.config.name}
+          {beachText(p, beach) ?? <>{region?.name} · {neighbor?.name ?? bundle.config.name}</>}
           {!hasExactLocation(p) && " · localização aproximada"}
           {p.sponsored && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Patrocinado</span>}
         </p>
@@ -141,7 +150,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
       */}
       <div className="grid grid-cols-1 gap-8 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="lg:col-start-1 lg:row-start-1">
-          <StayOverview property={p} region={region} anchor={mainPlace} config={bundle.config} attributes={bundle.attributes} />
+          <StayOverview property={p} region={beach ? undefined : region} anchor={mainPlace} config={bundle.config} attributes={bundle.attributes} />
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
@@ -163,7 +172,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
         </aside>
 
         <div className="space-y-8 lg:col-start-1 lg:row-start-2">
-          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} neighbor={!!neighbor} regionName={region?.name} pageType="property" />}
+          {isBookable(p) && <PriceSection property={p} benchmarks={benchmarks} destinationName={bundle.config.name} neighbor={!!neighbor} regionLabel={beachRegion ? upperFirst(beachRegion.phrase) : region && `Região ${region.name}`} pageType="property" />}
           <PropertyDescription property={p} />
           {p.editorialNote && (
             <section className="rounded-xl bg-accent-soft p-5">
@@ -178,7 +187,7 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
               <p>{region.description}</p>
               <p className="text-sm"><Link href={`/regioes/${region.slug}`} className="underline">Hospedagens em {region.name}</Link></p>
             </section>
-          ) : <section className="space-y-3">
+          ) : beach ? <BeachSection property={p} beach={beach} notes={beachNotes} /> : <section className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold">Caminhada</h2>
             {exact ? (
               <ul className="space-y-2">
@@ -211,10 +220,10 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
               <h2 className="font-serif text-2xl font-semibold">Onde fica</h2>
               <PropertyMap
                 points={[]}
-                anchors={anchors.map((a) => ({ name: a.name, kind: a.kind, lat: a.lat, lng: a.lng, href: `/perto-de/${a.slug}` }))}
+                anchors={beachPoint ? [{ ...beachPoint, href: `/regioes/${p.region}` }] : anchors.map((a) => ({ name: a.name, kind: a.kind, lat: a.lat, lng: a.lng, href: `/perto-de/${a.slug}` }))}
                 label={`Mapa: onde fica ${p.name}`}
                 height={360}
-                {...(exact ? { highlight: { name: p.name.trim(), lat: p.lat, lng: p.lng } } : { area, areaLabel: `Região ${region?.name ?? ""}: o endereço exato sai na reserva` })}
+                {...(exact ? { highlight: { name: p.name.trim(), lat: p.lat, lng: p.lng } } : { area, areaLabel: beachRegion ? `Área mais ${beachRegion.phrase}: o endereço exato sai na reserva` : `Região ${region?.name ?? ""}: o endereço exato sai na reserva` })}
               />
             </section>
           )}
@@ -297,6 +306,8 @@ export default async function PropertyPage(props: PageProps<"/[site]/hospedagem/
 
 /** Metadados da ficha sem resumo nem descrição: tipo, região e destino. */
 function fallbackDescription(p: Property, bundle: Bundle): string {
+  const nearest = beachText(p, bundle.beach);
+  if (nearest) return `${kindLabel(p)} na região de ${bundle.config.name}. ${nearest}. Estrutura, quartos e onde reservar.`;
   const region = bundle.regions.find((r) => r.slug === p.region);
   const neighbor = neighborMunicipality(bundle.config, p.region);
   const where = region && neighbor ? `${region.name}, ${neighbor.name}, perto de ${bundle.config.name}` : region && region.kind !== "municipio" ? `${region.name}, ${bundle.config.name}` : bundle.config.name;

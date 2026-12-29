@@ -4,6 +4,7 @@ import {
   filterStateToCriteria,
   filterStateToQuery,
   type DestinationConfig,
+  type DestinationFilter,
   type FilterState,
   type Property,
 } from "@qe/domain";
@@ -41,7 +42,7 @@ const tokenLabel = (config: DestinationConfig, token: string) =>
   config.filters.flatMap(filterChoices).find((o) => o.slug === token)?.label ?? token;
 
 /**
- * Tempo a pé, tipo de hospedagem e os filtros das landings, nessa ordem. Opção que zera a lista some
+ * Tempo a pé, região (a praia mais próxima), tipo de hospedagem e os filtros das landings, nessa ordem. Opção que zera a lista some
  * (a menos que já esteja ligada).
  */
 export function quickFilters(all: Property[], config: DestinationConfig, state: FilterState): QuickFilter[] {
@@ -51,9 +52,8 @@ export function quickFilters(all: Property[], config: DestinationConfig, state: 
     const next = { tokens: state.tokens, walkMax: on ? undefined : m };
     return { key: `ate-${m}`, label: `Até ${m} min a pé`, href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, next) }) };
   });
-  const kinds = config.filters.filter((f) => f.kind === "property_kind").flatMap(filterChoices).map((o) => o.slug);
-  const landings = config.landings.map((l) => l.filter).filter((t) => !kinds.includes(t));
-  const tokenChips: QuickFilter[] = [...new Set([...kinds, ...landings])].map((t) => {
+  const choices = (kind: DestinationFilter["kind"]) => config.filters.filter((f) => f.kind === kind).flatMap(filterChoices).map((o) => o.slug);
+  const tokenChips: QuickFilter[] = [...new Set([...choices("region"), ...choices("property_kind"), ...config.landings.map((l) => l.filter)])].map((t) => {
     const on = state.tokens.includes(t);
     const next = { tokens: on ? state.tokens.filter((x) => x !== t) : [...state.tokens, t], walkMax: state.walkMax };
     return { key: t, label: tokenLabel(config, t), href: filtersHref(next), on, ...(on ? {} : { count: countWith(all, config, next) }) };

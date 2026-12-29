@@ -8,12 +8,13 @@ import { requireGuide } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = requireGuide(await siteParam());
-  return pageMetadata(site, { title: "Como medimos e pesquisamos", description: "Como calculamos o tempo a pé, classificamos ladeiras, conferimos passeios e clima e o que fazemos quando as fontes discordam.", path: "/como-medimos" });
+  const { beach } = await getBundle(site.destination);
+  return pageMetadata(site, { title: "Como medimos e pesquisamos", description: beach ? "Como sabemos a praia mais próxima de cada hospedagem, conferimos passeios e clima e o que fazemos quando as fontes discordam." : "Como calculamos o tempo a pé, classificamos ladeiras, conferimos passeios e clima e o que fazemos quando as fontes discordam.", path: "/como-medimos" });
 }
 
 export default async function HowWeMeasure() {
   const site = requireGuide(await siteParam());
-  const { config, isDemo } = await getBundle(site.destination);
+  const { config, isDemo, beach } = await getBundle(site.destination);
   // A demonstração pode ter uma ficha com descrição antes de o destino abrir a publicação.
   const showDescriptions = config.description?.publish || (isDemo && (await listProperties(site.destination)).some((p) => p.description));
   const s = config.slope;
@@ -23,6 +24,7 @@ export default async function HowWeMeasure() {
         <Breadcrumbs items={[{ href: "/", label: config.name }, { label: "Como medimos" }]} />
       </PageHeader>
       <div className="qe-prose">
+        {beach ? <BeachMethod /> : <>
         <h2>Caminhada</h2>
         <p>
           O tempo a pé é calculado pelo trajeto nas ruas, não em linha reta, da porta da hospedagem até o ponto de
@@ -38,6 +40,7 @@ export default async function HowWeMeasure() {
           <li>Ladeira leve: até {s.gentleMaxPct}%.</li>
           <li>Ladeira forte: acima de {s.gentleMaxPct}%.</li>
         </ul>
+        </>}
         <h2>Estrutura e quartos</h2>
         <p>
           Cada fato publicado tem uma evidência (site oficial, confirmação da hospedagem ou visita) e uma data. Quando
@@ -114,5 +117,25 @@ export default async function HowWeMeasure() {
         </p>
       </div>
     </div>
+  );
+}
+
+/** Destino sem âncora a pé (ADR-0047): no lugar de caminhada e ladeiras. */
+function BeachMethod() {
+  return (
+    <>
+      <h2 id="praia" className="scroll-mt-6">Como sabemos a praia</h2>
+      <p>
+        Cada hospedagem aparece com a praia mais próxima dela. Comparamos o ponto do anúncio com o ponto de cada praia no
+        OpenStreetMap, em linha reta. Isso não quer dizer pé na areia nem acesso direto: em muitos trechos, o caminho até a
+        areia é por estrada de terra ou por um acesso mais adiante.
+      </p>
+      <ul>
+        <li>A mais de 1,5 km da linha das praias, mostramos também a distância aproximada, em linha reta. Pela estrada é mais.</li>
+        <li>O Booking mostra o ponto da hospedagem. O Airbnb mostra o endereço exato só depois da reserva: nesse caso, usamos o ponto aproximado e avisamos na ficha.</li>
+        <li>Perto da divisa entre duas praias ou da foz de um rio, a praia pode ser a vizinha. Se isso for decisivo, confirme com quem hospeda.</li>
+        <li>Ainda não medimos o tempo até a areia. Quando medirmos, será pelo caminho, não em linha reta.</li>
+      </ul>
+    </>
   );
 }

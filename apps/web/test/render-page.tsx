@@ -18,7 +18,7 @@ const decode = (s: string) => s.replace(/&(?:amp|quot|lt|gt|#x27);/g, (m) => ENT
 export function visibleText(html: string): string {
   return decode(
     html
-      .replace(/<(script|style|svg)\b.*?<\/\1>/gs, "")
+      .replace(/<(script|style|svg)\b[^]*?<\/\1>/g, "")
       .replace(/<link\b[^>]*>/g, "")
       .replace(/<a\b[^>]*?\bhref="([^"]*)"[^>]*>/g, "\n[$1] ")
       .replace(/<[^>]*?\b(?:aria-label|title|alt)="([^"]+)"[^>]*>/g, "\n($1)\n")

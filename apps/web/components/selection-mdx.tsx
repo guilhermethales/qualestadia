@@ -35,7 +35,7 @@ export function selectionComponents(opts: {
   properties: Property[];
   /** Hospedagens que o texto pode citar com `<Hospedagem>`. */
   published: Pick<Property, "slug" | "name">[];
-  bundle: Pick<Bundle, "regions" | "config">;
+  bundle: Pick<Bundle, "regions" | "config" | "beach">;
   criteria?: Criterion;
   /** Âncora exibida nos cartões; padrão: a primeira do critério. */
   anchor?: string;
