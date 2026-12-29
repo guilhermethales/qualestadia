@@ -40,7 +40,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 1
     distancia_m: 87
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1040647297675398238", nome: "Apenas 3 min do centro: Aconchego Familiar", url: "https://www.airbnb.com.br/rooms/1040647297675398238" }
     b: { fonte: booking_coleta, id: "aconchego-familiar-tiradentes", nome: "Aconchego Familiar Apartamento a 3 min do Centro", url: "https://www.booking.com/hotel/br/aconchego-familiar-tiradentes.html" }
     regra: "name_approx_distance"
@@ -88,7 +90,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 1
     distancia_m: 102
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "31705052", nome: "Casa Caminho da Serra", url: "https://www.airbnb.com.br/rooms/31705052" }
     b: { fonte: cadastur, id: "07604898000156", nome: "Pousada Caminho da Serra" }
     regra: "name"
@@ -196,7 +200,9 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.929
     distancia_m: 138
-    decisao: pendente
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "4756502", nome: "Casinhas da Matriz - Casa 2", url: "https://www.airbnb.com.br/rooms/4756502" }
     b: { fonte: cadastur, id: "45690349000130", nome: "Casinhas da Matriz" }
     regra: "name"
@@ -214,19 +220,25 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.941
     distancia_m: 10
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1158086998483509823", nome: "Chalé Alto Serra - 2", url: "https://www.airbnb.com.br/rooms/1158086998483509823" }
     b: { fonte: booking_coleta, id: "chale-alto-serra", nome: "Chalé Alto Serra", url: "https://www.booking.com/hotel/br/chale-alto-serra.html" }
     regra: "name_approx_distance"
     score: 0.941
     distancia_m: 89
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1158094784864653005", nome: "Chalé Alto Serra - 4", url: "https://www.airbnb.com.br/rooms/1158094784864653005" }
     b: { fonte: booking_coleta, id: "chale-alto-serra", nome: "Chalé Alto Serra", url: "https://www.booking.com/hotel/br/chale-alto-serra.html" }
     regra: "name_approx_distance"
     score: 0.941
     distancia_m: 165
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1126858982644823455", nome: "Chalé dos Bandeirantes", url: "https://www.airbnb.com.br/rooms/1126858982644823455" }
     b: { fonte: booking_coleta, id: "flat-dos-bandeirantes-tiradentes", nome: "Flat dos Bandeirantes", url: "https://www.booking.com/hotel/br/flat-dos-bandeirantes-tiradentes.html" }
     regra: "name_approx_distance"
@@ -394,13 +406,17 @@ juncoes:
     regra: "name_approx_distance"
     score: 1
     distancia_m: 330
-    decisao: pendente
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1797653702146394831", nome: "Contos de Alice 2", url: "https://www.airbnb.com.br/rooms/1797653702146394831" }
     b: { fonte: booking_coleta, id: "contos-de-alice", nome: "Contos de Alice", url: "https://www.booking.com/hotel/br/contos-de-alice.html" }
     regra: "name_approx_distance"
     score: 0.952
     distancia_m: 330
-    decisao: pendente
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1706105617468979675", nome: "Coração centro histórico - 3 quartos - garagem ", url: "https://www.airbnb.com.br/rooms/1706105617468979675" }
     b: { fonte: booking_coleta, id: "coracao-centro-historico-3-quartos-com-garagem", nome: "Coração centro histórico - 3 quartos com garagem", url: "https://www.booking.com/hotel/br/coracao-centro-historico-3-quartos-com-garagem.html" }
     regra: "name_approx_distance"
@@ -520,13 +536,17 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.867
     distancia_m: 193
-    decisao: pendente
+    decisao: separar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1299573845221895714", nome: "Morada Houses | 2 suítes l Centro l Garagem", url: "https://www.airbnb.com.br/rooms/1299573845221895714" }
     b: { fonte: booking_coleta, id: "serra-vale-casa-b-l-2-suites-l-centro-historico", nome: "MORADA Houses - CORES l 2 Suítes l Centro l Garagem", url: "https://www.booking.com/hotel/br/serra-vale-casa-b-l-2-suites-l-centro-historico.html" }
     regra: "name_approx_distance"
     score: 0.867
     distancia_m: 142
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: booking_coleta, id: "pousada-arco-iris-na-serra", nome: "Pousada Arco íris na Serra", url: "https://www.booking.com/hotel/br/pousada-arco-iris-na-serra.html" }
     b: { fonte: cadastur, id: "64041784000189", nome: "Pousada Arco-iris Na Serra" }
     regra: "name"
@@ -802,13 +822,17 @@ juncoes:
     regra: "name_approx_distance"
     score: 0.941
     distancia_m: 177
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "627714682947660595", nome: "Suíte 2 Bela Vista", url: "https://www.airbnb.com.br/rooms/627714682947660595" }
     b: { fonte: booking_coleta, id: "casa-bela-vista-tiradentes1", nome: "Casa Bela Vista", url: "https://www.booking.com/hotel/br/casa-bela-vista-tiradentes1.html" }
     regra: "name_approx_distance"
     score: 0.941
     distancia_m: 84
-    decisao: pendente
+    decisao: juntar
+    por: "Guilherme"
+    em: 2026-12-29
   - a: { fonte: airbnb_coleta, id: "1774164692854340471", nome: "Suíte 20 - Pousada Candonga da Serra, Suíte 20", url: "https://www.airbnb.com.br/rooms/1774164692854340471" }
     b: { fonte: cadastur, id: "50650825000120", nome: "Pousada Candonga da Serra" }
     regra: "name"
