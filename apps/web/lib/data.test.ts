@@ -43,7 +43,7 @@ describe("destino sem versão publicada", () => {
   it("o sitemap leva o conteúdo e nenhuma página de hospedagem", async () => {
     const paths = (await sitemapEntries(milagres, "paginas")).map((e) => e.path);
     expect(paths).toEqual(expect.arrayContaining(["/", "/o-que-fazer", "/como-chegar", "/quando-ir", "/o-que-fazer/roteiros", "/o-que-fazer/roteiros/3-dias", "/o-que-fazer/passeios", "/o-que-fazer/eventos", "/o-que-fazer/trilhas"]));
-    expect((await sitemapEntries("gramado", "paginas")).map((e) => e.path)).not.toContain("/o-que-fazer/trilhas"); // menos de 3 trilhas
+    expect((await sitemapEntries("ouro-preto", "paginas")).map((e) => e.path)).not.toContain("/o-que-fazer/trilhas"); // menos de 3 trilhas
     expect(paths.filter((p) => /^\/(hospedage|selecoes|perto-de|regioes)/.test(p))).toEqual([]);
     expect(await sitemapEntries(milagres, "hospedagens")).toEqual([]);
     expect(await sitemapEntries(milagres, "selecoes")).toEqual([]);
