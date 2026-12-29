@@ -73,7 +73,7 @@ export async function pricesCollectedToday(db: AnyDatabase, source: VerifiableSo
   return !!last && stayToday(last) === stayToday(now);
 }
 
-/** Anúncios da fonte ligados a hospedagens do destino (rascunho ou publicadas), por id externo. */
+/** Anúncios da fonte ligados a hospedagens do destino (publicadas, rascunho ou ocultas: todas contam na régua do nível), por id externo. */
 async function linkedListings(db: AnyDatabase, source: VerifiableSource, destination: string) {
   const er = schema.externalRef;
   const rows = await db
@@ -83,7 +83,7 @@ async function linkedListings(db: AnyDatabase, source: VerifiableSource, destina
     .innerJoin(schema.bookingLink, eq(schema.bookingLink.externalRefId, er.id))
     .innerJoin(schema.property, eq(schema.property.id, schema.bookingLink.propertyId))
     .innerJoin(schema.destination, and(eq(schema.destination.id, schema.property.destinationId), eq(schema.destination.slug, destination)))
-    .where(inArray(schema.property.status, ["draft", "published"]));
+    .where(inArray(schema.property.status, ["draft", "published", "hidden"]));
   return new Map(rows.map((r) => [r.externalId, r]));
 }
 

@@ -3,7 +3,8 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { loadAmenityMap, loadDestinationConfig, repoRoot } from "@qe/content";
 import { createDb, schema } from "@qe/db";
-import { collectPrices, importBatch, planVerification, reprocessDestination, staleDestinations, undoMerge, verifyListings, VERIFY_DEFAULTS, type ImportReport, type VerifiableSource } from "@qe/ingest";
+import { requestPublication } from "@qe/publish";
+import { collectPrices, heldForReview, importBatch, planRetirement, planVerification, releaseHeld, reprocessDestination, retireSources, staleDestinations, undoRetirement, undoMerge, verifyListings, VERIFY_DEFAULTS, type ImportReport, type RetirePlan, type VerifiableSource } from "@qe/ingest";
 import { ADAPTERS, VERIFY_REVISION_PREFIX, type AdapterKey, type ExternalRecord, type SourceBatch } from "@qe/sources";
 
 /**
@@ -238,6 +239,68 @@ export async function resolveCommand(args: string[]) {
       if (!r.properties) console.log(`${destination}: nenhuma hospedagem na revisão anterior.`);
       else if (dryRun) console.log(`${destination}: prévia, nada gravado.`);
     }
+  } finally {
+    await client.end();
+  }
+}
+
+function printRetirePlan(p: RetirePlan) {
+  const bySource = (xs: { source: string }[]) =>
+    [...xs.reduce((m, x) => m.set(x.source, (m.get(x.source) ?? 0) + 1), new Map<string, number>())].map(([k, n]) => `${k} ${n}`).join(", ") || "nenhum";
+  console.log(`  registros a soltar: ${p.refs.length} (${bySource(p.refs)})`);
+  console.log(`  observações a encerrar: ${p.claims.length} (${bySource(p.claims)})`);
+  console.log(`  propostas de junção a tirar: ${p.proposals.length}`);
+  console.log(`  rascunhos a ocultar, sem anúncio: ${p.drafts.length}`);
+  console.log(`  anúncios a segurar para revisão: ${p.held.length}`);
+  for (const h of p.held) console.log(`    ${h.slug} · ${h.name} · ${h.urls.join(" ")} · par: ${h.pairs.map((x) => `${x.source}:${x.name ?? "?"} [${x.slug}, ${x.status}]`).join("; ")}`);
+  for (const k of p.kept) console.log(`  ! rascunho mantido: ${k.slug} (${k.reason})`);
+}
+
+/**
+ * `pnpm qe sources:retire <destino>`: limpeza do que o Cadastur, o Overture e o site oficial deixaram no
+ * banco (ADR-0045). Sem opção, só mostra o que faria (só lê; o qe_readonly basta). `--apply` faz, numa
+ * transação, e registra em job_event; `--undo` desfaz a última; `--release a,b` devolve ao portão os
+ * anúncios em revisão que não são duplicata. `--json` grava o plano com os ids.
+ */
+export async function retireCommand(args: string[]) {
+  const value = (name: string) => {
+    const i = args.indexOf(name);
+    if (i < 0) return undefined;
+    const v = args[i + 1];
+    if (!v || v.startsWith("--")) throw new Error(`${name} exige um valor`);
+    return v;
+  };
+  const json = value("--json");
+  const release = value("--release");
+  const [apply, undo] = [args.includes("--apply"), args.includes("--undo")];
+  const unknown = args.filter((a) => a.startsWith("--") && !["--apply", "--undo", "--release", "--json"].includes(a));
+  const [destination] = args.filter((a, i) => !a.startsWith("--") && !["--release", "--json"].includes(args[i - 1] ?? ""));
+  if (!destination || unknown.length || [apply, undo, !!release].filter(Boolean).length > 1)
+    throw new Error("uso: pnpm qe sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>]");
+  const { db, client } = database();
+  try {
+    if (undo) {
+      const r = await undoRetirement(db, { destination });
+      await requestPublication(db, destination);
+      console.log(`${destination}: limpeza ${r.eventId} desfeita: ${r.refs} registros, ${r.claims} observações, ${r.proposals} propostas e ${r.properties} rascunhos de volta. Publicação pedida.`);
+      return;
+    }
+    if (release) {
+      const slugs = await releaseHeld(db, { destination, slugs: release.split(",").map((s) => s.trim()).filter(Boolean) });
+      await requestPublication(db, destination);
+      console.log(`${destination}: ${slugs.length} liberado(s): ${slugs.join(", ")}. Publicação pedida; cada um ainda passa pelo portão.`);
+      return;
+    }
+    const { plan, eventId } = apply ? await retireSources(db, { destination }) : { plan: await planRetirement(db, destination), eventId: null };
+    if (json) writeFileSync(json, `${JSON.stringify(plan, null, 2)}\n`);
+    const nothing = ![plan.refs, plan.claims, plan.proposals, plan.drafts, plan.held].some((x) => x.length);
+    if (nothing) console.log(`${destination}: nada a limpar.`);
+    else {
+      console.log(`${destination}: ${eventId !== null ? `limpeza feita (job_event ${eventId}; desfazer: --undo)` : "prévia, nada gravado (--apply faz)"}`);
+      printRetirePlan(plan);
+    }
+    const waiting = await heldForReview(db, destination);
+    if (waiting.length) console.log(`em revisão agora: ${waiting.length} (${waiting.map((w) => w.slug).join(", ")})`);
   } finally {
     await client.end();
   }

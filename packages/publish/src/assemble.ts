@@ -484,7 +484,8 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 
   const docs = new Map<string, Property>();
   for (const x of props) {
-    if (x.status !== "draft" && x.status !== "published") continue;
+    // A oculta não vai ao ar, mas conta na régua do nível de preço, como o rascunho (ADR-0045).
+    if (x.status !== "draft" && x.status !== "published" && x.status !== "hidden") continue;
     if (x.isDemo || !x.location) continue;
 
     const roomRows = (roomsByProperty.get(x.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, "pt-BR") || a.slug.localeCompare(b.slug));

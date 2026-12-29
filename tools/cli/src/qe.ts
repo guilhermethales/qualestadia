@@ -21,6 +21,9 @@
  *   pnpm qe verify <destino> [booking_coleta|airbnb_coleta] [--limit n] [--all] [--dry-run]
  *                                    ota.verify (ADR-0017): relê os anúncios vinculados com checagem
  *                                    de 6 dias ou mais e importa; 404/410 deixa o link quebrado
+ *   pnpm qe sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>]
+ *                                    limpa o que o Cadastur, o Overture e o site oficial deixaram no
+ *                                    banco (ADR-0045); sem opção, só mostra o que faria (só lê)
  *   pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
@@ -76,7 +79,7 @@ import { createDb, publishDemoCatalog, schema } from "@qe/db";
 import { syncCuration } from "@qe/curation";
 import { syncMergeDecisions } from "@qe/ingest";
 import { requestPublication } from "@qe/publish";
-import { importCommand, pricesCommand, promoteCommand, resolveCommand, undoMergeCommand, verifyCommand } from "./ingest";
+import { importCommand, pricesCommand, promoteCommand, resolveCommand, retireCommand, undoMergeCommand, verifyCommand } from "./ingest";
 import { amenitiesSurveyCommand } from "./amenities";
 import { mediaIngestCommand } from "./media";
 import { describeCommand, describeCompareCommand } from "./describe";
@@ -927,6 +930,7 @@ else if (cmd === "import:promote") await promoteCommand(args);
 else if (cmd === "import:undo-merge") await undoMergeCommand(args);
 else if (cmd === "verify") await verifyCommand(args);
 else if (cmd === "resolve") await resolveCommand(args);
+else if (cmd === "sources:retire") await retireCommand(args);
 else if (cmd === "prices") await pricesCommand(args);
 else if (cmd === "media:ingest") await mediaIngestCommand(args);
 else if (cmd === "measure") await measureCommand(args);
@@ -949,7 +953,7 @@ else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
 else if (cmd === "proposals:render") await proposalsRenderCommand(args);
 else {
   console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | news <destino> [--dry-run] | news:withdraw <destino> <slug> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
+    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | news <destino> [--dry-run] | news:withdraw <destino> <slug> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
   );
   process.exit(cmd ? 1 : 0);
 }

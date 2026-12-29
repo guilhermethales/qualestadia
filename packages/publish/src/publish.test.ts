@@ -23,10 +23,10 @@ import {
 import { publishDemoCatalog, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
 import { syncCuration } from "@qe/curation";
-import { importBatch } from "@qe/ingest";
+import { importBatch, retireSources } from "@qe/ingest";
 import { contentHash, type ExternalRecord, type NormalizedFields, type SourceBatch } from "@qe/sources";
 import { priceSampleValidUntil, type Property } from "@qe/domain";
-import { applyGuideScores } from "./assemble";
+import { applyGuideScores, assembleDestination } from "./assemble";
 import { publishDestination, type PublishDestinationInput } from "./publish";
 import { listPublications, undoPublication } from "./undo";
 import { sendPendingRevalidations } from "./revalidate";
@@ -311,9 +311,20 @@ describe("publishDestination", () => {
     expect((await docs()).get(CURATED)!.links).toEqual([]);
   });
 
-  it("rascunho que ganha a foto que faltava entra no ar", async () => {
-    await addPhotos("pousada-do-largo-2", 1, { from: 2 });
-    expect((await run({ now: at(26, 14) })).counts.diff.added).toEqual(["pousada-do-largo-2"]);
+  it("rascunho oculto pela revisão não entra no ar; liberado, passa pelo portão (ADR-0045)", async () => {
+    const slug = "pousada-do-largo-2";
+    const set = async (status: "hidden" | "draft") => db.update(schema.property).set({ status }).where(eq(schema.property.id, (await prop(slug)).id));
+    await addPhotos(slug, 1, { from: 2 });
+    await set("hidden");
+    const r = await run({ now: at(26, 13) });
+    expect((await docs()).has(slug)).toBe(false);
+    // Fora do ar, mas ainda montada: a régua do nível de preço não muda com a revisão.
+    const { id, destinationId } = await prop(slug);
+    const asm = await db.transaction((tx) => assembleDestination(tx, { destinationId, config, now: at(26, 13), mediaBaseUrl: MEDIA }));
+    expect(asm.docs.has(id)).toBe(true);
+    expect(r.drafts.map((d) => d.slug)).not.toContain(slug);
+    await set("draft");
+    expect((await run({ now: at(26, 14) })).counts.diff.added).toEqual([slug]);
   });
 });
 
@@ -685,6 +696,19 @@ describe("slug com sufixo de colisão (ADR-0029)", () => {
     expect(pub.counts.diff.added).toContain(SURVIVOR);
     expect(pub.counts.renamed.map((x) => x.from)).not.toContain(SURVIVOR);
     expect((await prop(ABSORBED)).status).toBe("draft");
+  });
+
+  it("a limpeza das fontes desligadas não muda endereço nem ficha no ar (ADR-0045)", async () => {
+    const before = await docs();
+    const { plan } = await retireSources(db, { destination: "tiradentes", now: at(30, 11) });
+    expect(plan.drafts.map((d) => d.slug)).toContain(ABSORBED);
+    expect((await prop(ABSORBED)).status).toBe("hidden");
+    const pub = await run({ now: at(30, 12) });
+    expect(pub.counts.renamed).toEqual([]);
+    expect(pub.counts.diff.added).toEqual([]);
+    expect(pub.counts.diff.removed).toEqual([]);
+    expect(await docs()).toEqual(before);
+    expect(before.has(SURVIVOR)).toBe(true);
   });
 
   it("depois da junção, a sobrevivente volta ao slug sem número e o `-2` vira 301", async () => {

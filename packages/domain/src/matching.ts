@@ -1,6 +1,6 @@
 /**
  * Casamento de registros entre fontes (ADR-0029, docs/arquitetura.md §4.5). Regras puras: quem
- * aplica é o importador (`@qe/ingest`) e o piloto de fontes (`tools/source-pilot`).
+ * aplica é o importador (`@qe/ingest`).
  *
  * Junção automática só com dois sinais independentes. Coordenada aproximada (Airbnb) nunca conta
  * como distância. Par sem regra automática, mas parecido, vira proposta para a curadoria.

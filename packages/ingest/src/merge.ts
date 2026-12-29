@@ -264,10 +264,11 @@ export async function matchDestination(ctx: MatchContext): Promise<Set<string>> 
     ).map((m) => pairKey(m.a, m.b)),
   );
   const created = await tx
-    .select({ id: schema.property.id, createdAt: schema.property.createdAt })
+    .select({ id: schema.property.id, createdAt: schema.property.createdAt, status: schema.property.status })
     .from(schema.property)
     .where(inArray(schema.property.id, [...new Set(refs.map((r) => r.propertyId!))]));
   const createdAt = new Map(created.map((p) => [p.id, p.createdAt.getTime()]));
+  const hidden = new Set(created.filter((p) => p.status === "hidden").map((p) => p.id));
 
   // Decisões da curadoria: cada lado é a fonte e o id na fonte; só valem com os dois registros aqui.
   const refByKey = new Map(refs.map((r) => [`${r.source}:${r.externalId}`, r.id]));
@@ -283,11 +284,11 @@ export async function matchDestination(ctx: MatchContext): Promise<Set<string>> 
       return (x === pa && y === pb) || (x === pb && y === pa);
     });
 
-  /** Junta as duas hospedagens. Sobrevivente: a curada; senão a que tem anúncio do Booking (pino); senão a mais antiga. */
+  /** Junta as duas hospedagens. Sobrevivente: a curada; senão a que não está oculta (a oculta tiraria a outra do ar); senão a que tem anúncio do Booking (pino); senão a mais antiga. */
   const join = async (pa: string, pb: string, rule: MatchRule, score: number | null, a: string, b: string) => {
-    const rank = (id: string) => [curated.has(id) ? 0 : 1, sourcesOf.get(id)!.has("booking_coleta") ? 0 : 1, createdAt.get(id) ?? 0];
+    const rank = (id: string) => [curated.has(id) ? 0 : 1, hidden.has(id) ? 1 : 0, sourcesOf.get(id)!.has("booking_coleta") ? 0 : 1, createdAt.get(id) ?? 0];
     const [ra, rb] = [rank(pa), rank(pb)];
-    const aFirst = ra[0]! - rb[0]! || ra[1]! - rb[1]! || ra[2]! - rb[2]! || (pa < pb ? -1 : 1);
+    const aFirst = ra[0]! - rb[0]! || ra[1]! - rb[1]! || ra[2]! - rb[2]! || ra[3]! - rb[3]! || (pa < pb ? -1 : 1);
     const [survivor, absorbed] = aFirst <= 0 ? [pa, pb] : [pb, pa];
     await mergeProperties(ctx, survivor, absorbed, rule, score);
     const ia = info.get(a)!;
