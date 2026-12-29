@@ -157,12 +157,12 @@ export const saoMiguelDosMilagres: GuideSite = {
   kind: "guide",
   slug: "sao-miguel-dos-milagres",
   destination: "sao-miguel-dos-milagres",
-  // Terá domínio próprio, ainda por registrar (ADR-0001).
-  name: "Pousadas dos Milagres",
+  // Marca local = domínio (ADR-0001).
+  name: "Onde Ficar em Milagres",
   tagline: "Onde ficar em São Miguel dos Milagres e na Rota Ecológica.",
   endorsement: "um guia Qual Estadia",
   hosts: {
-    production: [],
+    production: ["ondeficaremmilagres.com.br", "www.ondeficaremmilagres.com.br"],
     staging: ["milagres.staging.qualestadia.com.br"],
     dev: ["milagres.localhost"],
   },
