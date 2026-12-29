@@ -56,22 +56,27 @@ describe("/ir/ → PostHog", () => {
     expect(event.timestamp.toISOString()).toBe(event.properties.ts);
   });
 
-  it("sem visitante nem sessão válidos, o clique conta sozinho", async () => {
-    await click("?p=property&s=lixo");
-    const event = m.capture.mock.calls[0]![0];
-    expect(event.distinctId).toBe(event.uuid);
-    expect(event.properties).not.toHaveProperty("$session_id");
+  it("sessão inválida: o evento vai sem ela", async () => {
+    await click("?p=property&d=visitante&s=lixo");
+    expect(m.capture.mock.calls[0]![0].properties).not.toHaveProperty("$session_id");
+  });
+
+  it("sem o id do visitante, redireciona e grava só no banco (ADR-0043)", async () => {
+    const res = await click("?p=property&pos=1");
+    expect(res.status).toBe(302);
+    expect(m.capture).not.toHaveBeenCalled();
+    expect(m.record).toHaveBeenCalledWith(expect.objectContaining({ distinctId: null, isBot: false }));
   });
 
   it("robô vai só ao banco", async () => {
-    await click("", "Googlebot/2.1");
+    await click("?d=visitante", "Googlebot/2.1");
     expect(m.capture).not.toHaveBeenCalled();
     expect(m.record).toHaveBeenCalledWith(expect.objectContaining({ isBot: true }));
   });
 
   it("sem chave (staging), nada é enviado", async () => {
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "");
-    expect((await click()).status).toBe(302);
+    expect((await click("?d=visitante")).status).toBe(302);
     expect(m.init).not.toHaveBeenCalled();
   });
 });
