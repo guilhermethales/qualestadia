@@ -206,8 +206,8 @@ export async function getProperty(dest: string, slug: string): Promise<Property 
 }
 
 /**
- * Leituras em andamento, por destino. O build gera dezenas de fichas ao mesmo tempo com o cache ainda
- * vazio: sem isto, cada uma baixaria o catálogo inteiro. Nada fica guardado aqui depois da resposta.
+ * Cálculos em andamento, por destino. O build gera dezenas de fichas ao mesmo tempo com o cache ainda
+ * vazio: sem isto, cada uma compararia o catálogo inteiro. Nada fica guardado aqui depois da resposta.
  */
 const similarInFlight = new Map<string, Promise<Record<string, SimilarStay[]>>>();
 
