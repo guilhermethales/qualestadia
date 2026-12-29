@@ -1,144 +1,87 @@
-# Qual Estadia — instruções para agentes (e humanos)
+# Qual Estadia: instruções para agentes (e humanos)
 
-Leia antes de mudar qualquer coisa: `docs/arquitetura.md` (visão geral) e `docs/adr/` (decisões). Enquanto nada estiver em produção, uma decisão de ADR pode ser alterada editando o próprio ADR (e `docs/arquitetura.md`, se for o caso). Depois do primeiro deploy em produção, mudar uma decisão exige um ADR novo que substitua o anterior.
+Portal e guias locais de hospedagem. Um app Next.js lê a versão publicada de cada destino; um worker NestJS coleta, mede e publica.
 
-## Mapa do repositório
+## Antes de mexer
 
-| Pasta | O que é |
+Leia só o que a tarefa pede. Não leia `docs/arquitetura.md` inteiro (1.600 linhas): use o sumário e abra a seção.
+
+| Vai mexer em | Leia antes |
 |---|---|
-| `apps/web` | Next.js 16 multi-domínio (portal + guias). Só **lê** dados publicados. |
-| `apps/backend` | NestJS: worker BullMQ (`main.worker.ts`) com descoberta semanal do Booking e do Airbnb, `ota.verify` e preços diários, fotos, medições, publicação e revalidação; chama as funções dos pacotes. Migrações no pré-deploy (`main.migrate.ts`). A API chega depois. |
-| `packages/domain` | Tipos e regras puras (critérios, medições, portão de publicação). Sem I/O. |
-| `packages/content` | Schemas zod + loaders de YAML/JSON/MDX. |
-| `packages/db` | Schema Drizzle (Postgres + PostGIS), migrações SQL e tabelas `pub.*` da versão publicada. Testes em banco efêmero (PGlite), sem Docker. |
-| `packages/curation` | `curation.sync`: curadoria (YAML) → afirmações por SHA → hospedagens resolvidas; catálogo de atributos e `collection_def`. Roda na Action `curation-sync.yml` depois do merge; o backend chama a mesma função. As decisões de junção (`_juncoes.yaml`) são aplicadas pelo `@qe/ingest`. |
-| `packages/sources` | Contrato de fontes (§4.3) e os adaptadores: coleta do Booking e do Airbnb, as únicas fontes de hospedagens (ADR-0045). Cada um devolve um lote normalizado; política de uso por fonte em `policies.ts` (ADR-0018). |
-| `packages/ingest` | Importador: lote → `import_run`, bruto (`raw.record`), `external_ref`, afirmações por revisão, portões de lote, casamento com desfazer (ADR-0029) e resolução. O backend chama as mesmas funções. |
-| `packages/measure` | `measure.route` (ADR-0013): rota a pé com elevação (openrouteservice) de cada hospedagem com localização exata até as âncoras → `measurement`, com duração a 4,5 km/h e classe de ladeira. |
-| `packages/describe` | `describe.property` (ADR-0036): descrição da hospedagem por IA pelo guia `data/ia/descricao/`, fiel ao texto e à lista de comodidades dos anúncios, com conferência fixa e avaliador; modelos do `config.yaml` pelo `@qe/llm` → `property_description`. |
-| `packages/reviews` | `reviews.refresh` (ADR-0033): nota, contagem e comentários do Google Maps (DataForSEO) → `google_place`, `listing_rating` e `review_summary`, com o resumo por IA conferido por regras fixas. Guia e modelo em `data/ia/avaliacoes/`. |
-| `packages/news` | `news.daily` (ADR-0038): notícia dia sim, dia não, ou no `intervalo_dias` do destino. Busca páginas novas, escreve, confere contra elas e grava em `pub.news`. Guia e modelos em `data/ia/noticias/`. |
-| `packages/llm` | Cliente dos modelos de linguagem, comum a todo uso de IA: OpenRouter (vários modelos com uma chave, `OPENROUTER_API_KEY`) e Maritaca (`MARITACA_API_KEY`). Resposta em JSON conferida por schema zod, só fornecedores que não guardam os dados, novas tentativas e custo de cada chamada. Cada uso escolhe os modelos num YAML com passadas no formato de `modelPassSchema`. |
-| `packages/media` | `media.ingest` (ADR-0009): fotos dos anúncios vinculados → conferência, deduplicação (sha256 e dHash), R2 e `media_asset` com origem e crédito. |
-| `packages/publish` | `publish.destination` (ADR-0005, ADR-0021): tabelas internas → documentos no formato publicado → portões → `pub.*`; slug que segue o nome com 301, encerradas com 410, desfazer e revalidação reenviada até o site confirmar. |
-| `packages/ops` | Operação (ADR-0024): alertas gravados em `ops_alert` e enviados ao grupo do Telegram (`ops.notify` no worker); checagens de estado do `sweeper.reconcile` e o sinal de vida ao Healthchecks.io. |
-| `packages/catalog` | `CatalogReader`: JSON fictício ou versão publicada no banco, por `CATALOG_SOURCE`; redirects e encerradas da versão no ar. Suíte de equivalência JSON × banco. |
-| `sites/` | Um registro por site: domínio, tema, navegação. |
-| `data/` | Catálogo de atributos, configuração de destino, dados fictícios. |
-| `content/<site>/` | MDX editorial: home, visão do destino, seleções, comparações, passeios, roteiros, quando ir, como chegar, artigos. |
-| `templates/` | Modelos para copiar ao criar página/destino. O `pnpm validate` confere cada um contra o schema. |
-| `docs/` | `arquitetura.md`, `adr/` (decisões) e `research/` (pesquisas de fontes e relatórios dos pilotos). |
-| `tools/cli` | `pnpm qe`: `validate` (roda na CI), dados fictícios, curadoria, importação, fotos, publicação e regiões. |
+| `apps/web/` | `apps/web/AGENTS.md` |
+| `apps/backend/`, filas, horários, variáveis do worker | `apps/backend/README.md` |
+| `content/` | `content/AGENTS.md` e o modelo em `templates/` |
+| `data/` | `data/AGENTS.md` |
+| `data/curadoria/`, junções | `data/curadoria/AGENTS.md` |
+| `packages/db/`, migração, regra de resolução | `packages/db/AGENTS.md` |
+| `sites/`, menu, equipe, Google Analytics | `sites/AGENTS.md` |
+| Uma decisão já tomada | `docs/adr/README.md` e o ADR do assunto |
+| Staging, produção, credenciais, alertas | `docs/runbooks/ambientes.md` |
+
+Procedimentos em skills (`.agents/skills/`): `novo-destino`, `integrar-main`, `operar-dados` e `promover-producao`. As duas últimas só rodam quando o usuário chamar.
+
+## Ambiente
+
+- Node da `.nvmrc`. Se o `pnpm` disser "requires at least Node.js", rode `. ~/.nvm/nvm.sh && nvm use`.
+- Local usa dados fictícios (`CATALOG_SOURCE=json`), sem banco nem credenciais.
+- Os testes usam banco efêmero (PGlite): não precisam de Docker nem de `DATABASE_URL`.
+
+## Validar o trabalho
+
+Rode o menor comando que prova a mudança; antes do PR, `pnpm check`.
+
+```bash
+pnpm --filter @qe/publish exec vitest run src/publish.test.ts  # um arquivo de teste
+pnpm --filter @qe/publish typecheck   # um pacote
+pnpm --filter web lint                # só o web tem lint
+pnpm validate                         # conteúdo, dados e referências
+pnpm --filter web build               # rotas, cache ou next.config
+pnpm check                            # typecheck, testes, validate e lint
+pnpm dev                              # http://localhost:3000 (portal) · http://tiradentes.localhost:3000 (guia)
+pnpm qe                               # lista os comandos da CLI
+```
+
+O `pnpm validate` termina com avisos por causa dos dados fictícios. Só erro reprova.
 
 ## Regras que não se negociam
 
-1. **Fato sem evidência não vira texto.** Ao escrever MDX, cite fatos só por componentes (`<ListaSelecao />`, `<Hospedagem slug="…" />`, `<Resposta />`). Não escreva à mão "tem hidro", "fica a 5 min" etc.
-2. **`unknown` nunca vira "não".** Ausente/desconhecido aparece como "a confirmar" e nunca satisfaz um filtro.
+1. **Fato sem evidência não vira texto.** No MDX, fato de hospedagem só por componente (`<ListaSelecao />`, `<Hospedagem slug="…" />`, `<Resposta />`). Não escreva à mão "tem hidro", "fica a 5 min" etc.
+2. **`unknown` nunca vira "não".** Aparece como "a confirmar" e nunca satisfaz um filtro.
 3. **"X min a pé" só com medição de rota ou manual.** Linha reta nunca é exibida como tempo.
-4. **Dados fictícios não vão para produção.** O web lê só o publicado; rascunhos só via `@qe/catalog/diagnostics`, proibido no `apps/web`. Produção (`QE_ENV=production` ou deploy de produção da Vercel) exige `CATALOG_SOURCE=db`; senão o build e o `pnpm validate` falham. No modo banco, em produção, versão fictícia no ar também derruba o build, as leituras e o `pnpm validate`. Na Vercel, `QE_ENV` é obrigatório.
-5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino. Site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
-6. **Preço e nota** só vêm da coleta e aparecem pelos componentes, sempre com fonte e data (no resumo do topo da ficha, só a fonte: a data fica nas seções de nota e de preço da mesma página, ADR-0041): preço é faixa por noite calculada de estadias coletadas, com ocupação, quantidade de datas e período da coleta (ADR-0027); notas do Booking, do Airbnb e do Google Maps lado a lado, nunca somadas numa média (ADR-0017, ADR-0033). A nota do guia é outra coisa: a posição da hospedagem na cidade, calculada na publicação (ADR-0034). Nunca em texto escrito à mão ou gerado por IA. Única exceção de texto: em `quando-ir.mdx`, a tendência das diárias no mês (baixas, médias ou altas), com fonte e sem valor, porcentagem ou “x vezes mais caro”.
+4. **Dados fictícios não vão para produção.** O web lê só o publicado; `@qe/catalog/diagnostics` é proibido no `apps/web`.
+5. **Saída para reserva só por Booking e Airbnb** (ADR-0028). WhatsApp e telefone não são destino; site oficial pode ser cadastrado, mas está desligado (`ENABLED_CHANNELS`).
+6. **Preço e nota** só vêm da coleta e aparecem pelos componentes, com fonte e data (no resumo do topo da ficha, só a fonte: ADR-0041); nunca em texto escrito à mão ou gerado por IA. Preço é faixa por noite, com ocupação, quantidade de datas e período (ADR-0027). Notas do Booking, do Airbnb e do Google Maps ficam lado a lado, nunca numa média (ADR-0017, ADR-0033); a nota do guia é a posição da hospedagem na cidade, calculada na publicação (ADR-0034). Única exceção de texto: em `quando-ir.mdx`, a tendência das diárias no mês (baixas, médias ou altas), com fonte e sem valor, porcentagem ou "x vezes mais caro".
 7. **Patrocínio** é sempre sinalizado e nunca muda a ordem de uma seleção editorial.
 
-## Como fazer as tarefas comuns
+## Limites entre as partes
 
-- **Nova seleção editorial:** copie `templates/selecao.mdx` para `content/<site>/selecoes/<slug>.mdx`. Os critérios usam o formato de `packages/content/src/schemas.ts` (`parseCriteria`). Rode `pnpm validate`: ele confere atributos, lugares e o mínimo de resultados.
-- **Fato curado (hospedagem real):** copie `templates/curadoria.yaml` para `data/curadoria/<destino>/<hospedagem>.yaml` e leia `data/curadoria/AGENTS.md`. Todo fato cita evidência; para voltar a "a confirmar", apague o fato. Rode `pnpm validate`.
-- **Decidir junções (PR de curadoria):** todo dia, a Action `curation-pr.yml` lê as propostas de junção abertas na produção e abre ou atualiza o PR "Curadoria: junções em <destino>" com `data/curadoria/<destino>/_juncoes.yaml`. Em cada par, troque `decisao: pendente` por `juntar` ou `separar` e assine com `por` e `em`; na dúvida, deixe pendente (regras em `data/curadoria/AGENTS.md`). Pode fazer o merge com só parte decidida. Depois da CI verde na `main`, a Action `curation-sync.yml` roda o `curation:sync` no staging; na promoção para a produção, nela. Cada um pede a publicação. À mão: `DATABASE_URL=… pnpm qe proposals:render <destino> [--md <arquivo>]` (o `qe_readonly` basta).
-- **Comodidade de anúncio → atributo:** `data/fontes/comodidades.yaml` (expressão regular → atributo da hospedagem ou do entorno). Comodidade listada vira `yes`; ausente não vira nada; "não oferecido" do Airbnb vira `no`, só em anúncio da hospedagem inteira. O Booking só diz "não" nas regras da casa: "Pets não permitidos" vira `aceita_pets: no` (ADR-0039). Para escolher o que mapear: `pnpm qe amenities:survey <destino>` lista as comodidades do cache da coleta com a frequência e a cobertura de cada atributo (`--md` grava em `docs/research/`). Rode `pnpm validate`.
-- **Importar uma fonte:** o worker faz sozinho (descoberta semanal). À mão: `DATABASE_URL=… pnpm qe import <fonte> <destino>`. Lote que falha nos portões (incompleto, falhas demais, contagem caiu > 10%, campo esvaziado) fica retido; confira o motivo e rode `pnpm qe import:promote <run>`. Junção errada: `pnpm qe import:undo-merge <id>` (o par não volta a juntar sozinho).
-- **Anúncios em revisão (ADR-0045):** a limpeza do Cadastur, do Overture e do site oficial ocultou os anúncios do Airbnb que só as propostas dessas fontes seguravam. `DATABASE_URL=… pnpm qe sources:retire <destino>` mostra a prévia e quem ainda está em revisão (só lê). Não é duplicata: `--release <slug,…>` devolve ao portão. É duplicata: acrescente o par em `_juncoes.yaml` com `decisao: juntar` (regras em `data/curadoria/AGENTS.md`). `--apply` limpa e `--undo` desfaz; o passo a passo da produção está em `docs/runbooks/producao.md`.
-- **Verificar links do Booking e do Airbnb (`ota.verify`):** o worker faz todo dia sozinho. À mão: `DATABASE_URL=… pnpm qe verify <destino> [booking_coleta|airbnb_coleta]` relê os anúncios com checagem de 6 dias ou mais (`--all`: todos; `--dry-run`: só lista). 404 deixa o link quebrado; erro ou bloqueio não muda nada. A mesma leitura traz a nota do anúncio (`listing_rating`), o tamanho da unidade inteira, as camas por quarto e as regras da casa (ADR-0039) e o texto da descrição (só no bruto, para a descrição por IA). Depois, `pnpm qe publish <destino>` (o worker publica sozinho).
-- **Preços (ADR-0027):** o worker coleta todo dia às 6h, no Booking (Chrome com janela; no worker, sobre um Xvfb) e no Airbnb: 3 buscas com datas em rodízio por ocupação de `destino.yaml › precos.ocupacoes` (padrão: 2 adultos). À mão: `DATABASE_URL=… pnpm qe prices <destino> [booking_coleta|airbnb_coleta] [--dry-run]` (`--dry-run` busca e conta, sem gravar; no Mac, o Booking abre uma janela do Chrome). Faixa e nível saem das amostras válidas; nunca escreva preço no MDX. Depois, `pnpm qe publish <destino>` (o worker publica sozinho).
-- **Alertas no Telegram (ADR-0024):** o worker grava cada alerta em `ops_alert` e envia ao grupo com `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `QE_ENV`; sem elas, só no log. Para conferir o bot e o grupo: `set -a && source .env.staging.local && set +a && QE_ENV=staging pnpm qe ops:alert-test`. Grupo novo ou que virou supergrupo (o id muda): mande `/start@qualestadia_ops_bot` no grupo e leia o `chat.id` em `https://api.telegram.org/bot<token>/getUpdates`. A cada 15 min, o `sweeper.reconcile` confere o que não é falha de job (lote retido, links sem verificação, revalidação, publicação parada, listas abaixo do mínimo, fila parada): `DATABASE_URL=… pnpm qe ops:check [destino]` mostra o que estaria aberto, sem gravar nada. Worker parado: quem avisa é o Healthchecks.io (`HEALTHCHECK_PING_URL`).
-- **Worker local:** `pnpm --filter @qe/backend redis:up` e `DATABASE_URL=… REDIS_URL=redis://localhost:6380 pnpm --filter @qe/backend worker`. Ele recusa Redis sem AOF e `noeviction` (ADR-0007). Na subida, já roda o que estiver vencido para os destinos do banco (descoberta com 6 dias ou mais coleta de verdade); medição só com `ORS_API_KEY` e fotos só com as `R2_*`. Filas, horários e encadeamento em `apps/backend/README.md`.
-- **Medir tempo a pé:** o worker mede sozinho depois de cada importação e todo dia. À mão: `DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino>` mede o que falta (par novo ou coordenada que mudou > 25 m); `--all` mede tudo de novo e `--dry-run` só lista, sem chamar o ORS. Rota absurda e par sem rota ficam em `job_event`. Depois, `pnpm qe publish <destino>`.
-- **Descrição por IA (ADR-0036):** as regras do texto estão só no guia `data/ia/descricao/guia.md` (e nos exemplos); os modelos, em `data/ia/descricao/config.yaml`. Mudou o guia, os exemplos ou a configuração: o worker escreve todas de novo. O worker escreve só nos destinos com `descricao.publicar: true` (ADR-0054) e só para as hospedagens publicadas (rascunho espera entrar no ar), sozinho depois de cada mudança no destino, de cada publicação com hospedagens novas e todo dia (com `OPENROUTER_API_KEY`; `MARITACA_API_KEY` se uma passada usa `provedor: maritaca`); com `QE_COLLECT=off` (staging), não escreve: as descrições chegam pela cópia do banco da produção. À mão: `DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe describe <destino> --dry-run --out amostra.md` escreve sem gravar e gera a amostra para ler (`--plan` só conta, `--slug` escolhe, `--all` reescreve). Para escolher modelos: `pnpm qe describe:compare <destino> --configs a.yaml,b.yaml --out <pasta>` (configurações da rodada em `data/ia/descricao/comparacao/`; `--referencia data/ia/descricao/comparacao/referencia.yaml` roda a amostra de referência, com o que cada texto precisa acertar) (leitura às cegas em `leitura.md`, chave em `chave.md`). O worker só escreve, e o texto só vai ao site, com `destino.yaml › descricao.publicar: true`, ligado depois de ler a amostra do destino; o `pnpm qe describe` à mão chama a IA mesmo sem a chave (é assim que sai a amostra). Nunca escreva a descrição à mão: hospedagem com texto próprio usa `resumo` na curadoria.
-- **Google Maps (ADR-0033):** o worker confere todo dia às 7h e relê cada hospedagem a cada 15 dias. Liga por destino em `destino.yaml › avaliacoes_google` (`limite` = piloto). À mão: `DATABASE_URL=… pnpm qe reviews <destino> [--fast] [--dry-run]` (`--fast`: minutos em vez de até 45, pelo dobro do preço). Lugar parecido mas incerto espera decisão: `pnpm qe reviews:match <destino>` lista e `pnpm qe reviews:match <destino> <slug> sim|nao` decide. Teto de US$ 1 de IA por cidade e por rodada. Depois, `pnpm qe publish <destino>`.
-- **Nota do guia (ADR-0034):** pesos e comodidades em `data/nota.yaml`, iguais para toda cidade; a régua sai dos dados de cada uma, na publicação. Comodidade que vem de atributo de lista (como `estacionamento`) leva `valores` com as opções que contam. Liga em `destino.yaml › nota_do_guia` (`alcance: avaliacoes` ou `todas`). Nunca escreva a nota no MDX, e ela só ordena a página `/ranking`, que aparece sozinha no menu com 10 notas ou mais num grupo.
-- **Publicar um destino:** `DATABASE_URL=… R2_MEDIA_PUBLIC_URL=… pnpm qe publish <destino> --dry-run` mostra o que entraria (publicadas, rascunhos por motivo, diferenças, slugs trocados, listas abaixo do mínimo); sem `--dry-run`, põe no ar e revalida o site se `REVALIDATE_URL` e `REVALIDATE_SECRET` estiverem definidos. Conteúdo igual ao no ar não cria versão. A primeira publicação de uma cidade é sempre manual: sem versão no ar, o worker coleta e não publica (ADR-0046).
-- **Tirar as hospedagens do ar (ADR-0046):** `DATABASE_URL=… pnpm qe publish:withdraw <destino>` mostra a prévia; com `--confirm <destino>`, volta o guia ao modo só conteúdo e revalida o site (com `REVALIDATE_URL` e `REVALIDATE_SECRET`). O worker não publica de novo sozinho; para voltar, `pnpm qe publish <destino>`.
-- **Pausar a coleta de uma cidade (ADR-0046):** `coleta: desligada` no `destino.yaml`, por PR e promoção. O worker só mantém a publicação dela. Com 14 dias sem releitura, as hospedagens perdem o botão de reserva e saem das listas.
-- **Promover para produção (ADR-0025):** `gh workflow run promote.yml` (o último commit da `main`) ou `-f sha=<commit>`. A Action confere que o commit está na `main`, que a CI dele passou (ou a do PR, se o merge tem os mesmos arquivos) e que é fast-forward, faz o build de produção, avança a `production` e publica o build na Vercel (ADR-0037): o worker de produção sobe com ele, e o `curation:sync` roda na produção. Build que falha não avança nada; promover de novo o mesmo commit refaz o build. A Vercel não constrói a `production` e pula a prévia de PR que não mexe no site. Promova o que já foi conferido no staging. Correção urgente também entra pela `main` e é promovida.
-- **Avisar os buscadores (IndexNow):** a Action `indexnow.yml` roda todo dia às 8h e avisa o Bing e os outros buscadores do protocolo quais páginas mudaram nos sites de produção, comparando o sitemap no ar com o do último aviso. Site novo entra sozinho quando ganha domínio em `sites/index.ts › hosts.production`. À mão: `gh workflow run indexnow.yml`, ou `pnpm qe indexnow --dry-run` para só ver. O Google não participa: lê o sitemap pelo Search Console.
-- **Google Analytics (ADR-0035):** o ID da tag (`GTM-…`) de cada domínio fica em `sites/index.ts › googleTagId`; o aviso de cookies, o texto em Sobre e o botão do rodapé aparecem sozinhos. A tag só carrega em produção e depois do aceite. Não cole outra tag do Google na página.
-- **PostHog (ADR-0042):** só na produção, com `NEXT_PUBLIC_POSTHOG_KEY` e `NEXT_PUBLIC_POSTHOG_HOST`; sem elas, nada é enviado. Evento novo sai por `<Track />` ou `capture` (`components/analytics.tsx`) e entra na tabela do `arquitetura.md §5.5`; rota nova ganha um tipo em `lib/page-context.ts`. Ligar, conferir e painel: `docs/runbooks/analytics.md`.
-- **Contato público:** um só para todos os sites, `CONTACT_EMAIL` em `sites/index.ts` (página Sobre, rodapé e `schema.org`).
-- **Quem faz e quem assina:** `team` e `EDITOR` em `sites/index.ts`, iguais em todos os sites. O Sobre, a assinatura dos textos (`Byline`) e o autor no `schema.org` saem daí. Na descrição de cada pessoa (`bio`), só o que ela faz no Qual Estadia. A vivência em um destino vai em `experience`, só com o que a própria pessoa confirmou, e aparece apenas no guia daquele destino.
-- **Uma pergunta, uma página:** “Onde ficar em <cidade>” é da home. Artigo não usa essa pergunta como título: responde a uma dúvida mais específica e leva o link para a home.
-- **Desfazer uma publicação:** `pnpm qe publish:list <destino>` e `pnpm qe publish:undo <destino> [versão]`. Depois disso a publicação fica segura até você corrigir os dados e rodar `pnpm qe publish <destino> --force`.
-- **Nova comparação:** copie `templates/comparacao.mdx` para `content/<site>/comparacoes/<slug>.mdx`. São dois lados, com os mesmos critérios das seleções; números, notas, mapa e hospedagens saem dos dados. Lado sem `criterios` = fora do guia (outra cidade). Para comparar de 3 a 6 opções (“qual a melhor piscina”), use `assunto` e nenhum `criterios`. Rode `pnpm validate`.
-- **Novo passeio ou trilha:** copie `templates/passeio.mdx` para `content/<site>/passeios/<slug>.mdx`. Exige duas fontes e o dia da conferência; trilha exige também distância, dificuldade, situação do acesso e fonte. Festival ou evento é `tipo: evento`, com as datas da edição em `evento` (`de`, `ate`): vira `Event` no schema.org, sai da lista de passeios e ganha seção própria em `/o-que-fazer`. Rode `pnpm validate`: ele avisa quando a edição já passou.
-- **Perguntas de “O que fazer”:** as básicas saem das fichas dos passeios; as escritas ficam em `home.mdx › perguntas_passeios`.
-- **Como chegar:** copie `templates/como-chegar.mdx` para `content/<site>/como-chegar.mdx` (um por cidade). A página, o item do menu, a home e o sitemap aparecem sozinhos quando o arquivo existe. Rode `pnpm validate`.
-- **Quando ir:** copie `templates/quando-ir.mdx` para `content/<site>/quando-ir.mdx` (um por cidade). Clima só da normal climatológica do INMET, com a estação e a distância; movimento e diárias são leitura do guia, com fontes. Os gráficos, o item do menu, a home e o sitemap saem do arquivo. Evento com data certa leva `de` e `ate`. Rode `pnpm validate`: ele avisa quando um evento já passou.
-- **Roteiros:** toda cidade usa as mesmas durações: 1, 2, 3 e 5 dias. Copie `templates/roteiros.mdx` para `content/<site>/roteiros.mdx` (quantos dias ficar) e `templates/roteiro.mdx` para `content/<site>/roteiros/<n>-dias.mdx` (`1-dia`, `2-dias`…). Cada página é um plano próprio, com deslocamento medido e um plano B por dia; a tabela, os cartões, o mapa e a seção da home saem dos arquivos. Exige três fontes. Rode `pnpm validate`: ele avisa quando falta uma duração.
-- **Quiz de viagem (ADR-0048):** copie `templates/quiz.yaml` para `data/destinos/<slug>/quiz.yaml`; `/quiz` só existe na cidade que tem o arquivo. Cartas, condições, paradas e perfis ficam nele; a lógica, em `apps/web/lib/quiz*.ts`. Horário ou dia de funcionamento que mudou na ficha de um passeio muda também em `paradas › abre`. Ainda fora do menu, do sitemap e dos buscadores. Rode `pnpm validate`.
-- **Mapa de um passeio:** `lugar` (onde é) e `pontos_no_mapa` (paradas, embarques) apontam para `geografia.yaml › lugares`. Coordenada só do OSM ou de outra fonte conferível, nunca de cabeça.
-- **Menu dos guias:** um só para todos (`sites/index.ts › guideNav`). “O que fazer” e “Comparações” aparecem sozinhas quando a cidade tem 3 páginas ou mais na seção; “Quando ir” e “Como chegar”, quando têm o arquivo; “Hospedagens”, quando há versão publicada.
-- **Páginas de “O que fazer”:** `/o-que-fazer` abre com botões para `/eventos`, `/passeios`, `/trilhas` e `/roteiros`, iguais em todas as cidades. Cada uma sai das fichas (eventos, também do calendário de `quando-ir.mdx`) e só existe com 3 itens ou mais; “Roteiros” pede também o `roteiros.mdx`. Artigo com `secao` aparece na página dela.
-- **Novo artigo:** `templates/artigo.mdx` → `content/<site>/guia/<slug>.mdx`. Resposta, foto, `roteiro` (por dia e período, com link para os passeios), `dados`, perguntas e fontes são opcionais, e cada bloco some se faltar. Um artigo por pergunta real (“com chuva”, “sem carro”, “com crianças”, “à noite”), com a pergunta no título.
-- **Artigo de opinião:** é um artigo com `opiniao: true` e o veredito em `resposta`. Aparece em “Comparações”, com o aviso “Artigo de opinião” e o cartão do autor (`AuthorCard`, dados de `EDITOR`). Toda comparação também é tratada como opinião. Visita ou vivência só com o que o autor confirmou: conhecer a cidade não prova que ele fez um passeio.
-- **Notícias (ADR-0038):** a do dia o worker escreve às 07:20 e publica sem aprovação, dia sim, dia não, com aviso no Telegram. Liga em `destino.yaml › noticias.buscas`; `noticias.intervalo_dias` espaça mais (3 = uma a cada três dias); precisa de `OPENROUTER_API_KEY` e não roda com `QE_COLLECT=off`. À mão: `DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe news <destino> [--dry-run]`. Tirar do ar: `DATABASE_URL=… pnpm qe news:withdraw <destino> <slug>` (com `REVALIDATE_URL` e `REVALIDATE_SECRET`, some na hora). Com data marcada: copie `templates/noticia.mdx` para `content/<site>/noticias/<slug>.mdx`, nunca em dois dias seguidos, só com fato confirmado em dois sites; o worker não escreve outra nesse dia nem nos dias de folga em volta dele (um de cada lado no padrão; dois com `intervalo_dias: 3`). Rode `pnpm validate`.
-- **Hospedagens nas páginas de conteúdo:** todo artigo, roteiro, “Quando ir”, “Como chegar” e “O que fazer” mostra sozinho até 4 hospedagens, as mais perto da âncora principal. Para seguir o assunto da página, use `hospedagens` no frontmatter (`titulo`, `motivo`, `filtros` com os slugs de `destino.yaml`, `ate_min`). A ordem é sempre a do guia. Página nova de conteúdo no `apps/web` usa `<StayPicksSection />` (`components/stays.tsx`). Rode `pnpm validate`.
-- **Levantamento da caminhada:** um artigo com `levantamento: { lugar: <slug> }` calcula dos dados publicados quantas hospedagens ficam a pé daquele lugar, por região e por ladeira. Não escreva os números no texto: eles mudam a cada publicação. Com menos de 20 medidas, a página não é publicada e o `pnpm validate` avisa.
-- **Foto editorial (ADR-0051):** ponha o original em `apps/web/photos/<destino>/<nome>.jpg` (minúsculas e hífens, cerca de 1.280 px de largura) e cite no MDX ou no YAML como `/fotos/<destino>/<nome>.jpg`, com autor, licença e página de origem. Só foto própria ou com licença livre. As versões em WebP saem sozinhas no `pnpm dev` e no build; com o `dev` já aberto, rode `pnpm --filter web photos`. Nunca ponha foto em `public/fotos/`, que é gerada. No código, `<Image src={photoSrc(foto.arquivo)}>` e, para compartilhamento e schema.org, `sharedPhoto` (`apps/web/lib/photos.ts`). O build falha se uma página usar o original ou o otimizador da Vercel.
-- **Dados com fonte (home e passeio):** `dados` vira a tabela “X em dados”, um fato por linha com a sua fonte; `fonte` em uma pergunta mostra o link logo abaixo da resposta. `mesmo_que` leva o Wikidata ou a Wikipédia do mesmo lugar: confira se é ele mesmo antes de colar.
-- **Gráfico no texto:** `<Grafico>` (`components/bar-chart.tsx`) desenha barras a partir de `linhas={[["rótulo", número]]}` e sai no HTML como tabela, sem JavaScript. Uma medida por gráfico, com `unidade`, `fonte` e, se houver, `url`. Texto pronto no lugar do número: terceiro item da linha. Exemplo em `templates/artigo.mdx`.
-- **Metadados de página nova no `apps/web`:** use `pageMetadata` (`lib/metadata.ts`) e as entidades de `lib/entities.ts`. Nunca escreva `robots: undefined`: isso apaga o `noindex` do staging.
-- **Regra nova de resolução** (muda o resultado sem que as fontes mudem, como o tipo pelo nome do ADR-0032): suba `RESOLVER_REVISION` em `packages/db/src/resolve.ts`. O `sweeper.reconcile` reprocessa sozinho, em até 15 min depois do deploy, com ou sem coleta (staging com `QE_COLLECT=off`), e pede a publicação. Para ver antes: `DATABASE_URL=… pnpm qe resolve <destino> --dry-run`.
-- **Novo filtro num destino:** o atributo precisa existir em `data/atributos.yaml`; depois adicione em `data/destinos/<slug>/destino.yaml › filtros`. Não mexe em código. Em destino de praia, o filtro `tipo: region` lista todas as regiões, sem `chave` nem `escopo`; o `rotulo` de cada opção é o nome da praia no site inteiro (ADR-0047).
-- **Novo atributo:** adicione em `data/atributos.yaml` (chave snake_case, escopo, tipo). Só muda código se for um **tipo** novo de valor.
-- **Novo destino:** `templates/destino.yaml` + `templates/geografia.yaml` (regiões e lugares) + `templates/home.mdx` → `content/<slug>/home.mdx` + `destino.mdx` + registro em `sites/index.ts`. Critérios de aceite em `docs/arquitetura.md §6`.
-- **Cidade só com conteúdo (sem hospedagens publicadas):** o guia entra no ar sozinho quando existem `home.mdx`, `destino.mdx` e 3 passeios ou o `como-chegar.mdx`, com o aviso “Hospedagens em breve”. Páginas de hospedagem respondem 404 e somem do menu e dos sitemaps até o primeiro `pnpm qe publish <destino>`. No texto, não prometa hospedagens que o guia ainda não lista. Página nova de hospedagem no `apps/web` usa `getStaysBundle` e `guidesWithStays`; de conteúdo, `getBundle` e `publishedGuides`.
-- **Regiões de um destino:** em `data/destinos/<slug>/geografia.yaml`, cada região lista bairros do OSM; o contorno é gerado, não desenhado. `na_frase` diz como a região entra numa frase ("na zona rural de Tiradentes"), para a descrição por IA; o `pnpm validate` a exige quando o destino publica descrições. Mudou bairro ou raio: `pnpm qe geo:regions <slug>` e suba o `regioes.geojson` junto (o `pnpm validate` acusa contorno desatualizado). O `curation:sync` grava regiões e lugares e põe cada hospedagem na região da coordenada dela.
-- **Destino de praia (ADR-0047):** cada região leva `lugar` (um dos `lugares`, com coordenada exata), na ordem da costa, sem `bairros_osm` nem `resto`. A região da hospedagem é a praia mais próxima, e 1.500 m de cada lado da linha das praias entram na coleta mesmo fora da malha do IBGE. A divisa fica no meio entre dois pontos; para movê-la sem mexer no ponto da praia, use `segundo_ponto` na região. A distância sai de `nearestBeach` (`@qe/domain`) com `beachLine` (`@qe/content`). No texto, "Praia mais próxima: Patacho", nunca "na praia"; região que não é praia leva `texto` e `texto_longe` na opção do filtro (`apps/web/test/milagres.test.tsx` confere). O site fala da praia, e não da caminhada, em destino sem âncora (`ancoras: []`) e com o filtro `tipo: region`; "para quem é" cada praia fica em `home.mdx › regioes`. Mudou praia, ordem ou recorte: `pnpm qe geo:regions <slug>`.
-- **Página de cidade no Booking:** a coleta e os preços abrem `booking.com/city/br/<nome-do-municipio>`. Se o endereço for outro (Porto de Pedras é `porto-de-pedras-br`), informe em `destino.yaml › municipios › booking`.
-- **Vila de um município vizinho** (como Bichinho, em Prados): em `destino.yaml › municipios`, o município leva `regiao` e `recorte` (ponto e raio); em `geografia.yaml`, a região entra sem `bairros_osm`. Rode `pnpm qe geo:regions <slug>`. Ela tem página e fichas, mas fica fora das listas, dos números e da nota "em <cidade>" (ADR-0003). O tempo a pé não é publicado: ponha na `descricao` da região a distância de carro até a cidade, que é o que a ficha mostra. No código, lista nova no `apps/web` usa `listCityStays`, não `listProperties`.
-- **Hospedagem fictícia:** edite `data/demo/<slug>.json` (modelo em `templates/hospedagem.yaml`); volume extra com `pnpm qe demo:generate <slug>` e `DEMO_VOLUME=1`. O `id` da hospedagem e dos links é uuid; no demo, uuid v5 de `property:<destino>/<slug>` e `link:<destino>/<slug>/<canal>[/<quarto>]` (`demoUuid` em `tools/cli`).
-- **Site lendo do banco, local:** `pnpm --filter @qe/db db:up`, `DATABASE_URL=postgres://qe:qe@localhost:5433/qe pnpm --filter @qe/db db:migrate`, `DATABASE_URL=… pnpm qe demo:load` (todos os destinos) e `CATALOG_SOURCE=db DATABASE_URL=… pnpm dev`. O `demo:load` recusa staging e produção. Guia sem versão publicada no banco abre só com o conteúdo (ver “Cidade só com conteúdo”).
-- **Site de staging na Vercel:** https://staging.qualestadia.com.br (portal) e https://tiradentes.staging.qualestadia.com.br, ambiente Preview preso à `main`, com a senha `STAGING_SITE_PASSWORD` do `.env.staging.local` (qualquer usuário). Cada merge na `main` atualiza; cada PR ganha um endereço próprio, com os mesmos dados (num guia, `?__site=tiradentes` na primeira página; os links entre o portal e os guias levam o `?__site=`, `crossSiteUrl`). O worker do staging avisa o site a cada publicação (`REVALIDATE_URL`).
-- **Site de produção:** https://qualestadia.com.br, https://ondeficaremtiradentes.com.br, https://ondeficaremparaty.com.br, https://ondeficaremgramado.com.br e https://ondeficaremmilagres.com.br, ambiente Production da Vercel, que só muda pela promoção (`promote.yml`). Credenciais em `.env.production.local` (`PROD_WORKER_URL`, `PROD_READONLY_URL`, `PROD_WEB_URL`…): os comandos com `DATABASE_URL=…` valem para a produção com `QE_ENV=production`, por exemplo `set -a && source .env.production.local && set +a && DATABASE_URL=$PROD_WORKER_URL QE_ENV=production pnpm qe publish tiradentes --dry-run`. `qualestadia.vercel.app` é da produção e não abre guia.
-- **Site local com os dados reais do staging:** `set -a && source .env.staging.local && set +a` e `CATALOG_SOURCE=db DATABASE_URL=$STAGING_WEB_URL pnpm dev`. Mostra a versão publicada no staging (`pnpm qe publish <destino>` com `DATABASE_URL=$STAGING_WORKER_URL`).
+- `packages/domain` tem só tipos e regras puras, sem I/O.
+- O worker e a CLI (`tools/cli`) chamam as mesmas funções dos pacotes. Regra nova vai no pacote, não neles.
+- Todo uso de IA passa pelo `@qe/llm`, com guia e modelos em `data/ia/`.
+- Arquivo gerado não se edita: `regioes.geojson`, `packages/db/migrations/meta/` e `pnpm-lock.yaml`. Migração que já está na `main` também não.
 
-## Comandos
+## Git e entrega
 
-```bash
-pnpm dev                      # http://localhost:3000 (portal) · http://tiradentes.localhost:3000 (guia)
-pnpm validate                 # schemas, referências, mínimos — roda na CI
-pnpm typecheck && pnpm test   # tipos e testes de domínio
-pnpm --filter web build       # build de produção (com CATALOG_SOURCE=json, só fora de produção)
-pnpm --filter @qe/db db:generate  # nova migração a partir do schema (nunca edite uma migração já aplicada)
-pnpm --filter @qe/db db:up        # Postgres + PostGIS local em Docker (porta 5433)
-pnpm qe demo:load [destino]       # publica o JSON fictício no banco de DATABASE_URL (só local); sem destino, todos
-CATALOG_SOURCE=db DATABASE_URL=… pnpm validate  # confere o conteúdo contra a versão no ar do banco
-DATABASE_URL=… pnpm qe curation:sync <sha> [destino] [--dry-run] [--existing] [--force]  # curadoria DO COMMIT → banco (qe_worker); recusa commit antigo
-DATABASE_URL=… pnpm qe proposals:render <destino> [--md <arquivo>]  # robô de PR: propostas de junção abertas → _juncoes.yaml (qe_readonly)
-DATABASE_URL=… pnpm qe import <fonte> <destino> [--from <lote.json>] [--dry-run]  # coleta e importa (qe_worker); cache em .cache/sources/
-DATABASE_URL=… pnpm qe import:promote <run> | import:undo-merge <id>               # promove lote retido · desfaz junção
-DATABASE_URL=… pnpm qe sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>]  # limpa o que as fontes desligadas deixaram (ADR-0045); sem opção, só lê
-DATABASE_URL=… pnpm qe verify <destino> [fonte] [--limit n] [--all] [--dry-run]     # ota.verify: relê os anúncios vinculados (qe_worker)
-DATABASE_URL=… pnpm qe resolve [destino] [--dry-run]                                 # regra nova de resolução (RESOLVER_REVISION): o sweeper faz sozinho (qe_worker)
-DATABASE_URL=… pnpm qe prices <destino> [fonte] [--dry-run]                          # price.collect: buscas com datas do rodízio de hoje (qe_worker)
-DATABASE_URL=… REDIS_URL=… pnpm --filter @qe/backend worker                       # worker BullMQ (descoberta, ota.verify, fotos, medições, publicação)
-DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]  # fotos dos anúncios → R2 (qe_worker): abaixo do mínimo e, até 100 por rodada, quem não tem o teto de 30; --all ignora as esperas (7 e 30 dias)
-DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino> [--limit n] [--all] [--dry-run]  # tempo a pé até as âncoras (qe_worker)
-DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out amostra.md]  # descrição por IA (qe_worker)
-DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--seed n] [--referencia r.yaml] --out <pasta>  # teste comparativo, sem gravar
-DATABASE_URL=… DATAFORSEO_LOGIN=… DATAFORSEO_PASSWORD=… OPENROUTER_API_KEY=… pnpm qe reviews <destino> [--fast] [--dry-run]  # Google Maps e resumo por IA (qe_worker)
-DATABASE_URL=… pnpm qe reviews:match <destino> [<slug> sim|nao]                      # lugares do Google a confirmar
-DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe news <destino> [--dry-run]              # notícia do dia (qe_worker)
-DATABASE_URL=… pnpm qe news:withdraw <destino> <slug>                               # tira do ar uma notícia do dia
-DATABASE_URL=… pnpm qe publish <destino> [--dry-run] [--force]                     # monta e põe no ar a versão do destino (qe_worker)
-DATABASE_URL=… pnpm qe publish:undo <destino> [versão] | publish:withdraw <destino> [--confirm <destino>] | publish:list <destino> | publish:revalidate
-pnpm qe geo:regions <destino>     # contornos das regiões (regioes.geojson) a partir dos bairros do OSM listados no geografia.yaml
-TELEGRAM_BOT_TOKEN=… TELEGRAM_CHAT_ID=… pnpm qe ops:alert-test [--db]  # confere o envio dos alertas; --db grava um alerta em DATABASE_URL e envia os pendentes
-DATABASE_URL=… pnpm qe ops:check [destino]  # alertas de estado que o sweeper abriria agora (só lê)
-pnpm qe amenities:survey <destino> [--md] [--min n]  # comodidades dos anúncios no cache da coleta: frequência e atributo do mapa
-```
+- **Commit e push só quando o pedido disser isso.** Concordar com uma proposta autoriza implementar, não commitar.
+- **Nada vai direto na `main`:** branch, `pnpm check` e PR com a CI verde. A `main` é o staging.
+- **A `production` só avança pela Action `promote.yml`** (ADR-0025, ADR-0037). Nunca publique pela CLI da Vercel.
+- Trabalho relacionado vai num PR só, sem dividir por camada.
+- Adicione arquivos pelo nome, nunca com `git add -A`.
+- Ao trazer a `main`, use a skill `integrar-main`: número de ADR e de migração colide sem conflito no git.
 
-**Nada vai direto na `main`.** Toda mudança (código, conteúdo, curadoria, docs) sai de uma branch, passa no `pnpm check` e entra por PR com a CI verde. A `main` é o que o staging roda e a base de tudo o que vai para a produção; commit ou push direto nela, mesmo pequeno, fica sem revisão e pode quebrar o build de todos. A branch `production` (produção da Vercel e do Railway) nunca recebe commit: só a Action de promoção a avança, por fast-forward, até um commit da `main` já testado no staging (ADR-0025, `docs/runbooks/producao.md`).
+## Banco e serviços externos
 
-Antes de abrir PR: `pnpm check`. Texto público em português do Brasil, tom direto, sem superlativos.
+- Comando com `DATABASE_URL` de staging ou produção só quando o pedido citar o ambiente, com `--dry-run` antes. Gravar na produção pede confirmação a cada comando.
+- Não mostre o conteúdo de `.env*.local`; cite só o nome da variável.
 
-**Idioma:** código em inglês (identificadores, nomes de arquivos e pastas, tipos, campos de dados internos, mensagens de log e de erro técnico). Português só em documentação (`docs/`, comentários), texto exibido no site e arquivos editados pela curadoria (`content/`, `data/*.yaml`).
+## Decisões e documentos
+
+- A produção está no ar: **mudar uma decisão** exige um ADR novo que substitua o anterior, com a linha no índice. Correção ou detalhe que não muda a decisão pode ser editado no próprio ADR.
+- Prefira automação; trabalho manual só para exceção ou decisão. Em ajuste iterativo, combine um critério de parada e siga com a melhor versão.
+- Documentos não atribuem tarefas a pessoas.
+- Instrução nova vai para o arquivo da pasta ou para uma skill. Aqui, só o que vale para toda tarefa.
+
+## Idioma
+
+- **Código em inglês:** identificadores, arquivos e pastas, tipos, campos internos, mensagens de log e de erro técnico.
+- **Português do Brasil** em documentação, comentários, texto do site e arquivos da curadoria (`content/`, `data/*.yaml`). Tom direto, sem superlativos.

@@ -1,0 +1,3 @@
+# Copiados para as worktrees criadas pelo Claude Code (só o que o git ignora). Credencial de produção, não.
+apps/web/.env.local
+.claude/settings.local.json

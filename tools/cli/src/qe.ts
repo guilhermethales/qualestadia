@@ -1,9 +1,10 @@
 /**
- * CLI do monorepo.
+ * CLI do monorepo. Este comentário é a ajuda de `pnpm qe`: comando novo entra aqui.
  *   pnpm qe validate                 valida data/, content/ e templates/ (rodado na CI). Com
  *                                    CATALOG_SOURCE=db, confere o conteúdo contra a versão publicada
  *                                    no banco de DATABASE_URL, não contra os JSON fictícios
- *   pnpm qe demo:generate <destino>  gera volume extra fictício (data/demo/<destino>.generated.json)
+ *   pnpm qe demo:generate <destino> [quantidade] [seed]
+ *                                    gera volume extra fictício (data/demo/<destino>.generated.json)
  *   pnpm qe demo:load [destino]      publica o catálogo fictício no banco de DATABASE_URL (só local);
  *                                    sem destino, publica todos
  *   pnpm qe curation:sync <sha> [destino] [--dry-run] [--existing] [--force]
@@ -26,16 +27,31 @@
  *                                    banco (ADR-0045); sem opção, só mostra o que faria (só lê)
  *   pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
+ *   pnpm qe resolve [destino] [--dry-run]
+ *                                    reprocessa as hospedagens resolvidas por regra anterior
+ *                                    (RESOLVER_REVISION, ADR-0032); o sweeper.reconcile faz sozinho
+ *   pnpm qe prices <destino> [booking_coleta|airbnb_coleta] [--dry-run]
+ *                                    buscas com datas do rodízio de hoje (ADR-0027); --dry-run busca e
+ *                                    conta, sem gravar. No Mac, o Booking abre uma janela do Chrome
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
- *   pnpm qe reviews <destino> [--fast] [--dry-run]
- *   pnpm qe reviews:match <destino> [<slug> sim|nao]
  *                                    rota a pé com elevação (ORS) de cada hospedagem com localização
  *                                    exata até as âncoras do destino (ADR-0013); exige ORS_API_KEY
+ *   pnpm qe reviews <destino> [--fast] [--dry-run]
+ *                                    nota, contagem e resumo dos comentários do Google Maps (ADR-0033);
+ *                                    exige DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD e OPENROUTER_API_KEY
+ *   pnpm qe reviews:match <destino> [<slug> sim|nao]
+ *                                    lugares do Google a confirmar: lista ou decide
+ *   pnpm qe news <destino> [--dry-run]
+ *                                    notícia do dia (ADR-0038); exige OPENROUTER_API_KEY. --dry-run chama
+ *                                    a IA, paga, e não grava
+ *   pnpm qe news:withdraw <destino> <slug>
+ *                                    tira do ar uma notícia do dia
  *   pnpm qe describe <destino> [--limit n] [--slug s …] [--all] [--dry-run] [--plan] [--out amostra.md]
  *                                    descrição das hospedagens por IA pelo guia data/ia/descricao/
  *                                    (ADR-0036); exige OPENROUTER_API_KEY (MARITACA_API_KEY se a
- *                                    configuração usa a Maritaca); --dry-run não grava
- *   pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--seed n] --out <pasta>  (ou --referencia r.yaml)
+ *                                    configuração usa a Maritaca). --plan só conta; --dry-run chama a IA,
+ *                                    paga, e não grava
+ *   pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--slugs s1,s2] [--seed n] --out <pasta>  (ou --referencia r.yaml)
  *                                    teste comparativo dos modelos, às cegas, sem gravar
  *   pnpm qe geo:regions <destino>    gera data/destinos/<destino>/regioes.geojson (contornos das
  *                                    regiões) a partir dos bairros do OSM listados no geografia.yaml
@@ -993,8 +1009,7 @@ else if (cmd === "ops:check") await opsCheckCommand(args);
 else if (cmd === "amenities:survey") await amenitiesSurveyCommand(args);
 else if (cmd === "proposals:render") await proposalsRenderCommand(args);
 else {
-  console.log(
-    "comandos: validate | demo:generate <destino> [quantidade] [seed] | demo:load [destino] | curation:sync <sha> [destino] [--dry-run] [--existing] [--force] | import <fonte> <destino> [--from <lote.json>] [--detail-limit n] [--dry-run] | import:promote <run> | import:undo-merge <id> | verify <destino> [fonte] [--limit n] [--all] [--dry-run] | sources:retire <destino> [--apply | --undo | --release <slug,…>] [--json <arquivo>] | prices <destino> [fonte] [--dry-run] | media:ingest <destino> [--limit n] [--all] [--dry-run] | measure <destino> [--limit n] [--all] [--dry-run] | describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out arquivo] | describe:compare <destino> --configs a.yaml,b.yaml [--referencia r.yaml] --out <pasta> | reviews <destino> [--fast] [--dry-run] | reviews:match <destino> [<slug> sim|nao] | news <destino> [--dry-run] | news:withdraw <destino> <slug> | geo:regions <destino> | publish <destino> [--dry-run] [--force] | publish:undo <destino> [versão] | publish:withdraw <destino> [--confirm <destino>] | publish:list <destino> | publish:revalidate | ops:alert-test [--db] | ops:check [destino] | amenities:survey <destino> [--md] [--min n] | proposals:render <destino> [--md <arquivo>]",
-  );
+  const [header = ""] = readFileSync(new URL(import.meta.url), "utf8").split("*/");
+  console.log(header.replace("/**\n", "").replace(/^ \* ?/gm, "").trimEnd());
   process.exit(cmd ? 1 : 0);
 }

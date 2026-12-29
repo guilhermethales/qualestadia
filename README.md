@@ -5,7 +5,7 @@ Portal (qualestadia.com.br) + guias locais de hospedagem em domínios próprios,
 - Arquitetura: [`docs/arquitetura.md`](docs/arquitetura.md) · decisões: [`docs/adr/`](docs/adr/)
 - Instruções de trabalho (humanos e agentes): [`AGENTS.md`](AGENTS.md)
 
-## Rodando (F0 — dados fictícios)
+## Rodando (com dados fictícios)
 
 ```bash
 nvm use            # Node 26 (.nvmrc); CI usa a mesma versão
@@ -30,7 +30,4 @@ Uma faixa no topo avisa que os dados são fictícios. A produção recusa `CATAL
 
 ## Estado
 
-| Fase | O que entrega | Situação |
-|---|---|---|
-| F0 | monorepo, sites, templates de página, catálogo JSON, MDX, `/ir/` + PostHog, staging fechado | pronta |
-| F1 | backend NestJS, Postgres/PostGIS, importação Booking/Airbnb, `DbCatalogReader` | — |
+No ar desde 2026-12-23: portal (qualestadia.com.br) e guia de Tiradentes (ondeficaremtiradentes.com.br), com o worker coletando e publicando sozinho. Paraty, Gramado e São Miguel dos Milagres também estão no ar, em domínio próprio; as hospedagens de cada cidade entram pela primeira publicação, que é manual (ADR-0046). Os demais guias só abrem no staging. Ambientes e endereços: [`docs/runbooks/ambientes.md`](docs/runbooks/ambientes.md).

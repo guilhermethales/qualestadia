@@ -1,4 +1,4 @@
-# Configuração do destino Tiradentes. Abrir/ajustar um destino é PR neste arquivo (CODEOWNERS: Gabriel).
+# Configuração do destino Tiradentes. Abrir/ajustar um destino é PR neste arquivo.
 destino: tiradentes
 nome: Tiradentes
 municipios:
