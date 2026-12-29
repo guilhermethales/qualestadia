@@ -109,7 +109,7 @@ export default async function HowWeMeasure() {
         </p>
         <h2>Fontes e créditos</h2>
         <p>
-          Cadastur (Ministério do Turismo) e © colaboradores do OpenStreetMap, sob a licença ODbL. Rotas: ©
+          © colaboradores do OpenStreetMap, sob a licença ODbL. Rotas: ©
           openrouteservice.org by HeiGIT.
         </p>
       </div>

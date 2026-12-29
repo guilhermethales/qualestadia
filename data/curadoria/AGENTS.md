@@ -19,13 +19,14 @@ Um arquivo por hospedagem: `data/curadoria/<destino>/<hospedagem>.yaml`. O nome 
 
 Quando a importação acha dois registros que parecem a mesma hospedagem, mas sem os dois sinais independentes da junção automática (ADR-0029), ela grava uma proposta. Todo dia o robô (Action `curation-pr.yml`, `pnpm qe proposals:render <destino>`) escreve as propostas abertas em `data/curadoria/<destino>/_juncoes.yaml` e abre ou atualiza o PR "Curadoria: junções em <destino>". Modelo em `templates/juncoes.yaml`; formato em `packages/content/src/merge-decisions.ts`.
 
-- **Como decidir:** abra os dois lados (link do anúncio, mapa, endereço, CNPJ, site, que estão na tabela do PR) e compare nome, endereço, fotos e localização. Troque `decisao: pendente` por:
+- **Como decidir:** abra os dois lados (link do anúncio, mapa e endereço, que estão na tabela do PR) e compare nome, endereço, fotos e localização. Troque `decisao: pendente` por:
   - `juntar`: é a mesma hospedagem. Os dois registros viram uma ficha só (regra `manual`), com os links, fotos e fatos dos dois;
   - `separar`: não é a mesma hospedagem (homônimas, mesmo dono com casas diferentes, quarto de outra pousada). As duas nunca juntam sozinhas e o par não volta como proposta.
 - **Assine** com `por` (quem decidiu) e `em` (AAAA-MM-DD). Sem os dois, o `pnpm validate` falha. `nota` é livre e não é publicada.
 - **Na dúvida, deixe `pendente`.** Juntar errado mistura fotos e fatos de duas hospedagens e vai ao ar. Separar errado só duplica a ficha.
 - **Pode fazer o merge com só parte decidida.** O robô continua por cima do PR aberto: mantém o que você decidiu e só acrescenta ou tira pendentes. Proposta que deixou de estar aberta (o par juntou por outro caminho) sai do arquivo.
 - **Cada lado é a fonte e o id na fonte** (`fonte`, `id`). Não mexa neles; `nome`, `url`, `regra`, `score` e `distancia_m` são só informativos.
+- **Par que o robô não propôs:** dá para acrescentar à mão, com a fonte (`booking_coleta` ou `airbnb_coleta`) e o id dos dois anúncios. O id do Airbnb é o número em `/rooms/<id>`; o do Booking, o que vem depois de `/hotel/br/`, sem `.html`. É assim que se junta um anúncio em revisão (ADR-0045) que é duplicata de uma ficha no ar.
 - **Mudar de ideia:** trocar `separar` por `juntar` junta. Apagar uma decisão não desfaz a junção nem reabre a proposta. Para separar o que já foi juntado, troque para `separar` e rode `pnpm qe import:undo-merge <id>`, que recusa enquanto houver `juntar` para o par.
 - O `pnpm validate` também recusa par repetido e `separar` entre dois registros que as decisões `juntar` do arquivo põem na mesma hospedagem.
 
