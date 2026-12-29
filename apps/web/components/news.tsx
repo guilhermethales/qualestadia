@@ -4,7 +4,7 @@ import { EDITOR, type GuideSite } from "@qe/sites";
 import type { NewsStory } from "@qe/domain";
 import { imageEntity, personEntity, publisherEntity, websiteEntity } from "@/lib/entities";
 import { formatDate } from "@/lib/format";
-import { skipOptimizer } from "@/lib/images";
+import { photoSrc } from "@/lib/photos";
 import type { NewsItem } from "@/lib/news";
 import { absoluteUrl } from "@/lib/site";
 import { PhotoCredit } from "./guide-home";
@@ -16,7 +16,7 @@ export function NewsCards({ items }: { items: NewsItem[] }) {
         <li key={n.slug} className="relative flex flex-col overflow-hidden rounded-xl border border-line bg-paper">
           {n.photo && (
             <div className="relative aspect-[16/9] bg-accent-soft">
-              <Image src={n.photo.arquivo} unoptimized={skipOptimizer(n.photo.arquivo)} alt={n.photo.alt} fill sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
+              <Image src={photoSrc(n.photo.arquivo)} alt={n.photo.alt} fill sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
             </div>
           )}
           <div className="flex flex-1 flex-col gap-2 p-4">

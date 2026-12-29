@@ -1,8 +1,26 @@
 /**
- * Fotos do R2 (endereço absoluto, `R2_MEDIA_PUBLIC_URL` + chave) vão direto do `midia.…`, sem o
- * otimizador da Vercel: a cota gratuita dele acabou com as fotos dos cartões e cada foto fora do
- * cache voltava com erro 402. As fotos editoriais locais (`/fotos/…`) continuam otimizadas.
+ * Fotos editoriais (ADR-0051). Os originais ficam em `apps/web/photos/<pasta>/` e não vão ao ar; antes de
+ * cada build, `scripts/photos.mts` gera as versões em WebP em `public/fotos/`, nestas larguras. O navegador
+ * escolhe a largura pela tela, e nada passa pelo otimizador da Vercel.
+ *
+ * Este arquivo é o `loaderFile` do `next/image` (next.config.ts) e vai também para o navegador: sem `fs`.
  */
-export function skipOptimizer(src: string): boolean {
-  return /^https?:\/\//.test(src);
+export const PHOTO_WIDTHS = [384, 640, 1280] as const;
+/** A maior versão, usada também no cartão de compartilhamento e nos dados estruturados. */
+export const LARGEST_WIDTH = PHOTO_WIDTHS[PHOTO_WIDTHS.length - 1]!;
+
+/** `/fotos/paraty/cais.jpg` → `/fotos/paraty/cais-640.webp`. */
+export const photoVersionPath = (file: string, width: number) => file.replace(/\.\w+$/, `-${width}.webp`);
+
+/** Endereço que o `next/image` usa em cada largura. `src` vem de `photoSrc` (`lib/photos.ts`). */
+export default function photoLoader({ src, width }: { src: string; width: number }): string {
+  if (servedAsIs(src)) return src;
+  const [file, version] = src.split("?v=");
+  if (!file || !version) throw new Error(`Foto sem versão: "${src}". Use photoSrc() (lib/photos.ts) no src do <Image>.`);
+  return `${photoVersionPath(file, width)}?v=${version}`;
+}
+
+/** Fotos do R2 (ADR-0031) e as ilustrações dos dados fictícios têm um tamanho só: `unoptimized` no `<Image>`. */
+export function servedAsIs(src: string): boolean {
+  return !src.startsWith("/fotos/");
 }

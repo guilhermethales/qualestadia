@@ -1,5 +1,6 @@
 import Image from "next/image";
-import { skipOptimizer } from "@/lib/images";
+import { servedAsIs } from "@/lib/images";
+import { photoSrc } from "@/lib/photos";
 import Link from "next/link";
 import {
   ateLugar,
@@ -59,7 +60,7 @@ export function GuideHero({ title, intro, photo }: { title: string; intro?: stri
   return (
     <figure>
       <div className="relative isolate flex min-h-[340px] items-end overflow-hidden rounded-2xl bg-ink md:min-h-[440px]">
-        <Image src={photo.arquivo} unoptimized={skipOptimizer(photo.arquivo)} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="-z-10 object-cover" />
+        <Image src={photoSrc(photo.arquivo)} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="-z-10 object-cover" />
         <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/85 via-black/45 to-transparent" />
         <div className="space-y-3 p-6 text-white md:p-10">
           <h1 className="font-serif text-4xl leading-tight font-semibold md:text-6xl">{title}</h1>
@@ -126,7 +127,7 @@ export function BestStays({ picks, regions, anchor, beach }: { picks: BestPick[]
             <article className="relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-paper">
               {cover && (
                 <div className="relative aspect-[4/3]">
-                  <Image src={cover.src} unoptimized={skipOptimizer(cover.src)} alt={cover.alt} fill sizes="270px" className="object-cover" />
+                  <Image src={cover.src} unoptimized={servedAsIs(cover.src)} alt={cover.alt} fill sizes="270px" className="object-cover" />
                 </div>
               )}
               <div className="flex flex-1 flex-col gap-2 p-4">
@@ -158,7 +159,7 @@ export function CityGallery({ photos }: { photos: CityPhoto[] }) {
         <li key={p.arquivo}>
           <figure>
             <div className="relative aspect-[4/3] overflow-hidden rounded-xl">
-              <Image src={p.arquivo} unoptimized={skipOptimizer(p.arquivo)} alt={p.alt} fill sizes="(min-width: 1024px) 275px, 50vw" className="object-cover" />
+              <Image src={photoSrc(p.arquivo)} alt={p.alt} fill sizes="(min-width: 1024px) 275px, 50vw" className="object-cover" />
             </div>
             <figcaption className="mt-1 text-xs text-muted">
               {p.legenda && <span className="block text-sm text-ink">{p.legenda}</span>}

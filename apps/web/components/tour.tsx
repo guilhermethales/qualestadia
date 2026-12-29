@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { skipOptimizer } from "@/lib/images";
+import { photoSrc } from "@/lib/photos";
 import Link from "next/link";
 import type { TourKind } from "@qe/content";
 import { formatDate } from "@/lib/format";
@@ -94,7 +94,7 @@ export function TourCards({ items }: { items: TourCard[] }) {
       {items.map((t) => (
         <li key={t.slug} className="relative flex flex-col overflow-hidden rounded-xl border border-line bg-paper">
           <div className={`relative grid place-items-center bg-accent-soft text-accent ${t.evento && !t.foto ? "py-8" : "aspect-[4/3]"}`}>
-            {t.foto ? <Image src={t.foto.arquivo} unoptimized={skipOptimizer(t.foto.arquivo)} alt={t.foto.alt} fill sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw" className="object-cover" /> : t.evento ? <p className="font-serif text-2xl font-semibold">{eventDates(t.evento)}</p> : <TourIcon kind={t.tipo} />}
+            {t.foto ? <Image src={photoSrc(t.foto.arquivo)} alt={t.foto.alt} fill sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw" className="object-cover" /> : t.evento ? <p className="font-serif text-2xl font-semibold">{eventDates(t.evento)}</p> : <TourIcon kind={t.tipo} />}
           </div>
           <div className="flex flex-1 flex-col gap-2 p-4">
             <p className="flex items-center gap-2 text-sm text-brand"><TourIcon kind={t.tipo} />{TOUR_KIND_LABEL[t.tipo]}</p>

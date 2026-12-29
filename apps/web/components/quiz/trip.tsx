@@ -2,6 +2,7 @@ import { Check, CircleHelp, Clock, Minus, MoonStar, Sun, Sunrise, Ticket, Triang
 import Image from "next/image";
 import Link from "next/link";
 import type { Period, QuizScene } from "@qe/content";
+import { photoSrc } from "@/lib/photos";
 import { WEEKDAY_LABEL } from "@/lib/quiz";
 import type { LeftOut, TripPlan } from "@/lib/quiz-plan";
 import type { Answer } from "@/lib/quiz-stays";
@@ -85,7 +86,7 @@ export function TripDays({ plan, tours, scenes, free }: { plan: TripPlan; tours:
 function Thumb({ photo, scene }: { photo?: CityPhoto; scene?: QuizScene }) {
   return (
     <div className="relative size-22 shrink-0 overflow-hidden rounded-2xl bg-accent-soft">
-      {scene ? <Scene name={scene} className="size-full" /> : photo && <Image src={photo.arquivo} unoptimized alt="" fill sizes="88px" className="object-cover" />}
+      {scene ? <Scene name={scene} className="size-full" /> : photo && <Image src={photoSrc(photo.arquivo)} alt="" fill sizes="88px" className="object-cover" />}
     </div>
   );
 }
