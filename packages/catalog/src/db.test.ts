@@ -1,6 +1,6 @@
 /** Comportamentos do leitor do banco que o modo JSON não tem: relógio da requisição, versão no ar e desfazer. */
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadDemoCatalog } from "@qe/content";
 import { ensureDestination, publish, publishDemoCatalog, schema, type AnyDatabase } from "@qe/db";
 import { createTestDb } from "@qe/db/testing";
@@ -156,5 +156,126 @@ describe("DbCatalogReader", () => {
       else process.env.QE_ENV = prev;
     }
     expect(await new DbCatalogReader(db).listProperties("sao-miguel-dos-milagres")).not.toEqual([]);
+  });
+});
+
+describe("catálogo guardado por versão", () => {
+  const put = (dest: string, properties: Property[], generatedAt = new Date()) =>
+    publish(db, { destination: dest, isDemo: false, generatedAt, regions: demo.regions, places: demo.places, properties, reason: "coleta" });
+  const point = (dest: string, publicationId: number | null) =>
+    db.update(schema.destination).set({ currentPublicationId: publicationId }).where(eq(schema.destination.slug, dest));
+  const renamed = (name: string) => real.map((p) => (p.slug === sobrado ? { ...p, name } : p));
+  const nameIn = async (r: DbCatalogReader, dest = "tiradentes") => (await r.allPublished(dest)).find((p) => p.slug === sobrado)?.name;
+
+  /** Consultas que trazem os documentos de um destino inteiro, sem escolher uma hospedagem. */
+  function countCatalogReads() {
+    const spy = vi.spyOn(client, "query");
+    return () => spy.mock.calls.filter(([sql]) => sql.includes('from "pub"."property"') && !sql.includes('"slug"')).length;
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("lê o catálogo uma vez por versão, também com pedidos simultâneos", async () => {
+    await put("tiradentes", real);
+    const r = at("2026-12-18");
+    const reads = countCatalogReads();
+    await Promise.all(Array.from({ length: 5 }, () => r.listProperties("tiradentes")));
+    await r.listProperties("tiradentes", { sort: "name" });
+    expect(reads()).toBe(1);
+    await put("tiradentes", renamed("Nome Novo"));
+    await r.listProperties("tiradentes");
+    await r.listProperties("tiradentes");
+    expect(reads()).toBe(2);
+  });
+
+  it("publicação, encerramento, desfazer e retirada aparecem na leitura seguinte do mesmo leitor", async () => {
+    const r = at("2026-12-18");
+    const before = await put("tiradentes", renamed("Versão A"));
+    expect(await nameIn(r)).toBe("Versão A");
+    await put("tiradentes", renamed("Versão B"));
+    expect(await nameIn(r)).toBe("Versão B");
+    await point("tiradentes", before.publicationId);
+    expect(await nameIn(r)).toBe("Versão A");
+    await point("tiradentes", null);
+    expect(await r.listProperties("tiradentes")).toEqual([]);
+    const closed = real.find((p) => p.slug === sobrado)!;
+    await publish(db, {
+      destination: "tiradentes",
+      isDemo: false,
+      generatedAt: new Date(),
+      regions: demo.regions,
+      places: demo.places,
+      properties: real.filter((p) => p.slug !== sobrado),
+      closed: [{ id: closed.id, slug: sobrado, name: closed.name, closedAt: new Date("2026-12-17T15:00:00Z"), location: { lat: closed.lat, lng: closed.lng }, regionSlug: closed.region }],
+      reason: "coleta",
+    });
+    expect(await nameIn(r)).toBeUndefined();
+    expect((await r.closedProperty("tiradentes", sobrado))!.nearby.map((p) => p.slug)).not.toContain(sobrado);
+  });
+
+  it("sem versão nova, links e preços continuam vencendo pelo relógio", async () => {
+    let now = new Date("2026-12-18T12:00:00Z");
+    await put("tiradentes", real, now);
+    const r = new DbCatalogReader(db, { now: () => now });
+    expect(await r.listProperties("tiradentes")).not.toEqual([]);
+    now = new Date("2027-06-01T12:00:00Z");
+    expect(await r.listProperties("tiradentes")).toEqual([]);
+    now = new Date("2026-12-18T12:00:00Z");
+    expect(await r.listProperties("tiradentes")).not.toEqual([]);
+  });
+
+  it("um destino não recebe as hospedagens do outro", async () => {
+    await ensureDestination(db, "paraty", "Paraty");
+    await put("tiradentes", renamed("De Tiradentes"));
+    await put("paraty", renamed("De Paraty"));
+    const r = at("2026-12-18");
+    const both = () => Promise.all([nameIn(r), nameIn(r, "paraty")]);
+    expect(await both()).toEqual(["De Tiradentes", "De Paraty"]);
+    expect(await both()).toEqual(["De Tiradentes", "De Paraty"]);
+  });
+
+  it("leitura que falha não fica guardada", async () => {
+    await put("tiradentes", real);
+    const r = at("2026-12-18");
+    await client.exec("ALTER TABLE pub.property RENAME TO property_away");
+    try {
+      await expect(r.listProperties("tiradentes")).rejects.toThrow();
+    } finally {
+      await client.exec("ALTER TABLE pub.property_away RENAME TO property");
+    }
+    expect(await r.listProperties("tiradentes")).not.toEqual([]);
+  });
+
+  it("banco trocado por uma cópia: mesmo número de versão, outro horário, lê de novo", async () => {
+    const { publicationId } = await put("tiradentes", renamed("Antes da cópia"));
+    const r = at("2026-12-18");
+    expect(await nameIn(r)).toBe("Antes da cópia");
+    await db.update(schema.pubDestination).set({ generatedAt: new Date("2026-12-20T08:00:00Z") }).where(eq(schema.pubDestination.publicationId, publicationId));
+    await client.query(`UPDATE pub.property SET data = jsonb_set(data, '{name}', '"Depois da cópia"') WHERE publication_id = $1 AND slug = $2`, [publicationId, sobrado]);
+    expect(await nameIn(r)).toBe("Depois da cópia");
+  });
+
+  it("lista vazia (banco no meio de uma restauração) não fica guardada", async () => {
+    await put("tiradentes", real);
+    const r = at("2026-12-18");
+    await client.exec("ALTER TABLE pub.property RENAME TO property_away; CREATE TABLE pub.property (LIKE pub.property_away)");
+    try {
+      expect(await r.allPublished("tiradentes")).toEqual([]);
+    } finally {
+      await client.exec("DROP TABLE pub.property; ALTER TABLE pub.property_away RENAME TO property");
+    }
+    expect(await r.allPublished("tiradentes")).not.toEqual([]);
+  });
+
+  it("ninguém altera o que está guardado", async () => {
+    await put("tiradentes", real);
+    const r = at("2026-12-18");
+    const [first] = await r.listProperties("tiradentes");
+    const { media } = first!;
+    expect(() => media.push(media[0]!)).toThrow(TypeError);
+    expect(() => Object.assign(media[0]!, { alt: "Alterado" })).toThrow(TypeError);
+    // A lista em si é de quem pediu: ordenar ou cortar não mexe na dos outros.
+    const mine = await r.listProperties("tiradentes");
+    mine.length = 0;
+    expect(await r.listProperties("tiradentes")).not.toEqual([]);
   });
 });
