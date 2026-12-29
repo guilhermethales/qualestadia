@@ -82,6 +82,7 @@ export interface CardData {
 }
 
 const CARD_PHOTOS = 3;
+const CARD_UNITS = 2;
 
 /** Fotos do cartão, a capa primeiro (até 3). */
 export function cardPhotos(p: Property): string[] {
@@ -93,9 +94,11 @@ export function cardData(p: Property, ctx: { anchor?: string; regions: Region[];
   const { anchor } = ctx;
   const cover = coverPhoto(p);
   const general = orderedChannels(p);
-  const channels = (general.length > 0 ? general : roomChannels(p)).map((l) => ({
+  // Várias casas com anúncio próprio não cabem no cartão: as outras estão na ficha.
+  const parts = roomChannels(p);
+  const channels = (general.length > 0 ? general : parts.some((l) => l.unit) ? parts.slice(0, CARD_UNITS) : parts).map((l) => ({
     id: l.id,
-    label: l.roomType ? `${channelName(l.channel)}: quarto ${p.rooms.find((r) => r.slug === l.roomType)?.name ?? l.roomType}` : channelName(l.channel),
+    label: l.unit ? `${channelName(l.channel)}: ${l.unit}` : l.roomType ? `${channelName(l.channel)}: quarto ${p.rooms.find((r) => r.slug === l.roomType)?.name ?? l.roomType}` : channelName(l.channel),
   }));
   const highlight = p.highlights[0]?.label;
   const facts = [...(highlight ? [highlight] : []), ...confirmedFilters(p, ctx.config)].slice(0, 3);

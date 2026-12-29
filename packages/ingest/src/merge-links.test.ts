@@ -1,5 +1,5 @@
 /** Links de reserva quando vários anúncios do mesmo canal entram numa ficha só (ADR-0029). */
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MergeDecision } from "@qe/content";
 import { ensureDestination, resolveProperty, schema, type AnyDatabase } from "@qe/db";
@@ -88,15 +88,26 @@ describe("vários anúncios do Airbnb juntados a uma ficha na mesma rodada", () 
     const decisions = [...wholeIds, ...roomIds].map((id) => join(id, dest));
 
     expect((await sync(dest, decisions)).counts.merges_manual).toBe(whole + rooms);
-    // Um link por canal (ou canal e quarto): o do Booking, o do inteiro mais recente e os dos quartos.
+    // Um link por anúncio: o do Booking e o de cada casa e de cada quarto, com o id que já tinha.
     const after = await linksOf(target);
-    expect(after.filter((l) => l.channel === "airbnb").map((l) => l.url).sort()).toEqual([winner, ...roomIds].map(airbnbUrl).sort());
+    expect(after.filter((l) => l.channel === "airbnb").map((l) => l.url).sort()).toEqual([...wholeIds, ...roomIds].map(airbnbUrl).sort());
     for (const l of after) expect(l.id).toBe(before.get(l.url));
+    expect(new Set(after.map((l) => l.externalRefId)).size).toBe(whole + rooms + 1);
 
     expect((await sync(dest, decisions)).changes).toEqual([]);
     await resolve(target);
     const stable = (ls: typeof after) => ls.map((l) => `${l.id} ${l.url} ${l.externalRefId}`).sort();
     expect(stable(await linksOf(target))).toEqual(stable(after));
+
+    // Uma rodada anterior deixava só o link do inteiro mais recente: os outros voltam com o id original.
+    const dropped = after.filter((l) => wholeIds.slice(0, -1).some((id) => l.url === airbnbUrl(id))).map((l) => l.id);
+    const drop = () => db.delete(schema.bookingLink).where(inArray(schema.bookingLink.id, dropped));
+    expect(dropped).toHaveLength(whole - 1);
+    await drop();
+    await resolve(target);
+    expect(stable(await linksOf(target))).toEqual(stable(after));
+    // O mesmo quando a junção é desfeita antes de eles voltarem.
+    await drop();
 
     // Sem as decisões, desfaz todas: cada ficha volta a ter o link do seu anúncio, e só ele.
     await sync(dest, []);
@@ -106,8 +117,42 @@ describe("vários anúncios do Airbnb juntados a uma ficha na mesma rodada", () 
       expect(back.map((l) => l.url)).toEqual([airbnbUrl(id)]);
       const [ref] = await db.select().from(schema.externalRef).where(eq(schema.externalRef.externalId, id));
       expect(back[0]!.externalRefId).toBe(ref!.id);
-      if (id === winner || roomIds.includes(id)) expect(back[0]!.id).toBe(before.get(airbnbUrl(id)));
+      expect(back[0]!.id).toBe(before.get(airbnbUrl(id)));
     }
     expect((await linksOf(target)).map((l) => [l.id, l.channel])).toEqual([[before.get(`https://www.booking.com/hotel/br/${dest}.html`), "booking"]]);
+  });
+});
+
+describe("link de anúncio que sai ou muda", () => {
+  const newDestination = async (slug: string) => {
+    await ensureDestination(db, slug, slug);
+    destinationId = (await db.select().from(schema.destination).where(eq(schema.destination.slug, slug)))[0]!.id;
+  };
+  const claimOf = (url: string) => and(isNull(schema.claim.validTo), eq(schema.claim.fieldKey, "link:airbnb"), eq(schema.claim.valueHash, url));
+
+  it("a casa que saiu perde só o link dela, e ele volta com o mesmo id", async () => {
+    await newDestination("sai-e-volta");
+    const target = await listing("booking_coleta", "sai-e-volta");
+    for (const id of ["301", "302", "303"]) await listing("airbnb_coleta", id);
+    await sync("sai-e-volta", ["301", "302", "303"].map((id) => join(id, "sai-e-volta")));
+    const ids = async () => Object.fromEntries((await linksOf(target)).map((l) => [l.url, l.id]));
+    const all = await ids();
+    expect(Object.keys(all)).toHaveLength(4);
+    await db.update(schema.claim).set({ decision: "rejected" }).where(claimOf("302"));
+    await resolve(target);
+    const { [airbnbUrl("302")]: gone, ...rest } = all;
+    expect(await ids()).toEqual(rest);
+    await db.update(schema.claim).set({ decision: "accepted" }).where(claimOf("302"));
+    await resolve(target);
+    expect(await ids()).toEqual({ ...rest, [airbnbUrl("302")]: gone });
+  });
+
+  it("um anúncio só: a URL nova fica no link que já existe", async () => {
+    await newDestination("url-nova");
+    const p = await listing("airbnb_coleta", "401");
+    const [before] = await linksOf(p);
+    await db.update(schema.claim).set({ value: { url: airbnbUrl("402"), verifiedAt: "2026-12-20" } }).where(claimOf("401"));
+    await resolve(p);
+    expect((await linksOf(p)).map((l) => [l.id, l.url])).toEqual([[before!.id, airbnbUrl("402")]]);
   });
 });

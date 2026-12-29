@@ -89,6 +89,17 @@ describe("cartão das listas: notas e preço", () => {
     expect(c.price).toEqual({ from: 480, channel: "airbnb" });
   });
 
+  it("casa com anúncio próprio não leva a sua nota, o seu preço nem o seu link para o cartão", () => {
+    const p = find("pousada-quintal-da-serra");
+    const units = { ...p, links: p.links.flatMap((l) => (l.channel === "airbnb" ? [{ ...l, unit: "Casa 1" }] : [l])) };
+    const c = cardData(units, { regions: demo.regions, config });
+    expect(c.ratings?.map((r) => r.channel)).toEqual(["booking"]);
+    expect(c.price?.channel).not.toBe("airbnb");
+    expect(c.channels.map((x) => x.label)).toEqual(["Booking"]);
+    const only = { ...units, links: ["Casa 10", "Casa 2", "Casa 1"].map((unit, i) => ({ ...units.links.find((l) => l.channel === "airbnb")!, id: `u${i}`, unit })) };
+    expect(cardData(only, { regions: demo.regions, config }).channels.map((x) => x.label)).toEqual(["Airbnb: Casa 1", "Airbnb: Casa 2"]);
+  });
+
   it("topo da lista: fonte, ocupação e data uma vez só, com a leitura e a coleta mais recentes", () => {
     const published = demo.properties.filter((p) => p.status === "published");
     expect(sourcesNote(published)).toMatch(/^Notas do Booking e do Airbnb lidas até \d\d\/12\. Preço: o menor por noite no fim de semana \(sexta a domingo\), para 2 adultos, coletado até 18\/12\.$/);

@@ -1,4 +1,5 @@
 import { nightlyPrice, stayKind, PRICE_RANGE_MIN_SAMPLES, type Occupancy } from "./prices";
+import { isPartialListing } from "./rules";
 import type { GuideScore, GuideScorePart, GuideScorePartKey, ListingChannel, Property } from "./types";
 
 /**
@@ -70,10 +71,20 @@ interface Rated {
   reviews: number;
 }
 
+/**
+ * Várias casas com anúncio próprio (`unit`, ADR-0029): o que é de uma só não conta para a hospedagem
+ * quando ela tem um anúncio da hospedagem toda. Sem ele, valem todos, como nos anúncios por quarto.
+ */
+function ofWhole<T extends { linkId: string }>(p: Property, items: T[] | undefined): T[] {
+  if (!items || !p.links.some((l) => !isPartialListing(l))) return items ?? [];
+  const units = new Set(p.links.filter((l) => l.unit).map((l) => l.id));
+  return items.filter((x) => !units.has(x.linkId));
+}
+
 /** Nota da plataforma: a do Booking; sem Booking, a do Airbnb. Vários anúncios: média pelas avaliações. */
 function platformRating(p: Property): (Rated & { channel: ListingChannel }) | undefined {
   for (const channel of ["booking", "airbnb"] as const) {
-    const rs = (p.ratings ?? []).filter((r) => r.channel === channel);
+    const rs = ofWhole(p, p.ratings).filter((r) => r.channel === channel);
     const reviews = rs.reduce((a, r) => a + r.reviewCount, 0);
     if (reviews > 0) return { channel, reviews, score: rs.reduce((a, r) => a + r.score * r.reviewCount, 0) / reviews };
   }
@@ -83,7 +94,7 @@ function platformRating(p: Property): (Rated & { channel: ListingChannel }) | un
 /** Mediana do preço por noite no fim de semana, no canal da nota (Booking antes do Airbnb). */
 function weekendPrice(p: Property, occupancy: Occupancy): { channel: ListingChannel; price: number } | undefined {
   for (const channel of ["booking", "airbnb"] as const) {
-    const nightly = (p.priceSamples ?? [])
+    const nightly = ofWhole(p, p.priceSamples)
       .filter((s) => s.channel === channel && s.adults === occupancy.adults && (s.children ?? 0) === occupancy.children && stayKind(s.checkin, s.checkout) === "weekend")
       .map(nightlyPrice);
     if (nightly.length >= PRICE_RANGE_MIN_SAMPLES) return { channel, price: median(nightly) };
@@ -135,12 +146,12 @@ interface AmenityView {
  */
 function rankAmenities(group: Property[], amenities: GuideAmenity[]): AmenityView {
   const view: AmenityView = { position: new Map(), missing: new Map(), uncommon: new Map() };
-  const read = group.filter((p) => p.listingAmenities?.length);
+  const read = group.filter((p) => ofWhole(p, p.listingAmenities).length);
   if (read.length < GUIDE_SCORE_MIN_VALUES) return view;
   const compiled = amenities.map((a) => ({ ...a, re: a.pattern ? new RegExp(a.pattern) : undefined }));
   const has = new Map(
     read.map((p) => {
-      const items = p.listingAmenities!.flatMap((l) => l.groups.flatMap((g) => g.items.map(normalize)));
+      const items = ofWhole(p, p.listingAmenities).flatMap((l) => l.groups.flatMap((g) => g.items.map(normalize)));
       const yes = (a: GuideAmenity) => [p.attributes, ...p.rooms.map((r) => r.attributes)].some((m) => hasAttribute(m[a.attribute!], a.values));
       return [p.id, new Set(compiled.filter((a) => (a.attribute && yes(a)) || (a.re && items.some((i) => a.re!.test(i)))).map((a) => a.key))];
     }),

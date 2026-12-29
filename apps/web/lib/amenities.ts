@@ -248,17 +248,26 @@ interface Listing {
   channel: ListingAmenities["channel"];
   /** Nome curto do quarto, quando o anúncio é de um quarto. */
   room?: string;
+  /** Qual casa é, quando cada uma tem o seu anúncio ("Casa 1"). */
+  unit?: string;
   list: ListingAmenities;
 }
 
 function listingsOf(property: Property): Listing[] {
   return (property.listingAmenities ?? [])
-    .map((list) => {
-      const slug = property.links.find((l) => l.id === list.linkId)?.roomType;
+    .map((list): Listing => {
+      const link = property.links.find((l) => l.id === list.linkId);
+      if (link?.unit) return { channel: list.channel, unit: link.unit, list };
+      const slug = link?.roomType;
       const room = slug ? shortRoomName(property.name, property.rooms.find((r) => r.slug === slug)?.name ?? slug) : undefined;
       return { channel: list.channel, room, list };
     })
-    .sort((a, b) => CHANNEL_ORDER[a.channel] - CHANNEL_ORDER[b.channel] || (a.room ?? "").localeCompare(b.room ?? "", "pt-BR"));
+    .sort(
+      (a, b) =>
+        CHANNEL_ORDER[a.channel] - CHANNEL_ORDER[b.channel] ||
+        (a.unit ?? "").localeCompare(b.unit ?? "", "pt-BR", { numeric: true }) ||
+        (a.room ?? "").localeCompare(b.room ?? "", "pt-BR"),
+    );
 }
 
 const joinPt = (parts: string[]) => (parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}`);
@@ -268,7 +277,7 @@ function sourceText(listings: Listing[]): string {
   const parts = channels.map((ch) => {
     const of = listings.filter((l) => l.channel === ch);
     const rooms = of.filter((l) => l.room);
-    if (!rooms.length) return `do ${SOURCE_NAME[ch]}`;
+    if (!rooms.length && of.length === 1) return of[0]!.unit ? `do ${SOURCE_NAME[ch]} (${of[0]!.unit})` : `do ${SOURCE_NAME[ch]}`;
     if (of.length === 1) return `do ${SOURCE_NAME[ch]} (quarto ${rooms[0]!.room})`;
     return `do ${SOURCE_NAME[ch]} (${of.length} ${rooms.length === of.length ? "quartos" : "anúncios"})`;
   });
@@ -278,19 +287,21 @@ function sourceText(listings: Listing[]): string {
 /**
  * Onde está um item que não está em todos os anúncios. Entre Booking e Airbnb não diz nada: as duas
  * escrevem diferente ("Wi-Fi" × "Acesso Wi-Fi disponível…"), e "só no Booking" seria quase sempre só
- * redação. Diz só de quartos: num canal, em quais dos quartos está; com os dois canais, quando só
- * anúncios de quarto listam o item.
+ * redação. Diz só de quartos e de casas com anúncio próprio: num canal, em quais está; com os dois
+ * canais, quando só anúncios de uma parte da hospedagem listam o item.
  */
 function noteFor(holders: Listing[], all: Listing[]): Pick<AmenityItem, "note" | "where"> {
   if (holders.length === all.length) return {};
   const mixed = new Set(all.map((l) => l.channel)).size > 1;
-  const label = (l: Listing) => (l.room ? `quarto ${l.room}` : SOURCE_NAME[l.channel]);
-  const where = joinPt(holders.map((l) => (mixed && l.room ? `${SOURCE_NAME[l.channel]}, quarto ${l.room}` : label(l))));
+  const partial = (l: Listing) => !!l.room || !!l.unit;
+  const label = (l: Listing) => l.unit ?? (l.room ? `quarto ${l.room}` : SOURCE_NAME[l.channel]);
+  const where = joinPt(holders.map((l) => (mixed && partial(l) ? `${SOURCE_NAME[l.channel]}, ${label(l)}` : label(l))));
+  const only = (l: Listing) => (l.unit ? `só no anúncio ${l.unit}` : `só no ${label(l)}`);
   if (mixed) {
-    if (!holders.every((l) => l.room)) return {};
-    return { note: holders.length === 1 ? `só no quarto ${holders[0]!.room}` : `só em ${holders.length} quartos`, where };
+    if (!holders.every(partial)) return {};
+    return { note: holders.length === 1 ? only(holders[0]!) : `só em ${holders.length} ${holders.every((l) => l.room) ? "quartos" : "anúncios"}`, where };
   }
-  if (holders.length === 1) return { note: `só no ${label(holders[0]!)}`, where };
+  if (holders.length === 1) return { note: only(holders[0]!), where };
   return { note: `em ${holders.length} dos ${all.length} ${all.every((l) => l.room) ? "quartos" : "anúncios"}`, where };
 }
 
@@ -325,7 +336,7 @@ export function amenitySummaryOf(property: Property): AmenitySummary | undefined
     const b = seen.get(c.b);
     if (!a || !b) continue;
     const together = [...a.holders].some((l) => b.holders.has(l));
-    const wide = (x: typeof a) => [...x.holders].some((l) => !l.room);
+    const wide = (x: typeof a) => [...x.holders].some((l) => !l.room && !l.unit);
     if (!together && !(wide(a) && wide(b))) continue;
     // No lugar do primeiro, para a linha ficar onde o anúncio a pôs.
     seen.set(c.a, { text: c.text, category: a.category, holders: new Set([...a.holders, ...b.holders]) });

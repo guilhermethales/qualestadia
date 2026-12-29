@@ -51,6 +51,7 @@ const bookingLink = z
     channel: z.enum(["booking", "airbnb", "official_site", "booking_engine"]),
     url: z.url(),
     roomType: slug.optional(),
+    unit: z.string().min(1).max(40).optional(),
     verifiedAt: isoDate,
     status: z.enum(["ok", "broken", "unknown"]),
     utm: z.boolean().optional(),

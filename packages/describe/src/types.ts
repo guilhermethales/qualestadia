@@ -80,6 +80,8 @@ export interface ListingInput {
   channel: ListingChannel;
   /** Nome do quarto, quando o anúncio é de um quarto e não da hospedagem toda. */
   room?: string;
+  /** Qual casa é, quando a hospedagem tem várias e cada uma tem o seu anúncio ("Casa 1"). */
+  unit?: string;
   /** Texto do anúncio, da última leitura dentro da validade do bruto. */
   text?: string;
   /** Itens da lista de comodidades do anúncio, como a ficha mostra em "Nos anúncios". */
