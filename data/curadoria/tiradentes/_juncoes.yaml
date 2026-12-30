@@ -3,6 +3,126 @@
 # Para decidir: troque decisao para juntar (mesma hospedagem) ou separar (não é) e preencha por e em.
 # Na dúvida, deixe pendente. Apagar uma decisão não desfaz junção (use pnpm qe import:undo-merge).
 juncoes:
+  - a: { fonte: airbnb_coleta, id: "592729567717495931", nome: "Aconchego Central", url: "https://www.airbnb.com.br/rooms/592729567717495931" }
+    b: { fonte: booking_coleta, id: "aconchego-central-tiradentes", nome: "Aconchego Central", url: "https://www.booking.com/hotel/br/aconchego-central-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 119
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1040647297675398238", nome: "Apenas 3 min do centro: Aconchego Familiar", url: "https://www.airbnb.com.br/rooms/1040647297675398238" }
+    b: { fonte: booking_coleta, id: "aconchego-familiar-tiradentes", nome: "Aconchego Familiar Apartamento a 3 min do Centro", url: "https://www.booking.com/hotel/br/aconchego-familiar-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.862
+    distancia_m: 136
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "34811482", nome: "Boa vista", url: "https://www.airbnb.com.br/rooms/34811482" }
+    b: { fonte: booking_coleta, id: "casa-boa-vista-tiradentes1", nome: "Casa Boa Vista Tiradentes", url: "https://www.booking.com/hotel/br/casa-boa-vista-tiradentes1.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 317
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1081910559575963807", nome: "Casa da Praça 43", url: "https://www.airbnb.com.br/rooms/1081910559575963807" }
+    b: { fonte: booking_coleta, id: "casa-da-praca-43", nome: "Casa da Praça 43", url: "https://www.booking.com/hotel/br/casa-da-praca-43.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 83
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1594881174109314050", nome: "Casa de Valentina", url: "https://www.airbnb.com.br/rooms/1594881174109314050" }
+    b: { fonte: booking_coleta, id: "casa-de-valentina-tiradentes", nome: "Casa De Valentina", url: "https://www.booking.com/hotel/br/casa-de-valentina-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 97
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "836527954128138651", nome: "Casa Moitará", url: "https://www.airbnb.com.br/rooms/836527954128138651" }
+    b: { fonte: booking_coleta, id: "casa-moitara", nome: "Casa Moitará", url: "https://www.booking.com/hotel/br/casa-moitara.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 7
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1796451424839706292", nome: "Casa Verde-Casa de Temporada no Bichinho", url: "https://www.airbnb.com.br/rooms/1796451424839706292" }
+    b: { fonte: booking_coleta, id: "casa-de-temporada-47-casa-no-campo-em-bichinhos", nome: "Casa Verde-Casa de Temporada no Bichinho", url: "https://www.booking.com/hotel/br/casa-de-temporada-47-casa-no-campo-em-bichinhos.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 5
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1828259115292295571", nome: "Casa vicentina", url: "https://www.airbnb.com.br/rooms/1828259115292295571" }
+    b: { fonte: booking_coleta, id: "casa-vicentina", nome: "Casa vicentina", url: "https://www.booking.com/hotel/br/casa-vicentina.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 9
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "21832940", nome: "Chalé do Bichinho", url: "https://www.airbnb.com.br/rooms/21832940" }
+    b: { fonte: booking_coleta, id: "hospedagem-em-bichinho-prados-bichinho1", nome: "Hospedagem em Bichinho", url: "https://www.booking.com/hotel/br/hospedagem-em-bichinho-prados-bichinho1.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 475
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "919870777761783258", nome: "flats aconchego Tiradentes", url: "https://www.airbnb.com.br/rooms/919870777761783258" }
+    b: { fonte: booking_coleta, id: "flats-aconchego-tiradentes", nome: "Flats aconchego Tiradentes", url: "https://www.booking.com/hotel/br/flats-aconchego-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 240
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "914438688613820837", nome: "flats aconchego Tiradentes ", url: "https://www.airbnb.com.br/rooms/914438688613820837" }
+    b: { fonte: booking_coleta, id: "flats-aconchego-tiradentes", nome: "Flats aconchego Tiradentes", url: "https://www.booking.com/hotel/br/flats-aconchego-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 80
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1462514796949713001", nome: "Hospedagem em Bichinho 2", url: "https://www.airbnb.com.br/rooms/1462514796949713001" }
+    b: { fonte: booking_coleta, id: "hospedagem-em-bichinho-prados-bichinho1", nome: "Hospedagem em Bichinho", url: "https://www.booking.com/hotel/br/hospedagem-em-bichinho-prados-bichinho1.html" }
+    regra: "name_approx_distance"
+    score: 0.933
+    distancia_m: 32
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1171166576561420738", nome: "Hostel estação", url: "https://www.airbnb.com.br/rooms/1171166576561420738" }
+    b: { fonte: booking_coleta, id: "hostel-estacao", nome: "Hostel estação", url: "https://www.booking.com/hotel/br/hostel-estacao.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 3
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1210109369991596554", nome: "Mini Casa Tiradentes 1", url: "https://www.airbnb.com.br/rooms/1210109369991596554" }
+    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.857
+    distancia_m: 18
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1608217164631428955", nome: "Mini casa Tiradentes 2", url: "https://www.airbnb.com.br/rooms/1608217164631428955" }
+    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.857
+    distancia_m: 188
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1811903336035994761", nome: "Mini casa Tiradentes 3", url: "https://www.airbnb.com.br/rooms/1811903336035994761" }
+    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 0.857
+    distancia_m: 216
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1696002665815433826", nome: "Recanto Santo Antônio ", url: "https://www.airbnb.com.br/rooms/1696002665815433826" }
+    b: { fonte: booking_coleta, id: "recanto-santo-antonio-tiradentes", nome: "Recanto Santo Antônio", url: "https://www.booking.com/hotel/br/recanto-santo-antonio-tiradentes.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 123
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1696450485602985601", nome: "Refúgio Bichinho: a 7km de Tiradentes c/ piscina", url: "https://www.airbnb.com.br/rooms/1696450485602985601" }
+    b: { fonte: booking_coleta, id: "refugio-bichinho-a-7km-de-tiradentes-c-piscina", nome: "Refúgio Bichinho: a 7km de Tiradentes c/ piscina", url: "https://www.booking.com/hotel/br/refugio-bichinho-a-7km-de-tiradentes-c-piscina.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 121
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1648918904831250106", nome: "Refúgio Casa Amarela -Sossego a minutos do centro", url: "https://www.airbnb.com.br/rooms/1648918904831250106" }
+    b: { fonte: booking_coleta, id: "refugio-casa-amarela-sossego-a-minutos-do-centro", nome: "Refúgio Casa Amarela -Sossego a minutos do centro", url: "https://www.booking.com/hotel/br/refugio-casa-amarela-sossego-a-minutos-do-centro.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 5
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1837080031758527746", nome: "Vila Vó Maria - Casa + Chalé em Tiradentes", url: "https://www.airbnb.com.br/rooms/1837080031758527746" }
+    b: { fonte: booking_coleta, id: "vila-vo-maria", nome: "Vila Vó Maria", url: "https://www.booking.com/hotel/br/vila-vo-maria.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 3
+    decisao: pendente
   - a: { fonte: airbnb_coleta, id: "1055837189878415581", nome: "5 min do centro: Aconchego familiar 2", url: "https://www.airbnb.com.br/rooms/1055837189878415581" }
     b: { fonte: booking_coleta, id: "aconchego-familiar-tiradentes", nome: "Aconchego Familiar Apartamento a 3 min do Centro", url: "https://www.booking.com/hotel/br/aconchego-familiar-tiradentes.html" }
     regra: "name_approx_distance"
@@ -11,12 +131,6 @@ juncoes:
     decisao: juntar
     por: "Guilherme"
     em: 2026-12-29
-  - a: { fonte: airbnb_coleta, id: "592729567717495931", nome: "Aconchego Central", url: "https://www.airbnb.com.br/rooms/592729567717495931" }
-    b: { fonte: booking_coleta, id: "aconchego-central-tiradentes", nome: "Aconchego Central", url: "https://www.booking.com/hotel/br/aconchego-central-tiradentes.html" }
-    regra: "name_approx_distance"
-    score: 1
-    distancia_m: 119
-    decisao: pendente
   - a: { fonte: airbnb_coleta, id: "654222827837086002", nome: "Apartamento Bela Vista", url: "https://www.airbnb.com.br/rooms/654222827837086002" }
     b: { fonte: booking_coleta, id: "casa-bela-vista-tiradentes1", nome: "Casa Bela Vista", url: "https://www.booking.com/hotel/br/casa-bela-vista-tiradentes1.html" }
     regra: "name_approx_distance"
@@ -25,12 +139,6 @@ juncoes:
     decisao: juntar
     por: "Guilherme"
     em: 2026-12-29
-  - a: { fonte: airbnb_coleta, id: "1040647297675398238", nome: "Apenas 3 min do centro: Aconchego Familiar", url: "https://www.airbnb.com.br/rooms/1040647297675398238" }
-    b: { fonte: booking_coleta, id: "aconchego-familiar-tiradentes", nome: "Aconchego Familiar Apartamento a 3 min do Centro", url: "https://www.booking.com/hotel/br/aconchego-familiar-tiradentes.html" }
-    regra: "name_approx_distance"
-    score: 0.862
-    distancia_m: 136
-    decisao: pendente
   - a: { fonte: airbnb_coleta, id: "26050567", nome: "Casa Bela Vista", url: "https://www.airbnb.com.br/rooms/26050567" }
     b: { fonte: booking_coleta, id: "casa-bela-vista-tiradentes1", nome: "Casa Bela Vista", url: "https://www.booking.com/hotel/br/casa-bela-vista-tiradentes1.html" }
     regra: "name_approx_distance"
@@ -271,24 +379,6 @@ juncoes:
     decisao: juntar
     por: "Guilherme"
     em: 2026-12-29
-  - a: { fonte: airbnb_coleta, id: "1210109369991596554", nome: "Mini Casa Tiradentes 1", url: "https://www.airbnb.com.br/rooms/1210109369991596554" }
-    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
-    regra: "name_approx_distance"
-    score: 0.857
-    distancia_m: 18
-    decisao: pendente
-  - a: { fonte: airbnb_coleta, id: "1608217164631428955", nome: "Mini casa Tiradentes 2", url: "https://www.airbnb.com.br/rooms/1608217164631428955" }
-    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
-    regra: "name_approx_distance"
-    score: 0.857
-    distancia_m: 188
-    decisao: pendente
-  - a: { fonte: airbnb_coleta, id: "1811903336035994761", nome: "Mini casa Tiradentes 3", url: "https://www.airbnb.com.br/rooms/1811903336035994761" }
-    b: { fonte: booking_coleta, id: "mini-casa-tiradentes", nome: "Mini casa Tiradentes", url: "https://www.booking.com/hotel/br/mini-casa-tiradentes.html" }
-    regra: "name_approx_distance"
-    score: 0.857
-    distancia_m: 216
-    decisao: pendente
   - a: { fonte: airbnb_coleta, id: "1299573845221895714", nome: "Morada Houses | 2 suítes l Centro l Garagem", url: "https://www.airbnb.com.br/rooms/1299573845221895714" }
     b: { fonte: booking_coleta, id: "conforto-no-centro-historico", nome: "MORADA Houses - SERRA l 2 Suítes l Centro l Garagem", url: "https://www.booking.com/hotel/br/conforto-no-centro-historico.html" }
     regra: "name_approx_distance"
@@ -329,12 +419,6 @@ juncoes:
     decisao: juntar
     por: "Guilherme"
     em: 2026-12-29
-  - a: { fonte: airbnb_coleta, id: "1696002665815433826", nome: "Recanto Santo Antônio ", url: "https://www.airbnb.com.br/rooms/1696002665815433826" }
-    b: { fonte: booking_coleta, id: "recanto-santo-antonio-tiradentes", nome: "Recanto Santo Antônio", url: "https://www.booking.com/hotel/br/recanto-santo-antonio-tiradentes.html" }
-    regra: "name_approx_distance"
-    score: 1
-    distancia_m: 123
-    decisao: pendente
   - a: { fonte: airbnb_coleta, id: "1579007256208147719", nome: "Refúgio da Guta", url: "https://www.airbnb.com.br/rooms/1579007256208147719" }
     b: { fonte: booking_coleta, id: "casa-da-guta", nome: "Refúgio da Guta", url: "https://www.booking.com/hotel/br/casa-da-guta.html" }
     regra: "name_approx_distance"
