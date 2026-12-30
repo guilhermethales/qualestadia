@@ -24,7 +24,7 @@ const quality = (width: number) => (width > 640 ? 65 : 75);
 const RECIPE = JSON.stringify(PHOTO_WIDTHS.map((w) => [w, quality(w)]));
 
 const filesIn = (dir: string) =>
-  existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== ".DS_Store").map((f) => path.relative(dir, path.join(f.parentPath, f.name))) : [];
+  existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== ".DS_Store").map((f) => path.relative(dir, path.join(f.parentPath, f.name)).split(path.sep).join("/")) : [];
 
 interface Photo { file: string; source: string; version: string }
 

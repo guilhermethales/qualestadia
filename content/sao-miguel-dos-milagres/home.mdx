@@ -52,6 +52,37 @@ fotos:
     licenca_url: https://creativecommons.org/licenses/by-sa/2.0
     fonte: https://commons.wikimedia.org/wiki/File:Matriz_de_S%C3%A3o_Miguel_dos_Milagres._Dia_do_Padroeiro_(5271358685).jpg
 
+# Uma hospedagem por destaque: a que atende ao critério e tem a ficha mais completa.
+destaques:
+  - rotulo: Para a primeira viagem
+    motivo: Tem piscina e fica no meio da região, com Toque ou Porto da Rua como praia mais próxima.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - any: [{ region: praia-do-toque }, { region: praia-de-porto-da-rua }]
+        - attribute: piscina
+  - rotulo: Para jantar fora sem ir longe
+    motivo: Tem o Marceneiro como praia mais próxima, a região da Vilinha.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - region: praia-do-marceneiro
+  - rotulo: Para família ou grupo
+    motivo: É casa inteira e informa piscina, churrasqueira e vaga na propriedade.
+    criterios:
+      all:
+        - property_kind: casa
+        - attribute: piscina
+        - attribute: churrasqueira
+        - { attribute: estacionamento, value: na_propriedade }
+  - rotulo: Para viajar com cachorro
+    motivo: Informa aceitar pets e ter piscina. Confirme porte e taxa antes de pagar.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - attribute: aceita_pets
+        - attribute: piscina
+
 dados:
   - rotulo: "Moradores"
     valor: "8.482 no Censo de 2022; eram 7.163 em 2010"
@@ -242,6 +273,10 @@ As melhores datas de 2027, dia a dia, estão na [tábua de marés](/guia/mare-em
 
 | Sua dúvida | Onde está a resposta |
 |---|---|
+| Quais pousadas têm piscina | [Pousadas com piscina](/selecoes/pousadas-com-piscina) |
+| Onde ficar com cachorro | [Pousadas que aceitam pets](/selecoes/pousadas-que-aceitam-pets) |
+| Casa para um grupo grande | [Casas para 10 pessoas ou mais](/selecoes/casas-para-grupos-com-piscina-e-churrasqueira) |
+| Pousada ou casa inteira | [Pousada ou casa para temporada](/comparacoes/pousada-ou-casa-para-temporada) |
 | O que acontece em 2027 | [Calendário de eventos](/guia/eventos-em-sao-miguel-dos-milagres-2027) |
 | Onde jantar em cada praia | [Onde comer](/guia/onde-comer-em-sao-miguel-dos-milagres) |
 | Quanto a viagem pesa no bolso | [Milagres é caro?](/guia/sao-miguel-dos-milagres-e-caro) |
