@@ -125,7 +125,7 @@ DATABASE_URL=… R2_…=… pnpm qe media:ingest <destino> [--limit n] [--all] [
 DATABASE_URL=… ORS_API_KEY=… pnpm qe measure <destino> [--limit n] [--all] [--dry-run]  # tempo a pé até as âncoras (qe_worker)
 DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe describe <destino> [--limit n] [--slug s] [--all] [--dry-run] [--plan] [--out amostra.md]  # descrição por IA (qe_worker)
 DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe describe:compare <destino> --configs a.yaml,b.yaml [--limit 20] [--seed n] [--referencia r.yaml] --out <pasta>  # teste comparativo, sem gravar
-DATABASE_URL=… DATAFORSEO_LOGIN=… DATAFORSEO_PASSWORD=… OPENROUTER_API_KEY=… pnpm qe reviews <destino> [--fast] [--dry-run]  # Google Maps e resumo por IA (qe_worker)
+DATABASE_URL=… QE_ENV=production DATAFORSEO_LOGIN=… DATAFORSEO_PASSWORD=… OPENROUTER_API_KEY=… pnpm qe reviews <destino> [--fast] [--dry-run]  # Google Maps e resumo por IA na produção (qe_worker); num banco local, sem QE_ENV=production
 DATABASE_URL=… pnpm qe reviews:match <destino> [<slug> sim|nao]                      # lugares do Google a confirmar
 DATABASE_URL=… OPENROUTER_API_KEY=… pnpm qe news <destino> [--dry-run]              # notícia do dia (qe_worker)
 DATABASE_URL=… pnpm qe news:withdraw <destino> <slug>                               # tira do ar uma notícia do dia

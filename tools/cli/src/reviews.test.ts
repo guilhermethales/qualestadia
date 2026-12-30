@@ -66,6 +66,7 @@ describe("reviews", () => {
   it.each([
     ["QE_ENV=staging", { DATABASE_URL: STAGING, QE_ENV: "staging" }],
     ["sem QE_ENV, como no .env.staging.local", { DATABASE_URL: STAGING, STAGING_WORKER_URL: STAGING }],
+    ["túnel local", { DATABASE_URL: "postgres://qe_worker:segredo@localhost:7000/qe", STAGING_WORKER_URL: STAGING }],
     ["QE_ENV=production por engano", { DATABASE_URL: STAGING, STAGING_WORKER_URL: STAGING, QE_ENV: "production" }],
   ])("staging recusado antes de abrir o banco ou chamar as APIs: %s", async (_name, env) => {
     use(env);

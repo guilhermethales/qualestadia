@@ -23,7 +23,7 @@ export async function reviewsCommand(args: string[]) {
   const block = dryRun || !process.env.DATABASE_URL ? null : paidReadingBlock();
   if (block)
     throw new Error(
-      `reviews recusado: ${block}. A leitura do Google Maps é paga e só roda na produção (ADR-0025), que pagaria de novo pelos mesmos dados. Para ver o que seria lido, use --dry-run; na produção, rode com QE_ENV=production.`,
+      `reviews recusado: ${block}. A leitura do Google Maps é paga e só roda na produção (ADR-0033), que pagaria de novo pelos mesmos dados. Para ver o que seria lido, use --dry-run; na produção, rode com QE_ENV=production.`,
     );
   const { DATAFORSEO_LOGIN: login, DATAFORSEO_PASSWORD: password, OPENROUTER_API_KEY: llmKey } = process.env;
   if (!dryRun && (!login || !password || !llmKey)) throw new Error("reviews exige DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD e OPENROUTER_API_KEY (a prévia com --dry-run dispensa).");

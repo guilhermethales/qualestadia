@@ -562,7 +562,7 @@ export class ReviewsService {
   ) {}
 
   async run({ destination }: DestinationJobData, { retry = false }: { retry?: boolean } = {}): Promise<RefreshReviewsReport> {
-    if (!this.config.reviews) throw new Error("reviews.refresh without DATAFORSEO_* and OPENROUTER_API_KEY");
+    if (!this.config.reviews) throw new Error(this.config.reviewsBlock ? `reviews.refresh blocked: ${this.config.reviewsBlock}` : "reviews.refresh without DATAFORSEO_* and OPENROUTER_API_KEY");
     const log = (line: string) => this.logger.log(`${destination} ${line.trim()}`);
     const r = await refreshReviews(this.database.db, { config: loadDestinationConfig(destination), guide: loadReviewGuide(), ...this.deps.reviews(this.config.reviews, log), log });
     const s = r.summaries;

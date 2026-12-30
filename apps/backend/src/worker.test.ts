@@ -1,7 +1,7 @@
 /** Worker sem Redis: configuração, checagem do Redis, filas, agendamentos e o encadeamento dos jobs. */
 import { DelayedError, type Job, type Queue } from "bullmq";
 import { eq, isNotNull, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadAmenityMap, loadAttributeDefinitions } from "@qe/content";
 import { syncAttributeCatalog } from "@qe/curation";
 import { RESOLVER_REVISION, schema, type AnyDatabase } from "@qe/db";
@@ -646,6 +646,13 @@ describe("jobs do worker em banco efêmero", () => {
       await s.run({ destination: "tiradentes" }, { retry: true });
       expect(requested().publish).toEqual(["avaliacoes"]);
       await expect(service(base, fakeQueue(), () => ({ google, llm: {} as never })).run({ destination: "tiradentes" })).rejects.toThrow(/DATAFORSEO/);
+    });
+
+    it("job que já estava na fila, com o banco do staging: recusa com o motivo da trava, sem chamar o Google", async () => {
+      const reader = vi.fn(() => ({ google, llm: {} as never }));
+      const blocked: WorkerConfig = { ...base, reviewsBlock: "o banco é o do staging" };
+      await expect(service(blocked, fakeQueue(), reader).run({ destination: "tiradentes" })).rejects.toThrow("reviews.refresh blocked: o banco é o do staging");
+      expect(reader).not.toHaveBeenCalled();
     });
 
     it("sem saldo no Google: vira alerta", async () => {
