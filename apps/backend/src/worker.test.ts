@@ -114,6 +114,16 @@ describe("configuração", () => {
     expect(() => loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "http://hc-ping.com/abc" })).toThrow(/worker: HEALTHCHECK_PING_URL/);
   });
 
+  it("Google Maps: ligado na produção e no banco local; no staging, desligado mesmo com as chaves", () => {
+    const keys = { DATAFORSEO_LOGIN: "l", DATAFORSEO_PASSWORD: "p", OPENROUTER_API_KEY: "k" };
+    const on = { reviews: { login: "l", password: "p", llmKeys: { openrouter: "k" } }, reviewsBlock: undefined };
+    expect(loadWorkerConfig({ ...base, ...keys, QE_ENV: "production" })).toMatchObject(on);
+    expect(loadWorkerConfig({ ...base, ...keys, DATABASE_URL: "postgres://qe:qe@localhost:5433/qe" })).toMatchObject(on);
+    expect(loadWorkerConfig({ ...base, ...keys, QE_ENV: "staging" })).toMatchObject({ reviews: undefined, reviewsBlock: expect.stringMatching(/staging/) });
+    expect(loadWorkerConfig({ ...base, ...keys })).toMatchObject({ reviews: undefined, reviewsBlock: expect.stringMatching(/staging/) });
+    expect(loadWorkerConfig(base)).toMatchObject({ reviews: undefined, reviewsBlock: undefined });
+  });
+
   it("coleta ligada por padrão; QE_COLLECT=off desliga; outro valor derruba a subida", () => {
     expect(loadWorkerConfig(base).collect).toBe(true);
     expect(loadWorkerConfig({ ...base, QE_COLLECT: "on" }).collect).toBe(true);

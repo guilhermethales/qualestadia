@@ -853,7 +853,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       !this.config.collect && "coleta das fontes, fotos, medição, Google Maps, descrição por IA e notícias (QE_COLLECT=off)",
       this.config.collect && !this.config.orsApiKey && "medição (sem ORS_API_KEY)",
       this.config.collect && !this.config.r2 && "fotos (sem as variáveis R2_*)",
-      this.config.collect && !this.config.reviews && "Google Maps (sem DATAFORSEO_* e OPENROUTER_API_KEY)",
+      this.config.collect && !this.config.reviews && `Google Maps (${this.config.reviewsBlock ?? "sem DATAFORSEO_* e OPENROUTER_API_KEY"})`,
       this.config.collect && !hasDescribeKey(this.config) && "descrição por IA (sem OPENROUTER_API_KEY nem MARITACA_API_KEY)",
       this.config.collect && !this.config.llmKeys.openrouter && "notícias do dia (sem OPENROUTER_API_KEY)",
       !this.config.telegram && "alertas no Telegram (sem TELEGRAM_*; só no log)",

@@ -27,7 +27,7 @@
  *   pnpm qe media:ingest <destino> [--limit n] [--all] [--dry-run]
  *                                    fotos dos anúncios vinculados → R2 e media_asset (ADR-0009)
  *   pnpm qe measure <destino> [--limit n] [--all] [--dry-run]
- *   pnpm qe reviews <destino> [--fast] [--dry-run]
+ *   pnpm qe reviews <destino> [--fast] [--dry-run]   (paga: recusa o staging; na produção, QE_ENV=production)
  *   pnpm qe reviews:match <destino> [<slug> sim|nao]
  *                                    rota a pé com elevação (ORS) de cada hospedagem com localização
  *                                    exata até as âncoras do destino (ADR-0013); exige ORS_API_KEY
