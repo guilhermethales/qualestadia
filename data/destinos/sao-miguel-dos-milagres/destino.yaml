@@ -25,11 +25,51 @@ filtros:
                 { valor: praia-do-riacho, rotulo: "Riacho", slug: riacho },
                 { valor: praia-do-marceneiro, rotulo: "Marceneiro", slug: marceneiro },
                 { valor: barra-de-camaragibe, rotulo: "Barra de Camaragibe", slug: barra-de-camaragibe } ] }
+  - { slug: tipo, rotulo: "Tipo", grupo: "Tipo", tipo: property_kind,
+      opcoes: [ { valor: pousada, rotulo: "Pousada", slug: pousada },
+                { valor: hotel, rotulo: "Hotel", slug: hotel },
+                { valor: casa, rotulo: "Casa inteira", slug: casa-inteira },
+                { valor: chale, rotulo: "Chalé", slug: chale },
+                { valor: hostel, rotulo: "Hostel", slug: hostel },
+                { valor: quarto_privativo, rotulo: "Quarto privativo", slug: quarto-privativo } ] }
   - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: aceita_pets, slug: aceita-pets, rotulo: "Aceita pets", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: ar_condicionado, slug: ar-condicionado, rotulo: "Ar-condicionado", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: cozinha, slug: cozinha, rotulo: "Cozinha", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: churrasqueira, slug: churrasqueira, rotulo: "Churrasqueira", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: jardim, slug: jardim, rotulo: "Jardim", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: sauna, slug: sauna, rotulo: "Sauna", grupo: "Estrutura", escopo: property, tipo: toggle }
+  - { chave: acessivel_cadeirantes, slug: acessivel-cadeirantes, rotulo: "Acessível para cadeirantes", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
       opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
 
 filtros_tempo: []
+
+# Facetas únicas indexáveis (/hospedagens/<slug>). Abaixo de min_resultados → noindex automático.
+landings:
+  - { slug: com-piscina, titulo: "Hospedagens com piscina em São Miguel dos Milagres", descricao: "Pousadas, casas e chalés com piscina em São Miguel dos Milagres e região, com a praia mais próxima de cada um.", filtro: piscina }
+  - { slug: com-estacionamento, titulo: "Hospedagens com estacionamento no local em São Miguel dos Milagres", descricao: "Pousadas, casas e chalés com vaga dentro da propriedade em São Miguel dos Milagres e região, para quem chega de carro.", filtro: vaga-no-local }
+  - { slug: aceita-pets, titulo: "Pousadas e casas que aceitam pets em São Miguel dos Milagres", descricao: "Hospedagens pet friendly em São Miguel dos Milagres e região, com a praia mais próxima e o que perguntar antes de levar o cachorro.", filtro: aceita-pets }
+  - { slug: com-churrasqueira, titulo: "Hospedagens com churrasqueira em São Miguel dos Milagres", descricao: "Casas, chalés e pousadas com churrasqueira em São Miguel dos Milagres e região, para família e grupo.", filtro: churrasqueira }
+  - { slug: com-cozinha, titulo: "Hospedagens com cozinha em São Miguel dos Milagres", descricao: "Casas, chalés e pousadas com cozinha para os hóspedes em São Miguel dos Milagres e região, para depender menos de restaurante.", filtro: cozinha }
+  - { slug: com-ar-condicionado, titulo: "Hospedagens com ar-condicionado em São Miguel dos Milagres", descricao: "Pousadas, casas e hotéis com ar-condicionado em São Miguel dos Milagres e região, com a praia mais próxima de cada um.", filtro: ar-condicionado }
+
+# Google Maps (ADR-0033): as que têm Booking e as pousadas só do Airbnb com nome próprio.
+avaliacoes_google: {}
+# Nota do guia (ADR-0034): em toda hospedagem com dados suficientes; o ranking precisa da cidade inteira.
+nota_do_guia: { alcance: todas }
+
+# Uma notícia a cada três dias (ADR-0038). Busca de hoje e de ontem.
+noticias:
+  intervalo_dias: 3
+  buscas:
+    - '"São Miguel dos Milagres"'
+    - '"Porto de Pedras" Alagoas'
+    - '"Passo de Camaragibe"'
+    - '"Rota Ecológica dos Milagres"'
+    - '"Praia do Patacho"'
+    - 'peixe-boi Tatuamunha'
+    - '"Réveillon dos Milagres"'
 
 publicacao_minima:
   fotos: 3

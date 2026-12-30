@@ -32,9 +32,9 @@ it("home, quando ir e como chegar levam a coordenada da cidade", async () => {
   }
 });
 
-it("as 8 comparações levam o lugar Praia do Toque", async () => {
+it("as 9 comparações levam o lugar Praia do Toque", async () => {
   const all = listComparisons(DEST);
-  expect(all).toHaveLength(8);
+  expect(all).toHaveLength(9);
   for (const { slug } of all) {
     const page = await ComparisonPage({ params: Promise.resolve({ site: DEST, slug }), searchParams: Promise.resolve({}) });
     expect((await structured(page)).filter((n) => n["@type"] === "Place" && n.geo), slug).toEqual([{ "@type": "Place", name: "Praia do Toque", geo: TOQUE }]);
