@@ -1,0 +1,77 @@
+# Decisões de junção da curadoria em São Miguel dos Milagres (ADR-0029; regras em data/curadoria/AGENTS.md).
+# O robô de PR (pnpm qe proposals:render) acrescenta um item pendente por proposta aberta no banco.
+# Para decidir: troque decisao para juntar (mesma hospedagem) ou separar (não é) e preencha por e em.
+# Na dúvida, deixe pendente. Apagar uma decisão não desfaz junção (use pnpm qe import:undo-merge).
+juncoes:
+  - a: { fonte: airbnb_coleta, id: "1205209908871502669", nome: "Brisa e Sal", url: "https://www.airbnb.com.br/rooms/1205209908871502669" }
+    b: { fonte: booking_coleta, id: "brisa-e-sal", nome: "Brisa e Sal", url: "https://www.booking.com/hotel/br/brisa-e-sal.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 5
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1247686286190405227", nome: "Casa Brisa", url: "https://www.airbnb.com.br/rooms/1247686286190405227" }
+    b: { fonte: booking_coleta, id: "casa-brisa-2", nome: "Casa Brisa 2", url: "https://www.booking.com/hotel/br/casa-brisa-2.html" }
+    regra: "name_approx_distance"
+    score: 0.889
+    distancia_m: 8
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1335559796778733154", nome: "Casa Brisa 2", url: "https://www.airbnb.com.br/rooms/1335559796778733154" }
+    b: { fonte: booking_coleta, id: "casa-brisa-2", nome: "Casa Brisa 2", url: "https://www.booking.com/hotel/br/casa-brisa-2.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 28
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1544973302209392690", nome: "Casa Caribe - Cond. Naluum - por @ReservaMilagres_", url: "https://www.airbnb.com.br/rooms/1544973302209392690" }
+    b: { fonte: booking_coleta, id: "casa-caribe-cond-naluum-by-reservamilagres", nome: "Casa Caribe Cond Naluum by ReservaMilagres", url: "https://www.booking.com/hotel/br/casa-caribe-cond-naluum-by-reservamilagres.html" }
+    regra: "name_approx_distance"
+    score: 0.892
+    distancia_m: 91
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1236371365640454025", nome: "CasaVerdeMar - Cond. Naluum - por @ReservaMilagres_", url: "https://www.airbnb.com.br/rooms/1236371365640454025" }
+    b: { fonte: booking_coleta, id: "casa-verde-mar-naluum", nome: "CasaVerdeMar Cond Naluum by ReservaMilagres", url: "https://www.booking.com/hotel/br/casa-verde-mar-naluum.html" }
+    regra: "name_approx_distance"
+    score: 0.909
+    distancia_m: 3
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1563330573107340174", nome: "Curimã Milagres A02", url: "https://www.airbnb.com.br/rooms/1563330573107340174" }
+    b: { fonte: booking_coleta, id: "curima-milagres", nome: "Curima Milagres", url: "https://www.booking.com/hotel/br/curima-milagres.html" }
+    regra: "name_approx_distance"
+    score: 0.897
+    distancia_m: 13
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "795869636287022877", nome: "Milagres Retrô — Estúdio", url: "https://www.airbnb.com.br/rooms/795869636287022877" }
+    b: { fonte: booking_coleta, id: "milagres-retro-studio", nome: "Milagres Retrô- Studio", url: "https://www.booking.com/hotel/br/milagres-retro-studio.html" }
+    regra: "name_approx_distance"
+    score: 0.919
+    distancia_m: 8
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1246413441078248185", nome: "Nomad Palmeira Piscina Privativa Rota dos Milagres", url: "https://www.airbnb.com.br/rooms/1246413441078248185" }
+    b: { fonte: booking_coleta, id: "nomad-palmeira-casa-com-charme-local-com-piscina-privativa", nome: "Nomad Palmeira Piscina Privativa Roda dos Milagres", url: "https://www.booking.com/hotel/br/nomad-palmeira-casa-com-charme-local-com-piscina-privativa.html" }
+    regra: "name_approx_distance"
+    score: 0.95
+    distancia_m: 108
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1011799330067717864", nome: "Pousada Jardim dos Milagres Suites", url: "https://www.airbnb.com.br/rooms/1011799330067717864" }
+    b: { fonte: booking_coleta, id: "jardim-dos-milagres-suites", nome: "Jardim dos Milagres Suítes", url: "https://www.booking.com/hotel/br/jardim-dos-milagres-suites.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 7
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1019839747817922163", nome: "Pousada Jardim dos Milagres Suites", url: "https://www.airbnb.com.br/rooms/1019839747817922163" }
+    b: { fonte: booking_coleta, id: "jardim-dos-milagres-suites", nome: "Jardim dos Milagres Suítes", url: "https://www.booking.com/hotel/br/jardim-dos-milagres-suites.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 93
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1411737945394803050", nome: "Suítes Vó Dalva - Suíte 01", url: "https://www.airbnb.com.br/rooms/1411737945394803050" }
+    b: { fonte: booking_coleta, id: "suites-vo-dalva", nome: "Suítes Vó Dalva", url: "https://www.booking.com/hotel/br/suites-vo-dalva.html" }
+    regra: "name_approx_distance"
+    score: 0.857
+    distancia_m: 237
+    decisao: pendente
+  - a: { fonte: airbnb_coleta, id: "1792970155348812148", nome: "Varanda Beija-Flor Vista Mar Piscina priv. NRT0000", url: "https://www.airbnb.com.br/rooms/1792970155348812148" }
+    b: { fonte: booking_coleta, id: "varanda-beija-flor-vista-mar-piscina-priv-nrt0000", nome: "Varanda Beija-Flor Vista Mar Piscina priv. NRT0000", url: "https://www.booking.com/hotel/br/varanda-beija-flor-vista-mar-piscina-priv-nrt0000.html" }
+    regra: "name_approx_distance"
+    score: 1
+    distancia_m: 3
+    decisao: pendente
