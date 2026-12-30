@@ -1,6 +1,6 @@
 # ADR-0037 — Build de produção no GitHub Actions e prévias só quando o site muda
 
-- **Status:** Aceita
+- **Status:** Aceita; abertura das fichas depois do deploy removida pelo [ADR-0053](0053-deploy-sem-abrir-fichas.md)
 - **Data:** 2026-12-28
 - **Substitui em parte:** [ADR-0025](0025-ci-codeowners-ambientes.md) (quem constrói o site de produção)
 

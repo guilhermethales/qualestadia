@@ -52,6 +52,37 @@ fotos:
     licenca_url: https://creativecommons.org/licenses/by-sa/2.0
     fonte: https://commons.wikimedia.org/wiki/File:Matriz_de_S%C3%A3o_Miguel_dos_Milagres._Dia_do_Padroeiro_(5271358685).jpg
 
+# Uma hospedagem por destaque: a que atende ao critério e tem a ficha mais completa.
+destaques:
+  - rotulo: Para a primeira viagem
+    motivo: Tem piscina e fica no meio da região, com Toque ou Porto da Rua como praia mais próxima.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - any: [{ region: praia-do-toque }, { region: praia-de-porto-da-rua }]
+        - attribute: piscina
+  - rotulo: Para jantar fora sem ir longe
+    motivo: Tem o Marceneiro como praia mais próxima, a região da Vilinha.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - region: praia-do-marceneiro
+  - rotulo: Para família ou grupo
+    motivo: É casa inteira e informa piscina, churrasqueira e vaga na propriedade.
+    criterios:
+      all:
+        - property_kind: casa
+        - attribute: piscina
+        - attribute: churrasqueira
+        - { attribute: estacionamento, value: na_propriedade }
+  - rotulo: Para viajar com cachorro
+    motivo: Informa aceitar pets e ter piscina. Confirme porte e taxa antes de pagar.
+    criterios:
+      all:
+        - any: [{ property_kind: pousada }, { property_kind: hotel }]
+        - attribute: aceita_pets
+        - attribute: piscina
+
 dados:
   - rotulo: "Moradores"
     valor: "8.482 no Censo de 2022; eram 7.163 em 2010"
@@ -63,7 +94,7 @@ dados:
     valor: "Cerca de 95 km, 1h40 de dia"
     fonte: { titulo: "Viaje na Viagem", url: "https://www.viajenaviagem.com/destino/sao-miguel-dos-milagres/como-chegar/" }
   - rotulo: "Do Marceneiro ao Patacho"
-    valor: "18,8 km por estrada, uns 22 minutos sem trânsito"
+    valor: "17,4 km por estrada, uns 21 minutos sem trânsito"
     fonte: { titulo: "OpenStreetMap, rota de carro calculada pelo guia", url: "https://www.openstreetmap.org/" }
   - rotulo: "Mês mais seco e mês mais chuvoso"
     valor: "Novembro, com 32,5 mm, e junho, com 305,7 mm"
@@ -89,11 +120,47 @@ perguntas:
   - pergunta: Tem algas em São Miguel dos Milagres?
     resposta: Pode ter, em qualquer praia da região. Não achamos um registro mês a mês confiável. Pergunte à hospedagem como a praia está na semana da viagem.
   - pergunta: "Qual é a distância entre as praias de São Miguel dos Milagres?"
-    resposta: "Do Marceneiro, no sul, ao Patacho, no norte, são 18,8 km de estrada, uns 22 minutos de carro sem trânsito. Do Toque a Porto da Rua são 3,7 km."
+    resposta: "Do Marceneiro, no sul, ao Patacho, no norte, são 17,4 km de estrada, uns 21 minutos de carro sem trânsito. Do Toque a Porto da Rua são 3,7 km."
     fonte: { titulo: "OpenStreetMap, rota de carro calculada pelo guia", url: "https://www.openstreetmap.org/" }
   - pergunta: "A praia de São Miguel dos Milagres é uma das melhores do mundo?"
     resposta: "Uma lista internacional de 2026, a Best Beaches in the World, pôs a praia de São Miguel em 85º lugar. É um ranking de gosto. Para a sua viagem, acesso, maré e distância pesam mais."
     fonte: { titulo: "Tribuna Hoje", url: "https://tribunahoje.com/noticias/turismo/2026/06/11/186906-sao-miguel-dos-milagres-tem-praia-entre-as-100-mais-belas-do-mundo" }
+
+# Situa a cidade no dado estruturado: o meio da região. Não é âncora: nenhuma caminhada é medida até ele.
+lugar: praia-do-toque
+
+# Para quem é cada praia: aparece na home, na ficha e na página da praia. Fale da praia, nunca da hospedagem.
+regioes:
+  - slug: porto-de-pedras
+    para_quem: quem vai cruzar de balsa ou quer uma cidade perto do Patacho
+    texto: Fica na foz do Rio Manguaba, no fim da Rota Ecológica.
+  - slug: praia-do-patacho
+    para_quem: quem quer enseada, coqueiros e acesso organizado
+    texto: Fica na ponta norte, longe do Marceneiro.
+  - slug: praia-da-lage
+    para_quem: quem quer banho de mar também na maré baixa
+    texto: Tem pouca estrutura.
+  - slug: praia-de-tatuamunha
+    para_quem: quem quer andar em praia vazia
+    texto: A água é um pouco turva perto do rio.
+  - slug: praia-de-porto-da-rua
+    para_quem: quem quer vila e praia juntas
+    texto: Tem barcos na água e mais movimento.
+  - slug: praia-do-toque
+    para_quem: quem quer silêncio no meio da região
+    texto: Quase não há acesso para quem vem de fora.
+  - slug: praia-de-sao-miguel
+    para_quem: quem quer clima de morador
+    texto: Pode ter som alto, principalmente em dia de folga.
+  - slug: praia-do-riacho
+    para_quem: quem quer passar o dia na areia, com qualquer maré
+    texto: Tem um acesso público só.
+  - slug: praia-do-marceneiro
+    para_quem: quem quer restaurantes e lojas à noite
+    texto: Recebe a festa de Réveillon.
+  - slug: barra-de-camaragibe
+    para_quem: quem quer rio e mar no mesmo lugar
+    texto: É uma vila de pescador, com pouco turista.
 
 perguntas_passeios:
   - pergunta: "O que não pode faltar em São Miguel dos Milagres?"
@@ -137,6 +204,10 @@ fontes:
     url: "https://www.tnh1.com.br/noticia/nid/mpf-obtem-liminar-para-proteger-acessos-publicos-a-praia-do-toque-em-sao-miguel-dos-milagres/"
   - titulo: "Lua e Maré, previsão para o porto de Maceió em 2027"
     url: "https://luaemare.com.br/mare/maceio/2027/"
+  - titulo: "Viagens e Caminhos, Barra de Camaragibe"
+    url: "https://www.viagensecaminhos.com/barra-de-camaragibe-al/"
+  - titulo: "Viagens Cinematográficas, Porto de Pedras"
+    url: "https://www.viagenscinematograficas.com.br/2024/10/porto-de-pedras-alagoas-praia-do-patacho.html"
   - titulo: "OpenStreetMap, mapa usado nas distâncias"
     url: "https://www.openstreetmap.org/"
 ---
@@ -173,13 +244,13 @@ As praias são parecidas no que mais importa, o mar. Escolha pelo que há em vol
 | Marceneiro | Riacho | 3,1 km | 5 min |
 | Marceneiro | Toque | 7,7 km | 11 min |
 | Marceneiro | Porto da Rua | 9,8 km | 13 min |
-| Marceneiro | Patacho | 18,8 km | 22 min |
+| Marceneiro | Patacho | 17,4 km | 21 min |
 | Toque | Porto da Rua | 3,7 km | 7 min |
 | Toque | Peixe-boi, em Tatuamunha | 6 km | 8 min |
-| Toque | Patacho | 12,7 km | 16 min |
+| Toque | Patacho | 11,3 km | 15 min |
 | Peixe-boi, em Tatuamunha | Lage | 2,7 km | 4 min |
-| Lage | Patacho | 5,7 km | 9 min |
-| Patacho | Farol de Porto de Pedras | 2,7 km | 4 min |
+| Lage | Patacho | 4,3 km | 7 min |
+| Patacho | Farol de Porto de Pedras | 4,8 km | 7 min |
 
 As rotas foram calculadas no OpenStreetMap, de acesso a acesso. Em feriado e no fim do ano, conte com bem mais tempo.
 
@@ -202,6 +273,10 @@ As melhores datas de 2027, dia a dia, estão na [tábua de marés](/guia/mare-em
 
 | Sua dúvida | Onde está a resposta |
 |---|---|
+| Quais pousadas têm piscina | [Pousadas com piscina](/selecoes/pousadas-com-piscina) |
+| Onde ficar com cachorro | [Pousadas que aceitam pets](/selecoes/pousadas-que-aceitam-pets) |
+| Casa para um grupo grande | [Casas para 10 pessoas ou mais](/selecoes/casas-para-grupos-com-piscina-e-churrasqueira) |
+| Pousada ou casa inteira | [Pousada ou casa para temporada](/comparacoes/pousada-ou-casa-para-temporada) |
 | O que acontece em 2027 | [Calendário de eventos](/guia/eventos-em-sao-miguel-dos-milagres-2027) |
 | Onde jantar em cada praia | [Onde comer](/guia/onde-comer-em-sao-miguel-dos-milagres) |
 | Quanto a viagem pesa no bolso | [Milagres é caro?](/guia/sao-miguel-dos-milagres-e-caro) |

@@ -1,0 +1,504 @@
+# Quiz de viagem de Tiradentes (/quiz, ADR-0048). Leia o cabeçalho de templates/quiz.yaml.
+# Horários e dias saem das fichas em content/tiradentes/passeios/ e de guia/onde-comer-em-tiradentes.mdx
+# (conferidos em dezembro de 2026). Mudou lá, mude aqui.
+titulo: "Monte seu roteiro em Tiradentes em 2 minutos"
+descricao: "Diga sim ou não para cada passeio e receba um roteiro de Tiradentes dia a dia, com 3 hospedagens que combinam com você."
+chamada: "Sua Tiradentes em 2 minutos"
+intro: "Deslize as cartas: sim ou não. No fim, você recebe um roteiro dia a dia e 3 lugares para ficar que combinam com você."
+foto:
+  arquivo: /fotos/tiradentes/telhados-e-serra-de-sao-jose.jpg
+  alt: "Telhados coloniais de Tiradentes com a Serra de São José ao fundo"
+  largura: 1400
+  altura: 1050
+  credito: Gustavo.motta
+  licenca: CC BY-SA 3.0
+  licenca_url: https://creativecommons.org/licenses/by-sa/3.0
+  fonte: "https://commons.wikimedia.org/wiki/File:Serra_de_S%C3%A3o_Jos%C3%A9_-_Tiradentes_-_MG_-_Brasil.JPG"
+
+cartas:
+  # --- Seu jeito de viajar ---
+  - id: carro
+    fase: jeito
+    pergunta: "Vai de carro?"
+    apoio: "Isso muda o que cabe no roteiro e onde vale dormir."
+    reacao: "Anotado: vamos procurar vaga na hospedagem."
+    cena: carro
+  - id: caminhar
+    fase: jeito
+    pergunta: "Topa andar bastante?"
+    apoio: "Aqui a rua é de pedra irregular e tem ladeira."
+    reacao: "Leve tênis. A pedra agradece."
+    foto:
+      arquivo: /fotos/tiradentes/rua-com-vista-para-a-serra.jpg
+      alt: Rua de pedra de Tiradentes com um Fusca branco estacionado e a Serra de São José ao fundo
+      largura: 1400
+      altura: 1045
+      credito: Glauco Umbelino
+      licenca: CC BY 2.0
+      licenca_url: https://creativecommons.org/licenses/by/2.0
+      fonte: https://commons.wikimedia.org/wiki/File:Tiradentes,_com_a_Serra_de_S%C3%A3o_Jos%C3%A9_ao_fundo_(1511722953).jpg
+
+  # --- Passeios ---
+  - id: trem
+    fase: passeios
+    pergunta: "Viajar num trem a vapor?"
+    apoio: "A Maria Fumaça leva de 40 a 50 minutos até São João del-Rei."
+    reacao: "O trem só roda de sexta a domingo. Já encaixamos."
+    quando: { inclui: [sexta, sabado, domingo] }
+    foto_de: maria-fumaca
+  - id: saojoao
+    fase: passeios
+    pergunta: "Conhecer a cidade vizinha?"
+    apoio: "São João del-Rei: igrejas, museus e vida de cidade mineira."
+    quando: { dias_min: 2 }
+    foto_de: sao-joao-del-rei
+  - id: igreja
+    fase: passeios
+    pergunta: "Ver uma igreja coberta de ouro?"
+    apoio: "A Matriz de Santo Antônio, com fachada de Aleijadinho."
+    foto_de: matriz-de-santo-antonio
+  - id: orgao
+    fase: passeios
+    pergunta: "Um concerto de órgão à noite?"
+    apoio: "Dentro da Matriz, num instrumento de 1785."
+    reacao: "Costuma ser na sexta e no sábado."
+    quando: { sim: [igreja], inclui: [sexta, sabado] }
+    cena: orgao
+  - id: museus
+    fase: passeios
+    pergunta: "Museu em casarão do século 18?"
+    apoio: "Inconfidência, arte sacra e casas que valem a visita."
+    foto_de: museus-de-tiradentes
+  - id: moto
+    fase: passeios
+    pergunta: "Mais de cem motos antigas juntas?"
+    apoio: "O Museu da Moto tem uma de 1909, com sidecar de vime."
+    quando:
+      - { nao: [museus], inclui: [quinta, sexta, sabado, domingo] }
+      - { quem: [amigos, familia], inclui: [quinta, sexta, sabado, domingo] }
+    cena: moto
+  - id: bichinho
+    fase: passeios
+    pergunta: "Vila de artesanato e casa torta?"
+    apoio: "Bichinho fica a uns 7 km e rende meio dia."
+    foto_de: bichinho
+  - id: fogao
+    fase: passeios
+    pergunta: "Almoço no fogão a lenha?"
+    apoio: "Buffet mineiro em Bichinho, com sobremesa incluída."
+    reacao: "Dica: chegue na hora em que abre. A fila é famosa."
+    quando: { sim: [bichinho] }
+    cena: panela
+  - id: cachoeira
+    fase: passeios
+    pergunta: "Banho de cachoeira?"
+    apoio: "Água fria, pedra e mata, perto da cidade."
+    cena: cachoeira
+  - id: mangue
+    fase: passeios
+    pergunta: "Mesmo com trilha até chegar lá?"
+    apoio: "Trilha do Mangue: umas 3 horas, com banho no fim."
+    reacao: "Vai de tênis, não de chinelo."
+    quando: { sim: [cachoeira, caminhar] }
+    foto_de: trilha-do-mangue
+  - id: serra
+    fase: passeios
+    pergunta: "Subir a serra até o mirante?"
+    apoio: "Calçada de pedra do século 18, com subida íngreme."
+    quando: { sim: [caminhar], dias_min: 2 }
+    foto:
+      arquivo: /fotos/tiradentes/casario-e-serra-de-sao-jose.jpg
+      alt: Casario colonial de Tiradentes com a Serra de São José ao fundo
+      largura: 2000
+      altura: 1500
+      credito: Paulo SP / Wikimedia
+      licenca: CC BY-SA 4.0
+      licenca_url: https://creativecommons.org/licenses/by-sa/4.0
+      fonte: "https://commons.wikimedia.org/wiki/File:Vista_da_Casa_de_C%C3%A2mara_para_a_Serra_de_S%C3%A3o_Jos%C3%A9,_Tiradentes,_MG_-_2023-11-08_-_DSC04814.jpg"
+  - id: travessia
+    fase: passeios
+    pergunta: "E um dia inteiro na crista?"
+    apoio: "12 km de travessia, para quem já tem costume."
+    reacao: "Corajoso. Essa pede condutor."
+    quando: { sim: [serra], dias_min: 3 }
+    foto:
+      arquivo: /fotos/tiradentes/telhados-e-serra-de-sao-jose.jpg
+      alt: Telhados coloniais de Tiradentes com a Serra de São José ao fundo
+      largura: 1400
+      altura: 1050
+      credito: Gustavo.motta
+      licenca: CC BY-SA 3.0
+      licenca_url: https://creativecommons.org/licenses/by-sa/3.0
+      fonte: "https://commons.wikimedia.org/wiki/File:Serra_de_S%C3%A3o_Jos%C3%A9_-_Tiradentes_-_MG_-_Brasil.JPG"
+  - id: pordosol
+    fase: passeios
+    pergunta: "Pôr do sol do alto, de graça?"
+    apoio: "O gramado do Alto de São Francisco, com a serra na frente."
+    reacao: "Suba uma hora antes de o sol se pôr."
+    foto_de: alto-de-sao-francisco
+  - id: lendas
+    fase: passeios
+    pergunta: "Causos e assombração à noite?"
+    apoio: "Caminhada guiada pelas ruas do centro, com lendas da cidade."
+    quando: { sim: [caminhar], inclui: [segunda, terca, quarta, quinta, sexta, sabado] }
+    cena: lanterna
+  - id: jantar
+    fase: passeios
+    pergunta: "Um jantar daqueles especiais?"
+    apoio: "Tiradentes é famosa pela cozinha. Alguns pedem reserva."
+    reacao: "Reserve cedo para sexta e sábado."
+    cena: jantar
+
+  # --- Onde dormir ---
+  - id: economizar
+    fase: dormir
+    pergunta: "Quer economizar na diária?"
+    apoio: "A gente olha primeiro as mais em conta."
+    cena: moedas
+  - id: perto
+    fase: dormir
+    pergunta: "Dormir pertinho do centro?"
+    apoio: "Sair para jantar a pé e voltar andando."
+    foto:
+      arquivo: /fotos/tiradentes/casas-coloniais.jpg
+      alt: Casas térreas coloniais em volta de um largo calçado de pedra em Tiradentes
+      largura: 1400
+      altura: 1050
+      credito: Venturamarina
+      licenca: CC BY-SA 4.0
+      licenca_url: https://creativecommons.org/licenses/by-sa/4.0
+      fonte: https://commons.wikimedia.org/wiki/File:Centro_hist%C3%B3rico_de_Tiradentes_-_MG.jpg
+  - id: verde
+    fase: dormir
+    pergunta: "Então, sossego no meio do verde?"
+    apoio: "Longe do movimento, com carro para ir e vir."
+    quando: { nao: [perto], sim: [carro] }
+    cena: refugio
+  - id: casa
+    fase: dormir
+    pergunta: "Uma casa só para vocês?"
+    apoio: "Se passar, procuramos pousada ou hotel."
+    quando: { quem: [casal, familia, amigos] }
+    cena: casa
+  - id: churrasco
+    fase: dormir
+    pergunta: "Com churrasqueira?"
+    quando: { sim: [casa], quem: [familia, amigos] }
+    cena: churrasco
+  - id: banheira
+    fase: dormir
+    pergunta: "Banheira no fim do dia?"
+    apoio: "Depois de tanta ladeira, faz sentido."
+    cena: banheira
+  - id: piscina
+    fase: dormir
+    pergunta: "Faz questão de piscina?"
+    cena: piscina
+  - id: lareira
+    fase: dormir
+    pergunta: "Lareira para a noite fria?"
+    apoio: "De junho a agosto, a mínima média fica perto dos 10 graus."
+    cena: lareira
+  - id: pet
+    fase: dormir
+    pergunta: "O cachorro vai junto?"
+    apoio: "Só mostramos quem confirma no anúncio, se houver."
+    cena: cachorro
+
+paradas:
+  - id: centro
+    passeio: centro-historico-a-pe
+    quando: { sim: [caminhar] }
+    abre: { manha: todos, tarde: todos }
+    peso: 40
+    texto: "Comece no Largo das Forras, passe pelo Chafariz de São José, suba a Rua da Câmara e desça pela Rua Direita. A volta tem cerca de 1,7 km."
+  - id: centroleve
+    passeio: centro-historico-a-pe
+    quando: { nao: [caminhar] }
+    abre: { manha: todos, tarde: todos }
+    peso: 40
+    texto: "Fique na parte plana, em volta do Largo das Forras. Para o resto do centro sem ladeira, há charrete com ponto no próprio Largo; pergunte pela elétrica."
+  - id: matriz
+    passeio: matriz-de-santo-antonio
+    quando: { sim: [igreja] }
+    abre:
+      manha: [domingo, segunda, quarta, quinta, sexta, sabado]
+      tarde: [quarta, quinta, sexta, sabado]
+    peso: 14
+    texto: "Entre com tempo para a talha dourada e o órgão. Dentro é proibido fotografar."
+    adendos:
+      - { dias: [domingo, segunda], texto: "Hoje ela fecha às 14h." }
+      - { quando: { nao: [caminhar] }, texto: "O caminho é de subida: dá para ir de carro, táxi ou charrete." }
+  - id: museus
+    passeio: museus-de-tiradentes
+    quando: { sim: [museus] }
+    abre: { manha: todos, tarde: todos }
+    peso: 12
+    texto: "Com tempo para um só, escolha o de Sant'Ana pelo acervo ou a Casa Padre Toledo pela história da Inconfidência."
+    adendos:
+      - { dias: [segunda], texto: "Na segunda, só o de Sant'Ana abre." }
+      - { dias: [terca], texto: "Na terça, só a Casa Padre Toledo abre." }
+      - { dias: [domingo], texto: "No domingo, dois dos três fecham mais cedo: prefira a manhã." }
+  - id: moto
+    passeio: museu-da-moto
+    cena: moto
+    quando: { sim: [moto] }
+    abre: { manha: [quinta, sexta, sabado, domingo], tarde: [quinta, sexta, sabado, domingo] }
+    texto: "Mais de cem motos de 18 países em uma casa dos anos 1960, perto da estação do trem."
+
+  # O trem ocupa o dia quando emenda com São João del-Rei.
+  - id: tremcidade
+    passeio: maria-fumaca
+    quando: { sim: [trem, saojoao] }
+    abre: { manha: [sexta, sabado, domingo] }
+    tamanho: 2
+    emenda: 2
+    peso: 24
+    prefere: [sexta, sabado]
+    texto: "Embarque no trem das 11h30, com o bilhete já comprado. Em São João del-Rei, veja o Museu Ferroviário na estação e a Catedral do Pilar, a 680 metros."
+    adendos:
+      - { dias: [domingo], texto: "No domingo não há trem de volta à tarde: combine táxi ou vá até a rodoviária." }
+      - { dias: [sexta, sabado], texto: "Volte por estrada no meio da tarde, uns 25 minutos: o trem das 14h deixa pouco tempo na cidade." }
+  - id: trem
+    passeio: maria-fumaca
+    quando: { sim: [trem], nao: [saojoao] }
+    abre: { manha: [sexta, sabado, domingo] }
+    tamanho: 2
+    emenda: 1
+    peso: 16
+    prefere: [sexta, sabado]
+    texto: "Embarque no trem das 11h30, com o bilhete já comprado. O Museu Ferroviário fica na própria estação de chegada."
+    adendos:
+      - { dias: [sexta, sabado], texto: "Volte no trem das 14h." }
+      - { dias: [domingo], texto: "No domingo não há trem de volta à tarde: combine táxi ou ônibus." }
+  - id: saojoao
+    passeio: sao-joao-del-rei
+    quando: { sim: [saojoao], nao: [trem] }
+    abre: { manha: todos, tarde: todos }
+    tamanho: 2
+    peso: 14
+    prefere: [sabado]
+    texto: "Catedral do Pilar, Museu Ferroviário e a praça da igreja de São Francisco, que está fechada para obras por dentro."
+    adendos:
+      - { quando: { nao: [carro] }, texto: "Sem carro, há ônibus urbano entre as duas cidades." }
+  - id: bichinho
+    passeio: bichinho
+    quando: { sim: [bichinho] }
+    abre: { manha: todos }
+    tamanho: 2
+    emenda: 1
+    peso: 18
+    prefere: [sabado, domingo]
+    texto: "Comece pela Oficina de Agosto, que fecha às 15h, e siga para a Casa Torta e os ateliês da rua principal."
+    adendos:
+      - { quando: { sim: [fogao] }, texto: "Almoce no Tempero da Ângela, buffet no fogão a lenha. Chegue na abertura." }
+      - { quando: { nao: [carro] }, texto: "Sem carro, combine um táxi com a espera e a volta." }
+      - { dias: [segunda, terca], texto: "No começo da semana, ligue antes: a Casa Torta informava abrir de quarta a domingo." }
+  - id: despacho
+    passeio: cachoeira-do-bom-despacho
+    cena: cachoeira
+    quando: { sim: [cachoeira], nao: [mangue] }
+    abre: { manha: todos, tarde: todos }
+    peso: 12
+    texto: "É a cachoeira mais fácil da serra: o carro para a poucos metros da queda. Na seca, o volume cai muito."
+    adendos:
+      - { quando: { nao: [carro] }, texto: "Sem carro, vá de táxi: a pé é cerca de 1 hora pela estrada." }
+  - id: mangue
+    passeio: trilha-do-mangue
+    quando: { sim: [mangue], nao: [travessia] }
+    abre: { manha: todos }
+    tamanho: 2
+    peso: 15
+    texto: "Saia cedo e só com tempo firme. A trilha começa no bairro do Pacu, dentro da cidade, e termina nos poços da cachoeira."
+  - id: carteiro
+    passeio: trilha-do-carteiro
+    quando: { sim: [serra], nao: [travessia] }
+    abre: { manha: todos }
+    tamanho: 2
+    peso: 14
+    texto: "São cerca de 3,8 km, com subida íngreme até o mirante sobre a cidade. Leve pelo menos 1,5 litro de água por pessoa."
+  - id: travessia
+    passeio: travessia-da-serra-de-sao-jose
+    quando: { sim: [travessia] }
+    abre: { manha: [segunda, terca, quarta, quinta, sexta, sabado] }
+    tamanho: 2
+    emenda: 2
+    peso: 18
+    texto: "Sobe pelo Carteiro, segue pela crista e desce pela Cachoeira do Mangue: umas 5h30 de caminhada, quase sem sombra. Vá com condutor."
+  - id: pordosol
+    passeio: alto-de-sao-francisco
+    quando: { sim: [pordosol] }
+    abre: { tarde: todos }
+    peso: 12
+    texto: "Suba uma hora antes. O sol se põe por volta das 17h22 em junho e das 18h44 em janeiro."
+
+  # --- Noites ---
+  - id: orgao
+    passeio: matriz-de-santo-antonio
+    cena: orgao
+    quando: { sim: [orgao] }
+    abre: { noite: [sexta, sabado] }
+    peso: 14
+    texto: "Concerto no órgão de 1785, com a história da igreja narrada. A agenda muda em datas religiosas: confirme antes."
+  - id: lendas
+    titulo: "Caminhada com lendas da cidade"
+    cena: lanterna
+    link: /guia/tiradentes-a-noite
+    quando: { sim: [lendas] }
+    abre: { noite: [segunda, terca, quarta, quinta, sexta, sabado] }
+    peso: 11
+    evita: [pordosol, orgao]
+    texto: "Saída guiada pelo centro, às 18h em uma das empresas. É preciso reservar, e o passeio pede pelo menos duas pessoas."
+  - id: tragaluz
+    titulo: "Jantar no Tragaluz"
+    cena: jantar
+    link: /guia/onde-comer-em-tiradentes
+    quando: { sim: [jantar] }
+    abre: { noite: [segunda, quarta, quinta, sexta, sabado, domingo] }
+    preenche: true
+    texto: "Cozinha mineira contemporânea, a partir das 19h. Peça a goiabada frita com queijo e reserve antes."
+  - id: angatu
+    titulo: "Jantar no Angatu"
+    cena: jantar
+    link: /guia/onde-comer-em-tiradentes
+    quando: { sim: [jantar] }
+    abre: { noite: [segunda, quarta, quinta, sexta, sabado] }
+    preenche: true
+    texto: "Menu degustação de cozinha brasileira, do chef Rodolfo Mayer. Com reserva."
+  - id: emconta
+    titulo: "Jantar em conta na Gabriel Passos"
+    cena: jantar
+    link: /guia/onde-comer-em-tiradentes
+    quando: { nao: [jantar] }
+    abre: { noite: [quarta, quinta, sexta, sabado, domingo] }
+    preenche: true
+    texto: "A Rua Ministro Gabriel Passos é onde os guias indicam comer gastando menos. Dividir um prato mineiro também baixa a conta."
+  - id: uaithai
+    titulo: "Jantar no UaiThai"
+    cena: jantar
+    link: /guia/onde-comer-em-tiradentes
+    abre: { noite: [terca, quarta, quinta, sexta, sabado, domingo] }
+    preenche: true
+    texto: "Tailandês com sotaque mineiro, para variar do tutu. Ligue antes para confirmar o endereço."
+  - id: gourmeco
+    titulo: "Massa ou risoto no Gourmeco"
+    cena: jantar
+    link: /guia/onde-comer-em-tiradentes
+    abre: { noite: [quarta, quinta, sexta, sabado, domingo] }
+    preenche: true
+    texto: "Italiano com ingrediente mineiro, e com risotos sem carne. Confirme o endereço por telefone antes de sair."
+  - id: atrasdamatriz
+    titulo: "Pizza ou bacalhau no Atrás da Matriz"
+    cena: jantar
+    link: /guia/onde-comer-em-tiradentes
+    abre: { noite: [segunda, terca, quinta, sexta, sabado, domingo] }
+    preenche: true
+    texto: "Forno a lenha no alto da cidade. É uma das casas que constam como abertas na segunda e na terça."
+  - id: pacco
+    titulo: "Vinho no Pacco & Bacco"
+    cena: jantar
+    link: /guia/onde-comer-em-tiradentes
+    abre: { noite: [segunda, terca, quarta, quinta, sexta, sabado] }
+    preenche: true
+    texto: "O dono é sommelier, e a carta de vinhos é o destaque nos guias. Fica na Rua Direita, 166."
+
+  # --- Para períodos vazios ---
+  - id: chafariz
+    passeio: chafariz-de-sao-jose
+    abre: { manha: todos, tarde: todos }
+    preenche: true
+    texto: "Uma parada de uns 20 minutos no chafariz de 1749, que ainda funciona. O resto do período é livre."
+  - id: doces
+    titulo: "Doce de leite e lojinhas"
+    cena: panela
+    link: /guia/onde-comer-em-tiradentes
+    abre: { tarde: todos }
+    preenche: true
+    texto: "O canudinho de doce de leite do Chico Doceiro é a parada que os guias mais repetem. Fica na Rua Francisco Pereira de Morais, 74."
+
+livre: "Sem compromisso: durma até mais tarde, aproveite a hospedagem ou volte ao lugar de que mais gostou."
+
+hospedagem:
+  - id: pet
+    quando: { sim: [pet] }
+    rotulo: "Aceita pets"
+    essencial: true
+    peso: 4
+    aceita: { filtros: [aceita-pets] }
+  - id: casa
+    quando: { sim: [casa] }
+    rotulo: "Casa ou chalé inteiro"
+    essencial: true
+    peso: 4
+    aceita: { filtros: [casa-inteira, chale] }
+  - id: pousada
+    quando: { nao: [casa] }
+    rotulo: "Pousada ou hotel"
+    essencial: true
+    peso: 4
+    aceita: { filtros: [pousada, hotel] }
+  - id: vaga
+    quando: { sim: [carro] }
+    rotulo: "Vaga no local"
+    peso: 2
+    aceita: { filtros: [vaga-no-local] }
+  - id: perto
+    quando: { sim: [perto] }
+    rotulo: "Até 10 min a pé do Largo"
+    peso: 3
+    aceita: { a_pe_min: 10 }
+  - id: semcarro
+    quando: { nao: [carro, perto] }
+    rotulo: "Até 15 min a pé do Largo"
+    peso: 2
+    aceita: { a_pe_min: 15 }
+  - id: verde
+    quando: { sim: [verde] }
+    rotulo: "Fora do movimento, nos arredores"
+    peso: 3
+    aceita: { regioes: [arredores] }
+  - id: diaria
+    quando: { sim: [economizar] }
+    rotulo: "Diária entre as mais em conta"
+    peso: 3
+    aceita: { diaria_baixa: true }
+  - id: banheira
+    quando: { sim: [banheira] }
+    rotulo: "Banheira"
+    peso: 3
+    aceita: { filtros: [hidro], comodidade: "^(banheira(?! infantil| ou chuveiro)|jacuzzi|hidromassagem|ofur[oô])" }
+  - id: piscina
+    quando: { sim: [piscina] }
+    rotulo: "Piscina"
+    peso: 3
+    aceita: { filtros: [piscina] }
+  - id: lareira
+    quando: { sim: [lareira] }
+    rotulo: "Lareira"
+    peso: 2
+    aceita: { filtros: [lareira] }
+  - id: churrasco
+    quando: { sim: [churrasco] }
+    rotulo: "Churrasqueira"
+    peso: 2
+    aceita: { filtros: [churrasqueira] }
+
+perfis:
+  - nome: "Alma Barroca"
+    frase: "Você viaja pela história: repara no detalhe da porta, entra na igreja e fica até a última nota do órgão."
+    cartas: [igreja, orgao, museus, saojoao]
+  - nome: "Pé na Serra"
+    frase: "Para você, cidade bonita é a que tem trilha no quintal. Tênis no pé, água na mochila e banho gelado no fim."
+    cartas: [caminhar, cachoeira, serra, mangue, travessia]
+  - nome: "Bom de Garfo"
+    frase: "O passeio é o que acontece entre uma refeição e outra. Você veio ao lugar certo."
+    cartas: [fogao, jantar, bichinho]
+  - nome: "Mestre do Sossego"
+    frase: "Férias, para você, têm água quente, vista boa e nenhum despertador."
+    cartas: [verde, banheira, piscina, lareira]
+  - nome: "Caçador de Histórias"
+    frase: "Trem a vapor, casa torta, causo de assombração: você volta para casa cheio de coisa para contar."
+    cartas: [trem, bichinho, lendas, moto, pordosol]
+  - nome: "Viajante Sem Pressa"
+    frase: "Pouca coisa na lista e tempo para cada uma. Tiradentes combina com esse ritmo."
+    cartas: []

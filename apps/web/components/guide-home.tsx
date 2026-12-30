@@ -1,5 +1,6 @@
 import Image from "next/image";
-import { skipOptimizer } from "@/lib/images";
+import { servedAsIs } from "@/lib/images";
+import { photoSrc } from "@/lib/photos";
 import Link from "next/link";
 import {
   ateLugar,
@@ -12,6 +13,7 @@ import {
   type Place,
   type Region,
 } from "@qe/domain";
+import { upperFirst, whereText, type BeachGuide } from "@/lib/beach";
 import { coverPhoto, type Bar, type BestPick, type RegionOverview } from "@/lib/guide-overview";
 import type { CreditedPhoto } from "@/lib/entities";
 import { kindLabel, plural } from "@/lib/format";
@@ -58,7 +60,7 @@ export function GuideHero({ title, intro, photo }: { title: string; intro?: stri
   return (
     <figure>
       <div className="relative isolate flex min-h-[340px] items-end overflow-hidden rounded-2xl bg-ink md:min-h-[440px]">
-        <Image src={photo.arquivo} unoptimized={skipOptimizer(photo.arquivo)} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="-z-10 object-cover" />
+        <Image src={photoSrc(photo.arquivo)} alt={photo.alt} fill preload sizes="(min-width: 1152px) 1112px, 100vw" className="-z-10 object-cover" />
         <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/85 via-black/45 to-transparent" />
         <div className="space-y-3 p-6 text-white md:p-10">
           <h1 className="font-serif text-4xl leading-tight font-semibold md:text-6xl">{title}</h1>
@@ -72,7 +74,13 @@ export function GuideHero({ title, intro, photo }: { title: string; intro?: stri
 
 const shortcut = "flex h-full items-center gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-sm font-medium text-ink hover:border-accent";
 
-export function Shortcuts({ config, anchors, landings }: { config: DestinationConfig; anchors: Place[]; landings: DestinationConfig["landings"] }) {
+export function Shortcuts({ config, anchors, landings, beaches = [] }: {
+  config: DestinationConfig;
+  anchors: Place[];
+  landings: DestinationConfig["landings"];
+  /** Destino sem âncora a pé: as praias com hospedagem, no lugar de "Perto de". */
+  beaches?: { slug: string; phrase: string }[];
+}) {
   const attributeOf = (token: string) => config.filters.find((f) => f.slug === token || f.options?.some((o) => o.slug === token))?.key;
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -80,6 +88,13 @@ export function Shortcuts({ config, anchors, landings }: { config: DestinationCo
         <li key={a.slug}>
           <Link href={`/perto-de/${a.slug}`} className={shortcut}>
             <span className="text-accent"><PlaceIcon kind={a.kind} /></span>Perto {deLugar(a)}
+          </Link>
+        </li>
+      ))}
+      {beaches.map((b) => (
+        <li key={b.slug}>
+          <Link href={`/regioes/${b.slug}`} className={shortcut}>
+            <span className="text-accent"><PlaceIcon kind="praia" /></span>{upperFirst(b.phrase)}
           </Link>
         </li>
       ))}
@@ -101,19 +116,18 @@ export function Shortcuts({ config, anchors, landings }: { config: DestinationCo
 }
 
 /** Destaques em uma linha só: quatro colunas no computador; no celular, a linha rola para o lado. */
-export function BestStays({ picks, regions, anchor }: { picks: BestPick[]; regions: Region[]; anchor?: Place }) {
+export function BestStays({ picks, regions, anchor, beach }: { picks: BestPick[]; regions: Region[]; anchor?: Place; beach?: BeachGuide }) {
   return (
     <ol className="-mx-5 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-2 lg:mx-0 lg:grid lg:auto-cols-fr lg:grid-flow-col lg:overflow-visible lg:px-0 lg:pb-0">
       {picks.map(({ label, reason, property }) => {
         const cover = coverPhoto(property);
-        const region = regions.find((r) => r.slug === property.region);
         const walk = anchor && formatWalk(effectiveMeasurement(property, { place: anchor.slug }, "walk"));
         return (
           <li key={property.id} className="w-[270px] shrink-0 snap-start lg:w-auto">
             <article className="relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-paper">
               {cover && (
                 <div className="relative aspect-[4/3]">
-                  <Image src={cover.src} unoptimized={skipOptimizer(cover.src)} alt={cover.alt} fill sizes="270px" className="object-cover" />
+                  <Image src={cover.src} unoptimized={servedAsIs(cover.src)} alt={cover.alt} fill sizes="270px" className="object-cover" />
                 </div>
               )}
               <div className="flex flex-1 flex-col gap-2 p-4">
@@ -121,7 +135,7 @@ export function BestStays({ picks, regions, anchor }: { picks: BestPick[]; regio
                 <h3 className="text-lg leading-snug font-semibold">
                   <Link href={`/hospedagem/${property.slug}`} className="after:absolute after:inset-0 hover:underline">{property.name}</Link>
                 </h3>
-                <p className="text-sm text-muted">{[kindLabel(property), region?.name].filter(Boolean).join(" · ")}</p>
+                <p className="text-sm text-muted">{[kindLabel(property), whereText(property, { regions, beach })].filter(Boolean).join(" · ")}</p>
                 {property.sponsored && <p className="text-xs text-amber-900">Patrocinado</p>}
                 <p className="text-sm">{reason}</p>
                 {walk && anchor && (
@@ -145,7 +159,7 @@ export function CityGallery({ photos }: { photos: CityPhoto[] }) {
         <li key={p.arquivo}>
           <figure>
             <div className="relative aspect-[4/3] overflow-hidden rounded-xl">
-              <Image src={p.arquivo} unoptimized={skipOptimizer(p.arquivo)} alt={p.alt} fill sizes="(min-width: 1024px) 275px, 50vw" className="object-cover" />
+              <Image src={photoSrc(p.arquivo)} alt={p.alt} fill sizes="(min-width: 1024px) 275px, 50vw" className="object-cover" />
             </div>
             <figcaption className="mt-1 text-xs text-muted">
               {p.legenda && <span className="block text-sm text-ink">{p.legenda}</span>}
@@ -163,11 +177,14 @@ export function RegionGuide({
   notes,
   published,
   anchor,
+  beach,
 }: {
   regions: RegionOverview[];
   notes: { slug: string; para_quem: string; texto: string }[];
   published: Region[];
   anchor?: Place;
+  /** Destino sem âncora a pé: cada cartão é uma praia, com o nome curto. */
+  beach?: BeachGuide;
 }) {
   return (
     <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -177,7 +194,7 @@ export function RegionGuide({
         return (
           <li key={r.slug} className="flex flex-col gap-2 rounded-xl border border-line bg-paper p-5">
             <h3 className="font-serif text-xl font-semibold">
-              <Link href={`/regioes/${r.slug}`} className="hover:underline">{r.name}</Link>
+              <Link href={`/regioes/${r.slug}`} className="hover:underline">{beach?.regions[r.slug]?.name ?? r.name}</Link>
             </h3>
             {note && <p className="text-sm"><strong className="font-semibold">Para quem é:</strong> {note.para_quem}</p>}
             {text && <p className="text-sm text-muted">{text}</p>}

@@ -1,0 +1,133 @@
+(Trilha)
+[/] Tiradentes
+›
+[/hospedagens] Hospedagens
+› Filtros
+Hospedagens em Tiradentes
+Carregando hospedagens…
+[#todos-os-filtros] Todos os filtros (1)
+[/hospedagens?f=vaga-no-local&ate=5] Até 5 min a pé 1
+[/hospedagens?f=vaga-no-local&ate=10] Até 10 min a pé 4
+[/hospedagens?f=vaga-no-local&ate=15] Até 15 min a pé 5
+[/hospedagens?f=pousada%2Cvaga-no-local] Pousada 5
+[/hospedagens] Vaga no local
+[/hospedagens?f=piscina%2Cvaga-no-local] Piscina 4
+[/hospedagens?f=sem-degraus%2Cvaga-no-local] Quarto sem degraus 1
+[/hospedagens?f=aceita-pets%2Cvaga-no-local] Aceita pets 1
+Filtros ligados:
+[/hospedagens] Vaga no local × (tirar)
+[/hospedagens] Limpar
+(Filtros)
+Filtros
+Fechar
+Filtros
+[/hospedagens] Limpar
+Distância a pé até o Largo das Forras
+Qualquer
+Até 5 min
+Até 10 min
+Até 15 min
+Tipo
+Pousada
+Hotel
+Casa inteira
+Chalé
+Hostel
+Quarto privativo
+Chegada de carro
+Vaga no local
+Fácil estacionar na rua
+Quarto
+Hidro no quarto
+Quarto sem degraus
+Estrutura
+Piscina
+Piscina aquecida
+Sauna
+Café da manhã incluso
+Aceita pets
+Lareira
+Ar-condicionado
+Cozinha
+Churrasqueira
+Jardim
+Acessível para cadeirantes
+Estilo
+Casarão colonial
+Imóvel tombado
+Vista para a Serra de São José
+Cachoeira na propriedade
+Localização
+No centro histórico
+Ver hospedagens
+5 hospedagens
+Ordenar
+Mais perto do Largo das Forras
+Nota no Booking
+Nota no Airbnb
+Notas do Booking e do Airbnb lidas até 10/12. Preço: o menor por noite no fim de semana (sexta a domingo), para 2 adultos, coletado até 18/12.
+[/hospedagem/pousada-pedra-do-chafariz]
+(Pousada Pedra do Chafariz — imagem ilustrativa 1)
+[/hospedagem/pousada-pedra-do-chafariz] Pousada Pedra do Chafariz
+Pousada · Perto do Largo das Forras
+4 min a pé até o Largo das Forras · ladeira leve
+Vaga gratuita no local · Vaga no local · Café da manhã incluso
+[/ir/d9fb53fe-fec6-5cd7-a4bd-f983e7fe536a?p=catalog&pos=1] Ver no Booking
+[/hospedagem/pousada-quintal-da-serra]
+(Pousada Quintal da Serra — imagem ilustrativa 1)
+[/hospedagem/pousada-quintal-da-serra] Pousada Quintal da Serra
+Pousada · Outras partes do Centro Histórico
+(Notas dos anúncios)
+(214 avaliações)
+Booking 9,1 de 10, 214 avaliações
+(97 avaliações)
+Airbnb 4,86 de 5, 97 avaliações
+6 min a pé até o Largo das Forras · ladeira leve
+Sem escadas até o quarto · Vaga no local · Piscina
+A partir de R$ 480 /noite fim de semana · Airbnb
+[/ir/a6cb8707-1b68-5e08-a113-4967c1e0705f?p=catalog&pos=2] Ver no Booking
+[/ir/2607106c-7855-5779-ac3a-df8d60ce959c?p=catalog&pos=2] Ver no Airbnb
+[/hospedagem/pousada-casarao-ouro-velho]
+(Pousada Casarão Ouro Velho — imagem ilustrativa 1)
+Patrocinado
+[/hospedagem/pousada-casarao-ouro-velho] Pousada Casarão Ouro Velho
+Pousada · Outras partes do Centro Histórico
+7 min a pé até o Largo das Forras · ladeira leve
+Piscina · jardim interno · Vaga no local · Piscina
+[/ir/6c579e89-1aa7-5dd4-82ba-a4acc3547659?p=catalog&pos=3] Ver no Booking
+[/hospedagem/pousada-recanto-santo-antonio]
+(Pousada Recanto Santo Antônio — imagem ilustrativa 1)
+[/hospedagem/pousada-recanto-santo-antonio] Pousada Recanto Santo Antônio
+Pousada · Outras partes do Centro Histórico
+9 min a pé até o Largo das Forras · ladeira forte
+Piscina · jardim florido · Vaga no local · Piscina
+[/ir/ff9f1575-bb40-52cf-a57e-53f4d1048f5c?p=catalog&pos=4] Ver no Booking
+[/hospedagem/pousada-varanda-do-rio]
+(Pousada Varanda do Rio — imagem ilustrativa 1)
+[/hospedagem/pousada-varanda-do-rio] Pousada Varanda do Rio
+Pousada · Arredores e estrada para Bichinho
+(Notas dos anúncios)
+(88 avaliações)
+Booking 9,3 de 10, 88 avaliações
+(41 avaliações)
+Airbnb 4,93 de 5, 41 avaliações
+12 min a pé até o Largo das Forras · plano
+Piscina à beira-rio · Vaga no local · Piscina
+A partir de R$ 780 /noite fim de semana · Airbnb
+[/ir/6c1c7c3e-c9a3-5cb4-9e38-8df14db54e4e?p=catalog&pos=5] Ver no Booking
+[/ir/78f52fb7-dfe0-57b2-87bc-40165acd9a6b?p=catalog&pos=5] Ver no Airbnb
+Você viu 5 de 5
+Dados de 10/12/2026 .
+[/como-medimos] Como medimos
+hospedagens
+5
+a pé, a mais perto do Largo das Forras
+4 min
+com trajeto medido ficam a até 10 min a pé
+4 de 5
+a pé é o tempo do meio (mediana)
+7 min
+com vaga na propriedade
+5
+com piscina
+4

@@ -31,7 +31,7 @@ regras:
 landings:
   - { slug: com-piscina, titulo: "Pousadas com piscina em Paraty", descricao: "Pousadas com piscina em Paraty, com a região e a caminhada até a Praça da Matriz.", filtro: piscina }
 
-# Notícia dia sim, dia não (ADR-0038). Busca de hoje e de ontem.
+# Uma notícia a cada três dias (ADR-0038). Busca de hoje e de ontem.
 noticias:
   intervalo_dias: 3
   buscas:

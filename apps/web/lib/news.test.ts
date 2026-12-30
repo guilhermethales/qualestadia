@@ -1,4 +1,9 @@
+import { guides } from "@qe/sites";
+import { createElement } from "react";
 import { describe, expect, it } from "vitest";
+import { NewsCards } from "@/components/news";
+import { renderHtml } from "../test/render-page";
+import { pageMetadata } from "./metadata";
 import { brasiliaDay, isRecentNews, mergeNews } from "./news";
 
 type Files = Parameters<typeof mergeNews>[0];
@@ -16,6 +21,21 @@ describe("notícias do site (ADR-0038)", () => {
     const [n] = mergeNews([], [story("c", "2026-12-30")], "2026-12-30");
     expect(n!.body).toEqual({ sections: [] });
     expect(mergeNews([file("a", "2026-12-29")], [], "2026-12-30")[0]).toMatchObject({ date: "2026-12-29", updated: "2026-12-29" });
+  });
+  it("foto do banco que saiu do repositório: a notícia aparece sem ela, nos cartões, na página e nos metadados", async () => {
+    const photo = (arquivo: string) => ({ arquivo, alt: "Rua da cidade", largura: 1280, altura: 853, credito: "Ana", licenca: "CC BY 4.0", fonte: "https://example.com/foto" });
+    const [gone, kept] = mergeNews([], [{ ...story("a", "2026-12-30"), photo: photo("/fotos/tiradentes/renomeada.jpg") }, { ...story("b", "2026-12-30"), photo: photo("/fotos/tiradentes/rua-do-centro-historico.jpg") }], "2026-12-30");
+    const html = await renderHtml(createElement(NewsCards, { items: [gone!, kept!] }));
+    expect(html.match(/<img/g)).toHaveLength(1);
+    const meta = (n: typeof gone) => pageMetadata(guides[0]!, { title: n!.title, description: "", path: "/x", photo: n!.photo });
+    expect(meta(gone).openGraph).not.toHaveProperty("images");
+    expect(meta(kept).openGraph).toHaveProperty("images");
+  });
+  it("foto de arquivo do repositório sem original continua sendo erro", () => {
+    const f = file("a", "2026-12-29");
+    (f.frontmatter as { foto?: unknown }).foto = { arquivo: "/fotos/tiradentes/renomeada.jpg", alt: "", largura: 1, altura: 1 };
+    const [n] = mergeNews([f], [], "2026-12-30");
+    expect(() => pageMetadata(guides[0]!, { title: "", description: "", path: "/x", photo: n!.photo })).toThrow(/sem versões/);
   });
   it("dia de Brasília e janela de 2 dias do Google Notícias", () => {
     expect(brasiliaDay(new Date("2026-12-30T02:00:00Z"))).toBe("2026-12-29");

@@ -14,7 +14,7 @@ export interface TeamMember {
   /** O que faz no projeto, em uma frase. Só o que é do Qual Estadia. */
   bio: string;
   linkedin: string;
-  /** Retrato quadrado em `apps/web/public`. Sem ele, o cartão mostra as iniciais. */
+  /** Retrato quadrado em `apps/web/photos/equipe/` (ADR-0051). Sem ele, o cartão mostra as iniciais. */
   photo?: string;
   /** Vivência em cada destino, em uma frase verdadeira e confirmada pela pessoa. Só aparece no guia daquele destino. */
   experience?: Record<string, string>;
@@ -157,12 +157,12 @@ export const saoMiguelDosMilagres: GuideSite = {
   kind: "guide",
   slug: "sao-miguel-dos-milagres",
   destination: "sao-miguel-dos-milagres",
-  // Terá domínio próprio, ainda por registrar (ADR-0001).
-  name: "Pousadas dos Milagres",
+  // Marca local = domínio (ADR-0001).
+  name: "Onde Ficar em Milagres",
   tagline: "Onde ficar em São Miguel dos Milagres e na Rota Ecológica.",
   endorsement: "um guia Qual Estadia",
   hosts: {
-    production: [],
+    production: ["ondeficaremmilagres.com.br", "www.ondeficaremmilagres.com.br"],
     staging: ["milagres.staging.qualestadia.com.br"],
     dev: ["milagres.localhost"],
   },

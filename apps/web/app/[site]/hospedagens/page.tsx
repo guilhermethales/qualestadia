@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { site as siteParam } from "next/root-params";
-import { defaultSort, mainAnchor } from "@qe/domain";
+import { beachFilter, defaultSort, mainAnchor } from "@qe/domain";
 import { FilterAside, FilterBar } from "@/components/filters";
 import { Section } from "@/components/guide-home";
 import { Breadcrumbs, PageHeader } from "@/components/layout";
@@ -21,7 +21,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const { config } = await getStaysBundle(site.destination);
   return pageMetadata(site, {
     title: `Todas as hospedagens em ${config.name}`,
-    description: `Hospedagens em ${config.name} com filtros por caminhada, estacionamento e estrutura, da mais perto para a mais longe.`,
+    description: mainAnchor(config)
+      ? `Hospedagens em ${config.name} com filtros por caminhada, estacionamento e estrutura, da mais perto para a mais longe.`
+      : `Hospedagens em ${config.name} com filtros por ${beachFilter(config) ? "praia mais próxima, " : ""}estacionamento e estrutura, e onde reservar.`,
     path: "/hospedagens",
   });
 }

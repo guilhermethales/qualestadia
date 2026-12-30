@@ -9,8 +9,8 @@
 # - a CI do commit terminou verde, ou a do PR que o gerou, se a árvore for a mesma (merge de um PR em
 #   dia com a `main`): não espera a CI da `main` rodar de novo sobre os mesmos arquivos;
 # - é fast-forward: a `production` atual é ancestral do commit (nunca reescreve a produção).
-# Depois: build de produção; só se ele passar, avança a `production`, publica o build e abre cada
-# ficha uma vez (`pnpm qe warm`), para o primeiro visitante não esperar a geração.
+# Depois: build de produção; só se ele passar, avança a `production` e publica o build. As fichas saem
+# no primeiro acesso (ADR-0053).
 #
 # Secrets: CURATION_BOT_TOKEN (o mesmo token do robô de curadoria: contents e workflows: write; com o
 # GITHUB_TOKEN, o push na `production` não dispararia o curation-sync da produção), VERCEL_TOKEN e
@@ -133,10 +133,3 @@ jobs:
         run: |
           url=$(pnpm dlx "$VERCEL_CLI" deploy --prebuilt --archive=tgz --prod --token="$VERCEL_TOKEN")
           echo "Site: $url" >> "$GITHUB_STEP_SUMMARY"
-
-      # As fichas saem no primeiro acesso e o deploy começa com o cache vazio: abre cada uma uma vez,
-      # para o primeiro visitante (ou o Google) não esperar a página ser gerada. Não falha a promoção.
-      - name: abrir as fichas
-        if: steps.check.outputs.sha != ''
-        continue-on-error: true
-        run: pnpm -s qe warm | tee -a "$GITHUB_STEP_SUMMARY"

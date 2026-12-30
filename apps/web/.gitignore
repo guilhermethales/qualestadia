@@ -20,6 +20,10 @@
 # production
 /build
 
+# versões das fotos, geradas de photos/ por scripts/photos.mts
+/public/fotos/
+/photos/versions.json*
+
 # misc
 .DS_Store
 *.pem

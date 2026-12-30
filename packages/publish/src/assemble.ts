@@ -3,6 +3,7 @@ import { schema, type AnyDatabase } from "@qe/db";
 import {
   channelUrlProblem,
   cityStays,
+  comparePublishedRegions,
   ENABLED_CHANNELS,
   guideScores,
   isGoogleShown,
@@ -31,6 +32,7 @@ import {
   type Region,
   type RoomType,
   type ServiceOffering,
+  unitLabels,
 } from "@qe/domain";
 
 type Tx = Parameters<Parameters<AnyDatabase["transaction"]>[0]>[0];
@@ -126,8 +128,6 @@ export function evidenceLabel(sourceKey: string, evidenceKind: string | null): s
   return bySource[sourceKey];
 }
 
-const REGION_ORDER: Record<Region["kind"], number> = { centro_historico: 0, bairro: 1, praia: 2, municipio: 3, arredores: 4 };
-
 export async function assembleDestination(tx: Tx, input: AssembleInput): Promise<Assembled> {
   const { destinationId, config, now } = input;
   const p = schema.property;
@@ -219,9 +219,12 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
         utm: bl.utm,
         roomTypeId: bl.roomTypeId,
         externalRefId: bl.externalRefId,
+        listingName: sql<string | null>`${er.signals}->>'name'`,
       })
       .from(bl)
-      .where(and(inArray(bl.propertyId, inDest), eq(bl.status, "ok"))),
+      .leftJoin(er, eq(er.id, bl.externalRefId))
+      // Os que não estão no ar também: uma casa continua sendo uma entre várias quando as outras saem.
+      .where(inArray(bl.propertyId, inDest)),
     tx
       .select({
         id: ma.id,
@@ -416,7 +419,7 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
 
   const outRegions: Region[] = regions
     .map((r) => ({ slug: r.slug, name: r.name, kind: r.kind, ...(r.description ? { description: r.description } : {}) }))
-    .sort((a, b) => REGION_ORDER[a.kind] - REGION_ORDER[b.kind] || a.name.localeCompare(b.name, "pt-BR"));
+    .sort(comparePublishedRegions);
 
   // Quartos publicados (os que a fonte ainda lista), por hospedagem.
   const roomById = new Map(rooms.map((r) => [r.id, r]));
@@ -502,7 +505,13 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
     const outAmenities: ListingAmenities[] = [];
     const outRules: ListingRules[] = [];
     const outSamples: PriceSample[] = [];
-    for (const l of (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id))) {
+    const ownLinks = (linksByProperty.get(x.id) ?? []).sort((a, b) => a.channel.localeCompare(b.channel) || a.id.localeCompare(b.id));
+    // Várias casas numa ficha: cada anúncio leva o rótulo da sua (ADR-0029).
+    const units = new Map(
+      [...group(ownLinks, (l) => l.channel).values()].flatMap((ls) => [...unitLabels(x.name, ls.map((l) => ({ id: l.id, name: l.listingName, room: !!l.roomTypeId })))]),
+    );
+    for (const l of ownLinks) {
+      if (l.status !== "ok") continue;
       if (!ENABLED_CHANNELS.has(l.channel) || !l.verifiedAt) continue;
       if (channelUrlProblem(l.channel, l.url)) continue;
       const room = l.roomTypeId ? roomById.get(l.roomTypeId) : undefined;
@@ -510,6 +519,8 @@ export async function assembleDestination(tx: Tx, input: AssembleInput): Promise
       if (l.roomTypeId && !room) continue;
       const link: BookingLink = { id: l.id, channel: l.channel, url: l.url, verifiedAt: day(l.verifiedAt), status: "ok" };
       if (room) link.roomType = room.slug;
+      const unit = units.get(l.id);
+      if (unit) link.unit = unit;
       if (l.utm) link.utm = true;
       outLinks.push(link);
       if (!l.externalRefId || (l.channel !== "booking" && l.channel !== "airbnb")) continue;

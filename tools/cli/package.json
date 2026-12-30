@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Monorepo CLI (pnpm qe): validate data/, content/ and templates/; demo data; curation sync; source imports; route measurements; publication; ops alerts",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@qe/catalog": "workspace:*",
@@ -31,6 +32,7 @@
   "devDependencies": {
     "@types/node": "^22",
     "tsx": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4"
   }
 }

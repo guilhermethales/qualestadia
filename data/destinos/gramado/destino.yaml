@@ -27,7 +27,7 @@ landings:
   - { slug: com-piscina-aquecida, titulo: "Pousadas com piscina aquecida em Gramado", descricao: "Pousadas com piscina aquecida em Gramado e Canela, com a região e a caminhada até a Rua Coberta.", filtro: piscina-aquecida }
   - { slug: com-lareira-no-quarto, titulo: "Pousadas com lareira no quarto em Gramado", descricao: "Pousadas com lareira no quarto em Gramado e Canela, com a região e a caminhada até a Rua Coberta.", filtro: lareira-no-quarto }
 
-# Notícia dia sim, dia não (ADR-0038). Busca de hoje e de ontem.
+# Uma notícia a cada três dias (ADR-0038). Busca de hoje e de ontem.
 noticias:
   intervalo_dias: 3
   buscas:

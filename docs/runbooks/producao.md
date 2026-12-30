@@ -1,6 +1,6 @@
 # Produção: checklist do primeiro envio (Tiradentes)
 
-Lista do que falta para pôr no ar o ambiente de produção com o portal e o guia de Tiradentes, com banco próprio e o worker rodando sozinho. Paraty e Gramado ficam para depois, cada uma com o próprio envio (critérios em `docs/arquitetura.md §6.4`).
+Lista do que falta para pôr no ar o ambiente de produção com o portal e o guia de Tiradentes, com banco próprio e o worker rodando sozinho. Paraty, Gramado e São Miguel dos Milagres abrem só com o conteúdo (seção 1); as hospedagens de cada uma vêm depois, no próprio envio (critérios em `docs/arquitetura.md §6.4`).
 
 Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
 
@@ -8,7 +8,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
 
 **Decidido:**
 
-- Primeiro envio só com Tiradentes. Desde 2026-12-29, Paraty e Gramado têm domínio em `hosts.production` e abrem só com o conteúdo na próxima promoção; as demais cidades continuam com ele vazio e não abrem na produção.
+- Primeiro envio só com Tiradentes. Desde 2026-12-29, Paraty, Gramado e São Miguel dos Milagres têm domínio em `hosts.production` e abrem só com o conteúdo na próxima promoção; as demais cidades continuam com ele vazio e não abrem na produção.
 - O nome de cada guia segue o domínio:
 
   | Site | Domínio | Nome |
@@ -17,6 +17,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
   | Tiradentes | `ondeficaremtiradentes.com.br` | Onde Ficar em Tiradentes |
   | Paraty | `ondeficaremparaty.com.br` | Onde Ficar em Paraty |
   | Gramado | `ondeficaremgramado.com.br` | Onde Ficar em Gramado |
+  | São Miguel dos Milagres | `ondeficaremmilagres.com.br` | Onde Ficar em Milagres |
 
 - Vercel no plano Hobby, com um projeto só (`qualestadia`). Na Vercel, a produção é o ambiente Production; o staging é o ambiente Preview (fluxo "branch de staging como Preview", que a Vercel documenta para todos os planos).
 - Branches:
@@ -25,7 +26,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
   - Na Vercel, o build é sempre refeito por ambiente (o Next grava as variáveis no build), então a garantia é a produção receber o mesmo commit testado no staging, não o mesmo build.
 - O staging deixa de coletar. Booking, Airbnb, fotos e medições rodam só na produção; o staging recebe uma cópia do banco da produção toda semana, e cada cópia conta como o teste de restauração de backup que o ADR-0025 pede.
 - O `curation:sync` roda nos dois bancos: no staging depois do merge na `main`, na produção a cada promoção. O robô de junções (`curation-pr.yml`) passa a ler as propostas da produção.
-- Os nameservers dos quatro domínios já estão na Cloudflare.
+- Os nameservers dos cinco domínios já estão na Cloudflare.
 - Região da produção: Railway us-east4 (Virgínia) e funções da Vercel em `iad1` (Washington), a região dos EUA mais perto do Brasil; o Railway não tem região na América do Sul. Banco e funções ficam lado a lado (`arquitetura.md §2.3`). A região das funções vale para o projeto inteiro, então o staging (banco em us-west2) fica um pouco mais lento; aceito.
 - Domínio de cidade que ainda não abriu fica sem nada: fora do projeto da Vercel, sem registro de DNS e sem redirecionamento. Os dois precisam estar prontos antes da promoção que preenche o `hosts.production` dela.
 - A produção podia ficar fechada até a abertura: com `SITE_PASSWORD` no escopo Production, o site pede senha e manda `noindex` em tudo, como o staging, já nos domínios finais. Ela abriu no mesmo dia, 2026-12-23, logo depois da primeira publicação: os programas de parceiros (Booking, Airbnb) precisam ver o site, e o Search Console permite pedir um novo rastreio depois de cada correção. Os testes da seção 9 rodam com o site aberto.
@@ -34,7 +35,7 @@ Criado em 2026-12-23. Marque cada item quando estiver feito e verificado.
 ## 2. Repositório (PRs)
 
 - [x] `sites/index.ts`: nomes da tabela acima; `hosts.production` do portal (já preenchido) e de Tiradentes (`ondeficaremtiradentes.com.br`, `www.ondeficaremtiradentes.com.br`).
-- [ ] Conferir como o portal mostra, na produção, um destino sem domínio (São Miguel dos Milagres e os demais): o `crossSiteUrl` devolve `undefined` para eles.
+- [ ] Conferir como o portal mostra, na produção, um destino sem domínio (Ouro Preto e os demais): o `crossSiteUrl` devolve `undefined` para eles.
 - [ ] Tirar o desvio `?__site=` do `crossSiteUrl` (`apps/web/lib/site.ts`) quando os subdomínios de staging apontarem para a Vercel (seção 3).
 - [ ] Branch `production`:
   - [x] Action "Promover para produção" (`.github/workflows/promote.yml`): `gh workflow run promote.yml [-f sha=<commit>]`; sem commit, o último da `main`. Confere que o commit está na `main`, que a CI dele terminou verde e que é fast-forward, e empurra sem `--force`. Usa o `CURATION_BOT_TOKEN` (com o `GITHUB_TOKEN`, o push não dispararia o sync da produção).
@@ -65,6 +66,7 @@ Os registros são criados pela API, com um token "Edit zone DNS" restrito às zo
 
 - [x] Portal: `qualestadia.com.br` (A `216.198.79.1` e `64.29.17.1`) e `www` (CNAME para a Vercel, 308 para o domínio sem `www`), no ambiente Production.
 - [x] Tiradentes: `ondeficaremtiradentes.com.br` e `www`, como o portal, no ambiente Production. Substituíram o A de estacionamento do registrador (`2.57.91.91`); os registros de "domínio sem e-mail" (MX nulo, SPF `-all`, DMARC `reject`) ficaram.
+- [x] São Miguel dos Milagres: `ondeficaremmilagres.com.br` e `www`, como o portal, no ambiente Production.
 - [x] Staging: `staging.qualestadia.com.br` e `tiradentes.staging.qualestadia.com.br` (CNAME para a Vercel), no ambiente Preview e presos à branch `main`, um por um (a Vercel só aceita curinga com os nameservers dela). A Vercel recusa prender um domínio à branch que ainda é a de produção: eles só entram depois da troca da seção 6. Os demais guias de staging, quando forem testados.
 - [x] Fotos: `midia.qualestadia.com.br` ligado ao bucket `qe-media-production` (domínio próprio do R2, certificado ativo).
 - [x] Proxy da Cloudflare desligado (nuvem cinza) nos registros que apontam para a Vercel.
@@ -113,7 +115,7 @@ Um projeto só (`qualestadia`). Até 2026-12-23 o ambiente Production dele fazia
 
 - [x] `QE_ENV=production` e `CATALOG_SOURCE=db` (o build recusa qualquer outra combinação na produção).
 - [x] `DATABASE_URL` com o `qe_web`, pelo proxy TCP público do Railway, com TLS.
-- [x] `R2_MEDIA_PUBLIC_URL` da produção antes do primeiro build (o `next.config.ts` lê no build para liberar as imagens).
+- [x] `R2_MEDIA_PUBLIC_URL` da produção antes do primeiro build (deixou de ser lida pelo site no ADR-0051; quem usa é o worker, na publicação).
 - [x] `REVALIDATE_SECRET` igual ao do worker. `NEXT_PUBLIC_POSTHOG_KEY` e `NEXT_PUBLIC_POSTHOG_HOST`, não sensíveis (`docs/runbooks/analytics.md`).
 - [x] `SITE_PASSWORD` própria da produção (`PROD_SITE_PASSWORD`) enquanto a produção estava fechada; apagada na abertura (seção 10). Com ela, senha e `noindex` em tudo; sem ela, o proxy tira os dois.
 - [x] Funções em `iad1`, ao lado do banco (Project Settings → Functions → Region).
@@ -129,7 +131,7 @@ Um projeto só (`qualestadia`). Até 2026-12-23 o ambiente Production dele fazia
 - [ ] Worker do staging com `QE_COLLECT=off` (variável no Railway, ambiente `staging`). Continua rodando migrações, publicação, revalidação, sweeper e alertas.
 - [ ] Cópia semanal: `pg_dump` da produção restaurado no banco do staging, automatizado. Os papéis (`qe_*`) existem nos dois bancos com senhas diferentes e não vão no dump.
 - [ ] Depois de cada cópia: `pnpm qe publish:revalidate` no staging, para o site do staging mostrar a versão copiada.
-- [ ] Fotos no staging: a versão copiada aponta para as fotos da produção. Defina `R2_MEDIA_PUBLIC_URL` do escopo Preview com o endereço público da produção (só leitura), ou as imagens não carregam.
+- [ ] Fotos no staging: a versão copiada aponta para as fotos da produção, que carregam direto do domínio de mídia, sem variável na Vercel (ADR-0051). Confira que aparecem.
 - [ ] Alertas: a cópia traz o `ops_alert` da produção. Confira se o staging não reenvia alertas copiados para o grupo.
 - [ ] A primeira cópia vale como o teste de restauração do ADR-0025: anote a data e o tempo da restauração.
 - Regra nova de resolução (`RESOLVER_REVISION`, ADR-0032): o sweeper do staging reprocessa sem coleta, pelo bruto copiado, e publica; é aí que a mudança se confere antes da promoção. Cópia da produção feita antes da promoção volta o staging à revisão anterior, e o sweeper reprocessa de novo.
@@ -168,7 +170,7 @@ O banco da produção começou como uma cópia dos dados do staging (2026-12-23)
 - [ ] `publish:undo` e rollback da Vercel testados uma vez.
 - [ ] Alertas de lote, portão e revalidação chegando no grupo; Healthchecks.io avisando com o worker parado.
 - [ ] Core Web Vitals bons no p75 (LCP < 2,5 s, INP < 200 ms, CLS < 0,1) na ficha, na seleção e no catálogo.
-- [ ] `robots.txt`, canonical e sitemaps com os domínios finais; combinações `?f=` com `noindex`.
+- [ ] `robots.txt`, canonical e sitemaps com os domínios finais; combinações de filtro com `noindex` e barradas no `robots.txt` (ADR-0052).
 - [ ] Recomendado: conferir no mapa algumas rotas de ladeira de Tiradentes, já que a classe aparece no site.
 
 ## 10. Abertura
@@ -206,3 +208,44 @@ Roda uma vez por destino, **depois** de promover o commit que desliga as fontes:
 7. [ ] Revisar os anúncios em revisão, sem pressa: `--release <slug,…>` para os que não são duplicata, `juntar` em `_juncoes.yaml` para os que são.
 
 A cópia semanal da produção para o staging (seção 7) traz de volta os registros dessas fontes enquanto a produção não for limpa. Se acontecer, rode o mesmo comando no staging.
+
+## 13. Abrir, retirar e pausar uma cidade (ADR-0046)
+
+Vale para toda cidade depois de Tiradentes. Enquanto não houver versão no ar, o worker coleta e não publica: o guia continua com “Hospedagens em breve”.
+
+**A ordem importa.** O worker anterior a este ADR publica uma cidade nova sozinho. Antes de cadastrar o destino no banco:
+
+1. [ ] Promover pela Action (`promote.yml`).
+2. [ ] No Railway, ambiente `production`: o deploy do worker com o commit promovido está ativo, o anterior saiu, e o log da subida mostra “agendado para …”.
+3. [ ] Só então cadastrar o destino (`curation:sync` ou a primeira importação), preparar os dados e seguir para “Abrir”.
+
+Prepare o terminal, na `main` promovida:
+
+```bash
+set -a && source .env.production.local && set +a
+export QE_ENV=production DATABASE_URL=$PROD_WORKER_URL R2_MEDIA_PUBLIC_URL=$PROD_R2_MEDIA_PUBLIC_URL
+export REVALIDATE_URL=https://qualestadia.com.br/api/revalidate REVALIDATE_SECRET=$PROD_REVALIDATE_SECRET
+```
+
+**Abrir**
+
+1. [ ] `pnpm qe publish:list <destino>` não mostra nenhuma versão marcada `NO AR` (cidade nova: “nenhuma versão publicada”; cidade retirada: só as versões guardadas). Se houver, a cidade está aberta e o worker publica sozinho.
+2. [ ] `pnpm qe publish <destino> --dry-run`: revisar publicadas, rascunhos por motivo e listas abaixo do mínimo. Numa cidade retirada, veja também quantas “já estiveram no ar e ficam de fora por falta de link válido”: elas só voltam com o link lido de novo (`pnpm qe verify <destino>`).
+3. [ ] `pnpm qe publish <destino>`. A partir daqui, a publicação automática vale para a cidade.
+4. [ ] Abrir a home, uma lista, uma ficha e um botão de reserva. Se a revalidação falhar, o worker a reenvia; à mão, `pnpm qe publish:revalidate`.
+5. [ ] Descrições por IA: a publicação pela CLI não as pede. Com `descricao.publicar: true` no `destino.yaml`, o worker as escreve na rodada das 06:00 e publica; para não esperar, `OPENROUTER_API_KEY=… pnpm qe describe <destino>` e, depois, `pnpm qe publish <destino>`. Sem a chave, o worker não escreve nenhuma (ADR-0054). Ligar depois é por PR e promoção: o worker escreve as que faltam ao subir ou, se o worker anterior ainda pegar esse job, na próxima mudança do destino ou na rodada das 06:00. Se o destino já tem descrições gravadas, rode o `pnpm qe describe <destino>` antes de ligar, para não mostrar texto antigo.
+
+**Retirar do ar**
+
+1. [ ] `pnpm qe publish:withdraw <destino>` só mostra a prévia: confira o ambiente, o banco e quantas hospedagens saem. Para valer, repita com `--confirm <destino>`. As hospedagens saem, o conteúdo fica e nada é apagado. O worker não publica de novo sozinho.
+2. [ ] Conferir no site: “Hospedagens em breve” na home e 404 numa ficha. A primeira visita a cada página ainda pode mostrar a versão antiga, com botão de reserva que já responde 404: recarregue. Os redirects levam até um minuto para sair.
+3. [ ] Para voltar, corrija os dados e repita os passos de “Abrir”.
+
+Problema só na última versão, com uma anterior boa: use `pnpm qe publish:undo <destino>`, que mantém as hospedagens no ar.
+
+**Pausar a coleta**
+
+1. [ ] PR com `coleta: desligada` no `data/destinos/<destino>/destino.yaml`, merge e promoção. Vale quando o worker sobe com o commit novo; o log da subida lista a cidade.
+2. [ ] Coleta que já estava rodando no worker antigo pode terminar. As que esperavam na fila terminam sem ler nada.
+3. [ ] Pausa longa com a cidade no ar: 14 dias depois da última leitura, cada hospedagem perde o botão de reserva e sai das listas e do sitemap, até o catálogo ficar vazio. Os alertas de link avisam antes.
+4. [ ] Para religar, apague a linha por PR e promova.

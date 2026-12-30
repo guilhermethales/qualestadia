@@ -13,7 +13,7 @@ intro: Uma frase sobre o que a página ajuda a decidir.
 # Resposta direta em 2 ou 3 frases: em que região ficar e por quê. É o trecho que as IAs mais citam.
 resposta: Para a primeira viagem, fique em <região>, porque <motivo>. Se prefere <outro perfil>, procure <outra região>.
 
-# Até 5, em apps/web/public/fotos/<destino>/. A primeira é a de abertura. Só foto própria ou com licença livre.
+# Até 5, com o original em apps/web/photos/<destino>/ (o build gera as versões menores). A primeira é a de abertura. Só foto própria ou com licença livre.
 fotos:
   - arquivo: /fotos/destino/foto-de-abertura.jpg
     alt: O que a foto mostra, em uma frase
@@ -37,6 +37,9 @@ regioes:
   - slug: centro
     para_quem: primeira viagem e quem quer fazer tudo a pé.
     texto: O que há na região e o que se perde ao ficar nela.
+
+# Só em destino sem âncora a pé (ADR-0047): o lugar do geografia.yaml que situa a cidade no dado estruturado.
+# lugar: praia-do-centro
 
 # Opcional: tabela "em dados", até 12 linhas. Um fato por linha, cada um com a sua fonte. É o formato que as IAs mais citam.
 dados:

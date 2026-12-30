@@ -19,6 +19,7 @@ import {
   type Property,
   type Region,
 } from "@qe/domain";
+import { beachCell, beachText, whereText, type BeachGuide } from "./beach";
 import type { CardPhotos } from "./cards";
 import { kindLabel } from "./format";
 import { rangesOf, ratingsOf } from "./listing-facts";
@@ -56,8 +57,10 @@ export interface CardRating {
 export interface CardData {
   slug: string;
   name: string;
-  /** "Casa inteira · Canjica". */
+  /** "Casa inteira · Canjica"; com `beach`, só o tipo. */
   meta: string;
+  /** Destino sem âncora a pé: "Praia mais próxima: Patacho" (`lib/beach.ts`). */
+  beach?: string;
   /** Até 3 fotos, a capa primeiro. */
   photos: string[];
   /** Texto alternativo da capa; as outras fotos são decorativas (o cartão já tem o nome). */
@@ -82,6 +85,7 @@ export interface CardData {
 }
 
 const CARD_PHOTOS = 3;
+const CARD_UNITS = 2;
 
 /** Fotos do cartão, a capa primeiro (até 3). */
 export function cardPhotos(p: Property): string[] {
@@ -89,23 +93,27 @@ export function cardPhotos(p: Property): string[] {
   return (cover ? [cover, ...p.media.filter((m) => m !== cover)] : p.media).slice(0, CARD_PHOTOS).map((m) => m.src);
 }
 
-export function cardData(p: Property, ctx: { anchor?: string; regions: Region[]; config: DestinationConfig; note?: string; common?: string[] }): CardData {
+export function cardData(p: Property, ctx: { anchor?: string; regions: Region[]; config: DestinationConfig; beach?: BeachGuide; note?: string; common?: string[] }): CardData {
   const { anchor } = ctx;
   const cover = coverPhoto(p);
   const general = orderedChannels(p);
-  const channels = (general.length > 0 ? general : roomChannels(p)).map((l) => ({
+  // Várias casas com anúncio próprio não cabem no cartão: as outras estão na ficha.
+  const parts = roomChannels(p);
+  const channels = (general.length > 0 ? general : parts.some((l) => l.unit) ? parts.slice(0, CARD_UNITS) : parts).map((l) => ({
     id: l.id,
-    label: l.roomType ? `${channelName(l.channel)}: quarto ${p.rooms.find((r) => r.slug === l.roomType)?.name ?? l.roomType}` : channelName(l.channel),
+    label: l.unit ? `${channelName(l.channel)}: ${l.unit}` : l.roomType ? `${channelName(l.channel)}: quarto ${p.rooms.find((r) => r.slug === l.roomType)?.name ?? l.roomType}` : channelName(l.channel),
   }));
   const highlight = p.highlights[0]?.label;
   const facts = [...(highlight ? [highlight] : []), ...confirmedFilters(p, ctx.config)].slice(0, 3);
   const ratings = ratingsOf(p, { generalOnly: true }).map(({ rating: r }) => ({ channel: r.channel, score: r.score, scale: r.scale, reviews: r.reviewCount }));
   const price = rangesOf(p, { generalOnly: true }).find(({ range }) => range.weekend)?.range;
   const exact = hasExactLocation(p);
+  const beach = beachText(p, ctx.beach);
   return {
     slug: p.slug,
     name: p.name.trim(),
-    meta: [kindLabel(p), ctx.regions.find((r) => r.slug === p.region)?.name].filter(Boolean).join(" · "),
+    meta: [kindLabel(p), beach ? undefined : whereText(p, ctx)].filter(Boolean).join(" · "),
+    ...(beach ? { beach } : {}),
     photos: cardPhotos(p),
     ...(cover?.alt ? { alt: cover.alt } : {}),
     // Região vizinha não tem tempo a pé: "Caminhada não medida" pareceria falta de dado.
@@ -287,7 +295,7 @@ export interface CompareTable {
   total: number;
 }
 
-export function compareTable(props: Property[], ctx: { anchor?: Place; regions: Region[]; config: DestinationConfig; attributes: AttributeDefinition[] }): CompareTable {
+export function compareTable(props: Property[], ctx: { anchor?: Place; regions: Region[]; config: DestinationConfig; beach?: BeachGuide; attributes: AttributeDefinition[] }): CompareTable {
   const { anchor } = ctx;
   const shown = props.slice(0, TABLE_ROWS);
   const has = (p: Property, key: string) => p.attributes[key]?.state === "yes" || p.rooms.some((r) => r.attributes[key]?.state === "yes");
@@ -305,7 +313,7 @@ export function compareTable(props: Property[], ctx: { anchor?: Place; regions: 
   };
   return {
     total: props.length,
-    columns: ["Tipo", "Região", ...(anchor ? [`A pé ${ateLugar(anchor)}`, "Distância", "Caminho"] : []), ...keys.map((k) => defs.get(k)?.label ?? k), "Reserva"],
+    columns: ["Tipo", ctx.beach ? "Praia mais próxima" : "Região", ...(anchor ? [`A pé ${ateLugar(anchor)}`, "Distância", "Caminho"] : []), ...keys.map((k) => defs.get(k)?.label ?? k), "Reserva"],
     rows: shown.map((p) => {
       const m = anchor ? effectiveMeasurement(p, { place: anchor.slug }, "walk") : undefined;
       const channels = [...new Set([...orderedChannels(p), ...roomChannels(p)].map((l) => channelName(l.channel)))];
@@ -314,7 +322,7 @@ export function compareTable(props: Property[], ctx: { anchor?: Place; regions: 
         name: p.name.trim(),
         cells: [
           kindLabel(p),
-          ctx.regions.find((r) => r.slug === p.region)?.name ?? TO_CONFIRM,
+          (ctx.beach ? beachCell(p, ctx.beach) : whereText(p, ctx)) ?? TO_CONFIRM,
           ...(anchor
             ? [
                 m?.durationS === undefined ? TO_CONFIRM : `${minutes(m.durationS)} min`,

@@ -19,6 +19,7 @@ const SECTIONS: Record<string, { index?: string; item?: string }> = {
   "como-chegar": { index: "arrival" },
   guia: { item: "article" },
   noticias: { index: "news", item: "news_article" },
+  quiz: { index: "quiz", item: "quiz_trip" },
   destinos: { item: "destination" },
   "outros-destinos": { index: "destinations" },
   busca: { index: "search" },

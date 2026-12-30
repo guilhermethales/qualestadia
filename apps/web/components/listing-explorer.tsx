@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { skipOptimizer } from "@/lib/images";
+import { servedAsIs } from "@/lib/images";
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ListPageType } from "./property";
@@ -182,7 +182,7 @@ function CardPhotos({ card: c, srcs: all, eager }: { card: CardData; srcs: strin
           <Link key={src} href={`/hospedagem/${c.slug}`} tabIndex={-1} aria-hidden className="relative h-full w-full shrink-0 snap-start">
             <Image
               src={src}
-              unoptimized={skipOptimizer(src)}
+              unoptimized={servedAsIs(src)}
               alt={i === 0 ? (c.alt ?? "") : ""}
               fill
               loading={eager && i === 0 ? "eager" : "lazy"}
@@ -264,7 +264,12 @@ export function ListingCard({ card: c, photoBase = "", extraPhotos: more, positi
             </ul>
           )}
         </div>
-        {c.approx ? (
+        {c.beach ? (
+          <p className="text-sm">
+            <span className="font-semibold">{c.beach}</span>
+            {c.approx && <span className="text-muted" title="O anúncio não mostra o endereço exato."> · localização aproximada</span>}
+          </p>
+        ) : c.approx ? (
           <p className="text-sm text-muted" title="O anúncio não mostra o endereço exato: sem tempo a pé medido.">Localização aproximada</p>
         ) : (
           c.walk && (

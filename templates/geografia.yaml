@@ -9,6 +9,13 @@
 # Nomes em bairros_osm: exatamente como no OSM (place=suburb, neighbourhood, quarter, hamlet ou village).
 # Dois bairros com o mesmo nome (o "Centro" de cada município)? Use a referência no lugar do nome: [node/2369791660].
 # Nome que não existe no OSM faz o geo:regions parar e sugerir parecidos.
+#
+# Destino de praia (ADR-0047): no lugar de bairros_osm e resto, cada região leva `lugar`, o slug de um dos
+# lugares abaixo, de uma ponta da costa à outra. A hospedagem fica com a praia mais próxima. Exemplo:
+#   - { slug: praia-do-norte, nome: Praia do Norte, tipo: praia, lugar: praia-do-norte }
+# A divisa fica no meio entre dois pontos. Se na prática ela é outra, a região pode levar um segundo ponto, entre as
+# vizinhas dela, que só conta para a praia mais próxima: `segundo_ponto: { lat: -9.306, lng: -35.4042 }`.
+# Não use contorno_raio_m: a faixa é de 1.500 m.
 contorno_raio_m: 600
 
 # A ordem importa: na divisa, a região que vem antes fica com a área.

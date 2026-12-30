@@ -3,10 +3,16 @@ destino: novo-destino
 nome: Novo Destino
 municipios:                       # UF + nome, como no IBGE
   - { uf: XX, nome: Nome do Município }
+  # Confira booking.com/city/br/<nome-do-municipio>.pt-br.html: se levar à página do Brasil, informe o endereço certo:
+  # - { uf: XX, nome: Nome do Município, booking: [nome-do-municipio-br] }
   # Vila de um município vizinho (ADR-0003): entra como uma região do geografia.yaml, fora das listas "em <cidade>".
   # - { uf: XX, nome: Vizinho, regiao: slug-da-regiao, recorte: { lat: -21.0, lng: -44.0, raio_m: 3000 } }
 inclinacao: { plano_ate_pct: 5, leve_ate_pct: 10 }
 ancoras: [praca-principal]        # lugares de geografia.yaml com ancora: true (no demo, de data/demo/<slug>.json)
+
+# Coleta da cidade (ADR-0046): `desligada` para descoberta, releitura, preços, fotos, medições, Google
+# Maps, descrição por IA e notícia; a publicação continua. Sem a chave, ligada.
+# coleta: desligada
 
 filtros:                          # só atributos que existem em data/atributos.yaml (o de tipo não é atributo;
                                   # casa inteira e chalé deixam de fora os só com anúncio de quarto, que são quarto_privativo)
@@ -16,6 +22,11 @@ filtros:                          # só atributos que existem em data/atributos.
   - { chave: piscina, slug: piscina, rotulo: "Piscina", grupo: "Estrutura", escopo: property, tipo: toggle }
   - { chave: estacionamento, slug: estacionamento, rotulo: "Estacionamento", grupo: "Chegada de carro", escopo: location, tipo: enum_multi,
       opcoes: [ { valor: na_propriedade, rotulo: "Vaga no local", slug: vaga-no-local } ] }
+
+  # Destino de praia (ADR-0047): troque a caminhada pela praia mais próxima, com `ancoras: []`, `filtros_tempo: []`
+  # e uma opção por região do geografia.yaml:
+  # - { slug: praia, rotulo: "Praia mais próxima", grupo: "Praia mais próxima", tipo: region,
+  #     opcoes: [ { valor: praia-do-patacho, rotulo: "Patacho", slug: patacho } ] }
 
 filtros_tempo:
   - { ancora: praca-principal, opcoes_min: [5, 10, 15] }

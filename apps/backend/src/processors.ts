@@ -8,11 +8,11 @@ import {
   QUEUES,
   isFinalFailure,
   jobFailedAlert,
+  parsePublishJob,
   type DescribeJobData,
   type DestinationJobData,
   type MeasureJobData,
   type NewsJobData,
-  type PublishJobData,
   type SourceJobData,
 } from "./queues";
 import {
@@ -29,6 +29,8 @@ import {
   PublishService,
   ReviewsService,
   SweeperService,
+  collectionOff,
+  descriptionsOff,
 } from "./services";
 
 /**
@@ -39,6 +41,12 @@ import {
 
 /** Nova tentativa: o job já tinha começado antes (falhou ou o worker caiu no meio). */
 const isRetry = (job: Job) => job.attemptsStarted > 1;
+
+/**
+ * Job de coleta que já estava na fila quando a cidade foi desligada (`coleta: desligada`, ADR-0046):
+ * termina sem ler nada. O agendamento sai na subida do worker, mas os jobs à espera ficam no Redis.
+ */
+const paused = (job: Job) => (collectionOff((job.data as DestinationJobData).destination) ? { status: "collection_off" as const } : null);
 
 const unknownJob = (queue: string, job: Job) => new Error(`unknown job in queue ${queue}: ${job.name}`);
 
@@ -88,6 +96,8 @@ abstract class SourceProcessor extends AlertingProcessor {
   }
 
   async process(job: Job) {
+    const off = paused(job);
+    if (off) return off;
     const retry = isRetry(job);
     if (job.name === JOBS.otaVerify) return summarizeVerify(await this.verify.run(job.data as SourceJobData, { retry }));
     if (job.name === JOBS.otaDiscover) return this.discover.run(job.data as SourceJobData, { retry });
@@ -143,13 +153,14 @@ export class MeasureProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.measureRoute) throw unknownJob(QUEUES.measure, job);
-    return this.measure.run(job.data as MeasureJobData, { retry: isRetry(job) });
+    return paused(job) ?? this.measure.run(job.data as MeasureJobData, { retry: isRetry(job) });
   }
 }
 
 @Processor(QUEUES.describe, { concurrency: 1 })
 export class DescribeProcessor extends AlertingProcessor {
   protected readonly queue = QUEUES.describe;
+  private readonly logger = new Logger(JOBS.describeProperty);
 
   constructor(
     @Inject(DescribeService) private readonly describe: DescribeService,
@@ -160,7 +171,15 @@ export class DescribeProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.describeProperty) throw unknownJob(QUEUES.describe, job);
-    return this.describe.run(job.data as DescribeJobData, { retry: isRetry(job) });
+    const off = paused(job);
+    if (off) return off;
+    // Aqui, e não em quem enfileira: vale para a rodada diária, a subida, as mudanças e o que já estava na fila.
+    const data = job.data as DescribeJobData;
+    if (descriptionsOff(data.destination)) {
+      this.logger.log(`${data.destination}: descrição por IA desligada (descricao.publicar no destino.yaml); nada a escrever`);
+      return { status: "descriptions_off" as const };
+    }
+    return this.describe.run(data, { retry: isRetry(job) });
   }
 }
 
@@ -177,7 +196,7 @@ export class ReviewsProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.reviewsRefresh) throw unknownJob(QUEUES.reviews, job);
-    return this.reviews.run(job.data as DestinationJobData, { retry: isRetry(job) });
+    return paused(job) ?? this.reviews.run(job.data as DestinationJobData, { retry: isRetry(job) });
   }
 }
 
@@ -194,7 +213,7 @@ export class NewsProcessor extends AlertingProcessor {
 
   async process(job: Job) {
     if (job.name !== JOBS.newsDaily) throw unknownJob(QUEUES.news, job);
-    return this.news.run(job.data as NewsJobData);
+    return paused(job) ?? this.news.run(job.data as NewsJobData);
   }
 }
 
@@ -213,7 +232,7 @@ export class PublishProcessor extends AlertingProcessor {
   async process(job: Job, token?: string) {
     if (job.name === JOBS.publishRevalidate) return this.publisher.revalidate();
     if (job.name !== JOBS.publishDestination) throw unknownJob(QUEUES.publish, job);
-    const r = await this.publisher.publish(job.data as PublishJobData);
+    const r = await this.publisher.publish(parsePublishJob(job.data));
     // Publicação recente demais (outra, ou uma manual): volta para a fila no fim da janela.
     if (r.status === "too_soon") {
       await job.moveToDelayed(Date.now() + this.config.publishDelayMs, token);

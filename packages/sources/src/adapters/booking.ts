@@ -1,7 +1,8 @@
 import { chromium, type Browser, type Page } from "playwright";
+import { loadDestinationConfig } from "@qe/content";
 import { stripAccents } from "@qe/domain";
 import { destinationArea, inArea } from "../area";
-import type { HouseRules, PropertyKind } from "@qe/domain";
+import type { DestinationMunicipality, HouseRules, PropertyKind } from "@qe/domain";
 import { contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, writeCache } from "../common";
 import type {
   AmenityGroup,
@@ -129,6 +130,11 @@ async function launch(): Promise<Browser> {
 async function newPage(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext({ locale: "pt-BR", timezoneId: "America/Sao_Paulo", viewport: { width: 1366, height: 900 } });
   return ctx.newPage();
+}
+
+/** Páginas de cidade do Booking de cada município: as do `destino.yaml` ou, sem elas, o nome do município. */
+export function bookingCities(municipalities: Pick<DestinationMunicipality, "name" | "bookingCities">[]): { name: string; slug: string }[] {
+  return municipalities.flatMap((m) => (m.bookingCities ?? [stripAccents(m.name.toLowerCase()).replace(/\s+/g, "-")]).map((slug) => ({ name: m.name, slug })));
 }
 
 async function discover(page: Page, meter: Meter, citySlug: string): Promise<Map<string, string[]>> {
@@ -884,18 +890,16 @@ const MAX_ROUNDS = 80;
  */
 async function bookingPrices(destination: string, ctx: ListingContext): Promise<PriceReader> {
   const meter = new Meter("booking");
-  const area = await destinationArea(destination, ctx.cacheDir);
   const browser = await launchWithWindow();
   const page = await newPage(browser);
   const cities: { name: string; destId: string }[] = [];
-  for (const city of area.municipalities) {
-    const citySlug = stripAccents(city.name.toLowerCase()).replace(/\s+/g, "-");
-    const res = await page.goto(`${BASE}/city/br/${citySlug}.pt-br.html`, { waitUntil: "domcontentloaded" });
+  for (const city of bookingCities(loadDestinationConfig(destination).municipalities)) {
+    const res = await page.goto(`${BASE}/city/br/${city.slug}.pt-br.html`, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2500);
     const html = await page.content();
     const destId = html.match(/dest_id['"]?\s*[:=]\s*['"]?(-\d+)/)?.[1];
     if (!res || res.status() >= 400 || !destId) {
-      meter.fail(`city ${citySlug}: HTTP ${res?.status()}${destId ? "" : ", no dest_id"}`);
+      meter.fail(`city ${city.slug}: HTTP ${res?.status()}${destId ? "" : ", no dest_id"}`);
       continue;
     }
     meter.ok(html.length);
@@ -1014,9 +1018,8 @@ export const booking: SourceAdapter = {
     try {
       const page = await newPage(browser);
       slugs = new Map();
-      for (const city of area.municipalities) {
-        const citySlug = stripAccents(city.name.toLowerCase()).replace(/\s+/g, "-");
-        for (const [slug, landings] of await discover(page, meter, citySlug)) slugs.set(slug, landings);
+      for (const city of bookingCities(loadDestinationConfig(destination).municipalities)) {
+        for (const [slug, landings] of await discover(page, meter, city.slug)) slugs.set(slug, landings);
       }
       notes.push(`Discovery: ${slugs.size} properties across ${LANDING_TYPES.length} landing pages per municipality.`);
       // Descoberta vazia é bloqueio ou página nova, nunca "a cidade ficou sem hotéis".

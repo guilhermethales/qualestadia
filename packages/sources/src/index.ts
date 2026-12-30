@@ -3,7 +3,7 @@ export { POLICIES, allowsField, useForField } from "./policies";
 export { Meter, FetchError, GoneError, fetchChecked, fetchText, politePause, sleep, USER_AGENT, type FetchOptions, type MeterSummary } from "./http";
 export { destinationArea, inArea, type DestinationArea } from "./area";
 export { displayEnv } from "./display";
-export { buildRegionAreas, osmNeighbourhoods, OVERPASS_ENDPOINTS, type Neighbourhood, type RegionAreasResult, type RegionSpec } from "./regions";
+export { buildBeachAreas, buildRegionAreas, osmNeighbourhoods, OVERPASS_ENDPOINTS, type Neighbourhood, type RegionAreasResult, type RegionSpec } from "./regions";
 export { canonical, contentHash, htmlToText, isFresh, isoDay, kindFrom, readCache, sha256, writeCache } from "./common";
 export { kindFromLabel } from "./kind";
 export { booking, bookingAmenityGroups, bookingCardPrice, bookingDescription, bookingPhotos, bookingRating, bookingRecord, bookingSlugOf, type HotelDetail } from "./adapters/booking";
