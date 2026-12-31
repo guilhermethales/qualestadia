@@ -1,7 +1,7 @@
 import { loadDestinationConfig } from "@qe/content";
 import { createDb } from "@qe/db";
 import { createLlmClient, providerKeysFromEnv } from "@qe/llm";
-import { dataForSeoReader, decidePlace, loadReviewGuide, pendingPlaces, refreshReviews } from "@qe/reviews";
+import { dataForSeoReader, decidePlace, loadReviewGuide, paidReadingBlock, pendingPlaces, refreshReviews } from "@qe/reviews";
 
 function database(command: string) {
   const url = process.env.DATABASE_URL;
@@ -13,12 +13,18 @@ function database(command: string) {
  * `pnpm qe reviews <destino> [--fast] [--dry-run]`: nota, total e comentários do Google Maps e o resumo por
  * IA (ADR-0033). Só busca quem falta e relê quem tem 15 dias ou mais. `--fast` usa a fila prioritária da
  * DataForSEO (minutos em vez de até 45 min, pelo dobro do preço). Exige DATABASE_URL (qe_worker),
- * DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD e OPENROUTER_API_KEY; a prévia, só DATABASE_URL.
+ * DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD e OPENROUTER_API_KEY; a prévia, só DATABASE_URL. Recusa o banco do
+ * staging, menos na prévia: banco remoto só com QE_ENV=production (`paidReadingBlock`).
  */
 export async function reviewsCommand(args: string[]) {
   const dryRun = args.includes("--dry-run");
   const [destination] = args.filter((a) => !a.startsWith("--"));
   if (!destination) throw new Error("uso: pnpm qe reviews <destino> [--fast] [--dry-run]");
+  const block = dryRun || !process.env.DATABASE_URL ? null : paidReadingBlock();
+  if (block)
+    throw new Error(
+      `reviews recusado: ${block}. A leitura do Google Maps é paga e só roda na produção (ADR-0033), que pagaria de novo pelos mesmos dados. Para ver o que seria lido, use --dry-run; na produção, rode com QE_ENV=production.`,
+    );
   const { DATAFORSEO_LOGIN: login, DATAFORSEO_PASSWORD: password, OPENROUTER_API_KEY: llmKey } = process.env;
   if (!dryRun && (!login || !password || !llmKey)) throw new Error("reviews exige DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD e OPENROUTER_API_KEY (a prévia com --dry-run dispensa).");
   const { db, client } = database("reviews");

@@ -55,7 +55,7 @@ NestJS com BullMQ (ADR-0006, ADR-0007). Hoje só existe o worker (`src/main.work
 | `ORS_API_KEY` | não | Rotas a pé (`measure.route`). Sem ela, o job não é agendado |
 | `OPENROUTER_API_KEY` | não | Descrição por IA (`describe.property`). Sem ela e sem a da Maritaca, o job não é agendado. Na conta do OpenRouter: limite de gasto na chave e fornecedores que não guardam os dados |
 | `MARITACA_API_KEY` | não | Descrição por IA quando uma passada do `config.yaml` usa `provedor: maritaca`. Falta a chave de um provedor usado: o job falha e alerta |
-| `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD`, `OPENROUTER_API_KEY` | não | Google Maps e o resumo por IA (`reviews.refresh`). Sem as três, o job não é agendado |
+| `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD`, `OPENROUTER_API_KEY` | não | Google Maps e o resumo por IA (`reviews.refresh`). Sem as três, o job não é agendado. Com elas, só num banco local ou com `QE_ENV=production`: a leitura é paga, e o staging não a faz |
 | `REVALIDATE_URL`, `REVALIDATE_SECRET` | não | Revalidação do site. Sem elas, a revalidação fica pendente no banco e o teto de 24 h do ISR leva a versão ao ar |
 | `QE_SOURCE_CACHE_ROOT` | não | Cache das fontes (padrão `.cache/sources` na raiz do repositório). No Railway, um volume |
 | `QE_PUBLISH_DELAY_MS` | não | Janela que junta as mudanças numa publicação (padrão 15 min) |

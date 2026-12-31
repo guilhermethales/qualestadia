@@ -2,6 +2,7 @@ import path from "node:path";
 import { repoRoot } from "@qe/content";
 import { R2_MEDIA_ENV, r2MediaConfigFromEnv, type R2MediaConfig } from "@qe/media";
 import { providerKeysFromEnv, type ProviderKeys } from "@qe/llm";
+import { paidReadingBlock } from "@qe/reviews";
 import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEnv, type TelegramConfig } from "@qe/ops";
 
 /**
@@ -18,7 +19,8 @@ import { healthcheckUrlFromEnv, opsEnvFromEnv, telegramConfigFromEnv, type OpsEn
  *   provedor de cada passada em `data/ia/descricao/config.yaml`. Sem nenhuma, o job não é agendado.
  *   A `OPENROUTER_API_KEY` também liga a notícia do dia (`news.daily`, ADR-0038).
  * - `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` e `OPENROUTER_API_KEY`: Google Maps e o resumo por IA
- *   (`reviews.refresh`, ADR-0033). Sem as três, o job não é agendado.
+ *   (`reviews.refresh`, ADR-0033). Sem as três, o job não é agendado. Nem com elas, se o banco é o do
+ *   staging: banco remoto só com `QE_ENV=production` (`paidReadingBlock`).
  * - `REVALIDATE_URL` e `REVALIDATE_SECRET`: revalidação do site; sem elas, fica pendente no banco
  *   e o teto de 24 h do ISR leva a versão ao ar.
  * - `QE_SOURCE_CACHE_ROOT`: pasta do cache das fontes (padrão `.cache/sources` na raiz do repo). No
@@ -47,6 +49,8 @@ export interface WorkerConfig {
   llmKeys: ProviderKeys;
   /** DataForSEO e OpenRouter; ausente = `reviews.refresh` desligado. */
   reviews?: { login: string; password: string; llmKeys: ProviderKeys };
+  /** Motivo de `reviews` estar desligado mesmo com as chaves (banco do staging). */
+  reviewsBlock?: string;
   revalidate?: { endpoint: string; secret: string };
   sourceCacheRoot: string;
   publishDelayMs: number;
@@ -83,6 +87,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
   if (telegram && !env.QE_ENV) throw new Error("worker: com o Telegram, QE_ENV é obrigatório (production, staging ou development)");
   const collect = env.QE_COLLECT || "on";
   if (collect !== "on" && collect !== "off") throw new Error(`worker: QE_COLLECT deve ser on ou off (veio "${collect}")`);
+  const hasReviewKeys = !!(env.DATAFORSEO_LOGIN && env.OPENROUTER_API_KEY);
+  const reviewsBlock = (hasReviewKeys && paidReadingBlock(env)) || undefined;
   return {
     databaseUrl: env.DATABASE_URL!,
     redisUrl,
@@ -90,7 +96,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     r2: r2Given.length ? r2MediaConfigFromEnv(env) : undefined,
     orsApiKey: env.ORS_API_KEY || undefined,
     llmKeys: providerKeysFromEnv(env),
-    reviews: env.DATAFORSEO_LOGIN && env.OPENROUTER_API_KEY ? { login: env.DATAFORSEO_LOGIN, password: env.DATAFORSEO_PASSWORD!, llmKeys: providerKeysFromEnv(env) } : undefined,
+    reviews: hasReviewKeys && !reviewsBlock ? { login: env.DATAFORSEO_LOGIN!, password: env.DATAFORSEO_PASSWORD!, llmKeys: providerKeysFromEnv(env) } : undefined,
+    reviewsBlock,
     revalidate: env.REVALIDATE_URL ? { endpoint: env.REVALIDATE_URL, secret: env.REVALIDATE_SECRET! } : undefined,
     sourceCacheRoot: env.QE_SOURCE_CACHE_ROOT || path.join(repoRoot(), ".cache/sources"),
     publishDelayMs: delay,

@@ -1,7 +1,7 @@
 /** Worker sem Redis: configuração, checagem do Redis, filas, agendamentos e o encadeamento dos jobs. */
 import { DelayedError, type Job, type Queue } from "bullmq";
 import { eq, isNotNull, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadAmenityMap, loadAttributeDefinitions } from "@qe/content";
 import { syncAttributeCatalog } from "@qe/curation";
 import { RESOLVER_REVISION, schema, type AnyDatabase } from "@qe/db";
@@ -112,6 +112,16 @@ describe("configuração", () => {
     expect(loadWorkerConfig(base).healthcheckUrl).toBeUndefined();
     expect(loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "https://hc-ping.com/abc" }).healthcheckUrl).toBe("https://hc-ping.com/abc");
     expect(() => loadWorkerConfig({ ...base, HEALTHCHECK_PING_URL: "http://hc-ping.com/abc" })).toThrow(/worker: HEALTHCHECK_PING_URL/);
+  });
+
+  it("Google Maps: ligado na produção e no banco local; no staging, desligado mesmo com as chaves", () => {
+    const keys = { DATAFORSEO_LOGIN: "l", DATAFORSEO_PASSWORD: "p", OPENROUTER_API_KEY: "k" };
+    const on = { reviews: { login: "l", password: "p", llmKeys: { openrouter: "k" } }, reviewsBlock: undefined };
+    expect(loadWorkerConfig({ ...base, ...keys, QE_ENV: "production" })).toMatchObject(on);
+    expect(loadWorkerConfig({ ...base, ...keys, DATABASE_URL: "postgres://qe:qe@localhost:5433/qe" })).toMatchObject(on);
+    expect(loadWorkerConfig({ ...base, ...keys, QE_ENV: "staging" })).toMatchObject({ reviews: undefined, reviewsBlock: expect.stringMatching(/staging/) });
+    expect(loadWorkerConfig({ ...base, ...keys })).toMatchObject({ reviews: undefined, reviewsBlock: expect.stringMatching(/staging/) });
+    expect(loadWorkerConfig(base)).toMatchObject({ reviews: undefined, reviewsBlock: undefined });
   });
 
   it("coleta ligada por padrão; QE_COLLECT=off desliga; outro valor derruba a subida", () => {
@@ -636,6 +646,13 @@ describe("jobs do worker em banco efêmero", () => {
       await s.run({ destination: "tiradentes" }, { retry: true });
       expect(requested().publish).toEqual(["avaliacoes"]);
       await expect(service(base, fakeQueue(), () => ({ google, llm: {} as never })).run({ destination: "tiradentes" })).rejects.toThrow(/DATAFORSEO/);
+    });
+
+    it("job que já estava na fila, com o banco do staging: recusa com o motivo da trava, sem chamar o Google", async () => {
+      const reader = vi.fn(() => ({ google, llm: {} as never }));
+      const blocked: WorkerConfig = { ...base, reviewsBlock: "o banco é o do staging" };
+      await expect(service(blocked, fakeQueue(), reader).run({ destination: "tiradentes" })).rejects.toThrow("reviews.refresh blocked: o banco é o do staging");
+      expect(reader).not.toHaveBeenCalled();
     });
 
     it("sem saldo no Google: vira alerta", async () => {
